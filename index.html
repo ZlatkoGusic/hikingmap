@@ -4152,9 +4152,11 @@ function gMainItems() {
     { t: 'Markeri', s: MK.length + ' tačaka', sub: 'marks' },
     { t: 'Rute i GPX', s: rec ? 'Snimanje aktivno' : 'Snimi / Uvezi', sub: 'routes' },
     { t: 'Kompas', s: (mapRot ? 'Po smjeru' : 'Po sjeveru') + (hdgOff ? ' · ' + fmtSign(hdgOff) : ''), sub: 'cal' },
-    { t: 'Alati i ekran', s: (gTouchMode ? 'Dodir' : 'Rukavice') + ' · ' + gLayers[gLayIdx].name, sub: 'tools' },
-    { t: '🆘 Hitno SOS', s: 'GPS lokacija · Koordinate / SMS / 112', cls: 'sosAct', fn: () => { gMenuClose(); sosOpen(); } }
+    { t: 'Alati i ekran', s: (gTouchMode ? 'Dodir' : 'Rukavice') + ' · ' + gLayers[gLayIdx].name, sub: 'tools' }
   );
+  if (gTouchMode) {
+    list.push({ t: '🆘 Hitno SOS', s: 'GPS lokacija · Koordinate / SMS / 112', cls: 'sosAct', fn: () => { gMenuClose(); sosOpen(); } });
+  }
   return list;
 }
 function gSubItems(id) {
