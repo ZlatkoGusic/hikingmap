@@ -709,6 +709,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .cr { display: inline-block; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; padding: 2px 8px; font: 600 12px system-ui, -apple-system, sans-serif; box-shadow: 0 1px 4px rgba(0,0,0,.25); transform: rotate(var(--cr, 0deg)); transition: transform var(--crt, .15s linear); }
   .cr.alt-badge { cursor: pointer; background: #1e2428; color: #e2e8f0; border: 1.5px solid #94a3b8; font-weight: 700; min-width: 22px; text-align: center; padding: 2px 6px; transform: translate(-50%, -50%) rotate(var(--cr, 0deg)); }
   .cr.alt-badge.alt-snap { background: #0369a1; color: #fff; border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56,189,248,.38); }
+  .cr.pt-badge { cursor: pointer; font-weight: 800; padding: 2px 7px; transform: translate(-50%, -145%) rotate(var(--cr, 0deg)); }
+  .cr.pt-badge.pt-snap { background: #dc2626; color: #fff; border-color: #fecaca; box-shadow: 0 0 0 3px rgba(239,68,68,.42); }
   .lbl::before { display: none; }
   #nav { display: none; align-items: center; gap: 12px; left: 8px; right: 8px; bottom: calc(78px + var(--safe-b)); max-width: 440px; padding: 10px 14px 12px; z-index: 1001; overflow: hidden; }
   #nav .big { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; } #navB, #navE, #navN { font-size: 12.5px; color: var(--mute); line-height: 1.35; }
@@ -741,7 +743,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
   #calTrack i.m15 { height: 22px; width: 1.5px; background: var(--ink); opacity: .85; }
   #calTrack b { position: absolute; top: 5px; font-size: 10px; font-weight: 600; color: var(--mute); transform: translateX(-50%); font-variant-numeric: tabular-nums; pointer-events: none; }
   .arrow { transition: none; will-change: transform; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
-  .mkp { width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); display: grid; place-items: center; color: #fff; transform: rotate(var(--cr, 0deg)); transition: transform var(--crt, .15s linear); }
+  .mkp { width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); display: grid; place-items: center; color: #fff; transform: rotate(var(--cr, 0deg)); transition: transform var(--crt, .15s linear), box-shadow .14s; }
+  .mkp.mk-snap { border-color: #fef08a; box-shadow: 0 0 0 4px rgba(154, 214, 127, .55), 0 2px 10px rgba(0,0,0,.6); transform: rotate(var(--cr, 0deg)) scale(1.12); }
   .mki { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #fff; margin-right: 6px; vertical-align: -4px; flex: none; }
   .icg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 8px 0; }
   .icb { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px; border-radius: 12px; background: var(--sand); color: var(--ink); font-size: 10px; font-weight: 500; white-space: normal; line-height: 1.1; text-align: center; }
@@ -1048,6 +1051,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     font: 500 11.5px/1.38 ui-monospace, Menlo, system-ui, monospace !important;
     animation: gSlideIn .14s ease-out;
   }
+  #gScreen #ip #info { max-height: none !important; overflow-y: visible !important; }
   #gScreen #ip::before {
     content: 'PORUKA · INFO'; display: block; margin-bottom: 5px; padding-bottom: 4px;
     border-bottom: 1px solid #2f3437; color: #b8c2bd;
@@ -1249,9 +1253,15 @@ svg.leaflet-image-layer.leaflet-interactive path {
   #gScreen #ip.route-dock .x { display: none !important; }
   #gScreen #ip.route-dock #prof { height: 68px !important; margin-top: 4px !important; border-radius: 3px; }
   .rtDock { display: flex; flex-direction: column; gap: 4px; }
-  .rtHd { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .rtHd { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .rtHd .rtDist { flex: none; white-space: nowrap; font: 700 14px/1.1 ui-monospace, Menlo, monospace; color: #f6f8f7; }
   .rtHd .rtMeta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font: 600 10.5px/1.1 ui-monospace, Menlo, monospace; color: #9aa49e; }
+  .rtHd .rtUndo {
+    flex: none; margin: 0 !important; padding: 3px 7px !important; border-radius: 2px !important;
+    background: #3a1c1c !important; color: #fecaca !important; border: 1px solid #ef4444 !important;
+    font: 700 10.5px/1.1 ui-monospace, Menlo, monospace !important; white-space: nowrap;
+  }
+  .rtHd .rtUndo.gFocus { outline: 2px solid #fff !important; outline-offset: -1px; background: #b91c1c !important; color: #fff !important; }
   .rtStats { display: flex; flex-wrap: wrap; gap: 8px; font: 600 10.5px/1.15 ui-monospace, Menlo, monospace; color: #cfd6d2; }
   .rtStats b { color: #fff; }
   .rtAlts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
@@ -1840,7 +1850,29 @@ map.on('click', async e => {
   if (pickCb) { const f = pickCb; pickCb = null; info.innerHTML = ''; f(p); gUpdateCross(); gTickHud(); return; }
   sheet();
   if (calOn) { calAlignTo(p); return; }
-  if (mode === 'measure') measureAdd(p); else if (mode === 'bearing') await bearingTo(p); else if (mode === 'radius') radiusClick(p); else if (mode === 'elev') await elevAt(p); else if (mode === 'route') await routeAdd(p);
+  if (mode === 'measure') measureAdd(p);
+  else if (mode === 'bearing') await bearingTo(p);
+  else if (mode === 'radius') radiusClick(p);
+  else if (mode === 'elev') await elevAt(p);
+  else if (mode === 'route') {
+    if (rPts.length > 0 && e.containerPoint) {
+      const screenPts = rPts.map(pt => map.latLngToContainerPoint(L.latLng(pt.lat, pt.lng)));
+      const hitIdx = HikeMath.findNearestPointIdx(e.containerPoint, screenPts, 28);
+      if (hitIdx >= 0) {
+        if (typeof gBeep === 'function') gBeep(true);
+        routePtDelAsk(hitIdx);
+        return;
+      }
+    }
+    await routeAdd(p);
+  } else if (!mode && MK.length > 0 && e.containerPoint) {
+    const mkPts = MK.map(m => map.latLngToContainerPoint(L.latLng(m.lat, m.lng)));
+    const hitMk = HikeMath.findNearestPointIdx(e.containerPoint, mkPts, 26);
+    if (hitMk >= 0) {
+      if (typeof gBeep === 'function') gBeep(true);
+      markInfo(MK[hitMk].id);
+    }
+  }
 });
 
 function measureAdd(p) {
@@ -3042,15 +3074,25 @@ function routeDraw() { tools.clearLayers();
     if (m) label([m.lat, m.lng], (s.direct ? 'Zračno · ' : showAlts ? '#' + ((s.altIdx || 0) + 1) + ' · ' : '') + fmtD(s.d));
   });
   rPts.forEach((p, i) => {
-    L.circleMarker(p, { radius: 9, color: '#fff', weight: 2.5, fillColor: i === 0 ? '#2e7d32' : '#d93025', fillOpacity: 1, interactive: true }).addTo(tools)
-      .on('click', e => {
-        if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
-        L.DomEvent.stopPropagation(e);
-        gRouteTapBlockUntil = Date.now() + 350;
-        if (typeof gBeep === 'function') gBeep(true);
-        routePtDelAsk(i);
-      });
-    label(p, String.fromCharCode(65 + (i % 26)));
+    const isPtSnap = typeof gSnapRtIdx !== 'undefined' && gSnapRtIdx === i;
+    const lbl = String.fromCharCode(65 + (i % 26));
+    const onPtTap = e => {
+      if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
+      L.DomEvent.stopPropagation(e);
+      gRouteTapBlockUntil = Date.now() + 350;
+      if (typeof gBeep === 'function') gBeep(true);
+      routePtDelAsk(i);
+    };
+    if (isPtSnap) {
+      L.circleMarker(p, { radius: 16, color: '#ff6b57', weight: 3, fillColor: '#ef4444', fillOpacity: .26, interactive: false }).addTo(tools);
+    }
+    L.circleMarker(p, { radius: 9, color: '#fff', weight: 2.5, fillColor: i === 0 ? '#2e7d32' : '#d93025', fillOpacity: 1, interactive: false }).addTo(tools);
+    L.circleMarker(p, { radius: 24, color: '#000', weight: 0, opacity: 0, fillOpacity: 0.001, interactive: true }).addTo(tools).on('click', onPtTap);
+    L.marker(p, {
+      interactive: true,
+      zIndexOffset: isPtSnap ? 720 : 650,
+      icon: L.divIcon({ className: 'lbl', iconSize: [0, 0], html: '<span class="cr pt-badge' + (isPtSnap ? ' pt-snap' : '') + '">' + lbl + '</span>' })
+    }).addTo(tools).on('click', onPtTap);
   });
 }
 async function routeAdd(p) {
@@ -3088,16 +3130,17 @@ async function routePtDelYes(idx) {
   if (idx < 0 || idx >= rPts.length) { gUpdateCross(); gTickHud(); return; }
   if (rPts.length === 1) {
     rPts = []; rSegs = []; routeDraw(); info.innerHTML = ''; prof.style.display = 'none';
+    $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
     gUpdateCross(); gTickHud(); return;
   }
   if (idx === rPts.length - 1) {
     rPts.pop(); rSegs.pop(); routeDraw();
-    if (rSegs.length) routeInfo(); else { info.innerHTML = ''; prof.style.display = 'none'; }
+    if (rSegs.length) routeInfo(); else { info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock'); }
     gUpdateCross(); gTickHud(); return;
   }
   if (idx === 0) {
     rPts.shift(); rSegs.shift(); routeDraw();
-    if (rSegs.length) routeInfo(); else { info.innerHTML = ''; prof.style.display = 'none'; }
+    if (rSegs.length) routeInfo(); else { info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock'); }
     gUpdateCross(); gTickHud(); return;
   }
   rPts.splice(idx, 1); rSegs.splice(idx - 1, 2);
@@ -3112,11 +3155,12 @@ async function routePtDelYes(idx) {
   } else {
     rPts = rPts.slice(0, idx); rSegs = rSegs.slice(0, Math.max(0, idx - 1));
     routeDraw();
-    if (rSegs.length) routeInfo(); else { info.innerHTML = ''; prof.style.display = 'none'; }
+    if (rSegs.length) routeInfo(); else { info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock'); }
   }
   gUpdateCross(); gTickHud();
 }
 async function routeInfo() {
+  if (typeof gSnapRtIdx !== 'undefined' && gSnapRtIdx !== null) { gSnapRtIdx = null; routeDraw(); }
   if (typeof gSnapAltIdx !== 'undefined' && gSnapAltIdx !== null) { gSnapAltIdx = null; routeDraw(); }
   if (typeof gSnapRouteOpen !== 'undefined' && gSnapRouteOpen) { gSnapRouteOpen = false; routeDraw(); }
   const all = rSegs.flatMap(s => s.pts), d = rSegs.reduce((a, s) => a + s.d, 0), a = rPts[0], b = rPts[rPts.length - 1];
@@ -3131,9 +3175,10 @@ async function routeInfo() {
   const actBtns = '<div class="rtAct"><button class="rtGo" onclick="navFollowRoute()">▶ Prati</button><button class="gray" id="bRtSave" onclick="routeSave()">Spremi</button><button class="gray" onclick="routeExportGpx()">GPX</button><button class="gray" onclick="rtProfNext(true)">' + pi.icon + ' ' + pi.short + ' ↻</button></div>';
   const hasDirect = rSegs.some(s => s.direct);
   const foot = '<div class="rtFoot"><span>' + (gTouchMode ? (alts ? 'Dodirni stazu na mapi · ili dodaj C' : 'NAZAD mapa · dodaj tačku ili Prati') : '◀▶ Izbor · OK Potvrdi') + '</span><span id="rtFootMsg">' + (rPts.length > 2 ? rPts.length + ' tačaka · NAZAD Mapa' : 'NAZAD Mapa / Plan') + '</span></div>';
-  const destTag = routeDestName ? '→ ' + esc(routeDestName) + ' · ' : (rPts.length > 2 ? 'A→' + String.fromCharCode(65 + ((rPts.length - 1) % 26)) + ' · ' : '');
+  const lastPtLbl = String.fromCharCode(65 + ((rPts.length - 1) % 26));
+  const destTag = routeDestName ? '→ ' + esc(routeDestName) + ' · ' : (rPts.length > 2 ? 'A→' + lastPtLbl + ' · ' : '');
   const renderDock = (statsHtml) => '<div class="rtDock">' +
-    '<div class="rtHd"><span class="rtDist">' + pi.icon + ' ' + fmtD(d) + '</span><span class="rtMeta">' + destTag + (hasDirect ? 'OFFLINE · ' : alts ? (selIdx + 1) + '/' + alts.length + ' · ' : '') + brg(bearing(a, b)) + '</span></div>' +
+    '<div class="rtHd"><span class="rtDist">' + pi.icon + ' ' + fmtD(d) + '</span><span class="rtMeta">' + destTag + (hasDirect ? 'OFFLINE · ' : alts ? (selIdx + 1) + '/' + alts.length + ' · ' : '') + brg(bearing(a, b)) + '</span><button class="rtUndo" onclick="routePtDelAsk(' + (rPts.length - 1) + ')" title="Obriši tačku ' + lastPtLbl + '">↩ ' + lastPtLbl + '</button></div>' +
     '<div class="rtStats">' + statsHtml + '</div>' +
     altBtns + actBtns + foot + '</div>';
   const my = ++token;
@@ -3237,8 +3282,18 @@ const mkSvg = (k, sz) => '<svg viewBox="0 0 24 24" width="' + sz + '" height="' 
 const mkIc = k => '<span class="mki" style="background:' + catOf(k).c + '">' + mkSvg(k, 13) + '</span>';
 const saveMarks = () => dbSet('meta', 'marks', MK);
 function drawMarks() { mkLayer.clearLayers(); const perm = map.getZoom() >= 13;
-  MK.forEach(m => { const c = catOf(m.cat), mk = L.marker([m.lat, m.lng], { icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15], html: '<div class="mkp" style="background:' + c.c + '">' + mkSvg(m.cat, 17) + '</div>' }) }).addTo(mkLayer);
-    mk.bindTooltip('<span class="cr">' + esc(m.name) + '</span>', { permanent: perm, direction: 'top', className: 'lbl', offset: [0, -16] }); mk.on('click', () => markInfo(m.id)); }); }
+  MK.forEach(m => { const c = catOf(m.cat), isSnap = typeof gSnapMk !== 'undefined' && gSnapMk && gSnapMk.id === m.id;
+    const mk = L.marker([m.lat, m.lng], { zIndexOffset: isSnap ? 520 : 0, icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15], html: '<div class="mkp' + (isSnap ? ' mk-snap' : '') + '" style="background:' + c.c + '">' + mkSvg(m.cat, 17) + '</div>' }) }).addTo(mkLayer);
+    mk.bindTooltip('<span class="cr">' + esc(m.name) + '</span>', { permanent: perm, direction: 'top', className: 'lbl', offset: [0, -16] });
+    mk.on('click', e => {
+      if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
+      if (typeof gAimActive === 'function' && gAimActive()) return;
+      L.DomEvent.stopPropagation(e);
+      gRouteTapBlockUntil = Date.now() + 350;
+      if (typeof gBeep === 'function') gBeep(true);
+      markInfo(m.id);
+    });
+  }); }
 map.on('zoomend', () => { drawMarks(); if (calOn && calSunSt) drawSunRay(calSunSt.ref, calSunSt.az, calSunSt.shadow); });
 function markHere() { const p = me || map.getCenter(); markForm({ lat: p.lat, lng: p.lng, alt: me ? meAlt : null }); }
 function markPick() { gMarkMode = true; gMarkDraftPaused = false; sheet(); mode = null; gObjPick = false; gSnapMk = null; info.innerHTML = ''; prof.style.display = 'none'; pickCb = p => { const nm = gLastPlace && dist(p, gLastPlace.ll) < 250 ? gLastPlace.name : ''; markForm({ lat: p.lat, lng: p.lng, name: nm }); }; gUpdateCross(); gTickHud(); }
@@ -3639,7 +3694,27 @@ function gSetTouchMode(on, silent = false) {
   gUpdateCross(); gTickHud();
   setTimeout(gRefit, 80);
 }
-map.on('dragstart', () => { if (gTouchMode) { locLock = false; gTickHud(); } });
+map.on('dragstart', () => {
+  if (!gTouchMode) return;
+  locLock = false;
+  const hadRt = gSnapRtIdx !== null || gSnapAltIdx !== null || gSnapRouteOpen;
+  const hadMk = !!gSnapMk;
+  if (hadRt || hadMk || gSnapTrk) {
+    gSnapMk = null; gSnapTrk = null; gSnapRtIdx = null; gSnapAltIdx = null; gSnapRouteOpen = false;
+    if (hadRt && rPts.length) routeDraw();
+    if (hadMk) drawMarks();
+  }
+  gTickHud();
+});
+map.on('moveend', () => {
+  if (!gTouchMode) return;
+  if ($('sheet').style.display === 'block' || $('gMenu').classList.contains('on')) return;
+  if ($('ip').style.display === 'block' && $('ip').classList.contains('route-dock')) return;
+  const canSnapRoute = mode === 'route' && rPts.length > 0;
+  const canSnapMapObj = !locLock && !gAimActive() && (MK.length > 0 || (curTrack && trk.getLayers().length > 0));
+  if (!canSnapRoute && !canSnapMapObj) return;
+  gCheckSnap(); gUpdateCross(); gTickHud();
+});
 
 let gStack = [], gIdx = 0, gLayIdx = 0, gSheetIdx = 0, gObjPick = false, gDispMode = 0, gSosHintUntil = 0, gNavExitUntil = 0, gTrkClearUntil = 0, gRotHintUntil = 0, gSnapMk = null, gSnapTrk = null, gSnapRtIdx = null, gSnapAltIdx = null, gSnapRouteOpen = false, gSnapCool = 0, gReturnMenu = null;
 let gKbdOn = true, gSearchZone = 'kbd', gSearchPrevZone = 'kbd', gCatIdx = 0, gActiveQuickCat = '', gKr = 0, gKc = 0, gMkKbdOn = false, gMkKr = 0, gMkKc = 0;
@@ -3879,10 +3954,11 @@ function gViewAtCross(ll, z, anim = false) {
   map.setView(map.unproject(L.point(p.x - ox, p.y - oy), tz), tz, { animate: anim });
 }
 function gCheckSnap() {
-  const prevAlt = gSnapAltIdx, prevOpen = gSnapRouteOpen;
+  const prevRt = gSnapRtIdx, prevAlt = gSnapAltIdx, prevOpen = gSnapRouteOpen, prevMk = gSnapMk;
   if (calOn || Date.now() < gSnapCool) {
     gSnapMk = null; gSnapTrk = null; gSnapRtIdx = null; gSnapAltIdx = null; gSnapRouteOpen = false;
-    if (prevAlt !== null || prevOpen) routeDraw();
+    if (prevRt !== null || prevAlt !== null || prevOpen) routeDraw();
+    if (prevMk) drawMarks();
     return;
   }
   const c = gCrossLatLng(), cp = map.latLngToContainerPoint(c);
@@ -3895,16 +3971,19 @@ function gCheckSnap() {
     }
     if (bestIdx >= 0) {
       gSnapMk = null; gSnapTrk = null; gSnapAltIdx = null; gSnapRouteOpen = false;
-      if (prevAlt !== null || prevOpen) routeDraw();
+      const changed = bestIdx !== prevRt || prevAlt !== null || prevOpen;
       if (bestIdx !== gSnapRtIdx) {
         gSnapRtIdx = bestIdx;
         gViewAtCross(L.latLng(rPts[bestIdx].lat, rPts[bestIdx].lng), map.getZoom(), true);
         gHaptic('tap');
       }
+      if (changed) routeDraw();
+      if (prevMk) drawMarks();
       return;
     }
   }
   gSnapRtIdx = null;
+  if (prevRt !== null) routeDraw();
   const dockOpen = $('ip').style.display === 'block' && $('ip').classList.contains('route-dock');
   if (mode === 'route' && rSegs.length > 0 && !dockOpen) {
     const projPts = pts => {
@@ -3951,7 +4030,7 @@ function gCheckSnap() {
   }
   gSnapAltIdx = null; gSnapRouteOpen = false;
   if (prevAlt !== null || prevOpen) routeDraw();
-  if (locLock || gAimActive()) { gSnapMk = null; gSnapTrk = null; return; }
+  if (locLock || gAimActive()) { gSnapMk = null; gSnapTrk = null; if (prevMk) drawMarks(); return; }
   let best = null, bestD = 26;
   for (const m of MK) {
     const mp = map.latLngToContainerPoint(L.latLng(m.lat, m.lng));
@@ -3960,10 +4039,16 @@ function gCheckSnap() {
   }
   if (best) {
     gSnapTrk = null;
-    if (best !== gSnapMk) { gSnapMk = best; gViewAtCross(L.latLng(best.lat, best.lng), map.getZoom(), true); gHaptic('tap'); }
+    if (best !== gSnapMk) {
+      gSnapMk = best;
+      if (!gTouchMode) gViewAtCross(L.latLng(best.lat, best.lng), map.getZoom(), true);
+      gHaptic('tap');
+      drawMarks();
+    }
     return;
   }
   gSnapMk = null;
+  if (prevMk) drawMarks();
   if (curTrack && curTrack.pts && curTrack.pts.length > 1 && trk.getLayers().length && !navT) {
     const pts = curTrack.pts, step = Math.max(1, Math.floor(pts.length / 220));
     let bestP = null, bestTD = 24;
@@ -3973,7 +4058,7 @@ function gCheckSnap() {
       if (d < bestTD) { bestTD = d; bestP = pts[i]; }
     }
     if (bestP) {
-      if (!gSnapTrk) { gSnapTrk = curTrack; gViewAtCross(L.latLng(bestP.lat, bestP.lng), map.getZoom(), true); gHaptic('tap'); }
+      if (!gSnapTrk) { gSnapTrk = curTrack; if (!gTouchMode) gViewAtCross(L.latLng(bestP.lat, bestP.lng), map.getZoom(), true); gHaptic('tap'); }
       return;
     }
   }
@@ -4050,7 +4135,10 @@ function gUpdateCross() {
 function gSheetItems() {
   if ($('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block') return gSrItems();
   if ($('sheet').style.display === 'block') return [...$('sheet').querySelectorAll($('mkC') ? 'button:not(.icb)' : 'button')].filter(el => el.offsetParent !== null);
-  if ($('ip').style.display === 'block') return [...$('info').querySelectorAll('button')].filter(el => el.offsetParent !== null);
+  if ($('ip').style.display === 'block') {
+    const btns = [...$('info').querySelectorAll('button')].filter(el => el.offsetParent !== null);
+    return [...btns.filter(b => !b.classList.contains('rtUndo')), ...btns.filter(b => b.classList.contains('rtUndo'))];
+  }
   return [];
 }
 function gSheetHighlight(delta = 0) {
@@ -4351,11 +4439,13 @@ function gMenuActivate() {
 }
 function gPanDir(sx, sy, fast = false) {
   locLock = false;
-  const hadRouteSnap = gSnapAltIdx !== null || gSnapRouteOpen;
-  if (gSnapMk || gSnapTrk || gSnapRtIdx !== null || hadRouteSnap) {
+  const hadRouteSnap = gSnapRtIdx !== null || gSnapAltIdx !== null || gSnapRouteOpen;
+  const hadMkSnap = !!gSnapMk;
+  if (hadMkSnap || gSnapTrk || hadRouteSnap) {
     gSnapMk = null; gSnapTrk = null; gSnapRtIdx = null; gSnapAltIdx = null; gSnapRouteOpen = false;
     gSnapCool = Date.now() + 450;
-    if (hadRouteSnap) routeDraw();
+    if (hadRouteSnap && rPts.length) routeDraw();
+    if (hadMkSnap) drawMarks();
   }
   const z = map.getZoom();
   let step = gAimActive() ? (z >= 16 ? 14 : z >= 13 ? 22 : 32) : (z >= 16 ? 20 : z >= 13 ? 32 : 52);
@@ -4909,8 +4999,8 @@ function gTickHud() {
     txt.textContent = 'Pritisni NAZAD opet za uklanjanje rute';
   } else if (gSnapRtIdx !== null && rPts[gSnapRtIdx]) {
     const lbl = String.fromCharCode(65 + (gSnapRtIdx % 26));
-    st.classList.remove('rec'); tag.textContent = 'TAČKA ' + lbl;
-    txt.textContent = fmtLL(rPts[gSnapRtIdx]) + ' · OK obriši tačku';
+    st.classList.add('rec'); tag.textContent = 'TAČKA ' + lbl;
+    txt.textContent = gTouchMode ? 'Dodirni ovdje ili OK · obriši' : fmtLL(rPts[gSnapRtIdx]) + ' · OK obriši tačku';
   } else if (gSnapAltIdx !== null && rSegs.length === 1 && rSegs[0].alts && rSegs[0].alts[gSnapAltIdx]) {
     const al = rSegs[0].alts[gSnapAltIdx];
     const pf = rSegs[0].prof || rtProfVal;
@@ -4934,14 +5024,14 @@ function gTickHud() {
     } else {
       txt.textContent = (me ? fmtD(dist(me, c)) + ' · ' + brg(bearing(me, c)) : c.lat.toFixed(4) + ', ' + c.lng.toFixed(4)) + (gTouchMode ? ' · Dodirni ili OK' : ' · OK / NAZAD');
     }
+  } else if (!locLock && !gAimActive() && gSnapMk) {
+    st.classList.remove('rec'); tag.textContent = 'MARKER';
+    txt.textContent = gSnapMk.name + (gTouchMode ? ' · Dodirni ovdje ili OK' : ' · OK otvori / obriši');
+  } else if (!locLock && !gAimActive() && gSnapTrk) {
+    st.classList.remove('rec'); tag.textContent = 'STAZA';
+    txt.textContent = gSnapTrk.name + (gTouchMode ? ' · Dodirni ovdje ili OK' : ' · OK prati / obriši');
   } else if (!locLock && !gTouchMode) {
-    if (gSnapMk) {
-      st.classList.remove('rec'); tag.textContent = 'MARKER';
-      txt.textContent = gSnapMk.name + ' · OK otvori / obriši';
-    } else if (gSnapTrk) {
-      st.classList.remove('rec'); tag.textContent = 'STAZA';
-      txt.textContent = gSnapTrk.name + ' · OK prati / obriši';
-    } else if (rec) {
+    if (rec) {
       st.classList.add('rec'); tag.textContent = rec.paused ? 'PAUZA' : 'SNIMA';
       txt.textContent = fmtD(stats(rec.pts).d) + ' · ' + fmtT(recElapsed()) + ' · MENU opcije';
     } else {
@@ -4966,6 +5056,15 @@ function gTickHud() {
 function gStatusTap() {
   if (!oriOn && window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission && $('gStatTag') && $('gStatTag').textContent === 'KOMPAS') {
     gBeep(true); compassListen(); gTickHud(); return;
+  }
+  if (gSnapRtIdx !== null && rPts[gSnapRtIdx]) {
+    gBeep(true); routePtDelAsk(gSnapRtIdx); return;
+  }
+  if (!gAimActive() && gSnapMk) {
+    gBeep(true); markInfo(gSnapMk.id); return;
+  }
+  if (!gAimActive() && gSnapTrk) {
+    gBeep(true); trkCard(gSnapTrk); return;
   }
   const dockOpen = $('ip').style.display === 'block' && $('ip').classList.contains('route-dock');
   if (mode === 'route' && rSegs.length > 0 && !dockOpen) {

@@ -350,6 +350,18 @@ test('calcRouteSlopePct computes smoothed ahead trail gradient and severity leve
   assert.equal(HikeMath.calcRouteSlopePct([{ alt: null }, { alt: null }], [0, 100], 0, 80), null);
 });
 
+test('findNearestPointIdx selects closest waypoint within tap radius and ignores distant taps', () => {
+  const pts = [
+    { x: 50, y: 100 },  // A
+    { x: 140, y: 100 }, // B
+    { x: 220, y: 180 }  // C
+  ];
+  assert.equal(HikeMath.findNearestPointIdx({ x: 235, y: 192 }, pts, 28), 2);
+  assert.equal(HikeMath.findNearestPointIdx({ x: 52, y: 104 }, pts, 28), 0);
+  assert.equal(HikeMath.findNearestPointIdx({ x: 300, y: 300 }, pts, 28), -1);
+  assert.equal(HikeMath.findNearestPointIdx({ x: 50, y: 100 }, [], 28), -1);
+});
+
 
 
 

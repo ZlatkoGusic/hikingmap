@@ -565,6 +565,31 @@
     };
   }
 
+  /**
+   * Returns the index of the closest screen-space point to tapPt within maxDistPx,
+   * or -1 when no point is within range.
+   */
+  function findNearestPointIdx(tapPt, screenPts, maxDistPx) {
+    if (!tapPt || !Array.isArray(screenPts) || !screenPts.length) return -1;
+    const tx = Number(tapPt.x), ty = Number(tapPt.y);
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return -1;
+    const limit = Number.isFinite(Number(maxDistPx)) && Number(maxDistPx) > 0 ? Number(maxDistPx) : 28;
+    let bestIdx = -1;
+    let bestD = limit;
+    for (let i = 0; i < screenPts.length; i++) {
+      const p = screenPts[i];
+      if (!p) continue;
+      const px = Number(p.x), py = Number(p.y);
+      if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+      const d = Math.hypot(px - tx, py - ty);
+      if (d <= bestD) {
+        bestD = d;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
   return {
     ROUTE_PROFILES,
     getRouteProfile,
@@ -586,6 +611,7 @@
     shouldOfferRouteAlternatives,
     findBestRouteSnap,
     buildRouteGpxXml,
-    calcRouteSlopePct
+    calcRouteSlopePct,
+    findNearestPointIdx
   };
 });
