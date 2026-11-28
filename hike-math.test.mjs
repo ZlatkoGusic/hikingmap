@@ -84,7 +84,7 @@ test('estimateTileCount computes bounded tile counts accurately', () => {
 test('getActiveToolLabel returns consistent Bosnian labels for active tools', () => {
   assert.equal(HikeMath.getActiveToolLabel({}), null);
   assert.equal(HikeMath.getActiveToolLabel({ mode: 'bearing' }), 'Azimut');
-  assert.equal(HikeMath.getActiveToolLabel({ mode: 'route' }), 'Dionica A→B');
+  assert.equal(HikeMath.getActiveToolLabel({ mode: 'route' }), 'Planiraj rutu');
   assert.equal(HikeMath.getActiveToolLabel({ markMode: true, pickCb: true }), 'Dodaj marker');
   assert.equal(HikeMath.getActiveToolLabel({ pickCb: true }), 'Odabir tačke');
   assert.equal(HikeMath.getActiveToolLabel({ calOn: true }), 'Kalibracija');
@@ -247,5 +247,66 @@ test('resolveRouteOrigin prefers GPS, falls back to distant map center, and reje
   assert.equal(tooClose.source, 'none');
   assert.equal(tooClose.origin, null);
 });
+
+test('shouldOfferRouteAlternatives enables 3 trails only for 2-point legs (A->B)', () => {
+  assert.equal(HikeMath.shouldOfferRouteAlternatives(0), false);
+  assert.equal(HikeMath.shouldOfferRouteAlternatives(1), false);
+  assert.equal(HikeMath.shouldOfferRouteAlternatives(2), true);
+  assert.equal(HikeMath.shouldOfferRouteAlternatives(3), false);
+  assert.equal(HikeMath.shouldOfferRouteAlternatives(5), false);
+});
+
+test('findBestRouteSnap magnetically snaps onto polyline segments and prioritizes grey alternatives', () => {
+  const selCand = {
+    kind: 'selected',
+    altIdx: 0,
+    points: [
+      { x: 0, y: 100, lat: 43.8, lng: 18.4 },
+      { x: 200, y: 100, lat: 43.8, lng: 18.5 }
+    ]
+  };
+  const altCand = {
+    kind: 'alt',
+    altIdx: 1,
+    points: [
+      { x: 0, y: 112, lat: 43.81, lng: 18.4 },
+      { x: 200, y: 112, lat: 43.81, lng: 18.5 }
+    ]
+  };
+
+  // Crosshair right between selected (y=100) and alternative (y=112), within 24px -> prefers alt
+  const hitAlt = HikeMath.findBestRouteSnap({ x: 100, y: 105 }, [selCand, altCand], 24);
+  assert.ok(hitAlt);
+  assert.equal(hitAlt.kind, 'alt');
+  assert.equal(hitAlt.altIdx, 1);
+  assert.ok(Math.abs(hitAlt.point.lat - 43.81) < 1e-6);
+  assert.ok(Math.abs(hitAlt.point.lng - 18.45) < 1e-6);
+
+  // Far from alternative, near selected trail -> snaps to selected
+  const hitSel = HikeMath.findBestRouteSnap({ x: 100, y: 85 }, [selCand, altCand], 20);
+  assert.ok(hitSel);
+  assert.equal(hitSel.kind, 'selected');
+  assert.ok(Math.abs(hitSel.point.lng - 18.45) < 1e-6);
+
+  // Too far from both -> null
+  assert.equal(HikeMath.findBestRouteSnap({ x: 100, y: 200 }, [selCand, altCand], 24), null);
+});
+
+test('buildRouteGpxXml builds valid escaped GPX 1.1 XML with optional elevation', () => {
+  const xml = HikeMath.buildRouteGpxXml(
+    'Trebević & Vidikovac <1>',
+    [
+      { lat: 43.845, lng: 18.43, alt: 764.4 },
+      { lat: 43.8208, lng: 18.4646, alt: null }
+    ],
+    'Planinarska staza'
+  );
+  assert.match(xml, /<gpx version="1\.1"/);
+  assert.match(xml, /<name>Trebević &amp; Vidikovac &lt;1&gt;<\/name>/);
+  assert.match(xml, /<desc>Planinarska staza<\/desc>/);
+  assert.match(xml, /<trkpt lat="43\.845000" lon="18\.430000"><ele>764<\/ele><\/trkpt>/);
+  assert.match(xml, /<trkpt lat="43\.820800" lon="18\.464600"><\/trkpt>/);
+});
+
 
 

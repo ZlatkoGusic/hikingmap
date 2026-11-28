@@ -143,7 +143,7 @@
       measure: 'Mjerenje',
       elev: 'Visina',
       radius: 'Radius',
-      route: 'Dionica A→B'
+      route: 'Planiraj rutu'
     };
     return (state.mode && map[state.mode]) || null;
   }
@@ -398,6 +398,109 @@
     return { origin: null, source: 'none' };
   }
 
+  /**
+   * Returns true only when planning a 2-point leg (A -> B) where comparing
+   * up to 3 alternative trails is helpful; 3+ waypoints switch to clean custom planning.
+   */
+  function shouldOfferRouteAlternatives(pointCount) {
+    return Number(pointCount) === 2;
+  }
+
+  /**
+   * Finds the closest magnetic snap point along candidate route polylines in screen space.
+   * Prefers non-selected alternative trails ('alt') over the active trail ('selected')
+   * when both are within thresholdPx.
+   */
+  function findBestRouteSnap(crossPt, candidates, thresholdPx) {
+    if (!crossPt || !Array.isArray(candidates) || !candidates.length) return null;
+    const limit = thresholdPx != null ? Number(thresholdPx) : 24;
+    const cx = Number(crossPt.x), cy = Number(crossPt.y);
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+
+    let bestAlt = null;
+    let bestSel = null;
+
+    for (const cand of candidates) {
+      if (!cand || !Array.isArray(cand.points) || cand.points.length === 0) continue;
+      const pts = cand.points;
+      let candBest = null;
+
+      if (pts.length === 1) {
+        const p = pts[0];
+        const d = Math.hypot(cx - p.x, cy - p.y);
+        if (d < limit) {
+          candBest = { distPx: d, point: { x: p.x, y: p.y, lat: p.lat, lng: p.lng } };
+        }
+      } else {
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i], b = pts[i + 1];
+          const dx = b.x - a.x, dy = b.y - a.y;
+          const lenSq = dx * dx + dy * dy;
+          let t = lenSq > 1e-6 ? ((cx - a.x) * dx + (cy - a.y) * dy) / lenSq : 0;
+          t = Math.max(0, Math.min(1, t));
+          const px = a.x + t * dx;
+          const py = a.y + t * dy;
+          const d = Math.hypot(cx - px, cy - py);
+          if (d < limit && (!candBest || d < candBest.distPx)) {
+            candBest = {
+              distPx: d,
+              point: {
+                x: px,
+                y: py,
+                lat: a.lat + t * (b.lat - a.lat),
+                lng: a.lng + t * (b.lng - a.lng)
+              }
+            };
+          }
+        }
+      }
+
+      if (!candBest) continue;
+      const hit = {
+        kind: cand.kind === 'alt' ? 'alt' : 'selected',
+        altIdx: cand.altIdx != null ? cand.altIdx : null,
+        distPx: candBest.distPx,
+        point: candBest.point
+      };
+      if (hit.kind === 'alt') {
+        if (!bestAlt || hit.distPx < bestAlt.distPx) bestAlt = hit;
+      } else {
+        if (!bestSel || hit.distPx < bestSel.distPx) bestSel = hit;
+      }
+    }
+
+    return bestAlt || bestSel || null;
+  }
+
+  /**
+   * Generates a valid GPX 1.1 XML string for a planned route track.
+   */
+  function buildRouteGpxXml(name, pts, desc) {
+    const escXml = s => String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+    const safePts = Array.isArray(pts) ? pts.filter(p => p && Number.isFinite(p.lat) && Number.isFinite(p.lng)) : [];
+    const trkpts = safePts.map(p =>
+      '      <trkpt lat="' + p.lat.toFixed(6) + '" lon="' + p.lng.toFixed(6) + '">' +
+      (p.alt != null && Number.isFinite(Number(p.alt)) ? '<ele>' + Math.round(Number(p.alt)) + '</ele>' : '') +
+      '</trkpt>'
+    ).join('\n');
+    const descTag = desc ? '    <desc>' + escXml(desc) + '</desc>\n' : '';
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<gpx version="1.1" creator="HikingMapa" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+      '  <trk>\n' +
+      '    <name>' + escXml(name || 'Planirana ruta') + '</name>\n' +
+      descTag +
+      '    <trkseg>\n' +
+      trkpts + (trkpts ? '\n' : '') +
+      '    </trkseg>\n' +
+      '  </trk>\n' +
+      '</gpx>';
+  }
+
   return {
     ROUTE_PROFILES,
     getRouteProfile,
@@ -415,6 +518,9 @@
     shouldHoldWakeLock,
     computeElevationProfile,
     stepGloveSearchNav,
-    resolveRouteOrigin
+    resolveRouteOrigin,
+    shouldOfferRouteAlternatives,
+    findBestRouteSnap,
+    buildRouteGpxXml
   };
 });
