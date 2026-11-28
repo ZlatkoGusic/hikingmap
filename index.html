@@ -3670,8 +3670,8 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) naviga
 startWatch();
 
 /* === HANDHELD BUTTON-DECK + FULLSCREEN TOUCH MODE CONTROLLER === */
-let gTouchMode = false;
-try { gTouchMode = localStorage.getItem('hike_touch') === '1'; } catch (e) {}
+let gTouchMode = true;
+try { gTouchMode = localStorage.getItem('hike_touch') !== '0'; } catch (e) {}
 ['dragging','touchZoom','doubleClickZoom','scrollWheelZoom','boxZoom','tapHold'].forEach(h => map[h] && map[h].disable());
 $('q').setAttribute('readonly', 'readonly'); $('q').setAttribute('inputmode', 'none');
 function gSetTouchMode(on, silent = false) {
