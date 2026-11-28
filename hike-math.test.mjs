@@ -189,33 +189,31 @@ test('computeElevationProfile filters invalid nulls and prevents squashed vertic
   assert.equal(HikeMath.computeElevationProfile([null, 500, undefined]), null);
 });
 
-test('stepGloveSearchNav navigates cleanly across quick categories, keypad, and search results', () => {
+test('stepGloveSearchNav prioritizes keypad first, then quick categories below, then results', () => {
   const opts = { catCount: 6, catCols: 3, kbdRows: 6, kbdCols: 8, srCount: 4 };
-  let st = { zone: 'cats', prevZone: 'cats', catIdx: 0, kr: 0, kc: 0, srIdx: 0 };
+  let st = { zone: 'kbd', prevZone: 'kbd', catIdx: 0, kr: 5, kc: 0, srIdx: 0 };
+
+  // Down from bottom row of keypad enters row 0 of quick categories (Vrhovi)
+  st = HikeMath.stepGloveSearchNav(st, 'down', opts);
+  assert.equal(st.zone, 'cats');
+  assert.equal(st.catIdx, 0);
 
   // Move right across row 0 of quick categories: Vrhovi -> Pl. dom -> Jezera
   st = HikeMath.stepGloveSearchNav(st, 'right', opts);
-  assert.equal(st.zone, 'cats');
   assert.equal(st.catIdx, 1);
   st = HikeMath.stepGloveSearchNav(st, 'right', opts);
   assert.equal(st.catIdx, 2);
 
-  // Down from row 0 to row 1 of quick categories, then down into keypad row 0
+  // Up from row 0 of quick categories returns to bottom row of keypad
+  const backToKbd = HikeMath.stepGloveSearchNav(st, 'up', opts);
+  assert.equal(backToKbd.zone, 'kbd');
+  assert.equal(backToKbd.kr, 5);
+
+  // Down from row 0 -> row 1 of quick categories -> down enters results list
   st = HikeMath.stepGloveSearchNav(st, 'down', opts);
   assert.equal(st.zone, 'cats');
   assert.equal(st.catIdx, 5);
   st = HikeMath.stepGloveSearchNav(st, 'down', opts);
-  assert.equal(st.zone, 'kbd');
-  assert.equal(st.kr, 0);
-
-  // Up from keypad row 0 returns to bottom row of quick categories
-  st = HikeMath.stepGloveSearchNav(st, 'up', opts);
-  assert.equal(st.zone, 'cats');
-  assert.ok(st.catIdx >= 3 && st.catIdx <= 5);
-
-  // Up from row 0 of quick categories jumps straight to results list
-  st = { ...st, zone: 'cats', catIdx: 0 };
-  st = HikeMath.stepGloveSearchNav(st, 'up', opts);
   assert.equal(st.zone, 'sr');
   assert.equal(st.prevZone, 'cats');
   assert.equal(st.srIdx, 0);
@@ -229,4 +227,25 @@ test('stepGloveSearchNav navigates cleanly across quick categories, keypad, and 
   const closeStep = HikeMath.stepGloveSearchNav(st, 'back', opts);
   assert.equal(closeStep.action, 'close');
 });
+
+test('resolveRouteOrigin prefers GPS, falls back to distant map center, and rejects zero-distance start', () => {
+  const target = { lat: 43.8208, lng: 18.4646 };
+  const gps = { lat: 43.8563, lng: 18.4131 };
+
+  // GPS available -> uses GPS
+  const fromGps = HikeMath.resolveRouteOrigin(gps, target, target, 30);
+  assert.equal(fromGps.source, 'gps');
+  assert.deepEqual(fromGps.origin, gps);
+
+  // No GPS, map center is far from marker -> uses map center
+  const fromMap = HikeMath.resolveRouteOrigin(null, gps, target, 30);
+  assert.equal(fromMap.source, 'map');
+  assert.deepEqual(fromMap.origin, gps);
+
+  // No GPS, map center is right on top of the marker -> returns none
+  const tooClose = HikeMath.resolveRouteOrigin(null, { lat: 43.82081, lng: 18.46461 }, target, 30);
+  assert.equal(tooClose.source, 'none');
+  assert.equal(tooClose.origin, null);
+});
+
 

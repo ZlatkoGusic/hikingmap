@@ -278,7 +278,7 @@
 
   /**
    * Pure 3-zone D-pad navigation state machine for Glove Mode search:
-   * zones = 'cats' (quick category chips) -> 'kbd' (on-screen keypad) -> 'sr' (results list).
+   * vertical order = 'kbd' (typing place, top priority) -> 'cats' (quick categories below) -> 'sr' (results list).
    */
   function stepGloveSearchNav(state, key, opts) {
     const catCount = Math.max(1, Number(opts && opts.catCount) || 6);
@@ -287,8 +287,8 @@
     const kbdCols = Math.max(1, Number(opts && opts.kbdCols) || 8);
     const srCount = Math.max(0, Number(opts && opts.srCount) || 0);
 
-    let zone = (state && state.zone) || 'cats';
-    let prevZone = (state && state.prevZone) === 'kbd' ? 'kbd' : 'cats';
+    let zone = (state && state.zone) || 'kbd';
+    let prevZone = (state && state.prevZone) === 'cats' ? 'cats' : 'kbd';
     let catIdx = Math.max(0, Math.min(catCount - 1, Number(state && state.catIdx) || 0));
     let kr = Math.max(0, Math.min(kbdRows - 1, Number(state && state.kr) || 0));
     let kc = Math.max(0, Math.min(kbdCols - 1, Number(state && state.kc) || 0));
@@ -301,61 +301,59 @@
       return { action: 'close', zone, prevZone, catIdx, kr, kc, srIdx };
     }
 
+    if (zone === 'kbd') {
+      if (key === 'left') {
+        kc = (kc + kbdCols - 1) % kbdCols;
+      } else if (key === 'right') {
+        kc = (kc + 1) % kbdCols;
+      } else if (key === 'down') {
+        if (kr < kbdRows - 1) {
+          kr += 1;
+        } else {
+          zone = 'cats';
+          catIdx = Math.min(catCount - 1, Math.floor((kc * catCols) / kbdCols));
+        }
+      } else if (key === 'up') {
+        if (kr > 0) {
+          kr -= 1;
+        } else if (srCount > 0) {
+          prevZone = 'kbd';
+          zone = 'sr';
+          srIdx = 0;
+        } else {
+          const lastRowStart = Math.floor((catCount - 1) / catCols) * catCols;
+          const col = Math.min(catCols - 1, Math.floor((kc * catCols) / kbdCols));
+          zone = 'cats';
+          catIdx = Math.min(catCount - 1, lastRowStart + col);
+        }
+      }
+      return { action: 'move', zone, prevZone, catIdx, kr, kc, srIdx };
+    }
+
     if (zone === 'cats') {
       if (key === 'left') {
         catIdx = (catIdx - 1 + catCount) % catCount;
       } else if (key === 'right') {
         catIdx = (catIdx + 1) % catCount;
-      } else if (key === 'down') {
-        if (catIdx + catCols < catCount) {
-          catIdx += catCols;
-        } else {
-          zone = 'kbd';
-          kr = 0;
-          kc = Math.min(kbdCols - 1, Math.floor(((catIdx % catCols) * kbdCols) / catCols));
-        }
       } else if (key === 'up') {
         if (catIdx - catCols >= 0) {
           catIdx -= catCols;
+        } else {
+          zone = 'kbd';
+          kr = kbdRows - 1;
+          kc = Math.min(kbdCols - 1, Math.floor(((catIdx % catCols) * kbdCols) / catCols));
+        }
+      } else if (key === 'down') {
+        if (catIdx + catCols < catCount) {
+          catIdx += catCols;
         } else if (srCount > 0) {
           prevZone = 'cats';
           zone = 'sr';
           srIdx = 0;
         } else {
           zone = 'kbd';
-          kr = kbdRows - 1;
+          kr = 0;
           kc = Math.min(kbdCols - 1, Math.floor(((catIdx % catCols) * kbdCols) / catCols));
-        }
-      }
-      return { action: 'move', zone, prevZone, catIdx, kr, kc, srIdx };
-    }
-
-    if (zone === 'kbd') {
-      if (key === 'left') {
-        kc = (kc + kbdCols - 1) % kbdCols;
-      } else if (key === 'right') {
-        kc = (kc + 1) % kbdCols;
-      } else if (key === 'up') {
-        if (kr === 0) {
-          const lastRowStart = Math.floor((catCount - 1) / catCols) * catCols;
-          const col = Math.min(catCols - 1, Math.floor((kc * catCols) / kbdCols));
-          zone = 'cats';
-          catIdx = Math.min(catCount - 1, lastRowStart + col);
-        } else {
-          kr -= 1;
-        }
-      } else if (key === 'down') {
-        if (kr === kbdRows - 1) {
-          if (srCount > 0) {
-            prevZone = 'kbd';
-            zone = 'sr';
-            srIdx = 0;
-          } else {
-            zone = 'cats';
-            catIdx = Math.min(catCount - 1, Math.floor((kc * catCols) / kbdCols));
-          }
-        } else {
-          kr += 1;
         }
       }
       return { action: 'move', zone, prevZone, catIdx, kr, kc, srIdx };
@@ -383,6 +381,23 @@
     return { action: 'move', zone, prevZone, catIdx, kr, kc, srIdx };
   }
 
+  /**
+   * Resolves the starting point when building a route to a target marker.
+   * Prefers live GPS fix; falls back to map center only if >= minDistM away from target.
+   */
+  function resolveRouteOrigin(me, mapCenter, target, minDistM) {
+    const threshold = minDistM != null ? Number(minDistM) : 30;
+    const valid = p =>
+      p && typeof p.lat === 'number' && typeof p.lng === 'number' && Number.isFinite(p.lat) && Number.isFinite(p.lng);
+    if (!valid(target)) return { origin: null, source: 'none' };
+    if (valid(me)) return { origin: { lat: me.lat, lng: me.lng }, source: 'gps' };
+    if (valid(mapCenter)) {
+      const d = buildDirectSegment(mapCenter, target, 'trail').d;
+      if (d >= threshold) return { origin: { lat: mapCenter.lat, lng: mapCenter.lng }, source: 'map' };
+    }
+    return { origin: null, source: 'none' };
+  }
+
   return {
     ROUTE_PROFILES,
     getRouteProfile,
@@ -399,6 +414,7 @@
     buildDirectSegment,
     shouldHoldWakeLock,
     computeElevationProfile,
-    stepGloveSearchNav
+    stepGloveSearchNav,
+    resolveRouteOrigin
   };
 });

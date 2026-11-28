@@ -1053,6 +1053,14 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   #gScreen #ip button { margin-top: 6px; padding: 6px 8px; font-size: 11px; border-radius: 2px !important; }
   #gScreen #ip .big { color: #9ad67f; font-weight: 700; }
+  .mkCardAct { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 8px; }
+  .mkCardAct button {
+    margin: 0 !important; padding: 7px 5px !important; width: 100%;
+    font: 700 11px/1.15 system-ui !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .mkCardAct button.mkRoute { background: #26402e !important; border: 1px solid #7fb069 !important; color: #eef7ea !important; }
+  .mkCardAct button.mkDir { background: #23313d !important; border: 1px solid #557a99 !important; color: #e2effa !important; }
+  .mkCardAct button.gFocus { background: #e8ece9 !important; color: #111314 !important; border-color: #fff !important; }
 
   #gScreen #sb {
     left: auto !important; right: 0 !important; top: 8px !important;
@@ -1088,7 +1096,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
   #gScreen #sb { bottom: 44px !important; display: none; flex-direction: column; padding: 7px 8px !important; max-height: none !important; overflow: hidden !important; }
   #gScreen #sb.g-open { display: flex !important; }
   #gScreen #sb input { pointer-events: none !important; font: 700 12.5px/1.2 ui-monospace, Menlo, monospace !important; letter-spacing: .03em; padding: 6px 8px !important; }
-  #gKbd { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; margin: 4px 0 3px; }
+  #gScreen #sb.kbd-active input { border-color: #9ad67f !important; box-shadow: inset 0 0 0 1px rgba(154,214,127,.35); }
+  #gKbd { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; margin: 5px 0 4px; }
   #gKbd.folded { display: none !important; }
   #gKbd i {
     font-style: normal; display: grid; place-items: center; height: 23px;
@@ -1449,7 +1458,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   <div class="gCalTouch"><button onclick="setHdgOff(hdgOff-5,true)">−5°</button><button onclick="setHdgOff(hdgOff-1,true)">−1°</button><button onclick="setHdgOff(hdgOff+1,true)">+1°</button><button onclick="setHdgOff(hdgOff+5,true)">+5°</button><button onclick="calReset()">0°</button><button class="ok" onclick="calToggle(false);gUpdateCross();gTickHud()">✓ Gotovo</button></div>
   <div id="gCalKeys"><span>◄ ► Pomjeri 1°</span><span>OK Gotovo · NAZAD</span></div>
 </div>
-<div class="card" id="sb"><div class="row"><input id="q" type="search" placeholder="Upiši mjesto, vrh, dom, jezero ili lat,lng" enterkeyhint="search" autocomplete="off" autocapitalize="off"><button class="x" onclick="gCloseSearch()">✕</button></div><div id="gQuickCats" aria-label="Brzi prijedlozi"><button data-term="vrh" onclick="gQuickSearch('vrh')">🏔 Vrhovi</button><button data-term="planinarski dom" onclick="gQuickSearch('planinarski dom')">🏠 Pl. dom</button><button data-term="jezero" onclick="gQuickSearch('jezero')">🏞 Jezera</button><button data-term="izvor" onclick="gQuickSearch('izvor')">💧 Izvori</button><button data-term="parking" onclick="gQuickSearch('parking')">🅿 Parking</button><button data-term="__marks__" onclick="gQuickSearch('__marks__')">📍 Markeri</button></div><div id="gKbd" aria-label="Tastatura"></div><div id="gSbHint" aria-hidden="true"></div><div id="sr"></div></div>
+<div class="card" id="sb"><div class="row"><input id="q" type="search" placeholder="Upiši mjesto, vrh, dom, jezero ili lat,lng" enterkeyhint="search" autocomplete="off" autocapitalize="off"><button class="x" onclick="gCloseSearch()">✕</button></div><div id="gKbd" aria-label="Tastatura"></div><div id="gQuickCats" aria-label="Brzi prijedlozi"><button data-term="vrh" onclick="gQuickSearch('vrh')">🏔 Vrhovi</button><button data-term="planinarski dom" onclick="gQuickSearch('planinarski dom')">🏠 Pl. dom</button><button data-term="jezero" onclick="gQuickSearch('jezero')">🏞 Jezera</button><button data-term="izvor" onclick="gQuickSearch('izvor')">💧 Izvori</button><button data-term="parking" onclick="gQuickSearch('parking')">🅿 Parking</button><button data-term="__marks__" onclick="gQuickSearch('__marks__')">📍 Markeri</button></div><div id="gSbHint" aria-hidden="true"></div><div id="sr"></div></div>
 <div class="card" id="calPill" onclick="calToggle(true)" title="Status poravnanja kompasa"><span class="dot"></span><span id="calPillT">Nije poravnato</span></div>
 <div class="card" id="sheet"></div>
 <div class="card" id="ip"><button class="x" onclick="info.innerHTML='';prof.style.display='none';$('ip').classList.remove('route-dock');gSyncTouchBar()">✕</button><div id="info"></div><canvas id="prof"></canvas></div>
@@ -1736,7 +1745,7 @@ function setMode(m) {
   if (typeof syncWakeLock === 'function') syncWakeLock();
   info.textContent = mode ? ({ measure: 'Označi tačke za mjerenje putanje.', bearing: me ? 'Označi tačku – azimut od tvoje lokacije.' : 'Označi početnu tačku, pa odredište.', radius: 'Označi centar, pa drugu tačku.', elev: 'Označi tačku za nadmorsku visinu (treba internet).', route: 'Označi A, pa B (' + HikeMath.getRouteProfile(rtProfVal).label + ' · offline: zračna linija).' })[mode] : 'Alat isključen.';
 }
-function resetTools() { tools.clearLayers(); rPts = []; rSegs = []; mPts = []; mLine = rCenter = bStart = null; if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null; prof.style.display = 'none'; token++; }
+function resetTools() { tools.clearLayers(); rPts = []; rSegs = []; mPts = []; mLine = rCenter = bStart = null; routeDestName = ''; if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null; prof.style.display = 'none'; token++; }
 function clearDrawings() { resetTools(); trk.clearLayers(); curTrack = null; if (typeof gSnapTrk !== 'undefined') gSnapTrk = null; info.textContent = 'Obrisano.'; }
 map.on('click', async e => {
   if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
@@ -2799,7 +2808,7 @@ new MutationObserver(() => {
 }).observe(info, { childList: true, subtree: true, characterData: true });
 
 /* ---------- Dionica A→B po stazi / pješke / autu (do 3 alternative + realno vrijeme) ---------- */
-let rtProfVal = 'trail';
+let rtProfVal = 'trail', routeDestName = '';
 try { const sp = localStorage.getItem('hike_rtProf'); if (['trail', 'foot', 'car'].includes(sp)) rtProfVal = sp; } catch (e) {}
 function rtProfNext(recalc = false) {
   const list = HikeMath.ROUTE_PROFILES;
@@ -2975,8 +2984,9 @@ async function routeInfo() {
   const actBtns = '<div class="rtAct"><button class="rtGo" onclick="navFollowRoute()">▶ Prati</button><button class="gray" id="bRtSave" onclick="routeSave()">Spremi</button><button class="gray" onclick="rtProfNext(true)">' + pi.icon + ' ' + pi.short + ' ↻</button></div>';
   const hasDirect = rSegs.some(s => s.direct);
   const foot = '<div class="rtFoot"><span>' + (gTouchMode ? 'Dodirni opciju · Prati ili Spremi' : '◀▶ Izbor · OK Potvrdi') + '</span><span id="rtFootMsg">NAZAD Mapa / A-B</span></div>';
+  const destTag = routeDestName ? '→ ' + esc(routeDestName) + ' · ' : '';
   const renderDock = (statsHtml) => '<div class="rtDock">' +
-    '<div class="rtHd"><span class="rtDist">' + pi.icon + ' ' + fmtD(d) + '</span><span class="rtMeta">' + (hasDirect ? 'OFFLINE · ZRAČNO · ' : alts ? 'OPCIJA ' + (selIdx + 1) + '/' + alts.length + ' · ' : '') + brg(bearing(a, b)) + '</span></div>' +
+    '<div class="rtHd"><span class="rtDist">' + pi.icon + ' ' + fmtD(d) + '</span><span class="rtMeta">' + destTag + (hasDirect ? 'OFFLINE · ' : alts ? (selIdx + 1) + '/' + alts.length + ' · ' : '') + brg(bearing(a, b)) + '</span></div>' +
     '<div class="rtStats">' + statsHtml + '</div>' +
     altBtns + actBtns + foot + '</div>';
   const my = ++token;
@@ -3006,7 +3016,9 @@ async function routeInfo() {
 }
 async function routeSave() {
   const pf = (rSegs[0] && rSegs[0].prof) || rtProfVal, pi = HikeMath.getRouteProfile(pf);
-  const nm = pi.short + ' ' + new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const nm = routeDestName
+    ? pi.short + ' → ' + routeDestName
+    : pi.short + ' ' + new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const t = { id: 'trk' + Date.now(), name: nm, pts: rSegs.flatMap(s => s.pts), date: Date.now(), prof: pf, estMs: routeEstMs || null };
   await dbSet('tracks', t.id, t); trackCache[t.id] = t;
   const fm = $('rtFootMsg');
@@ -3085,7 +3097,34 @@ async function markSave() { const d = mkDraft, c = $('mkC').value, m = { id: d.i
 function markInfo(id) { const m = MK.find(x => x.id === id); if (!m) return; const r = me || map.getCenter();
   info.innerHTML = '<b class="big">' + mkIc(m.cat) + esc(m.name) + '</b><br>' + catOf(m.cat).n + (m.alt != null ? ' · ' + Math.round(m.alt) + ' m' : '') + '<br>' + fmtLL(m) + (m.note ? '<br>' + esc(m.note) : '') +
     '<br>' + (me ? 'Od tebe' : 'Od centra mape') + ': ' + fmtD(dist(r, m)) + ' · ' + brg(bearing(r, m)) +
-    '<br><button onclick="navMark(\'' + id + '\')">Vrati me do</button><button class="gray" onclick="markEdit(\'' + id + '\')">Uredi</button><button class="red" onclick="markDel(\'' + id + '\')">Obriši</button>'; }
+    '<div class="mkCardAct">' +
+      '<button class="mkRoute" onclick="routeToMark(\'' + id + '\')">🥾 Ruta do ovdje</button>' +
+      '<button class="mkDir" onclick="navMark(\'' + id + '\')">🧭 Pravac</button>' +
+      '<button class="gray" onclick="markEdit(\'' + id + '\')">Uredi</button>' +
+      '<button class="red" onclick="markDel(\'' + id + '\')">Obriši</button>' +
+    '</div>'; }
+async function routeToMark(id) {
+  const m = MK.find(x => x.id === id); if (!m || busy) return;
+  const origRes = HikeMath.resolveRouteOrigin(me, map.getCenter(), m, 30);
+  if (!origRes.origin) {
+    startWatch();
+    sheet(); closeSearch();
+    if (typeof gMenuClose === 'function') gMenuClose();
+    info.innerHTML = '<b class="big">🥾 Ruta → ' + esc(m.name) + '</b><br>Čekam tvoju GPS lokaciju (ili pomjeri kartu na polazište pa pokušaj opet).' +
+      '<div class="mkCardAct">' +
+        '<button class="mkRoute" onclick="routeToMark(\'' + id + '\')">↻ Pokušaj opet</button>' +
+        '<button class="mkDir" onclick="navMark(\'' + id + '\')">🧭 Pravac (zračno)</button>' +
+      '</div>';
+    return;
+  }
+  sheet(); closeSearch();
+  if (typeof gMenuClose === 'function') gMenuClose();
+  setMode('route');
+  routeDestName = m.name;
+  locLock = false; gSnapMk = null; gSnapTrk = null;
+  await routeAdd(L.latLng(origRes.origin.lat, origRes.origin.lng));
+  await routeAdd(L.latLng(m.lat, m.lng));
+}
 const markEdit = id => markForm({ ...MK.find(x => x.id === id) });
 function markDel(id) {
   const m = MK.find(x => x.id === id); if (!m) return;
@@ -3098,7 +3137,8 @@ function markList() { const r = refPt(), a = MK.map(m => ({ m, d: dist(r, m) }))
     '<div class="mkRow"><div class="mkTop"><span class="mkName">' + mkIc(m.cat) + esc(m.name) + '</span><span class="mkMeta">' + fmtD(d) + '</span></div>' +
     '<div class="mkMeta">' + catOf(m.cat).n + (m.alt != null ? ' · ' + Math.round(m.alt) + ' m' : '') + ' · ' + brg(bearing(r, m)) + '</div>' +
     '<div class="mkAct"><button onclick="gReturnMenu=null;sheet();locLock=false;gViewAtCross(L.latLng(' + m.lat + ',' + m.lng + '),Math.max(map.getZoom(),15));markInfo(\'' + m.id + '\')">Idi</button>' +
-    '<button class="gray" onclick="gReturnMenu=null;navMark(\'' + m.id + '\')">Prati</button>' +
+    '<button onclick="gReturnMenu=null;routeToMark(\'' + m.id + '\')">Ruta</button>' +
+    '<button class="gray" onclick="gReturnMenu=null;navMark(\'' + m.id + '\')">Pravac</button>' +
     '<button class="red" onclick="markDel(\'' + m.id + '\')">Obriši</button></div></div>').join('') +
     '<div class="row" style="margin-top:8px"><button class="gray" onclick="exportMarks()">Izvezi GPX</button></div>' : '<p style="color:#96a09b">Nema spremljenih markera.</p>')); }
 const markListRefresh = () => { if ($('sheet').style.display === 'block' && $('sheet').textContent.includes('MARKERI (')) markList(); };
@@ -3206,10 +3246,11 @@ function navFollowRoute() {
   const pts = rSegs.flatMap(s => s.pts);
   const pf = (rSegs[0] && rSegs[0].prof) || rtProfVal;
   const estMs = routeEstMs || null;
+  const name = routeDestName || 'Dionica A→B';
   resetTools();
   mode = null;
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').classList.remove('route-dock');
-  navFollow({ name: 'Dionica A→B', pts, prof: pf, estMs });
+  navFollow({ name, pts, prof: pf, estMs });
   gUpdateCross(); gTickHud();
 }
 function navTo(ll, name) {
@@ -3389,7 +3430,7 @@ function gSetTouchMode(on, silent = false) {
 map.on('dragstart', () => { if (gTouchMode) { locLock = false; gTickHud(); } });
 
 let gStack = [], gIdx = 0, gLayIdx = 0, gSheetIdx = 0, gObjPick = false, gDispMode = 0, gSosHintUntil = 0, gNavExitUntil = 0, gTrkClearUntil = 0, gRotHintUntil = 0, gSnapMk = null, gSnapTrk = null, gSnapRtIdx = null, gSnapCool = 0, gReturnMenu = null;
-let gKbdOn = false, gSearchZone = 'cats', gSearchPrevZone = 'cats', gCatIdx = 0, gActiveQuickCat = '', gKr = 0, gKc = 0, gMkKbdOn = false, gMkKr = 0, gMkKc = 0;
+let gKbdOn = true, gSearchZone = 'kbd', gSearchPrevZone = 'kbd', gCatIdx = 0, gActiveQuickCat = '', gKr = 0, gKc = 0, gMkKbdOn = false, gMkKr = 0, gMkKc = 0;
 let gRadOn = false, gRadStr = '500', gRadR = 4, gRadC = 0;
 const gRadRows = [
   ['1','2','3'],
@@ -3524,14 +3565,15 @@ function gSearchRenderFocus() {
     b.classList.toggle('catOn', !!gActiveQuickCat && b.dataset.term === gActiveQuickCat);
   });
   gKbdOn = !gTouchMode && gSearchZone === 'kbd';
+  $('sb').classList.toggle('kbd-active', gKbdOn);
   const kbd = $('gKbd');
   if (kbd) kbd.classList.toggle('folded', !gTouchMode && gSearchZone === 'sr');
   gKbdRender();
   const hint = $('gSbHint');
   if (hint && !gTouchMode) {
-    if (gSearchZone === 'cats') hint.innerHTML = '<span>D-pad Kategorija · OK Traži</span><span>▼ Tast.</span>';
-    else if (gSearchZone === 'kbd') hint.innerHTML = '<span>D-pad Slovo · OK Unesi</span><span>▲ Kat. · ▼ Rez.</span>';
-    else hint.innerHTML = '<span>▲▼ Izaberi · OK Idi</span><span>NAZAD Kat./Tast.</span>';
+    if (gSearchZone === 'kbd') hint.innerHTML = '<span>Upiši mjesto · OK Slovo</span><span>▼ Vrh/Dom/Jez.</span>';
+    else if (gSearchZone === 'cats') hint.innerHTML = '<span>D-pad Kategorija · OK Traži</span><span>▲ Tast. · ▼ Rez.</span>';
+    else hint.innerHTML = '<span>▲▼ Izaberi · OK Idi</span><span>NAZAD Nazad</span>';
   }
   if (!gTouchMode && gSearchZone === 'sr') {
     gSheetHighlight(0);
@@ -3570,8 +3612,8 @@ function gOpenSearch() {
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   const sb = $('sb');
   sb.style.display = 'flex'; sb.classList.add('g-open');
-  gSearchZone = gTouchMode ? 'sr' : 'cats';
-  gSearchPrevZone = 'cats';
+  gSearchZone = gTouchMode ? 'sr' : 'kbd';
+  gSearchPrevZone = 'kbd';
   gCatIdx = 0; gKr = 0; gKc = 0; gSheetIdx = 0; gActiveQuickCat = '';
   if ($('q').value.trim().length < 2) renderQuickSuggest();
   gSearchRenderFocus();
