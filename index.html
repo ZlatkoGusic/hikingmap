@@ -1165,27 +1165,27 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
   /* Compact bottom dock for A→B route (3 trails + visible actions + clear map) */
   #gScreen #ip.route-dock {
-    left: 0 !important; right: 0 !important; top: auto !important; bottom: 44px !important;
-    width: auto !important; max-width: none !important; max-height: 58% !important;
+    left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important;
+    width: auto !important; max-width: none !important; max-height: 54% !important;
     border-left: 0 !important; border-right: 0 !important; border-bottom: 0 !important;
     border-top: 2px solid #f0622b !important;
-    padding: 7px 9px 8px !important;
+    padding: 6px 8px 6px !important;
     background: rgba(14, 16, 17, .96) !important;
     box-shadow: 0 -6px 22px rgba(0,0,0,.68) !important;
   }
   #gScreen #ip.route-dock::before { display: none !important; }
   #gScreen #ip.route-dock .x { display: none !important; }
-  #gScreen #ip.route-dock #prof { height: 82px !important; margin-top: 6px !important; border-radius: 3px; }
-  .rtDock { display: flex; flex-direction: column; gap: 6px; }
+  #gScreen #ip.route-dock #prof { height: 68px !important; margin-top: 4px !important; border-radius: 3px; }
+  .rtDock { display: flex; flex-direction: column; gap: 4px; }
   .rtHd { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-  .rtHd .rtDist { flex: none; white-space: nowrap; font: 700 14.5px/1.1 ui-monospace, Menlo, monospace; color: #f6f8f7; }
+  .rtHd .rtDist { flex: none; white-space: nowrap; font: 700 14px/1.1 ui-monospace, Menlo, monospace; color: #f6f8f7; }
   .rtHd .rtMeta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font: 600 10.5px/1.1 ui-monospace, Menlo, monospace; color: #9aa49e; }
-  .rtStats { display: flex; flex-wrap: wrap; gap: 8px; font: 600 10.5px/1.2 ui-monospace, Menlo, monospace; color: #cfd6d2; }
+  .rtStats { display: flex; flex-wrap: wrap; gap: 8px; font: 600 10.5px/1.15 ui-monospace, Menlo, monospace; color: #cfd6d2; }
   .rtStats b { color: #fff; }
   .rtAlts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
   .rtAlts.c2 { grid-template-columns: repeat(2, 1fr); }
   .rtAlts button {
-    margin: 0 !important; padding: 6px 4px !important;
+    margin: 0 !important; padding: 5px 4px !important;
     display: flex; flex-direction: column; align-items: center; gap: 2px;
     background: #202427 !important; color: #b7c1bc !important;
     border: 1px solid #383e42 !important; border-radius: 0 !important;
@@ -1200,7 +1200,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .rtAlts button.gFocus { outline: 2px solid #e6eae7 !important; outline-offset: -1px; background: #4a3022 !important; color: #fff !important; }
   .rtAct { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 5px; }
   .rtAct button {
-    margin: 0 !important; padding: 8px 6px !important;
+    margin: 0 !important; padding: 7px 5px !important;
     border-radius: 0 !important; font: 700 11.5px/1 system-ui !important;
     border: 1px solid #3c4245 !important;
   }
@@ -1402,7 +1402,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   body.g-touch #gMenu.cross-menu #gMenuList { touch-action: none !important; }
   body.g-touch #gStatus { bottom: calc(62px + var(--safe-b)) !important; }
   body.g-touch #gStatus.has-exit .stExit { display: inline-flex !important; }
-  body.g-touch #gScreen #ip.route-dock { bottom: calc(62px + var(--safe-b)) !important; }
+  body.g-touch #gScreen #ip.route-dock { bottom: calc(56px + var(--safe-b)) !important; }
 
   /* OLED Battery Saver Overlay during active recording */
   #gOled {
@@ -2885,8 +2885,9 @@ function routeFitMap() {
     });
   });
   if (ll.length < 2) return;
-  const dockH = Math.min(Math.round(map.getSize().y * 0.46), 255);
-  map.fitBounds(L.latLngBounds(ll), { paddingTopLeft: [28, 28], paddingBottomRight: [28, dockH + 54], animate: true });
+  const ipRect = $('ip') ? $('ip').getBoundingClientRect().height : 0;
+  const dockH = Math.min(Math.round(map.getSize().y * 0.52), ipRect > 40 ? Math.round(ipRect) : 210);
+  map.fitBounds(L.latLngBounds(ll), { paddingTopLeft: [24, 24], paddingBottomRight: [24, dockH + (gTouchMode ? 62 : 14)], animate: true });
 }
 function routePickAlt(idx) {
   const seg = rSegs[rSegs.length - 1];
@@ -3256,7 +3257,9 @@ function navFollowRoute() {
 function navTo(ll, name) {
   navStop(); sheet(); closeSearch();
   if (typeof gMenuClose === 'function') gMenuClose();
+  if (mode) { resetTools(); mode = null; }
   startWatch();
+  if (!mapRot) setMapRot(true);
   info.innerHTML = ''; prof.style.display = 'none';
   $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   gSnapMk = null; gSnapTrk = null;
