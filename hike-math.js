@@ -276,6 +276,113 @@
     return { values, min, max, maxIdx, yMin, yMid, yMax, ySpan, points };
   }
 
+  /**
+   * Pure 3-zone D-pad navigation state machine for Glove Mode search:
+   * zones = 'cats' (quick category chips) -> 'kbd' (on-screen keypad) -> 'sr' (results list).
+   */
+  function stepGloveSearchNav(state, key, opts) {
+    const catCount = Math.max(1, Number(opts && opts.catCount) || 6);
+    const catCols = Math.max(1, Number(opts && opts.catCols) || 3);
+    const kbdRows = Math.max(1, Number(opts && opts.kbdRows) || 6);
+    const kbdCols = Math.max(1, Number(opts && opts.kbdCols) || 8);
+    const srCount = Math.max(0, Number(opts && opts.srCount) || 0);
+
+    let zone = (state && state.zone) || 'cats';
+    let prevZone = (state && state.prevZone) === 'kbd' ? 'kbd' : 'cats';
+    let catIdx = Math.max(0, Math.min(catCount - 1, Number(state && state.catIdx) || 0));
+    let kr = Math.max(0, Math.min(kbdRows - 1, Number(state && state.kr) || 0));
+    let kc = Math.max(0, Math.min(kbdCols - 1, Number(state && state.kc) || 0));
+    let srIdx = srCount > 0 ? Math.max(0, Math.min(srCount - 1, Number(state && state.srIdx) || 0)) : 0;
+
+    if (key === 'back') {
+      if (zone === 'sr') {
+        return { action: 'move', zone: prevZone, prevZone, catIdx, kr, kc, srIdx: 0 };
+      }
+      return { action: 'close', zone, prevZone, catIdx, kr, kc, srIdx };
+    }
+
+    if (zone === 'cats') {
+      if (key === 'left') {
+        catIdx = (catIdx - 1 + catCount) % catCount;
+      } else if (key === 'right') {
+        catIdx = (catIdx + 1) % catCount;
+      } else if (key === 'down') {
+        if (catIdx + catCols < catCount) {
+          catIdx += catCols;
+        } else {
+          zone = 'kbd';
+          kr = 0;
+          kc = Math.min(kbdCols - 1, Math.floor(((catIdx % catCols) * kbdCols) / catCols));
+        }
+      } else if (key === 'up') {
+        if (catIdx - catCols >= 0) {
+          catIdx -= catCols;
+        } else if (srCount > 0) {
+          prevZone = 'cats';
+          zone = 'sr';
+          srIdx = 0;
+        } else {
+          zone = 'kbd';
+          kr = kbdRows - 1;
+          kc = Math.min(kbdCols - 1, Math.floor(((catIdx % catCols) * kbdCols) / catCols));
+        }
+      }
+      return { action: 'move', zone, prevZone, catIdx, kr, kc, srIdx };
+    }
+
+    if (zone === 'kbd') {
+      if (key === 'left') {
+        kc = (kc + kbdCols - 1) % kbdCols;
+      } else if (key === 'right') {
+        kc = (kc + 1) % kbdCols;
+      } else if (key === 'up') {
+        if (kr === 0) {
+          const lastRowStart = Math.floor((catCount - 1) / catCols) * catCols;
+          const col = Math.min(catCols - 1, Math.floor((kc * catCols) / kbdCols));
+          zone = 'cats';
+          catIdx = Math.min(catCount - 1, lastRowStart + col);
+        } else {
+          kr -= 1;
+        }
+      } else if (key === 'down') {
+        if (kr === kbdRows - 1) {
+          if (srCount > 0) {
+            prevZone = 'kbd';
+            zone = 'sr';
+            srIdx = 0;
+          } else {
+            zone = 'cats';
+            catIdx = Math.min(catCount - 1, Math.floor((kc * catCols) / kbdCols));
+          }
+        } else {
+          kr += 1;
+        }
+      }
+      return { action: 'move', zone, prevZone, catIdx, kr, kc, srIdx };
+    }
+
+    // zone === 'sr'
+    if (srCount === 0) {
+      return { action: 'move', zone: prevZone, prevZone, catIdx, kr, kc, srIdx: 0 };
+    }
+    if (key === 'up') {
+      if (srIdx <= 0) {
+        zone = prevZone;
+        srIdx = 0;
+      } else {
+        srIdx -= 1;
+      }
+    } else if (key === 'down') {
+      if (srIdx >= srCount - 1) {
+        zone = prevZone;
+        srIdx = 0;
+      } else {
+        srIdx += 1;
+      }
+    }
+    return { action: 'move', zone, prevZone, catIdx, kr, kc, srIdx };
+  }
+
   return {
     ROUTE_PROFILES,
     getRouteProfile,
@@ -291,6 +398,7 @@
     resolveMenuSlideRelease,
     buildDirectSegment,
     shouldHoldWakeLock,
-    computeElevationProfile
+    computeElevationProfile,
+    stepGloveSearchNav
   };
 });

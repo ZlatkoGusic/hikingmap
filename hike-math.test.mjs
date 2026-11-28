@@ -188,3 +188,45 @@ test('computeElevationProfile filters invalid nulls and prevents squashed vertic
   // Fewer than 2 valid samples returns null safely
   assert.equal(HikeMath.computeElevationProfile([null, 500, undefined]), null);
 });
+
+test('stepGloveSearchNav navigates cleanly across quick categories, keypad, and search results', () => {
+  const opts = { catCount: 6, catCols: 3, kbdRows: 6, kbdCols: 8, srCount: 4 };
+  let st = { zone: 'cats', prevZone: 'cats', catIdx: 0, kr: 0, kc: 0, srIdx: 0 };
+
+  // Move right across row 0 of quick categories: Vrhovi -> Pl. dom -> Jezera
+  st = HikeMath.stepGloveSearchNav(st, 'right', opts);
+  assert.equal(st.zone, 'cats');
+  assert.equal(st.catIdx, 1);
+  st = HikeMath.stepGloveSearchNav(st, 'right', opts);
+  assert.equal(st.catIdx, 2);
+
+  // Down from row 0 to row 1 of quick categories, then down into keypad row 0
+  st = HikeMath.stepGloveSearchNav(st, 'down', opts);
+  assert.equal(st.zone, 'cats');
+  assert.equal(st.catIdx, 5);
+  st = HikeMath.stepGloveSearchNav(st, 'down', opts);
+  assert.equal(st.zone, 'kbd');
+  assert.equal(st.kr, 0);
+
+  // Up from keypad row 0 returns to bottom row of quick categories
+  st = HikeMath.stepGloveSearchNav(st, 'up', opts);
+  assert.equal(st.zone, 'cats');
+  assert.ok(st.catIdx >= 3 && st.catIdx <= 5);
+
+  // Up from row 0 of quick categories jumps straight to results list
+  st = { ...st, zone: 'cats', catIdx: 0 };
+  st = HikeMath.stepGloveSearchNav(st, 'up', opts);
+  assert.equal(st.zone, 'sr');
+  assert.equal(st.prevZone, 'cats');
+  assert.equal(st.srIdx, 0);
+
+  // Down moves through results; BACK returns to previous zone (cats), second BACK closes
+  st = HikeMath.stepGloveSearchNav(st, 'down', opts);
+  assert.equal(st.srIdx, 1);
+  st = HikeMath.stepGloveSearchNav(st, 'back', opts);
+  assert.equal(st.action, 'move');
+  assert.equal(st.zone, 'cats');
+  const closeStep = HikeMath.stepGloveSearchNav(st, 'back', opts);
+  assert.equal(closeStep.action, 'close');
+});
+
