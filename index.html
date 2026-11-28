@@ -1077,21 +1077,84 @@ svg.leaflet-image-layer.leaflet-interactive path {
   #gScreen #sb input { border-radius: 0 !important; }
 
   #gScreen #nav {
-    left: auto !important; right: 0 !important; top: 44px !important; bottom: auto !important;
-    width: 72% !important; max-width: 272px !important;
-    border-radius: 0 !important;
-    background: rgba(16, 18, 19, .95) !important;
-    border: 1px solid #3c4245 !important; border-right: 0 !important;
-    border-left: 2px solid #7fb069 !important;
-    box-shadow: -6px 4px 18px rgba(0,0,0,.55) !important;
-    padding: 7px 10px 10px !important;
+    left: 6px !important; right: 6px !important; top: 6px !important; bottom: auto !important;
+    width: auto !important; max-width: none !important;
+    flex-direction: column !important; align-items: stretch !important; gap: 5px !important;
+    border-radius: 6px !important;
+    background: rgba(13, 16, 17, .96) !important;
+    border: 1px solid #3c4347 !important;
+    border-top: 2px solid #7fb069 !important;
+    box-shadow: 0 6px 20px rgba(0,0,0,.62) !important;
+    padding: 7px 10px 9px !important;
     animation: gSlideIn .14s ease-out;
   }
-  #gScreen #navA { width: 42px !important; height: 42px !important; }
-  #gScreen #nav .big { font-size: 16px !important; }
-  #gScreen #navB, #gScreen #navE, #gScreen #navN { font-size: 11px !important; }
+  #gScreen #nav.off-trail {
+    border-color: #ef4444 !important; border-top-color: #ff6b57 !important;
+  }
+  #gScreen #nav .navTop { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  #gScreen #navA { width: 42px !important; height: 42px !important; flex: none; }
+  #gScreen #nav .navPri {
+    flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  }
+  #gScreen #nav .navDistBox { min-width: 0; }
+  #gScreen #nav .big {
+    font: 800 22px/1.05 ui-monospace, Menlo, system-ui, monospace !important;
+    color: #ffffff !important; letter-spacing: -.01em; font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  #gScreen #nav .navLbl {
+    font: 700 9px/1.1 ui-monospace, Menlo, monospace; letter-spacing: .08em;
+    color: #8f9a94; text-transform: uppercase; margin-top: 2px; white-space: nowrap;
+  }
+  #gScreen #nav .navEtaBox { text-align: right; min-width: 0; flex-shrink: 0; }
+  #gScreen #nav .etaVal {
+    font: 800 17px/1.08 ui-monospace, Menlo, system-ui, monospace !important;
+    color: #9ad67f !important; font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  #gScreen #nav .etaSub {
+    font: 700 11px/1.15 ui-monospace, Menlo, monospace !important;
+    color: #dce4df !important; margin-top: 2px; white-space: nowrap;
+  }
+  #gScreen #nav .etaSub .warn { color: #fbbf24; font-weight: 800; }
+  #gScreen #nav .navMid {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding-top: 4px; border-top: 1px solid rgba(255,255,255,.10);
+    min-width: 0;
+  }
+  #gScreen #nav .navSlope {
+    display: inline-flex; align-items: center; gap: 3px; flex: none;
+    padding: 2px 6px; border-radius: 3px;
+    font: 800 12px/1.15 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums;
+    background: rgba(154,214,127,.14); color: #b7eab0; border: 1px solid rgba(154,214,127,.35);
+    white-space: nowrap;
+  }
+  #gScreen #nav .navSlope.hide { display: none; }
+  #gScreen #nav .navSlope.slope-up { background: rgba(251,191,36,.16); color: #fde68a; border-color: rgba(251,191,36,.45); }
+  #gScreen #nav .navSlope.slope-steep-up { background: rgba(239,68,68,.22); color: #fca5a5; border-color: rgba(248,113,113,.55); }
+  #gScreen #nav .navSlope.slope-steep-down { background: rgba(56,189,248,.16); color: #7dd3fc; border-color: rgba(56,189,248,.45); }
+  #gScreen #nav .navElev {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 600 11px/1.15 ui-monospace, Menlo, monospace !important;
+    color: #9ea8a2 !important; font-variant-numeric: tabular-nums;
+  }
+  #gScreen #nav .navPct {
+    flex: none; font: 700 11px/1.15 ui-monospace, Menlo, monospace;
+    color: #cbd5d0; font-variant-numeric: tabular-nums;
+  }
+  #gScreen #nav .navFoot {
+    font: 600 10.5px/1.2 system-ui, -apple-system, sans-serif !important;
+    color: #9ba5a0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #gScreen #nav.off-trail .navFoot {
+    background: rgba(220, 38, 38, .26); color: #fecaca !important;
+    padding: 3px 6px; border-radius: 3px; font-weight: 800 !important;
+    border-left: 3px solid #ff6b57;
+  }
+  #gScreen #nav #navProg { height: 4px; background: rgba(255,255,255,.10); }
+  #gScreen #nav #navProg i { background: #7fb069; }
   body.nav-on #gScreen #calPill { display: none !important; }
-  body.nav-on #gScreen #ip { top: 146px !important; bottom: auto !important; max-height: 44% !important; }
+  body.nav-on #gScreen #gScaleBar { top: 126px !important; }
+  body.nav-on #gScreen #ip:not(.route-dock) { top: 130px !important; bottom: auto !important; max-height: 44% !important; }
   .gFocus { outline: 2px solid #e6eae7 !important; outline-offset: 1px; box-shadow: none !important; background-color: #363c3f !important; color: #fff !important; }
 
   /* Built-in Hardware D-Pad Keyboard inside #sb (8 columns incl. Đ, Q, W, X, Y, -) */
@@ -1372,9 +1435,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
   body.g-touch #gScreen #ip.route-dock button.x { top: 6px; right: 8px; min-width: 30px; height: 28px; }
   body.g-touch #gScreen #ip.route-dock .rtHd { padding-right: 38px; align-items: center; min-height: 24px; }
   body.g-touch #gScreen #nav {
-    left: 8px !important; right: 8px !important; width: auto !important; max-width: none !important;
-    top: 46px !important; border-radius: 10px !important; border-right: 1px solid #3c4245 !important;
+    left: 6px !important; right: 6px !important; width: auto !important; max-width: none !important;
+    top: 6px !important; border-radius: 10px !important;
   }
+  body.g-touch #gScreen #nav button.x { min-width: 30px; height: 30px; align-self: flex-start; }
   body.g-touch #gScreen #calBar {
     left: 8px !important; right: 8px !important; bottom: calc(64px + var(--safe-b)) !important;
     max-width: none !important; border-radius: 12px !important;
@@ -1469,8 +1533,23 @@ svg.leaflet-image-layer.leaflet-interactive path {
 <div class="card" id="calPill" onclick="calToggle(true)" title="Status poravnanja kompasa"><span class="dot"></span><span id="calPillT">Nije poravnato</span></div>
 <div class="card" id="sheet"></div>
 <div class="card" id="ip"><button class="x" onclick="info.innerHTML='';prof.style.display='none';$('ip').classList.remove('route-dock');gTickHud()">✕</button><div id="info"></div><canvas id="prof"></canvas></div>
-<div class="card" id="nav"><svg id="navA" viewBox="-30 -30 60 60" width="58" height="58" style="transition:transform .2s linear;flex:none"><circle r="28" fill="none" stroke="var(--line)" stroke-width="2"/><path d="M0-22L13 16L0 9L-13 16Z" fill="var(--pine)"/></svg>
-  <div style="flex:1;min-width:0"><div class="big" id="navD">–</div><div id="navB"></div><div id="navE"></div><div id="navN"></div></div><button class="x" onclick="navStop();gSyncTouchBar()" aria-label="Prekini">✕</button><div id="navProg"><i></i></div></div>
+<div class="card" id="nav">
+  <div class="navTop">
+    <svg id="navA" viewBox="-30 -30 60 60" width="44" height="44" style="transition:transform .2s linear;flex:none"><circle r="28" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="2.2"/><path d="M0-22L13 16L0 9L-13 16Z" fill="#86efac"/></svg>
+    <div class="navPri">
+      <div class="navDistBox"><div class="big" id="navD">–</div><div class="navLbl" id="navDLbl">DO CILJA</div></div>
+      <div class="navEtaBox"><div class="etaVal" id="navB">–</div><div class="etaSub" id="navEta"></div></div>
+    </div>
+    <button class="x" onclick="navStop();gTickHud()" aria-label="Prekini">✕</button>
+  </div>
+  <div class="navMid">
+    <span class="navSlope hide" id="navSlope"></span>
+    <span class="navElev" id="navE"></span>
+    <span class="navPct" id="navPct"></span>
+  </div>
+  <div class="navFoot" id="navN"></div>
+  <div id="navProg"><i></i></div>
+</div>
 <div id="gStatus" onclick="gStatusTap()"><span class="tag" id="gStatTag">SPREMNO</span><span id="gStatTxt">Pritisni MENU ili OK</span><button id="gStatExit" class="stExit" onclick="event.stopPropagation();gKey('back')" aria-label="Izađi iz alata">✕ Izađi</button></div>
 <div id="gTouchBar" aria-label="Dodirne kontrole">
   <div class="tbGrp">
@@ -3356,15 +3435,27 @@ function navTo(ll, name) {
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();
 }
-function navStop() { if (navLine) map.removeLayer(navLine); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navDot = navTrk = null; $('nav').style.display = 'none'; document.body.classList.remove('nav-on'); if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gSyncTouchBar === 'function') gSyncTouchBar(); }
+function navStop() { if (navLine) map.removeLayer(navLine); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navDot = navTrk = null; $('nav').style.display = 'none'; $('nav').classList.remove('off-trail'); document.body.classList.remove('nav-on'); if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gSyncTouchBar === 'function') gSyncTouchBar(); }
 function navUpdate() { if (!navT) return;
+  const setSlope = (sl) => {
+    const el = $('navSlope'); if (!el) return;
+    el.className = 'navSlope';
+    if (!sl) { el.classList.add('hide'); el.textContent = ''; return; }
+    el.classList.add('slope-' + sl.level);
+    el.textContent = sl.arrow + ' ' + sl.label + ' nagib';
+  };
   if (navT.rt) {
     const rt = navT.rt, pf = navT.prof || 'trail', pi = HikeMath.getRouteProfile(pf);
     const estTotalMs = pf === 'car' && navT.estMs ? navT.estMs : HikeMath.calcRouteEtaMs({ distanceM: rt.totalD, ascentM: rt.remUp[0] || 0, profile: pf });
     if (!me) {
+      $('nav').classList.remove('off-trail');
       $('navD').textContent = fmtD(rt.totalD);
-      $('navB').textContent = 'Čekam GPS · ' + pi.icon + ' ukupno ≈ ' + HikeMath.fmtDurationShort(estTotalMs);
-      $('navE').textContent = pf === 'car' ? 'Profil: Auto' : (rt.hasAlt ? 'Uspon +' + Math.round(rt.remUp[0]) + ' m · Spust −' + Math.round(rt.remDn[0]) + ' m' : 'Računam visine…');
+      if ($('navDLbl')) $('navDLbl').textContent = 'UKUPNO';
+      $('navB').textContent = '⏱ ' + HikeMath.fmtDurationShort(estTotalMs);
+      if ($('navEta')) $('navEta').textContent = 'Čekam GPS…';
+      setSlope(pf !== 'car' && rt.hasAlt ? HikeMath.calcRouteSlopePct(rt.pts, rt.cumD, 0, 80) : null);
+      $('navE').textContent = pf === 'car' ? 'Profil: Auto' : (rt.hasAlt ? '▲+' + Math.round(rt.remUp[0]) + 'm  ▼−' + Math.round(rt.remDn[0]) + 'm' : 'Računam visine…');
+      if ($('navPct')) $('navPct').textContent = '0%';
       $('navProg').firstChild.style.width = '0%';
       return;
     }
@@ -3382,7 +3473,8 @@ function navUpdate() { if (!navT) return;
     navT.lastTxtT = nowMs;
     $('navProg').firstChild.style.width = pct + '%';
     const atEnd = s.remD < 30 && pct >= 85;
-    $('navD').innerHTML = atEnd ? 'Stigao si na cilj' : fmtD(s.remD) + ' <small style="font-size:13px;font-weight:600;color:var(--mute)">· ' + pct + '%</small>';
+    $('navD').textContent = atEnd ? 'Stigao si!' : fmtD(s.remD);
+    if ($('navDLbl')) $('navDLbl').textContent = atEnd ? 'CILJ' : 'DO CILJA';
     if (navT.startT == null) { navT.startT = nowMs; navT.startDone = s.doneD; navT.startRemUp = s.rUp; }
     let ms = pf === 'car'
       ? (navT.estMs && rt.totalD > 0 ? navT.estMs * (s.remD / rt.totalD) : HikeMath.calcRouteEtaMs({ distanceM: s.remD, profile: 'car' }))
@@ -3396,32 +3488,63 @@ function navUpdate() { if (!navT) return;
       }
     }
     const now = new Date(), eta = new Date(now.getTime() + ms), sun = sunTimes(now, me.lat, me.lng);
-    let sunHtml = '';
+    let sunWarn = '';
     if (sun.ss) {
-      if (eta > sun.dusk) sunHtml = ' · <span class="warn">Mrak ' + hm(sun.dusk) + '</span>';
-      else if (eta > sun.ss) sunHtml = ' · <span class="warn">Zalazak ' + hm(sun.ss) + '</span>';
-      else sunHtml = ' · zalazak ' + hm(sun.ss);
+      if (eta > sun.dusk) sunWarn = ' · <span class="warn">Mrak ' + hm(sun.dusk) + '</span>';
+      else if (eta > sun.ss) sunWarn = ' · <span class="warn">Zal. ' + hm(sun.ss) + '</span>';
     }
-    $('navB').innerHTML = atEnd ? 'Cilj dostignut' : 'Još <b>' + HikeMath.fmtDurationShort(ms) + '</b> · dolazak <b>' + hm(eta) + '</b>' + sunHtml;
+    $('navB').textContent = atEnd ? '✓ Gotovo' : '⏱ ' + HikeMath.fmtDurationShort(ms);
+    if ($('navEta')) $('navEta').innerHTML = atEnd ? 'Cilj dostignut' : (sunWarn ? 'Dol. ' : 'Dolazak ') + '<b>' + hm(eta) + '</b>' + sunWarn;
+    const slope = pf !== 'car' && rt.hasAlt && !atEnd ? HikeMath.calcRouteSlopePct(rt.pts, rt.cumD, s.doneD, 80) : null;
+    setSlope(slope);
     const curEl = meAlt != null ? Math.round(meAlt) : (s.routeAlt != null ? Math.round(s.routeAlt) : null);
-    $('navE').textContent = (curEl != null ? 'Visina ' + curEl + ' m' : 'Visina —') + (pf === 'car' ? ' · Auto' : (rt.hasAlt ? ' · još +' + Math.round(s.rUp) + ' / −' + Math.round(s.rDn) + ' m' : ''));
+    const elevParts = [];
+    if (pf === 'car') {
+      if (curEl != null) elevParts.push(curEl + ' m');
+      elevParts.push('Auto');
+    } else if (rt.hasAlt) {
+      elevParts.push('▲+' + Math.round(s.rUp) + 'm');
+      elevParts.push('▼−' + Math.round(s.rDn) + 'm');
+      if (curEl != null) elevParts.push(curEl + 'm');
+    } else if (curEl != null) {
+      elevParts.push('Visina ' + curEl + ' m');
+    }
+    $('navE').textContent = elevParts.join(' · ');
+    if ($('navPct')) $('navPct').textContent = pct + '%';
     if (s.d > 45) {
-      $('navN').innerHTML = '<span class="warn">Van rute ' + Math.round(s.d) + ' m</span> · ' + esc(navT.name);
+      $('nav').classList.add('off-trail');
+      $('navN').textContent = '⚠ VAN STAZE · ' + Math.round(s.d) + ' m · ' + navT.name;
       if (nowMs - (navT.lastOffAlert || 0) > 25000) {
         navT.lastOffAlert = nowMs;
         calTick(true); setTimeout(() => calTick(true), 140);
         if (navigator.vibrate) navigator.vibrate([180, 90, 180]);
       }
     } else {
-      $('navN').innerHTML = '→ ' + esc(navT.name);
+      $('nav').classList.remove('off-trail');
+      $('navN').textContent = '→ ' + navT.name;
     }
     if (atEnd && !navT.done) { navT.done = true; if (navigator.vibrate) navigator.vibrate([250, 120, 250]); }
     return;
   }
-  if (!me) { $('navD').textContent = '…'; $('navB').textContent = 'čekam GPS lokaciju'; return; }
+  $('nav').classList.remove('off-trail');
+  setSlope(null);
+  if ($('navPct')) $('navPct').textContent = '';
+  if (!me) {
+    $('navD').textContent = '…';
+    if ($('navDLbl')) $('navDLbl').textContent = 'ZRAČNO';
+    $('navB').textContent = 'GPS…';
+    if ($('navEta')) $('navEta').textContent = 'Čekam lokaciju';
+    $('navE').textContent = '';
+    return;
+  }
   const t = navT.ll, d = dist(me, t), b = bearing(me, t), okH = Date.now() - hdgAt < 8000, rel = okH ? b - hdg : b;
   navRot += (((rel - navRot) % 360) + 540) % 360 - 180; $('navA').style.transform = 'rotate(' + navRot + 'deg)'; navLine.setLatLngs([me, t]);
-  $('navD').textContent = d < 25 ? 'Stigao si' : fmtD(d); $('navB').textContent = 'Bearing ' + brg(b) + (okH ? '' : ' · strelica: sjever gore'); $('navE').textContent = d < 25 ? '' : '≈ ' + HikeMath.fmtDurationShort(d / 1.1 * 1000) + ' hoda po ravnom';
+  const msDir = (d / 1.1) * 1000, etaDir = new Date(Date.now() + msDir);
+  $('navD').textContent = d < 25 ? 'Stigao si' : fmtD(d);
+  if ($('navDLbl')) $('navDLbl').textContent = d < 25 ? 'CILJ' : 'ZRAČNO';
+  $('navB').textContent = d < 25 ? '✓ Gotovo' : '⏱ ' + HikeMath.fmtDurationShort(msDir);
+  if ($('navEta')) $('navEta').innerHTML = d < 25 ? 'Cilj dostignut' : 'Dolazak <b>' + hm(etaDir) + '</b>';
+  $('navE').textContent = 'Azimut ' + brg(b) + (okH ? '' : ' · sjever gore');
   if (d < 25 && !navT.done) { navT.done = true; if (navigator.vibrate) navigator.vibrate([250, 120, 250]); } }
 
 /* --- Zalazak sunca (računa se na uređaju, radi offline) --- */
@@ -3432,7 +3555,7 @@ function sunTimes(date, lat, lng) {
   const at = h => { const c = (Math.sin(h * R) - Math.sin(phi) * Math.sin(dec)) / (Math.cos(phi) * Math.cos(dec)); if (c > 1 || c < -1) return [null, null];
     const w = Math.acos(c), a = J0 + (w + lw) / (2 * Math.PI) + n, Js = J2000 + a + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * Lg); return [fromJ(Jn - (Js - Jn)), fromJ(Js)]; };
   const [sr, ss] = at(-0.833), [dawn, dusk] = at(-6); return { sr, ss, dawn, dusk, noon: fromJ(Jn) }; }
-const hm = x => x ? x.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—', hmin = ms => Math.floor(ms / 36e5) + ' h ' + String(Math.round(ms % 36e5 / 6e4)).padStart(2, '0') + ' min';
+const hm = x => x ? x.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : '—', hmin = ms => Math.floor(ms / 36e5) + ' h ' + String(Math.round(ms % 36e5 / 6e4)).padStart(2, '0') + ' min';
 function sunOpen(off) { sunOff = off; const r = refPt(), d = new Date(); d.setDate(d.getDate() + off); const t = sunTimes(d, r.lat, r.lng), now = new Date();
   let h = '<b>Dnevno svjetlo</b> <small>(' + d.toLocaleDateString() + ' · ' + (r === me ? 'tvoja lokacija' : 'centar mape') + ')</small>';
   if (!t.ss) h += '<p>Na ovoj lokaciji danas nema izlaska ili zalaska sunca.</p>';

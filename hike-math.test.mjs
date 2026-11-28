@@ -308,5 +308,48 @@ test('buildRouteGpxXml builds valid escaped GPX 1.1 XML with optional elevation'
   assert.match(xml, /<trkpt lat="43\.820800" lon="18\.464600"><\/trkpt>/);
 });
 
+test('calcRouteSlopePct computes smoothed ahead trail gradient and severity levels', () => {
+  const pts = [
+    { alt: 1000 },
+    { alt: 1018 }, // +18m over 100m -> +18% steep-up
+    { alt: 1026 }, // +8m over 100m -> +8% up
+    { alt: 1027 }, // +1m over 100m -> +1% flat
+    { alt: 1015 }  // -12m over 100m -> -12% steep-down
+  ];
+  const cumD = [0, 100, 200, 300, 400];
+
+  const steep = HikeMath.calcRouteSlopePct(pts, cumD, 0, 80);
+  assert.equal(steep.pct, 18);
+  assert.equal(steep.level, 'steep-up');
+  assert.equal(steep.label, '+18%');
+
+  const moderate = HikeMath.calcRouteSlopePct(pts, cumD, 100, 80);
+  assert.equal(moderate.pct, 8);
+  assert.equal(moderate.level, 'up');
+  assert.equal(moderate.label, '+8%');
+
+  const flat = HikeMath.calcRouteSlopePct(pts, cumD, 200, 80);
+  assert.equal(flat.pct, 1);
+  assert.equal(flat.level, 'flat');
+
+  const down = HikeMath.calcRouteSlopePct(pts, cumD, 310, 80);
+  assert.equal(down.pct, -12);
+  assert.equal(down.level, 'steep-down');
+  assert.equal(down.label, '-12%');
+
+  // At very end of route (395m / 400m) looks back smoothly instead of returning null
+  const nearEnd = HikeMath.calcRouteSlopePct(pts, cumD, 395, 80);
+  assert.equal(nearEnd.pct, -12);
+
+  // Works with Float64Array as produced by prepRouteNav
+  const typedSteep = HikeMath.calcRouteSlopePct(pts, new Float64Array(cumD), 0, 80);
+  assert.equal(typedSteep.pct, 18);
+  assert.equal(typedSteep.level, 'steep-up');
+
+  // Missing elevation returns null safely
+  assert.equal(HikeMath.calcRouteSlopePct([{ alt: null }, { alt: null }], [0, 100], 0, 80), null);
+});
+
+
 
 

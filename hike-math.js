@@ -501,6 +501,70 @@
       '</gpx>';
   }
 
+  /**
+   * Computes smoothed local trail grade (%) over a forward lookahead window (default 80 m)
+   * using interpolated route altitudes, avoiding single-point GPS/DEM noise.
+   * Returns { pct, level, arrow, label } or null when elevation data is unavailable.
+   */
+  function calcRouteSlopePct(pts, cumD, doneD, windowM) {
+    if (!Array.isArray(pts) || !(Array.isArray(cumD) || ArrayBuffer.isView(cumD)) || pts.length < 2 || cumD.length !== pts.length) return null;
+    const totalD = Number(cumD[cumD.length - 1]);
+    if (!Number.isFinite(totalD) || totalD < 10) return null;
+    const win = Math.max(20, Number(windowM) || 80);
+    const curD = Math.max(0, Math.min(totalD, Number(doneD) || 0));
+
+    let d0 = curD;
+    let d1 = Math.min(totalD, curD + win);
+    if (d1 - d0 < 15) {
+      d1 = totalD;
+      d0 = Math.max(0, totalD - win);
+    }
+    const span = d1 - d0;
+    if (span < 10) return null;
+
+    const altAt = targetD => {
+      if (targetD <= cumD[0]) return pts[0] && Number.isFinite(Number(pts[0].alt)) ? Number(pts[0].alt) : null;
+      if (targetD >= totalD) {
+        const last = pts[pts.length - 1];
+        return last && Number.isFinite(Number(last.alt)) ? Number(last.alt) : null;
+      }
+      let lo = 0, hi = cumD.length - 1;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cumD[mid] <= targetD) lo = mid; else hi = mid;
+      }
+      const a0 = pts[lo] && pts[lo].alt != null ? Number(pts[lo].alt) : NaN;
+      const a1 = pts[hi] && pts[hi].alt != null ? Number(pts[hi].alt) : NaN;
+      if (!Number.isFinite(a0) && !Number.isFinite(a1)) return null;
+      if (!Number.isFinite(a0)) return a1;
+      if (!Number.isFinite(a1)) return a0;
+      const seg = cumD[hi] - cumD[lo];
+      const u = seg > 1e-6 ? (targetD - cumD[lo]) / seg : 0;
+      return a0 + u * (a1 - a0);
+    };
+
+    const alt0 = altAt(d0);
+    const alt1 = altAt(d1);
+    if (alt0 == null || alt1 == null) return null;
+
+    const rawPct = ((alt1 - alt0) / span) * 100;
+    const pct = Math.max(-60, Math.min(60, Math.round(rawPct)));
+    let level = 'flat';
+    let arrow = '→';
+    if (pct >= 15) { level = 'steep-up'; arrow = '⬆'; }
+    else if (pct >= 6) { level = 'up'; arrow = '↗'; }
+    else if (pct <= -8) { level = 'steep-down'; arrow = '↘'; }
+    else if (pct <= -4) { level = 'flat'; arrow = '↘'; }
+    else if (pct >= 3) { level = 'flat'; arrow = '↗'; }
+
+    return {
+      pct,
+      level,
+      arrow,
+      label: (pct > 0 ? '+' : '') + pct + '%'
+    };
+  }
+
   return {
     ROUTE_PROFILES,
     getRouteProfile,
@@ -521,6 +585,7 @@
     resolveRouteOrigin,
     shouldOfferRouteAlternatives,
     findBestRouteSnap,
-    buildRouteGpxXml
+    buildRouteGpxXml,
+    calcRouteSlopePct
   };
 });
