@@ -886,10 +886,35 @@ test('buildProtractorSpec adapts tick and label density across zoom levels and a
   assert.equal(min.labels[0].text, 'N');
 });
 
+test('calcHeadingRayGeometry maps heading degrees cleanly to protractor ray tip and label coordinates', () => {
+  assert.equal(HikeMath.calcHeadingRayGeometry(180, 180, 0, 90), null);
+  assert.equal(HikeMath.calcHeadingRayGeometry(180, 180, 120, NaN), null);
 
+  const north = HikeMath.calcHeadingRayGeometry(200, 200, 100, 0);
+  assert.equal(north.text, '0°');
+  assert.equal(north.tipX, 200);
+  assert.equal(north.tipY, 102);
+  assert.equal(north.labelX, 200);
+  assert.equal(north.labelY, 138);
 
+  const east = HikeMath.calcHeadingRayGeometry(200, 200, 100, 90);
+  assert.equal(east.text, '90°');
+  assert.equal(east.tipX, 298);
+  assert.equal(east.tipY, 200);
+  assert.equal(east.labelX, 262);
+  assert.equal(east.labelY, 200);
 
+  const south = HikeMath.calcHeadingRayGeometry(200, 200, 100, 180);
+  assert.equal(south.text, '180°');
+  assert.equal(south.tipX, 200);
+  assert.equal(south.tipY, 298);
 
+  const wrapNeg = HikeMath.calcHeadingRayGeometry(200, 200, 100, -90);
+  assert.equal(wrapNeg.text, '270°');
+  assert.equal(wrapNeg.deg, 270);
+  assert.equal(wrapNeg.tipX, 102);
+  assert.equal(wrapNeg.tipY, 200);
 
-
-
+  const wrap360 = HikeMath.calcHeadingRayGeometry(200, 200, 100, 359.7);
+  assert.equal(wrap360.text, '0°');
+});

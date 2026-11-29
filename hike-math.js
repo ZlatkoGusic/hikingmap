@@ -1693,7 +1693,7 @@
     let showIntercardinals = true;
     let showHalfRing = true;
     let showAxes = true;
-    let padPx = 38;
+    let padPx = 44;
 
     if (r < 34) {
       tier = 'minimal';
@@ -1702,7 +1702,7 @@
       showIntercardinals = false;
       showHalfRing = false;
       showAxes = false;
-      padPx = 22;
+      padPx = 24;
     } else if (r < 70) {
       tier = 'compact';
       tickStepDeg = 30;
@@ -1710,7 +1710,7 @@
       showIntercardinals = false;
       showHalfRing = false;
       showAxes = true;
-      padPx = 28;
+      padPx = 30;
     } else if (r < 115) {
       tier = 'medium';
       tickStepDeg = 10;
@@ -1718,7 +1718,7 @@
       showIntercardinals = false;
       showHalfRing = true;
       showAxes = true;
-      padPx = 34;
+      padPx = 39;
     }
 
     const cx = Math.ceil(r + padPx);
@@ -1759,7 +1759,7 @@
       { deg: 180, text: 'S', kind: 'cardinal' },
       { deg: 270, text: 'W', kind: 'cardinal' }
     ];
-    const cardDist = r + (tier === 'minimal' ? 12 : 17);
+    const cardDist = r + (tier === 'minimal' ? 13 : 20);
     for (let i = 0; i < cardinals.length; i++) {
       const c = cardinals[i];
       if (tier === 'minimal' && c.deg !== 0) continue;
@@ -1768,7 +1768,7 @@
     }
 
     if (showDegrees) {
-      const degDist = r + (tier === 'medium' ? 16 : 19);
+      const degDist = r + (tier === 'medium' ? 19 : 23);
       for (let deg = 30; deg < 360; deg += 30) {
         if (deg % 90 === 0) continue;
         const p = ptAt(degDist, deg);
@@ -1783,7 +1783,7 @@
         { deg: 225, text: 'SW' },
         { deg: 315, text: 'NW' }
       ];
-      const interDist = r - 17;
+      const interDist = r - 19;
       for (let i = 0; i < inter.length; i++) {
         const p = ptAt(interDist, inter[i].deg);
         labels.push({ deg: inter[i].deg, text: inter[i].text, kind: 'intercardinal', x: p.x, y: p.y });
@@ -1827,6 +1827,32 @@
       ticks,
       labels,
       edgeSpoke
+    };
+  }
+
+  /**
+   * Computes SVG coordinates and normalized bearing text for the live compass
+   * heading sightline ray inside the radius protractor.
+   */
+  function calcHeadingRayGeometry(cx, cy, pxRadius, headingDeg) {
+    const cX = Number(cx), cY = Number(cy), r = Number(pxRadius), h = Number(headingDeg);
+    if (!Number.isFinite(cX) || !Number.isFinite(cY) || !Number.isFinite(r) || r <= 0 || !Number.isFinite(h)) {
+      return null;
+    }
+    const angleNorm = ((h % 360) + 360) % 360;
+    const rounded = Math.round(angleNorm) % 360;
+    const radA = (angleNorm * Math.PI) / 180;
+    const tipDist = Math.max(4, r - 2);
+    const lblDist = r * 0.62;
+    return {
+      deg: +angleNorm.toFixed(2),
+      angleNorm,
+      rounded,
+      tipX: +(cX + tipDist * Math.sin(radA)).toFixed(2),
+      tipY: +(cY - tipDist * Math.cos(radA)).toFixed(2),
+      labelX: +(cX + lblDist * Math.sin(radA)).toFixed(2),
+      labelY: +(cY - lblDist * Math.cos(radA)).toFixed(2),
+      text: rounded + '°'
     };
   }
 
@@ -1881,7 +1907,8 @@
     rankAndDedupeSearchResults,
     shouldRunComboAnchorSearch,
     destinationPoint,
-    buildProtractorSpec
+    buildProtractorSpec,
+    calcHeadingRayGeometry
   };
 });
 
