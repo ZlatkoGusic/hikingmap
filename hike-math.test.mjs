@@ -607,6 +607,53 @@ test('pickRerouteTarget and spliceRerouteTail route cars to dest and rejoin trai
   assert.equal(spliced.turns[1].ptIdx, 25 + (conn.pts.length - (trailTgt.rejoinIdx + 1)));
 });
 
+test('slopeColorForPct and buildSlopeColoredSegments color uphill/flat/downhill and trim passed trail', () => {
+  assert.equal(HikeMath.slopeColorForPct(18), '#ef4444');
+  assert.equal(HikeMath.slopeColorForPct(8), '#f59e0b');
+  assert.equal(HikeMath.slopeColorForPct(1), '#22c55e');
+  assert.equal(HikeMath.slopeColorForPct(-8), '#38bdf8');
+  assert.equal(HikeMath.slopeColorForPct(-16), '#a855f7');
+
+  // 4 distinct 100m sections: steep up (+16%), flat (0%), moderate down (-8%), steep down (-16%)
+  const pts = [];
+  const cumD = [];
+  let alt = 800;
+  for (let i = 0; i <= 20; i++) {
+    if (i > 0) {
+      if (i <= 5) alt += 3.2;       // +16%
+      else if (i <= 10) alt += 0;   // 0%
+      else if (i <= 15) alt -= 1.6; // -8%
+      else alt -= 3.2;              // -16%
+    }
+    pts.push({ lat: 43.84 + i * 0.00018, lng: 18.42, alt });
+    cumD.push(i * 20);
+  }
+  const fullRuns = HikeMath.buildSlopeColoredSegments(pts, cumD, null);
+  const colors = fullRuns.map(r => r.color);
+  assert.ok(colors.includes('#ef4444'));
+  assert.ok(colors.includes('#22c55e'));
+  assert.ok(colors.includes('#38bdf8'));
+  assert.ok(colors.includes('#a855f7'));
+  // Contiguous runs share boundary coordinates with zero gaps
+  for (let i = 1; i < fullRuns.length; i++) {
+    const prevEnd = fullRuns[i - 1].latlngs[fullRuns[i - 1].latlngs.length - 1];
+    const curStart = fullRuns[i].latlngs[0];
+    assert.deepEqual(prevEnd, curStart);
+  }
+
+  // Trimming past the steep uphill section removes red from ahead runs
+  const aheadRuns = HikeMath.buildSlopeColoredSegments(pts, cumD, { idx: 7, doneD: 150, pt: { lat: pts[7].lat + 0.00009, lng: 18.42 } });
+  assert.equal(aheadRuns.some(r => r.color === '#ef4444'), false);
+  assert.ok(aheadRuns.some(r => r.color === '#38bdf8'));
+
+  // Missing elevation falls back cleanly to single cyan polyline
+  const noAltPts = pts.map(p => ({ lat: p.lat, lng: p.lng, alt: null }));
+  const fallback = HikeMath.buildSlopeColoredSegments(noAltPts, cumD, null);
+  assert.equal(fallback.length, 1);
+  assert.equal(fallback[0].color, '#00e5ff');
+});
+
+
 
 
 

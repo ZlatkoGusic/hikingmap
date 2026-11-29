@@ -1177,14 +1177,16 @@ svg.leaflet-image-layer.leaflet-interactive path {
     white-space: nowrap;
   }
   #gScreen #nav .navSlope.hide { display: none; }
-  #gScreen #nav .navSlope.slope-up { background: rgba(251,191,36,.16); color: #fde68a; border-color: rgba(251,191,36,.45); }
+  #gScreen #nav .navSlope.slope-up { background: rgba(245,158,11,.18); color: #fde68a; border-color: rgba(245,158,11,.48); }
   #gScreen #nav .navSlope.slope-steep-up { background: rgba(239,68,68,.22); color: #fca5a5; border-color: rgba(248,113,113,.55); }
-  #gScreen #nav .navSlope.slope-steep-down { background: rgba(56,189,248,.16); color: #7dd3fc; border-color: rgba(56,189,248,.45); }
+  #gScreen #nav .navSlope.slope-down { background: rgba(56,189,248,.16); color: #7dd3fc; border-color: rgba(56,189,248,.45); }
+  #gScreen #nav .navSlope.slope-steep-down { background: rgba(168,85,247,.22); color: #e9d5ff; border-color: rgba(192,132,252,.55); }
   #gScreen #nav .navElev {
     flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font: 600 10.5px/1.15 ui-monospace, Menlo, monospace !important;
     color: #9ea8a2 !important; font-variant-numeric: tabular-nums;
   }
+  #gScreen #nav .navElev .curAlt { color: #eef3f0; font-weight: 800; }
   #gScreen #nav .navPct {
     flex: none; font: 700 10.5px/1.15 ui-monospace, Menlo, monospace;
     color: #cbd5d0; font-variant-numeric: tabular-nums;
@@ -3630,7 +3632,23 @@ function navOpen() { const r = refPt(), a = MK.map(m => ({ m, d: dist(r, m) })).
     (a.length ? '' : '<p><small>Tip: označi parking ili početak ture markerom, pa ga ovdje izaberi za povratak.</small></p>')); }
 const navMark = id => { const m = MK.find(x => x.id === id); if (m) navTo(L.latLng(m.lat, m.lng), m.name); };
 function navPick() { sheet(); locLock = false; info.innerHTML = ''; prof.style.display = 'none'; pickCb = p => navTo(p, 'Tačka na mapi'); gUpdateCross(); gTickHud(); }
-let navTrk = null, navTrkCasing = null, navTrkLine = null;
+let navTrk = null, navTrkCasing = null, navTrkSegs = null;
+function navRenderAhead(rt, snap, pf) {
+  if (!navTrkCasing || !navTrkSegs || !rt || !rt.pts || rt.pts.length < 2) return;
+  const aheadLL = HikeMath.sliceRemainingRoute(rt.pts, snap);
+  navTrkCasing.setLatLngs(aheadLL);
+  navTrkSegs.clearLayers();
+  if (pf === 'car' || !rt.hasAlt) {
+    L.polyline(aheadLL, { color: '#00e5ff', weight: 4.5, opacity: .98, interactive: false }).addTo(navTrkSegs);
+    return;
+  }
+  const runs = HikeMath.buildSlopeColoredSegments(rt.pts, rt.cumD, snap);
+  for (let i = 0; i < runs.length; i++) {
+    L.polyline(runs[i].latlngs, {
+      color: runs[i].color, weight: 4.8, opacity: .98, lineCap: 'round', lineJoin: 'round', interactive: false
+    }).addTo(navTrkSegs);
+  }
+}
 function prepRouteNav(t) {
   const pts = t.pts.map(p => ({ lat: p.lat, lng: p.lng, alt: p.alt != null ? +p.alt : null }));
   const n = pts.length, cumD = new Float64Array(n), remUp = new Float64Array(n), remDn = new Float64Array(n);
@@ -3689,9 +3707,10 @@ function navFollow(t) {
   const pf = t.prof || 'trail';
   navT = { name: t.name || 'Ruta', rt, prof: pf, estMs: t.estMs || null, idx: null, startT: null, startDone: null, startRemUp: null, lastSnap: null, lastMeKey: '', lastTxtT: 0, lastOffAlert: 0, offSince: 0, rerouting: false, lastRerouteT: 0, lastReroutePos: null, rerouteSeq: 0, beepPreIdx: -1, beepNowIdx: -1, wokeTurnIdx: -1, wokeOff: false, lastTurn: null, done: false };
   const ll = rt.pts.map(p => [p.lat, p.lng]);
-  navTrkCasing = L.polyline(ll, { color: '#0b1116', weight: 7.5, opacity: .85 });
-  navTrkLine = L.polyline(ll, { color: '#00e5ff', weight: 4.5, opacity: .98 });
-  navTrk = L.layerGroup([navTrkCasing, navTrkLine]).addTo(map);
+  navTrkCasing = L.polyline(ll, { color: '#0b1116', weight: 7.8, opacity: .88, interactive: false });
+  navTrkSegs = L.layerGroup();
+  navTrk = L.layerGroup([navTrkCasing, navTrkSegs]).addTo(map);
+  navRenderAhead(rt, null, pf);
   navLine = L.polyline([], { color: '#ff6d00', weight: 3, dashArray: '6 6' }).addTo(map);
   navDot = L.circleMarker(rt.pts[rt.pts.length - 1], { radius: 8, color: '#fff', weight: 2.5, fillColor: '#d93025', fillOpacity: 1 }).addTo(map);
   $('nav').style.display = 'flex'; document.body.classList.add('nav-on');
@@ -3717,6 +3736,7 @@ function navFollow(t) {
       }
       const up = prepRouteNav({ pts: rt.pts, turns: rt.turns });
       rt.remUp = up.remUp; rt.remDn = up.remDn; rt.hasAlt = true; navT.lastSnap = null; navT.lastTxtT = 0;
+      navRenderAhead(rt, null, pf);
       navUpdate();
     });
   }
@@ -3789,9 +3809,23 @@ async function navTryReroute(curNav, pos, snap) {
     curNav.idx = 0; curNav.lastSnap = null; curNav.lastMeKey = ''; curNav.lastTxtT = 0;
     curNav.offSince = 0; curNav.wokeOff = false;
     curNav.beepPreIdx = -1; curNav.beepNowIdx = -1; curNav.wokeTurnIdx = -1;
-    const ll = newRt.pts.map(p => [p.lat, p.lng]);
-    if (navTrkCasing) navTrkCasing.setLatLngs(ll);
-    if (navTrkLine) navTrkLine.setLatLngs(ll);
+    navRenderAhead(newRt, null, curNav.prof);
+    if (curNav.prof !== 'car' && !newRt.hasAlt && navigator.onLine) {
+      const n = Math.min(100, newRt.pts.length), S = [], idxs = [];
+      for (let i = 0; i < n; i++) { const k = Math.round(i * (newRt.pts.length - 1) / Math.max(1, n - 1)); idxs.push(k); S.push(newRt.pts[k]); }
+      safeElev(S).then(el => {
+        if (!el || navT !== curNav || curNav.rt !== newRt) return;
+        idxs.forEach((k, i) => { newRt.pts[k].alt = el[i]; });
+        for (let i = 0; i < idxs.length - 1; i++) {
+          const a = idxs[i], b = idxs[i + 1];
+          for (let k = a + 1; k < b; k++) newRt.pts[k].alt = el[i] + ((k - a) / (b - a)) * (el[i + 1] - el[i]);
+        }
+        const up = prepRouteNav({ pts: newRt.pts, turns: newRt.turns });
+        newRt.remUp = up.remUp; newRt.remDn = up.remDn; newRt.hasAlt = true; curNav.lastSnap = null; curNav.lastTxtT = 0;
+        navRenderAhead(newRt, null, curNav.prof);
+        navUpdate();
+      });
+    }
     if (navSoundOn) calTick(true);
   } catch (e) {} finally {
     if (navT === curNav && curNav.rerouteSeq === seq) {
@@ -3802,13 +3836,14 @@ async function navTryReroute(curNav, pos, snap) {
     }
   }
 }
-function navStop() { if (navLine) map.removeLayer(navLine); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navDot = navTrk = navTrkCasing = navTrkLine = null; $('nav').style.display = 'none'; $('nav').classList.remove('off-trail', 'rerouting'); if ($('navA')) $('navA').classList.remove('hide'); if ($('navTurn')) $('navTurn').classList.add('hide'); if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide'); if ($('navOledBtn')) $('navOledBtn').classList.add('hide'); document.body.classList.remove('nav-on'); if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false); if (!rec) gBgWarnPending = false; if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gUpdateCross === 'function') gUpdateCross(); }
+function navStop() { if (navLine) map.removeLayer(navLine); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navDot = navTrk = navTrkCasing = navTrkSegs = null; $('nav').style.display = 'none'; $('nav').classList.remove('off-trail', 'rerouting'); if ($('navA')) $('navA').classList.remove('hide'); if ($('navTurn')) $('navTurn').classList.add('hide'); if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide'); if ($('navOledBtn')) $('navOledBtn').classList.add('hide'); document.body.classList.remove('nav-on'); if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false); if (!rec) gBgWarnPending = false; if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gUpdateCross === 'function') gUpdateCross(); }
 function navUpdate() { if (!navT) return;
   const setSlope = (sl) => {
     const el = $('navSlope'); if (!el) return;
     el.className = 'navSlope';
     if (!sl) { el.classList.add('hide'); el.textContent = ''; return; }
-    el.classList.add('slope-' + sl.level);
+    const cls = sl.pct >= 12 ? 'slope-steep-up' : sl.pct >= 5 ? 'slope-up' : sl.pct <= -12 ? 'slope-steep-down' : sl.pct <= -5 ? 'slope-down' : '';
+    if (cls) el.classList.add(cls);
     el.textContent = sl.arrow + ' ' + sl.label;
   };
   const renderTurn = (nt, atEnd) => {
@@ -3839,7 +3874,14 @@ function navUpdate() { if (!navT) return;
       $('navB').textContent = '⏱ ' + HikeMath.fmtDurationShort(estTotalMs);
       if ($('navEta')) $('navEta').textContent = 'Čekam GPS…';
       setSlope(pf !== 'car' && rt.hasAlt ? HikeMath.calcRouteSlopePct(rt.pts, rt.cumD, 0, 80) : null);
-      $('navE').textContent = pf === 'car' ? 'Profil: Auto' : (rt.hasAlt ? '▲+' + Math.round(rt.remUp[0]) + 'm  ▼−' + Math.round(rt.remDn[0]) + 'm' : 'Računam visine…');
+      if (pf === 'car') {
+        $('navE').textContent = 'Profil: Auto';
+      } else if (rt.hasAlt) {
+        const s0 = rt.pts[0] && rt.pts[0].alt != null ? Math.round(rt.pts[0].alt) : null;
+        $('navE').innerHTML = (s0 != null ? '<b class="curAlt">' + s0 + 'm</b> · ' : '') + '▲+' + Math.round(rt.remUp[0]) + 'm';
+      } else {
+        $('navE').textContent = 'Računam visine…';
+      }
       if ($('navPct')) $('navPct').textContent = '0%';
       $('navN').textContent = nt0.idx >= 0 ? nt0.label + ' za ' + HikeMath.fmtTurnDist(nt0.distM) + (nt0.name ? ' · ' + nt0.name : '') : 'Prati stazu · ' + navT.name;
       $('navProg').firstChild.style.width = '0%';
@@ -3851,9 +3893,7 @@ function navUpdate() { if (!navT) return;
     if (meMoved) {
       s = snapToRoute(me, rt, navT.idx); navT.idx = s.idx; navT.lastSnap = s; navT.lastMeKey = meKey;
       navLine.setLatLngs(s.d > 15 ? [me, s.pt] : []);
-      const aheadLL = HikeMath.sliceRemainingRoute(rt.pts, s);
-      if (navTrkCasing) navTrkCasing.setLatLngs(aheadLL);
-      if (navTrkLine) navTrkLine.setLatLngs(aheadLL);
+      navRenderAhead(rt, s, pf);
     }
     const pct = rt.totalD > 0 ? Math.min(100, Math.round(s.doneD / rt.totalD * 100)) : 0;
     if (!meMoved && nowMs - navT.lastTxtT < 900 && navT.startT != null) return;
@@ -3888,17 +3928,21 @@ function navUpdate() { if (!navT) return;
     const slope = pf !== 'car' && rt.hasAlt && !atEnd ? HikeMath.calcRouteSlopePct(rt.pts, rt.cumD, s.doneD, 80) : null;
     setSlope(slope);
     const curEl = meAlt != null ? Math.round(meAlt) : (s.routeAlt != null ? Math.round(s.routeAlt) : null);
-    const elevParts = [];
     if (pf === 'car') {
+      const elevParts = [];
       if (curEl != null) elevParts.push(curEl + ' m');
       elevParts.push('Auto');
-    } else if (rt.hasAlt) {
-      elevParts.push('▲+' + Math.round(s.rUp) + 'm');
-      elevParts.push('▼−' + Math.round(s.rDn) + 'm');
-    } else if (curEl != null) {
-      elevParts.push('Visina ' + curEl + ' m');
+      $('navE').textContent = elevParts.join(' · ');
+    } else {
+      const parts = [];
+      if (curEl != null) parts.push('<b class="curAlt">' + curEl + 'm</b>');
+      if (rt.hasAlt) {
+        const upM = Math.round(s.rUp), dnM = Math.round(s.rDn);
+        if (upM >= dnM && upM > 0) parts.push('▲+' + upM + 'm');
+        else if (dnM > 0) parts.push('▼−' + dnM + 'm');
+      }
+      $('navE').innerHTML = parts.length ? parts.join(' · ') : 'Računam visine…';
     }
-    $('navE').textContent = elevParts.join(' · ');
     if ($('navPct')) $('navPct').textContent = pct + '%';
     const offLim = pf === 'car' ? 45 : 55;
     const isOff = s.d > offLim;
