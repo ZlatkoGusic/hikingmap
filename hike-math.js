@@ -590,6 +590,393 @@
     return bestIdx;
   }
 
+  const TURN_LABELS = {
+    straight: 'Pravo',
+    'slight-left': 'Blago lijevo',
+    left: 'Skreni lijevo',
+    'sharp-left': 'Oštro lijevo',
+    'slight-right': 'Blago desno',
+    right: 'Skreni desno',
+    'sharp-right': 'Oštro desno',
+    'keep-left': 'Drži lijevo',
+    'keep-right': 'Drži desno',
+    uturn: 'Polukružno',
+    roundabout: 'Kružni tok',
+    finish: 'Cilj'
+  };
+
+  function turnLabelFor(type, exitNo) {
+    if (type === 'roundabout' && exitNo > 0) return 'Kružni tok · ' + exitNo + '. izlaz';
+    return TURN_LABELS[type] || 'Nastavi';
+  }
+
+  /**
+   * Parses BRouter GeoJSON `properties.voicehints` (from `&turnInstructionMode=3`)
+   * into normalized junction-only turn instructions.
+   * Each voicehint entry is [coordIdx, cmdCode, exitNo, distanceM, angleDeg].
+   */
+  function parseBrouterTurns(voicehints, pts) {
+    if (!Array.isArray(voicehints) || !Array.isArray(pts) || pts.length < 3) return [];
+    const cmdMap = {
+      2: 'left',
+      3: 'slight-left',
+      4: 'sharp-left',
+      5: 'right',
+      6: 'slight-right',
+      7: 'sharp-right',
+      8: 'keep-left',
+      9: 'keep-right',
+      10: 'uturn',
+      11: 'uturn',
+      13: 'roundabout',
+      14: 'roundabout',
+      15: 'uturn',
+      17: 'keep-left',
+      18: 'keep-right'
+    };
+    const maxIdx = pts.length - 2;
+    const out = [];
+    const seen = new Set();
+    for (let i = 0; i < voicehints.length; i++) {
+      const vh = voicehints[i];
+      if (!Array.isArray(vh) || vh.length < 2) continue;
+      const ptIdx = Number(vh[0]);
+      const cmd = Number(vh[1]);
+      const type = cmdMap[cmd];
+      if (!type) continue; // skips 1 (Continue/straight) and unknown codes
+      if (!Number.isInteger(ptIdx) || ptIdx < 1 || ptIdx > maxIdx || seen.has(ptIdx)) continue;
+      seen.add(ptIdx);
+      const exitNo = type === 'roundabout' ? Math.max(1, Number(vh[2]) || 1) : 0;
+      out.push({
+        ptIdx,
+        type,
+        label: turnLabelFor(type, exitNo),
+        exitNo,
+        name: ''
+      });
+    }
+    out.sort((a, b) => a.ptIdx - b.ptIdx);
+    return out;
+  }
+
+  /**
+   * Parses OSRM `legs[].steps[]` (from `&steps=true`) into normalized junction-only
+   * turn instructions aligned monotonically to the full geometry `pts`.
+   */
+  function parseOsrmTurns(legs, pts) {
+    if (!Array.isArray(legs) || !Array.isArray(pts) || pts.length < 3) return [];
+    const n = pts.length;
+    const maxIdx = n - 2;
+    const modMap = {
+      left: 'left',
+      'slight left': 'slight-left',
+      'sharp left': 'sharp-left',
+      right: 'right',
+      'slight right': 'slight-right',
+      'sharp right': 'sharp-right',
+      uturn: 'uturn'
+    };
+    const out = [];
+    let cursor = 1;
+    for (let l = 0; l < legs.length; l++) {
+      const steps = legs[l] && Array.isArray(legs[l].steps) ? legs[l].steps : [];
+      for (let s = 0; s < steps.length; s++) {
+        const st = steps[s];
+        const m = st && st.maneuver;
+        if (!m || !Array.isArray(m.location) || m.location.length < 2) continue;
+        const mType = String(m.type || '').toLowerCase();
+        const mod = String(m.modifier || '').toLowerCase();
+        if (mType === 'depart' || mType === 'arrive' || mType === 'exit roundabout' || mType === 'exit rotary') continue;
+
+        let type = null;
+        let exitNo = 0;
+        if (mType === 'roundabout' || mType === 'rotary' || mType === 'roundabout turn') {
+          type = 'roundabout';
+          exitNo = Math.max(1, Number(m.exit) || 1);
+        } else if (mType === 'fork' || mType === 'off ramp' || mType === 'merge') {
+          if (mod.indexOf('left') !== -1) type = 'keep-left';
+          else if (mod.indexOf('right') !== -1) type = 'keep-right';
+          else continue;
+        } else {
+          if (mod === 'straight' || !modMap[mod]) continue;
+          // Ignore trivial straight-ish "new name" bends under 25 deg
+          if ((mType === 'new name' || mType === 'continue') &&
+              Number.isFinite(m.bearing_before) && Number.isFinite(m.bearing_after)) {
+            const diff = Math.abs((((m.bearing_after - m.bearing_before) % 360) + 540) % 360 - 180);
+            if (diff < 25) continue;
+          }
+          type = modMap[mod];
+        }
+
+        const lng = Number(m.location[0]), lat = Number(m.location[1]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        const kx = Math.cos((lat * Math.PI) / 180);
+        let bestIdx = cursor;
+        let bestD2 = Infinity;
+        for (let i = cursor; i <= maxIdx; i++) {
+          const dx = (pts[i].lng - lng) * kx;
+          const dy = pts[i].lat - lat;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestIdx = i;
+          }
+        }
+        cursor = Math.max(cursor, bestIdx);
+        if (out.length && out[out.length - 1].ptIdx === bestIdx) continue;
+        const name = typeof st.name === 'string' ? st.name.trim() : '';
+        out.push({
+          ptIdx: bestIdx,
+          type,
+          label: turnLabelFor(type, exitNo),
+          exitNo,
+          name
+        });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Conservative fallback turn detector for imported raw GPX files that lack router
+   * junction metadata. Suppresses serpentines / alternating switchbacks and only flags
+   * clear directional changes (>= 55 deg) spaced >= 80 m apart.
+   */
+  function extractFallbackTurns(pts, cumD) {
+    if (!Array.isArray(pts) || !(Array.isArray(cumD) || ArrayBuffer.isView(cumD)) || pts.length < 5 || cumD.length !== pts.length) {
+      return [];
+    }
+    const n = pts.length;
+    const totalD = Number(cumD[n - 1]);
+    if (!Number.isFinite(totalD) || totalD < 120) return [];
+
+    const brgBetween = (a, b) => {
+      const r = Math.PI / 180;
+      const dLng = (b.lng - a.lng) * r;
+      const lat1 = a.lat * r, lat2 = b.lat * r;
+      const y = Math.sin(dLng) * Math.cos(lat2);
+      const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+      return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+    };
+
+    const idxAtDist = (startIdx, deltaM) => {
+      const target = cumD[startIdx] + deltaM;
+      let i = startIdx;
+      if (deltaM < 0) {
+        while (i > 0 && cumD[i] > target) i--;
+      } else {
+        while (i < n - 1 && cumD[i] < target) i++;
+      }
+      return i;
+    };
+
+    const raw = [];
+    for (let i = 1; i < n - 1; i++) {
+      const dHere = cumD[i];
+      if (dHere < 35 || totalD - dHere < 35) continue;
+      const iPrev = idxAtDist(i, -28);
+      const iNext = idxAtDist(i, 28);
+      if (iPrev === i || iNext === i) continue;
+      const b1 = brgBetween(pts[iPrev], pts[i]);
+      const b2 = brgBetween(pts[i], pts[iNext]);
+      const delta = (((b2 - b1) % 360) + 540) % 360 - 180; // + right, - left
+      if (Math.abs(delta) >= 55) {
+        raw.push({ ptIdx: i, d: dHere, delta });
+      }
+    }
+    if (!raw.length) return [];
+
+    // Cluster nearby vertices of the same bend and pick the peak angle
+    const peaks = [];
+    for (let i = 0; i < raw.length; i++) {
+      const cur = raw[i];
+      const prev = peaks[peaks.length - 1];
+      if (prev && cur.d - prev.d < 45 && Math.sign(cur.delta) === Math.sign(prev.delta)) {
+        if (Math.abs(cur.delta) > Math.abs(prev.delta)) peaks[peaks.length - 1] = cur;
+      } else {
+        peaks.push(cur);
+      }
+    }
+
+    // Suppress alternating serpentine / switchback pairs (opposite turns close together)
+    const drop = new Set();
+    for (let i = 0; i < peaks.length - 1; i++) {
+      const a = peaks[i], b = peaks[i + 1];
+      if (Math.sign(a.delta) !== Math.sign(b.delta) && b.d - a.d <= 125) {
+        const bothHairpin = Math.abs(a.delta) >= 95 && Math.abs(b.delta) >= 95;
+        const closeSCurve = b.d - a.d <= 85 && Math.abs(a.delta) < 85 && Math.abs(b.delta) < 85;
+        if (bothHairpin || closeSCurve) {
+          drop.add(i);
+          drop.add(i + 1);
+        }
+      }
+    }
+
+    const out = [];
+    let lastD = -Infinity;
+    for (let i = 0; i < peaks.length; i++) {
+      if (drop.has(i)) continue;
+      const p = peaks[i];
+      if (p.d - lastD < 80) continue;
+      lastD = p.d;
+      const absA = Math.abs(p.delta);
+      const right = p.delta > 0;
+      const type = absA >= 120
+        ? (right ? 'sharp-right' : 'sharp-left')
+        : (right ? 'right' : 'left');
+      out.push({
+        ptIdx: p.ptIdx,
+        type,
+        label: turnLabelFor(type, 0),
+        exitNo: 0,
+        name: ''
+      });
+    }
+    return out;
+  }
+
+  /**
+   * Merges per-segment junction turns across multi-waypoint route segments (A -> B -> C)
+   * using exact point-array offsets matching `rSegs.flatMap(s => s.pts)`.
+   */
+  function mergeSegmentTurns(segs) {
+    if (!Array.isArray(segs) || !segs.length) return [];
+    const out = [];
+    let offset = 0;
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i];
+      const len = s && Array.isArray(s.pts) ? s.pts.length : 0;
+      if (s && Array.isArray(s.turns) && len > 0) {
+        for (let j = 0; j < s.turns.length; j++) {
+          const t = s.turns[j];
+          if (!t || !Number.isInteger(t.ptIdx)) continue;
+          const idx = offset + t.ptIdx;
+          if (out.length && out[out.length - 1].ptIdx === idx) continue;
+          out.push({
+            ptIdx: idx,
+            type: t.type,
+            label: t.label || turnLabelFor(t.type, t.exitNo),
+            exitNo: t.exitNo || 0,
+            name: t.name || ''
+          });
+        }
+      }
+      offset += len;
+    }
+    return out;
+  }
+
+  /**
+   * Formats distance to next turn concisely for the Turn-by-Turn badge.
+   */
+  function fmtTurnDist(distM) {
+    const d = Math.max(0, Number(distM) || 0);
+    if (d < 8) return 'SAD';
+    if (d < 100) return Math.max(5, Math.round(d / 5) * 5) + ' m';
+    if (d < 1000) return Math.round(d / 10) * 10 + ' m';
+    return (d / 1000).toFixed(1) + ' km';
+  }
+
+  /**
+   * Resolves the next upcoming turn along a route given cumulative distances `cumD`
+   * and current progress `doneD`, with profile-aware alert thresholds.
+   */
+  function getNextTurn(turns, cumD, doneD, totalD, profile) {
+    const curD = Math.max(0, Number(doneD) || 0);
+    const totD = Math.max(0, Number(totalD) || 0);
+    const isCar = profile === 'car';
+    const preM = isCar ? 180 : 70;
+    const nowM = isCar ? 45 : 22;
+
+    if (Array.isArray(turns) && (Array.isArray(cumD) || ArrayBuffer.isView(cumD)) && cumD.length > 0) {
+      for (let i = 0; i < turns.length; i++) {
+        const t = turns[i];
+        if (!t || !Number.isInteger(t.ptIdx) || t.ptIdx < 0 || t.ptIdx >= cumD.length) continue;
+        const turnD = Number(cumD[t.ptIdx]);
+        if (!Number.isFinite(turnD)) continue;
+        if (turnD >= curD - 8) {
+          const distM = Math.max(0, turnD - curD);
+          const urgency = distM <= nowM ? 'imminent' : (distM <= preM ? 'approach' : 'far');
+          return {
+            idx: i,
+            ptIdx: t.ptIdx,
+            type: t.type,
+            label: t.label || turnLabelFor(t.type, t.exitNo),
+            name: t.name || '',
+            exitNo: t.exitNo || 0,
+            distM,
+            turnD,
+            urgency,
+            preM,
+            nowM
+          };
+        }
+      }
+    }
+
+    const remD = Math.max(0, totD - curD);
+    return {
+      idx: -1,
+      ptIdx: cumD && cumD.length ? cumD.length - 1 : 0,
+      type: 'finish',
+      label: 'Cilj',
+      name: '',
+      exitNo: 0,
+      distM: remD,
+      turnD: totD,
+      urgency: remD <= 30 ? 'imminent' : 'far',
+      preM,
+      nowM: 25
+    };
+  }
+
+  /**
+   * Decides whether Auto-OLED battery saver should engage after inactivity.
+   * Active during hiking/walking route navigation or unpaused track recording;
+   * disabled in Car profile, when overlays are open, off-trail, or approaching a turn.
+   */
+  function shouldAutoOled(state) {
+    if (!state || state.enabled === false) return false;
+    if (!state.isVisible || state.oledOn || state.overlayOpen) return false;
+    const activeRec = Boolean(state.isRecording && !state.isRecPaused);
+    const activeFootNav = Boolean(state.isRouteNav && state.profile !== 'car');
+    if (!activeRec && !activeFootNav) return false;
+    if (state.isOffTrail) return false;
+    if (state.turnUrgency === 'approach' || state.turnUrgency === 'imminent') return false;
+    const timeoutMs = Number(state.timeoutMs) > 0 ? Number(state.timeoutMs) : 45000;
+    return Number(state.idleMs) >= timeoutMs;
+  }
+
+  /**
+   * Decides whether an active OLED screen should automatically wake back to the map
+   * when approaching a junction or drifting off-trail (firing at most once per turn/event).
+   */
+  function shouldWakeOledForNav(state) {
+    if (!state || !state.oledOn) return { wake: false, reason: null };
+    if (state.isOffTrail && !state.lastWokeOffTrail) {
+      return { wake: true, reason: 'off-trail' };
+    }
+    if (
+      (state.turnUrgency === 'approach' || state.turnUrgency === 'imminent') &&
+      Number.isInteger(state.turnIdx) &&
+      state.turnIdx >= 0 &&
+      state.turnIdx !== state.lastWokeTurnIdx
+    ) {
+      return { wake: true, reason: 'turn' };
+    }
+    return { wake: false, reason: null };
+  }
+
+  /**
+   * Decides whether hiding/locking the screen should immediately emit a warning
+   * tone + vibration + alert card because GPS recording or navigation will pause.
+   */
+  function shouldWarnOnBackground(state) {
+    if (!state || !state.isHidden) return false;
+    const activeRec = Boolean(state.isRecording && !state.isRecPaused);
+    return activeRec || Boolean(state.isNavigating);
+  }
+
   return {
     ROUTE_PROFILES,
     getRouteProfile,
@@ -612,6 +999,17 @@
     findBestRouteSnap,
     buildRouteGpxXml,
     calcRouteSlopePct,
-    findNearestPointIdx
+    findNearestPointIdx,
+    parseBrouterTurns,
+    parseOsrmTurns,
+    extractFallbackTurns,
+    mergeSegmentTurns,
+    fmtTurnDist,
+    getNextTurn,
+    shouldAutoOled,
+    shouldWakeOledForNav,
+    shouldWarnOnBackground
   };
 });
+
+

@@ -362,6 +362,177 @@ test('findNearestPointIdx selects closest waypoint within tap radius and ignores
   assert.equal(HikeMath.findNearestPointIdx({ x: 50, y: 100 }, [], 28), -1);
 });
 
+test('parseBrouterTurns maps official BRouter voicehints and skips straight/continue noise', () => {
+  const pts = Array.from({ length: 40 }, (_, i) => ({ lat: 43.8 + i * 0.0005, lng: 18.4 }));
+  const voicehints = [
+    [4, 1, 0, 120, 2],    // 1 = Continue (straight) -> skipped
+    [10, 5, 0, 200, 88],  // 5 = TR (right)
+    [18, 7, 0, 150, 112], // 7 = TSHR (sharp-right)
+    [25, 2, 0, 180, -85], // 2 = TL (left)
+    [30, 8, 0, 90, -25],  // 8 = KL (keep-left)
+    [33, 18, 0, 60, 35],  // 18 = ER (exit right -> keep-right)
+    [35, 13, 2, 100, 45]  // 13 = RNDB (roundabout exit 2)
+  ];
+  const turns = HikeMath.parseBrouterTurns(voicehints, pts);
+  assert.equal(turns.length, 6);
+  assert.deepEqual(turns.map(t => [t.ptIdx, t.type]), [
+    [10, 'right'],
+    [18, 'sharp-right'],
+    [25, 'left'],
+    [30, 'keep-left'],
+    [33, 'keep-right'],
+    [35, 'roundabout']
+  ]);
+  assert.equal(turns[0].label, 'Skreni desno');
+  assert.equal(turns[5].label, 'Kružni tok · 2. izlaz');
+});
+
+test('parseOsrmTurns aligns steps monotonically to geometry and keeps street names', () => {
+  const pts = [
+    { lat: 43.850, lng: 18.400 },
+    { lat: 43.851, lng: 18.400 },
+    { lat: 43.852, lng: 18.400 }, // step 1: turn right onto Zmaja od Bosne
+    { lat: 43.852, lng: 18.402 },
+    { lat: 43.852, lng: 18.404 }, // step 2: roundabout exit 3
+    { lat: 43.854, lng: 18.404 }
+  ];
+  const legs = [{
+    steps: [
+      { name: 'Start', maneuver: { type: 'depart', location: [18.400, 43.850] } },
+      { name: 'Isti put', maneuver: { type: 'new name', modifier: 'straight', bearing_before: 0, bearing_after: 5, location: [18.400, 43.851] } },
+      { name: 'Zmaja od Bosne', maneuver: { type: 'turn', modifier: 'right', location: [18.400, 43.852] } },
+      { name: 'Kružni', maneuver: { type: 'roundabout', exit: 3, location: [18.404, 43.852] } },
+      { name: '', maneuver: { type: 'arrive', location: [18.404, 43.854] } }
+    ]
+  }];
+  const turns = HikeMath.parseOsrmTurns(legs, pts);
+  assert.equal(turns.length, 2);
+  assert.equal(turns[0].ptIdx, 2);
+  assert.equal(turns[0].type, 'right');
+  assert.equal(turns[0].name, 'Zmaja od Bosne');
+  assert.equal(turns[1].ptIdx, 4);
+  assert.equal(turns[1].type, 'roundabout');
+  assert.equal(turns[1].label, 'Kružni tok · 3. izlaz');
+});
+
+test('extractFallbackTurns detects real 90-deg GPX junction while suppressing switchback serpentines', () => {
+  // 1) Clean L-shaped trail: 100m North then 100m East -> single right turn at vertex 5
+  const lPts = [];
+  const lCum = [];
+  for (let i = 0; i <= 5; i++) { lPts.push({ lat: 43.800 + i * 0.00018, lng: 18.400 }); lCum.push(i * 20); }
+  for (let i = 1; i <= 5; i++) { lPts.push({ lat: 43.800 + 5 * 0.00018, lng: 18.400 + i * 0.00025 }); lCum.push(100 + i * 20); }
+  const lTurns = HikeMath.extractFallbackTurns(lPts, new Float64Array(lCum));
+  assert.equal(lTurns.length, 1);
+  assert.equal(lTurns[0].type, 'right');
+
+  // 2) Switchback serpentine: East 60m -> hairpin left (West 60m) -> hairpin right (East 60m)
+  const sPts = [
+    { lat: 43.8000, lng: 18.4000 },
+    { lat: 43.8000, lng: 18.4004 },
+    { lat: 43.8000, lng: 18.4008 }, // hairpin 1 (~64m)
+    { lat: 43.8002, lng: 18.4004 },
+    { lat: 43.8004, lng: 18.4000 }, // hairpin 2 (~68m later, opposite sign)
+    { lat: 43.8006, lng: 18.4004 },
+    { lat: 43.8008, lng: 18.4008 }
+  ];
+  const sCum = [0, 32, 64, 98, 132, 166, 200];
+  const sTurns = HikeMath.extractFallbackTurns(sPts, sCum);
+  assert.equal(sTurns.length, 0);
+});
+
+test('mergeSegmentTurns and getNextTurn handle multi-segment offsets, urgency states, and finish', () => {
+  const seg1 = {
+    pts: [{}, {}, {}, {}],
+    turns: [{ ptIdx: 2, type: 'left', label: 'Skreni lijevo', exitNo: 0, name: '' }]
+  };
+  const seg2 = {
+    pts: [{}, {}, {}, {}],
+    turns: [{ ptIdx: 1, type: 'right', label: 'Skreni desno', exitNo: 0, name: 'Staza 2' }]
+  };
+  const merged = HikeMath.mergeSegmentTurns([seg1, seg2]);
+  assert.deepEqual(merged.map(t => t.ptIdx), [2, 5]);
+
+  const cumD = new Float64Array([0, 60, 120, 180, 240, 300, 360, 420]);
+  // Far from turn 0 (at 120m): doneD=10 -> distM=110 -> far
+  const tFar = HikeMath.getNextTurn(merged, cumD, 10, 420, 'trail');
+  assert.equal(tFar.idx, 0);
+  assert.equal(tFar.type, 'left');
+  assert.equal(tFar.urgency, 'far');
+  assert.equal(HikeMath.fmtTurnDist(tFar.distM), '110 m');
+
+  // Approaching turn 0: doneD=70 -> distM=50 <= 70 -> approach
+  const tApp = HikeMath.getNextTurn(merged, cumD, 70, 420, 'trail');
+  assert.equal(tApp.urgency, 'approach');
+  assert.equal(HikeMath.fmtTurnDist(tApp.distM), '50 m');
+
+  // Imminent turn 0: doneD=105 -> distM=15 <= 22 -> imminent
+  const tNow = HikeMath.getNextTurn(merged, cumD, 105, 420, 'trail');
+  assert.equal(tNow.urgency, 'imminent');
+  assert.equal(HikeMath.fmtTurnDist(tNow.distM), '15 m');
+
+  // Past turn 0 (doneD=135 > 120+8) -> advances to turn 1 (at 300m)
+  const tNext = HikeMath.getNextTurn(merged, cumD, 135, 420, 'car');
+  assert.equal(tNext.idx, 1);
+  assert.equal(tNext.type, 'right');
+  assert.equal(tNext.name, 'Staza 2');
+  // Car pre-alert is 180m: distM = 165 <= 180 -> approach
+  assert.equal(tNext.urgency, 'approach');
+
+  // Past all turns (doneD=320) -> finish
+  const tFin = HikeMath.getNextTurn(merged, cumD, 320, 420, 'trail');
+  assert.equal(tFin.type, 'finish');
+  assert.equal(tFin.idx, -1);
+  assert.equal(tFin.distM, 100);
+});
+
+test('shouldAutoOled engages after 45s on trail/recording, skips Car mode, overlays, and turns', () => {
+  const base = {
+    enabled: true, isVisible: true, oledOn: false, overlayOpen: false,
+    isRecording: false, isRecPaused: false, isRouteNav: true, profile: 'trail',
+    isOffTrail: false, turnUrgency: 'far', idleMs: 46000, timeoutMs: 45000
+  };
+  assert.equal(HikeMath.shouldAutoOled(base), true);
+  assert.equal(HikeMath.shouldAutoOled({ ...base, idleMs: 30000 }), false);
+  assert.equal(HikeMath.shouldAutoOled({ ...base, profile: 'car' }), false);
+  assert.equal(HikeMath.shouldAutoOled({ ...base, turnUrgency: 'approach' }), false);
+  assert.equal(HikeMath.shouldAutoOled({ ...base, isOffTrail: true }), false);
+  assert.equal(HikeMath.shouldAutoOled({ ...base, overlayOpen: true }), false);
+  assert.equal(HikeMath.shouldAutoOled({ ...base, isRouteNav: false, isRecording: true, isRecPaused: false }), true);
+  assert.equal(HikeMath.shouldAutoOled({ ...base, isRouteNav: false, isRecording: true, isRecPaused: true }), false);
+  assert.equal(HikeMath.shouldAutoOled({ ...base, enabled: false }), false);
+});
+
+test('shouldWakeOledForNav wakes once per upcoming junction or off-trail excursion', () => {
+  assert.deepEqual(
+    HikeMath.shouldWakeOledForNav({ oledOn: true, isOffTrail: false, turnUrgency: 'approach', turnIdx: 2, lastWokeTurnIdx: 1, lastWokeOffTrail: false }),
+    { wake: true, reason: 'turn' }
+  );
+  // Already woke for turn 2 -> do not spam wake if user manually dimmed again
+  assert.deepEqual(
+    HikeMath.shouldWakeOledForNav({ oledOn: true, isOffTrail: false, turnUrgency: 'imminent', turnIdx: 2, lastWokeTurnIdx: 2, lastWokeOffTrail: false }),
+    { wake: false, reason: null }
+  );
+  // Off-trail wakes immediately once
+  assert.deepEqual(
+    HikeMath.shouldWakeOledForNav({ oledOn: true, isOffTrail: true, turnUrgency: 'far', turnIdx: 2, lastWokeTurnIdx: 2, lastWokeOffTrail: false }),
+    { wake: true, reason: 'off-trail' }
+  );
+  assert.deepEqual(
+    HikeMath.shouldWakeOledForNav({ oledOn: false, isOffTrail: true, turnUrgency: 'imminent', turnIdx: 0, lastWokeTurnIdx: -1, lastWokeOffTrail: false }),
+    { wake: false, reason: null }
+  );
+});
+
+test('shouldWarnOnBackground triggers immediately when locking screen during active recording or navigation', () => {
+  assert.equal(HikeMath.shouldWarnOnBackground({ isHidden: true, isRecording: true, isRecPaused: false, isNavigating: false }), true);
+  assert.equal(HikeMath.shouldWarnOnBackground({ isHidden: true, isRecording: true, isRecPaused: true, isNavigating: false }), false);
+  assert.equal(HikeMath.shouldWarnOnBackground({ isHidden: true, isRecording: false, isRecPaused: false, isNavigating: true }), true);
+  assert.equal(HikeMath.shouldWarnOnBackground({ isHidden: true, isRecording: false, isRecPaused: false, isNavigating: false }), false);
+  assert.equal(HikeMath.shouldWarnOnBackground({ isHidden: false, isRecording: true, isRecPaused: false, isNavigating: true }), false);
+});
+
+
+
 
 
 
