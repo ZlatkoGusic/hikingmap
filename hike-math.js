@@ -1661,6 +1661,175 @@
     return Array.isArray(cats) && cats.length > 0 && Array.isArray(toks) && toks.length > 0;
   }
 
+  /**
+   * Computes destination coordinate from (latDeg, lngDeg) moving distM meters along bearingDeg.
+   */
+  function destinationPoint(latDeg, lngDeg, distM, bearingDeg) {
+    const R = 6371008.8;
+    const d = (Number(distM) || 0) / R;
+    const brg = ((Number(bearingDeg) || 0) * Math.PI) / 180;
+    const lat1 = (Number(latDeg) * Math.PI) / 180;
+    const lng1 = (Number(lngDeg) * Math.PI) / 180;
+    const sinLat1 = Math.sin(lat1), cosLat1 = Math.cos(lat1);
+    const sinD = Math.sin(d), cosD = Math.cos(d);
+    const lat2 = Math.asin(Math.max(-1, Math.min(1, sinLat1 * cosD + cosLat1 * sinD * Math.cos(brg))));
+    const lng2 = lng1 + Math.atan2(Math.sin(brg) * sinD * cosLat1, cosD - sinLat1 * Math.sin(lat2));
+    return { lat: (lat2 * 180) / Math.PI, lng: (lng2 * 180) / Math.PI };
+  }
+
+  /**
+   * Generates adaptive SVG geometry for a cartographic compass protractor
+   * around a radius circle of pixel radius `pxRadius`.
+   * Automatically scales tick/label density by zoom so marks never collide.
+   */
+  function buildProtractorSpec(pxRadius, opts) {
+    const r = Number(pxRadius);
+    if (!Number.isFinite(r) || r < 14 || r > 1400) return null;
+    const o = opts || {};
+
+    let tier = 'full';
+    let tickStepDeg = 5;
+    let showDegrees = true;
+    let showIntercardinals = true;
+    let showHalfRing = true;
+    let showAxes = true;
+    let padPx = 38;
+
+    if (r < 34) {
+      tier = 'minimal';
+      tickStepDeg = 90;
+      showDegrees = false;
+      showIntercardinals = false;
+      showHalfRing = false;
+      showAxes = false;
+      padPx = 22;
+    } else if (r < 70) {
+      tier = 'compact';
+      tickStepDeg = 30;
+      showDegrees = false;
+      showIntercardinals = false;
+      showHalfRing = false;
+      showAxes = true;
+      padPx = 28;
+    } else if (r < 115) {
+      tier = 'medium';
+      tickStepDeg = 10;
+      showDegrees = true;
+      showIntercardinals = false;
+      showHalfRing = true;
+      showAxes = true;
+      padPx = 34;
+    }
+
+    const cx = Math.ceil(r + padPx);
+    const cy = cx;
+    const size = cx * 2;
+    const ptAt = (radLen, deg) => {
+      const a = (deg * Math.PI) / 180;
+      return { x: +(cx + radLen * Math.sin(a)).toFixed(2), y: +(cy - radLen * Math.cos(a)).toFixed(2) };
+    };
+
+    const ticks = [];
+    for (let deg = 0; deg < 360; deg += tickStepDeg) {
+      let kind = 'minor';
+      let inner = r - 3.5;
+      let outer = r + 0.5;
+      if (deg % 90 === 0) {
+        kind = 'cardinal';
+        inner = r - (r < 50 ? 6 : 10);
+        outer = r + 4;
+      } else if (deg % 30 === 0) {
+        kind = 'major';
+        inner = r - (r < 50 ? 5 : 7.5);
+        outer = r + 3;
+      } else if (deg % 10 === 0) {
+        kind = 'mid';
+        inner = r - 5.5;
+        outer = r + 1.5;
+      }
+      const p1 = ptAt(inner, deg);
+      const p2 = ptAt(outer, deg);
+      ticks.push({ deg, kind, x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y });
+    }
+
+    const labels = [];
+    const cardinals = [
+      { deg: 0, text: 'N', kind: 'north' },
+      { deg: 90, text: 'E', kind: 'cardinal' },
+      { deg: 180, text: 'S', kind: 'cardinal' },
+      { deg: 270, text: 'W', kind: 'cardinal' }
+    ];
+    const cardDist = r + (tier === 'minimal' ? 12 : 17);
+    for (let i = 0; i < cardinals.length; i++) {
+      const c = cardinals[i];
+      if (tier === 'minimal' && c.deg !== 0) continue;
+      const p = ptAt(cardDist, c.deg);
+      labels.push({ deg: c.deg, text: c.text, kind: c.kind, x: p.x, y: p.y });
+    }
+
+    if (showDegrees) {
+      const degDist = r + (tier === 'medium' ? 16 : 19);
+      for (let deg = 30; deg < 360; deg += 30) {
+        if (deg % 90 === 0) continue;
+        const p = ptAt(degDist, deg);
+        labels.push({ deg, text: deg + '°', kind: 'degree', x: p.x, y: p.y });
+      }
+    }
+
+    if (showIntercardinals) {
+      const inter = [
+        { deg: 45, text: 'NE' },
+        { deg: 135, text: 'SE' },
+        { deg: 225, text: 'SW' },
+        { deg: 315, text: 'NW' }
+      ];
+      const interDist = r - 17;
+      for (let i = 0; i < inter.length; i++) {
+        const p = ptAt(interDist, inter[i].deg);
+        labels.push({ deg: inter[i].deg, text: inter[i].text, kind: 'intercardinal', x: p.x, y: p.y });
+      }
+    }
+
+    // Crisp North pointer triangle sitting on outer rim at 0°
+    const nTip = ptAt(r + 8.5, 0);
+    const nBaseL = ptAt(r + 1.5, -2.6);
+    const nBaseR = ptAt(r + 1.5, 2.6);
+    const northTri = nTip.x + ',' + nTip.y + ' ' + nBaseL.x + ',' + nBaseL.y + ' ' + nBaseR.x + ',' + nBaseR.y;
+
+    let edgeSpoke = null;
+    if (o.edgeBearingDeg != null && Number.isFinite(Number(o.edgeBearingDeg))) {
+      const ed = ((Number(o.edgeBearingDeg) % 360) + 360) % 360;
+      const pEnd = ptAt(r, ed);
+      const pLbl = ptAt(r * 0.56, ed);
+      edgeSpoke = {
+        deg: ed,
+        x1: cx,
+        y1: cy,
+        x2: pEnd.x,
+        y2: pEnd.y,
+        labelX: pLbl.x,
+        labelY: pLbl.y,
+        text: Math.round(ed) + '°'
+      };
+    }
+
+    return {
+      tier,
+      pxRadius: r,
+      cx,
+      cy,
+      size,
+      padPx,
+      showHalfRing,
+      halfRadius: +(r * 0.5).toFixed(2),
+      showAxes,
+      northTri,
+      ticks,
+      labels,
+      edgeSpoke
+    };
+  }
+
   return {
     ROUTE_PROFILES,
     getRouteProfile,
@@ -1710,7 +1879,9 @@
     isEditDistanceOne,
     scoreSearchResult,
     rankAndDedupeSearchResults,
-    shouldRunComboAnchorSearch
+    shouldRunComboAnchorSearch,
+    destinationPoint,
+    buildProtractorSpec
   };
 });
 

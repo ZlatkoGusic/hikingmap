@@ -832,6 +832,60 @@ test('shouldRunComboAnchorSearch returns true whenever both category and place t
   assert.equal(HikeMath.shouldRunComboAnchorSearch([], ['zenica']), false);
 });
 
+test('destinationPoint computes accurate north and east coordinates for radius projection', () => {
+  const north1km = HikeMath.destinationPoint(44.2034, 17.9077, 1000, 0);
+  assert.ok(Math.abs(north1km.lat - (44.2034 + 1000 / 111320)) < 0.0002);
+  assert.ok(Math.abs(north1km.lng - 17.9077) < 1e-6);
+
+  const east1km = HikeMath.destinationPoint(44.2034, 17.9077, 1000, 90);
+  assert.ok(Math.abs(east1km.lat - 44.2034) < 0.0001);
+  assert.ok(east1km.lng > 17.9077 + 0.011 && east1km.lng < 17.9077 + 0.014);
+});
+
+test('buildProtractorSpec adapts tick and label density across zoom levels and aligns N/E/S/W geometry', () => {
+  // Too small or invalid -> null
+  assert.equal(HikeMath.buildProtractorSpec(8), null);
+  assert.equal(HikeMath.buildProtractorSpec(2000), null);
+
+  // Full tier (pxRadius >= 115): 72 ticks (5°), 4 cardinals + 8 degrees + 4 intercardinals = 16 labels
+  const full = HikeMath.buildProtractorSpec(140, { edgeBearingDeg: 62 });
+  assert.equal(full.tier, 'full');
+  assert.equal(full.ticks.length, 72);
+  assert.equal(full.labels.length, 16);
+  assert.equal(full.showHalfRing, true);
+  assert.equal(full.edgeSpoke.text, '62°');
+
+  // Verify exact cardinal geometry: N top (x=cx, y<cy), E right (x>cx, y=cy), S bottom, W left
+  const nLbl = full.labels.find(l => l.text === 'N');
+  const eLbl = full.labels.find(l => l.text === 'E');
+  const sLbl = full.labels.find(l => l.text === 'S');
+  const wLbl = full.labels.find(l => l.text === 'W');
+  assert.equal(nLbl.kind, 'north');
+  assert.equal(nLbl.x, full.cx);
+  assert.ok(nLbl.y < full.cy - 140);
+  assert.ok(eLbl.x > full.cx + 140 && eLbl.y === full.cy);
+  assert.ok(sLbl.x === full.cx && sLbl.y > full.cy + 140);
+  assert.ok(wLbl.x < full.cx - 140 && wLbl.y === full.cy);
+
+  // Medium tier (70..114): 36 ticks (10°), cardinals + 30° degrees, no intercardinals
+  const med = HikeMath.buildProtractorSpec(90);
+  assert.equal(med.tier, 'medium');
+  assert.equal(med.ticks.length, 36);
+  assert.equal(med.labels.length, 12);
+
+  // Compact tier (34..69): 12 ticks (30°), N/E/S/W only
+  const comp = HikeMath.buildProtractorSpec(50);
+  assert.equal(comp.tier, 'compact');
+  assert.equal(comp.ticks.length, 12);
+  assert.equal(comp.labels.length, 4);
+
+  // Minimal tier (14..33): N only
+  const min = HikeMath.buildProtractorSpec(24);
+  assert.equal(min.tier, 'minimal');
+  assert.equal(min.labels.length, 1);
+  assert.equal(min.labels[0].text, 'N');
+});
+
 
 
 

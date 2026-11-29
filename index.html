@@ -712,6 +712,26 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .cr.pt-badge { cursor: pointer; font-weight: 800; padding: 2px 7px; transform: translate(-50%, -145%) rotate(var(--cr, 0deg)); }
   .cr.pt-badge.pt-snap { background: #dc2626; color: #fff; border-color: #fecaca; box-shadow: 0 0 0 3px rgba(239,68,68,.42); }
   .lbl::before { display: none; }
+  .radProtIcon { background: none !important; border: 0 !important; pointer-events: none !important; overflow: visible !important; }
+  .radProtSvg { display: block; overflow: visible; pointer-events: none; }
+  .radProtSvg .pLbl {
+    transform-origin: 0 0;
+    transform: rotate(var(--cr, 0deg));
+    transition: transform var(--crt, .15s linear);
+    font-family: ui-monospace, Menlo, system-ui, sans-serif;
+    text-anchor: middle;
+    dominant-baseline: central;
+    paint-order: stroke;
+    stroke: rgba(12, 16, 14, .92);
+    stroke-linejoin: round;
+    user-select: none;
+  }
+  .radProtSvg .pLbl.north { fill: #ff4d4f; font-size: 13.5px; font-weight: 800; stroke-width: 3.8px; }
+  .radProtSvg .pLbl.cardinal { fill: #f8fafc; font-size: 12px; font-weight: 800; stroke-width: 3.4px; }
+  .radProtSvg .pLbl.degree { fill: #fed7aa; font-size: 10px; font-weight: 700; stroke-width: 3px; }
+  .radProtSvg .pLbl.intercardinal { fill: #e2e8f0; font-size: 9.5px; font-weight: 700; stroke-width: 2.8px; opacity: .92; }
+  .radProtSvg .pLbl.ringLbl { fill: #fde68a; font-size: 9.5px; font-weight: 700; stroke-width: 3px; }
+  .radProtSvg .pLbl.spokeLbl { fill: #fff; font-size: 10.5px; font-weight: 800; stroke-width: 3.4px; }
   #nav { display: none; align-items: center; gap: 12px; left: 8px; right: 8px; bottom: calc(78px + var(--safe-b)); max-width: 440px; padding: 10px 14px 12px; z-index: 1001; overflow: hidden; }
   #nav .big { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; } #navB, #navE, #navN { font-size: 12.5px; color: var(--mute); line-height: 1.35; }
   #navProg { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--sand); }
@@ -2010,12 +2030,120 @@ async function bearingTo(p) {
   const d = dist(from, p), b = bearing(from, p);
   label(L.latLng((from.lat + p.lat) / 2, (from.lng + p.lng) / 2), 'Azimut ' + brg(b) + ' · ' + fmtD(d));
   info.innerHTML = ''; prof.style.display = 'none'; }
-function radiusClick(p) { if (!rCenter) { tools.clearLayers(); rCenter = p; dot(p, '#2e7d32'); label(p, 'C'); info.innerHTML = ''; gTickHud(); return; } drawRadius(rCenter, dist(rCenter, p), p); rCenter = null; }
-function drawRadius(c, r, edge) { tools.clearLayers(); dot(c, '#1a73e8');
-  const ci = L.circle(c, { radius: r, color: '#e8710a', weight: 3, fillOpacity: .08 }).addTo(tools);
+let gRadProt = null;
+function buildProtractorSvgHtml(spec, radiusLabel, halfLabel) {
+  const { cx, cy, size, pxRadius, showHalfRing, halfRadius, showAxes, northTri, ticks, labels, edgeSpoke } = spec;
+  let s = '<svg class="radProtSvg" width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '" aria-hidden="true">';
+  // Subtle dark outer halo + crisp orange rim
+  s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + pxRadius.toFixed(2) + '" fill="none" stroke="rgba(12,16,14,.68)" stroke-width="4.2"/>';
+  s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + pxRadius.toFixed(2) + '" fill="none" stroke="#f97316" stroke-width="2"/>';
+  // Half-radius reference ring (50%)
+  if (showHalfRing) {
+    s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + halfRadius + '" fill="none" stroke="rgba(12,16,14,.55)" stroke-width="2.4" stroke-dasharray="4 5"/>';
+    s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + halfRadius + '" fill="none" stroke="rgba(253,230,138,.78)" stroke-width="1.2" stroke-dasharray="4 5"/>';
+  }
+  // Fine North reference axis + subtle cardinal center crosshair
+  if (showAxes) {
+    s += '<line x1="' + cx + '" y1="' + cy + '" x2="' + cx + '" y2="' + (cy - pxRadius).toFixed(2) + '" stroke="rgba(12,16,14,.55)" stroke-width="2.4" stroke-dasharray="4 5"/>';
+    s += '<line x1="' + cx + '" y1="' + cy + '" x2="' + cx + '" y2="' + (cy - pxRadius).toFixed(2) + '" stroke="rgba(255,77,79,.78)" stroke-width="1.2" stroke-dasharray="4 5"/>';
+    const arm = Math.min(18, pxRadius * 0.22);
+    s += '<line x1="' + (cx - arm).toFixed(1) + '" y1="' + cy + '" x2="' + (cx + arm).toFixed(1) + '" y2="' + cy + '" stroke="rgba(248,250,252,.65)" stroke-width="1.1"/>';
+    s += '<line x1="' + cx + '" y1="' + cy + '" x2="' + cx + '" y2="' + (cy + arm).toFixed(1) + '" stroke="rgba(248,250,252,.65)" stroke-width="1.1"/>';
+  }
+  // Degree ticks (dark casing + bright foreground for topo & satellite readability)
+  for (let i = 0; i < ticks.length; i++) {
+    const t = ticks[i];
+    const isN = t.deg === 0;
+    const isCard = t.kind === 'cardinal';
+    const isMaj = t.kind === 'major';
+    const wBg = isCard ? 4 : isMaj ? 3.2 : 2.2;
+    const wFg = isCard ? 2 : isMaj ? 1.5 : 1;
+    const col = isN ? '#ff4d4f' : isCard ? '#ffffff' : isMaj ? '#fed7aa' : 'rgba(255,237,213,.85)';
+    s += '<line x1="' + t.x1 + '" y1="' + t.y1 + '" x2="' + t.x2 + '" y2="' + t.y2 + '" stroke="rgba(12,16,14,.8)" stroke-width="' + wBg + '" stroke-linecap="round"/>';
+    s += '<line x1="' + t.x1 + '" y1="' + t.y1 + '" x2="' + t.x2 + '" y2="' + t.y2 + '" stroke="' + col + '" stroke-width="' + wFg + '" stroke-linecap="round"/>';
+  }
+  // Crisp North pointer triangle at 0°
+  s += '<polygon points="' + northTri + '" fill="#ff4d4f" stroke="rgba(12,16,14,.9)" stroke-width="1.3" stroke-linejoin="round"/>';
+  // Half-radius distance tag (placed at 225° or 315° away from edge spoke)
+  if (showHalfRing && halfLabel) {
+    const avoidDeg = edgeSpoke ? edgeSpoke.deg : -999;
+    const tagDeg = Math.abs((((avoidDeg - 225) + 540) % 360) - 180) < 35 ? 315 : 225;
+    const a = (tagDeg * Math.PI) / 180;
+    const tx = +(cx + halfRadius * Math.sin(a)).toFixed(1);
+    const ty = +(cy - halfRadius * Math.cos(a)).toFixed(1);
+    s += '<g transform="translate(' + tx + ',' + ty + ')"><text class="pLbl ringLbl" x="0" y="0">' + esc(halfLabel) + '</text></g>';
+  }
+  // Outer radius distance tag (placed cleanly inside rim at 180°/S or 315°/NW when room allows)
+  if (radiusLabel && pxRadius >= 65) {
+    const rDeg = (edgeSpoke && Math.abs((((edgeSpoke.deg - 150) + 540) % 360) - 180) < 30) ? 210 : 150;
+    const a = (rDeg * Math.PI) / 180;
+    const rx = +(cx + (pxRadius - 15) * Math.sin(a)).toFixed(1);
+    const ry = +(cy - (pxRadius - 15) * Math.cos(a)).toFixed(1);
+    s += '<g transform="translate(' + rx + ',' + ry + ')"><text class="pLbl ringLbl" x="0" y="0">R ' + esc(radiusLabel) + '</text></g>';
+  }
+  // Edge bearing callout right along the center->edge spoke
+  if (edgeSpoke && pxRadius >= 55) {
+    s += '<g transform="translate(' + edgeSpoke.labelX + ',' + edgeSpoke.labelY + ')"><text class="pLbl spokeLbl" x="0" y="0">' + esc(edgeSpoke.text) + '</text></g>';
+  }
+  // Counter-rotating cardinal, degree, and intercardinal labels
+  for (let i = 0; i < labels.length; i++) {
+    const l = labels[i];
+    s += '<g transform="translate(' + l.x + ',' + l.y + ')"><text class="pLbl ' + l.kind + '" x="0" y="0">' + esc(l.text) + '</text></g>';
+  }
+  s += '</svg>';
+  return s;
+}
+function redrawRadiusProtractor() {
+  if (!gRadProt) return;
+  if (!gRadProt.circle || !tools.hasLayer(gRadProt.circle)) {
+    gRadProt = null;
+    return;
+  }
+  if (gRadProt.marker && tools.hasLayer(gRadProt.marker)) {
+    tools.removeLayer(gRadProt.marker);
+    gRadProt.marker = null;
+  }
+  const c = gRadProt.center;
+  const r = gRadProt.radiusM;
+  const east = HikeMath.destinationPoint(c.lat, c.lng, r, 90);
+  const pC = map.latLngToLayerPoint(c);
+  const pE = map.latLngToLayerPoint(L.latLng(east.lat, east.lng));
+  const pxR = Math.hypot(pE.x - pC.x, pE.y - pC.y);
+  const edgeBrg = gRadProt.edge ? bearing(c, gRadProt.edge) : null;
+  const spec = HikeMath.buildProtractorSpec(pxR, { edgeBearingDeg: edgeBrg });
+  if (!spec) return;
+  const html = buildProtractorSvgHtml(spec, fmtD(r), fmtD(r / 2));
+  const icon = L.divIcon({
+    className: 'radProtIcon',
+    html,
+    iconSize: [spec.size, spec.size],
+    iconAnchor: [spec.cx, spec.cy]
+  });
+  gRadProt.marker = L.marker(c, { icon, interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(tools);
+}
+map.on('zoomstart', () => {
+  if (gRadProt && gRadProt.marker && gRadProt.marker._icon) gRadProt.marker._icon.style.opacity = '0';
+});
+map.on('zoomend viewreset', redrawRadiusProtractor);
+
+function radiusClick(p) { if (!rCenter) { tools.clearLayers(); gRadProt = null; rCenter = p; dot(p, '#2e7d32'); label(p, 'C'); info.innerHTML = ''; gTickHud(); return; } drawRadius(rCenter, dist(rCenter, p), p); rCenter = null; }
+function drawRadius(c, r, edge) {
+  tools.clearLayers();
+  gRadProt = null;
+  const ci = L.circle(c, { radius: r, color: '#f97316', weight: 1.5, opacity: .35, fillColor: '#f97316', fillOpacity: .07, interactive: false }).addTo(tools);
   let h = '<b class="big">Radius: ' + fmtD(r) + '</b><br>Promjer: ' + fmtD(2 * r) + ' · Obim: ' + fmtD(2 * Math.PI * r) + '<br>Površina: ' + (Math.PI * r * r / 1e6).toFixed(3) + ' km²';
-  if (edge) { L.polyline([c, edge], { color: '#e8710a', weight: 3 }).addTo(tools); dot(edge); h += '<br>Bearing centar→rub: <b>' + brg(bearing(c, edge)) + '</b>'; }
-  info.innerHTML = h; map.fitBounds(ci.getBounds(), { padding: [30, 30] }); }
+  if (edge) {
+    L.polyline([c, edge], { color: '#141618', weight: 5, opacity: .65, interactive: false }).addTo(tools);
+    L.polyline([c, edge], { color: '#f97316', weight: 2.6, interactive: false }).addTo(tools);
+    dot(edge, '#f97316');
+    h += '<br>Azimut centar→rub: <b>' + brg(bearing(c, edge)) + '</b>';
+  }
+  dot(c, '#1a73e8');
+  gRadProt = { center: L.latLng(c.lat, c.lng), radiusM: r, edge: edge ? L.latLng(edge.lat, edge.lng) : null, circle: ci, marker: null };
+  info.innerHTML = h;
+  map.fitBounds(ci.getBounds(), { paddingTopLeft: [46, 178], paddingBottomRight: [46, 108] });
+  redrawRadiusProtractor();
+}
 async function elevAt(p) { tools.clearLayers(); dot(p); info.innerHTML = '<b>' + fmtLL(p) + '</b><br><i>Računam visinu…</i>';
   const my = ++token, el = await safeElev([p]); if (my !== token) return;
   info.innerHTML = '<b>' + fmtLL(p) + '</b><br>' + (el ? 'Nadmorska visina: <b class="big">' + Math.round(el[0]) + ' m</b>' : 'Visina nedostupna (treba internet).') + (me ? '<br>Od tebe: ' + fmtD(dist(me, p)) + ' · ' + brg(bearing(me, p)) : '');
@@ -4604,7 +4732,6 @@ function gRadPress() {
     const c = me || gCrossLatLng();
     gRadOn = false; gReturnMenu = null; sheet();
     drawRadius(c, r);
-    label(L.latLng(c.lat + r / 111320, c.lng), 'R = ' + fmtD(r));
     gUpdateCross(); gTickHud();
     return;
   }
