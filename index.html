@@ -790,7 +790,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   #gScreen #calPill { position: absolute; top: 10px; right: 10px; left: auto; transform: none; background: rgba(24,26,27,.9); color: #e2e6e3; border: 1px solid #393e41; font-size: 11px; padding: 5px 10px; }
   #gScreen .leaflet-top.leaflet-right, #gScreen .leaflet-mid.leaflet-right, #gScreen .leaflet-top.leaflet-left, #gScreen .leaflet-control-attribution { display: none !important; }
   #gScreen #sheet, #gScreen #sb, #gScreen #ip, #gScreen #nav, #gScreen #calBar { position: absolute !important; }
-  #gScreen #sheet { left: 6px; right: 6px; top: 6px; bottom: 44px; max-height: none; border-radius: 12px; background: rgba(24,26,27,.96); color: #ecefe9; border: 1px solid #393e41; z-index: 1150; }
+  #gScreen #sheet { left: 6px; right: 6px; top: 6px; bottom: auto; height: auto; max-height: calc(100% - 50px); overflow-y: auto; border-radius: 12px; background: rgba(24,26,27,.96); color: #ecefe9; border: 1px solid #393e41; z-index: 1150; }
   #gScreen #sheet input, #gScreen #sheet select { background: #26292b; color: #f2f4f2; border-color: #3d4245; }
   #gScreen #sheet button.gray, #gScreen #ip button.gray { background: #2c3033; color: #e2e6e3; }
   #gScreen #sheet button.red, #gScreen #ip button.red { background: #b91c1c !important; color: #ffffff !important; border: 1px solid #ef4444 !important; }
@@ -813,7 +813,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   #gMenu { display: none; position: absolute; inset: 0; z-index: 1130; background: rgba(18,20,21,.96); color: #ecefe9; flex-direction: column; }
   #gMenu.on { display: flex; }
   #gMenuHd { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid #2d3234; font: 700 13px/1 system-ui; letter-spacing: .06em; text-transform: uppercase; color: #9ea8a1; }
-  #gMenuList { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+  #gMenuList { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
   .gItem { display: flex; align-items: center; justify-content: space-between; padding: 11px 12px; border-radius: 10px; background: #222628; border: 1.5px solid transparent; color: #e6eae7; font: 600 14px/1.2 system-ui; cursor: pointer; user-select: none; }
   .gItem small { font-size: 11.5px; font-weight: 500; color: #96a09a; }
   .gItem.sel { background: #2b3a2e; border-color: #7fb069; color: #fff; box-shadow: 0 0 0 1px rgba(127,176,105,.35); }
@@ -1011,7 +1011,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
   @keyframes gSlideIn { from { opacity: 0; } to { opacity: 1; } }
 
   #gMenu {
-    left: auto !important; right: 0 !important; top: 8px !important; bottom: 44px !important;
+    left: auto !important; right: 0 !important; top: 8px !important; bottom: auto !important;
+    height: auto !important; max-height: calc(100% - 52px) !important;
     width: min(76%, 272px) !important; max-width: 272px !important;
     border-radius: 0 !important;
     background: rgba(16, 18, 19, .95) !important;
@@ -1052,9 +1053,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
   #gMenuFt span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   #gScreen #sheet {
-    left: auto !important; right: 0 !important; top: 8px !important; bottom: 6px !important;
+    left: auto !important; right: 0 !important; top: 8px !important; bottom: auto !important;
+    height: auto !important; max-height: calc(100% - 16px) !important; overflow-y: auto !important;
     width: 76% !important; max-width: 310px !important;
-    border-radius: 0 !important; padding: 9px 10px !important;
+    border-radius: 0 !important; padding: 10px 11px 12px !important;
     background: rgba(16, 18, 19, .96) !important; color: #e8ece9 !important;
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     border: 1px solid #3c4245 !important; border-right: 0 !important;
@@ -1578,15 +1580,24 @@ svg.leaflet-image-layer.leaflet-interactive path {
     border: 1px solid #464e52 !important; border-radius: 10px !important;
   }
   body.g-touch #gScreen #sheet {
-    left: 8px !important; right: 8px !important; width: auto !important; max-width: none !important;
+    left: 8px !important; right: 8px !important; top: 10px !important; bottom: auto !important;
+    width: auto !important; max-width: none !important;
+    height: auto !important; max-height: calc(100% - 78px - var(--safe-b)) !important;
+    overflow-y: auto !important;
     border: 1px solid #464e52 !important; border-radius: 10px !important;
+    padding: 10px 12px 12px !important;
   }
-  body.g-touch #gMenu { width: min(84%, 300px) !important; max-width: 300px !important; }
+  body.g-touch #gScreen #sheet > .row:first-child { margin: 0 0 6px !important; }
+  body.g-touch #gMenu {
+    width: min(84%, 300px) !important; max-width: 300px !important;
+    top: auto !important; bottom: calc(64px + var(--safe-b)) !important;
+    height: auto !important; max-height: calc(100% - 76px - var(--safe-b)) !important;
+    border-top-left-radius: 10px !important;
+  }
   body.g-touch #gMenuHd .gMenuCloseBtn { display: inline-flex !important; }
   body.g-touch #gMenuHd #gMenuBackBtn.hide { display: none !important; }
   #gMenuFt { gap: 8px; align-items: center; }
   #gMenuFt span:last-child { white-space: nowrap; flex: none; }
-  body.g-touch #gMenu, body.g-touch #gScreen #sheet { bottom: calc(64px + var(--safe-b)) !important; }
   body.g-touch #gMenuList { -webkit-overflow-scrolling: touch; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
   body.g-touch #gMenu.cross-menu {
     top: auto !important; bottom: calc(64px + var(--safe-b)) !important;
