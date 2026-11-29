@@ -918,3 +918,46 @@ test('calcHeadingRayGeometry maps heading degrees cleanly to protractor ray tip 
   const wrap360 = HikeMath.calcHeadingRayGeometry(200, 200, 100, 359.7);
   assert.equal(wrap360.text, '0°');
 });
+
+test('getNavSoundPattern provides distinct outdoor-audible tones and vibration for all route alerts', () => {
+  const pre = HikeMath.getNavSoundPattern('pre');
+  const now = HikeMath.getNavSoundPattern('now');
+  const off = HikeMath.getNavSoundPattern('off');
+  const back = HikeMath.getNavSoundPattern('back');
+  const done = HikeMath.getNavSoundPattern('done');
+
+  assert.equal(pre.tones.length, 2);
+  assert.ok(pre.tones[1].freq > pre.tones[0].freq); // ascending pre-turn chime
+  assert.ok(pre.tones[0].gain >= 0.22);
+
+  assert.equal(now.tones.length, 2);
+  assert.ok(now.tones[0].freq > pre.tones[1].freq); // higher urgent pitch for imminent turn
+
+  assert.equal(off.tones.length, 3);
+  assert.ok(off.tones[0].freq > off.tones[2].freq); // descending off-route warning
+  assert.equal(off.vibrateWhenMuted, true);
+  assert.ok(Array.isArray(off.vibrate) && off.vibrate.length === 3);
+
+  assert.equal(back.tones.length, 2);
+  assert.ok(back.tones[1].freq > back.tones[0].freq);
+
+  assert.equal(done.tones.length, 3);
+  assert.equal(HikeMath.getNavSoundPattern('unknown'), null);
+});
+
+test('resolveNavTurns keeps router turns when non-empty and falls back to geometry turns when empty', () => {
+  const lPts = [];
+  const lCum = [];
+  for (let i = 0; i <= 5; i++) { lPts.push({ lat: 43.800 + i * 0.00018, lng: 18.400 }); lCum.push(i * 20); }
+  for (let i = 1; i <= 5; i++) { lPts.push({ lat: 43.800 + 5 * 0.00018, lng: 18.400 + i * 0.00025 }); lCum.push(100 + i * 20); }
+
+  // Empty router turns array -> falls back to geometry detector and finds the 90-deg right turn
+  const fallback = HikeMath.resolveNavTurns([], lPts, new Float64Array(lCum));
+  assert.equal(fallback.length, 1);
+  assert.equal(fallback[0].type, 'right');
+
+  // Non-empty router turns -> preserved directly
+  const provided = [{ ptIdx: 3, type: 'left', label: 'Skreni lijevo', exitNo: 0, name: 'Staza' }];
+  assert.equal(HikeMath.resolveNavTurns(provided, lPts, new Float64Array(lCum)), provided);
+});
+

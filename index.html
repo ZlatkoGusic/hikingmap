@@ -3426,18 +3426,25 @@ function setHdg(h, snap = false) {
 const DIAL_STEP = 8;
 let dialSync = false, lastDialDeg = hdgOff, tickCtx = null;
 function unlockTick() {
-  try { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; if (!tickCtx) tickCtx = new AC(); if (tickCtx.state === 'suspended') tickCtx.resume(); } catch (e) {}
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!tickCtx) tickCtx = new AC();
+    if (tickCtx.state === 'suspended') tickCtx.resume().catch(() => {});
+    return tickCtx;
+  } catch (e) { return null; }
 }
+addEventListener('pointerdown', () => { unlockTick(); }, { passive: true, once: true });
 function calTick(major) {
   try {
-    unlockTick(); if (!tickCtx) return;
-    const t = tickCtx.currentTime, o = tickCtx.createOscillator(), g = tickCtx.createGain();
+    const ctx = unlockTick(); if (!ctx || ctx.state !== 'running') return;
+    const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
     o.type = 'triangle';
     o.frequency.setValueAtTime(major ? 1550 : 1150, t);
     o.frequency.exponentialRampToValueAtTime(major ? 420 : 320, t + 0.014);
     g.gain.setValueAtTime(major ? 0.09 : 0.055, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.015);
-    o.connect(g); g.connect(tickCtx.destination); o.start(t); o.stop(t + 0.016);
+    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.016);
     if (navigator.vibrate) navigator.vibrate(major ? 7 : 3);
   } catch (e) {}
 }
@@ -3459,34 +3466,32 @@ function toggleNavSound() {
   if (navSoundOn) playTurnBeep('pre');
 }
 function playTurnBeep(kind) {
+  const pat = HikeMath.getNavSoundPattern(kind);
+  if (!pat) return;
+  if (navigator.vibrate && pat.vibrate && (navSoundOn || pat.vibrateWhenMuted)) {
+    try { navigator.vibrate(pat.vibrate); } catch (e) {}
+  }
   if (!navSoundOn) return;
   try {
-    unlockTick(); if (!tickCtx) return;
-    const t0 = tickCtx.currentTime;
-    const tone = (freq, startOff, dur, gainVal, type = 'sine') => {
-      const o = tickCtx.createOscillator(), g = tickCtx.createGain();
-      o.type = type;
-      o.frequency.setValueAtTime(freq, t0 + startOff);
-      g.gain.setValueAtTime(0.0001, t0 + startOff);
-      g.gain.linearRampToValueAtTime(gainVal, t0 + startOff + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0008, t0 + startOff + dur);
-      o.connect(g); g.connect(tickCtx.destination);
-      o.start(t0 + startOff); o.stop(t0 + startOff + dur + 0.015);
+    const ctx = unlockTick(); if (!ctx) return;
+    const fire = () => {
+      try {
+        const t0 = ctx.currentTime + 0.01;
+        for (let i = 0; i < pat.tones.length; i++) {
+          const tn = pat.tones[i];
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = tn.type || 'triangle';
+          o.frequency.setValueAtTime(tn.freq, t0 + tn.startOff);
+          g.gain.setValueAtTime(0.0001, t0 + tn.startOff);
+          g.gain.linearRampToValueAtTime(tn.gain, t0 + tn.startOff + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0008, t0 + tn.startOff + tn.dur);
+          o.connect(g); g.connect(ctx.destination);
+          o.start(t0 + tn.startOff); o.stop(t0 + tn.startOff + tn.dur + 0.015);
+        }
+      } catch (e) {}
     };
-    if (kind === 'pre') {
-      tone(880, 0, 0.09, 0.14, 'triangle');
-      tone(1175, 0.11, 0.11, 0.14, 'triangle');
-      if (navigator.vibrate) navigator.vibrate(70);
-    } else if (kind === 'now') {
-      tone(1320, 0, 0.095, 0.18, 'sine');
-      tone(1320, 0.14, 0.125, 0.18, 'sine');
-      if (navigator.vibrate) navigator.vibrate([120, 70, 120]);
-    } else if (kind === 'done') {
-      tone(880, 0, 0.09, 0.14, 'triangle');
-      tone(1175, 0.10, 0.09, 0.14, 'triangle');
-      tone(1568, 0.20, 0.16, 0.16, 'triangle');
-      if (navigator.vibrate) navigator.vibrate([200, 80, 200]);
-    }
+    if (ctx.state === 'suspended') ctx.resume().then(fire).catch(() => {});
+    else fire();
   } catch (e) {}
 }
 function turnSvg(type, exitNo) {
@@ -4252,7 +4257,7 @@ function prepRouteNav(t) {
     }
     remUp[i] = up; remDn[i] = dn;
   }
-  const turns = Array.isArray(t.turns) ? t.turns : HikeMath.extractFallbackTurns(pts, cumD);
+  const turns = HikeMath.resolveNavTurns(t.turns, pts, cumD);
   return { pts, cumD, remUp, remDn, totalD: cumD[n - 1], hasAlt: pts.some(p => p.alt != null), turns };
 }
 function snapToRoute(pos, rt, hintIdx) {
@@ -4295,7 +4300,7 @@ function navFollow(t) {
   gSnapMk = null; gSnapTrk = null;
   const rt = prepRouteNav(t);
   const pf = t.prof || 'trail';
-  navT = { name: t.name || 'Ruta', rt, prof: pf, estMs: t.estMs || null, idx: null, startT: null, startDone: null, startRemUp: null, lastSnap: null, lastMeKey: '', lastTxtT: 0, lastOffAlert: 0, offSince: 0, rerouting: false, lastRerouteT: 0, lastReroutePos: null, rerouteSeq: 0, beepPreIdx: -1, beepNowIdx: -1, wokeTurnIdx: -1, wokeOff: false, lastTurn: null, done: false };
+  navT = { name: t.name || 'Ruta', rt, prof: pf, estMs: t.estMs || null, idx: null, startT: null, startDone: null, startRemUp: null, lastSnap: null, lastMeKey: '', lastTxtT: 0, lastOffAlert: 0, offSince: 0, wasOff: false, rerouting: false, lastRerouteT: 0, lastReroutePos: null, rerouteSeq: 0, beepPreIdx: -1, beepNowIdx: -1, wokeTurnIdx: -1, wokeOff: false, lastTurn: null, done: false };
   const ll = rt.pts.map(p => [p.lat, p.lng]);
   navTrkCasing = L.polyline(ll, { color: '#0b1116', weight: 7.8, opacity: .88, interactive: false });
   navTrkSegs = L.layerGroup();
@@ -4546,13 +4551,19 @@ function navUpdate() { if (!navT) return;
       $('navE').innerHTML = parts.length ? parts.join(' · ') : 'Računam visine…';
     }
     if ($('navPct')) $('navPct').textContent = pct + '%';
-    const offLim = pf === 'car' ? 45 : 55;
+    const offLim = pf === 'car' ? 45 : 40;
     const isOff = s.d > offLim;
     if (!isOff) {
+      if (navT.wasOff) {
+        navT.wasOff = false;
+        navT.lastOffAlert = 0;
+        playTurnBeep('back');
+      }
       navT.wokeOff = false;
       navT.offSince = 0;
-    } else if (!navT.offSince) {
-      navT.offSince = nowMs;
+    } else {
+      navT.wasOff = true;
+      if (!navT.offSince) navT.offSince = nowMs;
     }
     const wakeChk = HikeMath.shouldWakeOledForNav({
       oledOn: gOledOn,
@@ -4593,8 +4604,7 @@ function navUpdate() { if (!navT) return;
       }
       if (nowMs - (navT.lastOffAlert || 0) > 25000) {
         navT.lastOffAlert = nowMs;
-        if (navSoundOn) { calTick(true); setTimeout(() => calTick(true), 140); }
-        if (navigator.vibrate) navigator.vibrate([180, 90, 180]);
+        playTurnBeep('off');
       }
     } else {
       $('nav').classList.remove('off-trail', 'rerouting');

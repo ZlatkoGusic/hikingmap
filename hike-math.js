@@ -1857,6 +1857,70 @@
     };
   }
 
+  /**
+   * Resolves route turn instructions: uses router-provided turns when present,
+   * and falls back to geometry-based junction detection when router turns are
+   * missing or empty (e.g. mountain singletracks with no BRouter voicehints).
+   */
+  function resolveNavTurns(rawTurns, pts, cumD) {
+    if (Array.isArray(rawTurns) && rawTurns.length > 0) return rawTurns;
+    return extractFallbackTurns(pts, cumD);
+  }
+
+  /**
+   * Returns distinct, outdoor-audible Web Audio tone sequences and haptic
+   * vibration patterns for route-following alerts.
+   */
+  function getNavSoundPattern(kind) {
+    switch (kind) {
+      case 'pre':
+        return {
+          tones: [
+            { freq: 880, startOff: 0, dur: 0.11, gain: 0.26, type: 'triangle' },
+            { freq: 1175, startOff: 0.13, dur: 0.13, gain: 0.26, type: 'triangle' }
+          ],
+          vibrate: 80
+        };
+      case 'now':
+        return {
+          tones: [
+            { freq: 1397, startOff: 0, dur: 0.11, gain: 0.30, type: 'triangle' },
+            { freq: 1397, startOff: 0.15, dur: 0.14, gain: 0.30, type: 'triangle' }
+          ],
+          vibrate: [130, 70, 130]
+        };
+      case 'off':
+        return {
+          tones: [
+            { freq: 784, startOff: 0, dur: 0.12, gain: 0.30, type: 'sawtooth' },
+            { freq: 523, startOff: 0.14, dur: 0.12, gain: 0.30, type: 'sawtooth' },
+            { freq: 440, startOff: 0.28, dur: 0.16, gain: 0.28, type: 'triangle' }
+          ],
+          vibrate: [200, 90, 200],
+          vibrateWhenMuted: true
+        };
+      case 'back':
+        return {
+          tones: [
+            { freq: 659, startOff: 0, dur: 0.09, gain: 0.22, type: 'triangle' },
+            { freq: 988, startOff: 0.11, dur: 0.12, gain: 0.22, type: 'triangle' }
+          ],
+          vibrate: 60
+        };
+      case 'done':
+        return {
+          tones: [
+            { freq: 880, startOff: 0, dur: 0.10, gain: 0.26, type: 'triangle' },
+            { freq: 1175, startOff: 0.12, dur: 0.10, gain: 0.26, type: 'triangle' },
+            { freq: 1568, startOff: 0.24, dur: 0.18, gain: 0.28, type: 'triangle' }
+          ],
+          vibrate: [200, 80, 200]
+        };
+      default:
+        return null;
+    }
+  }
+
   return {
     ROUTE_PROFILES,
     getRouteProfile,
@@ -1909,7 +1973,9 @@
     shouldRunComboAnchorSearch,
     destinationPoint,
     buildProtractorSpec,
-    calcHeadingRayGeometry
+    calcHeadingRayGeometry,
+    resolveNavTurns,
+    getNavSoundPattern
   };
 });
 
