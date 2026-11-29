@@ -1405,6 +1405,20 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   .gItem { transition: transform .08s ease, background .08s ease; }
 
+  /* Search clear button & result metadata */
+  #sb .qWrap { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
+  #sb .qWrap input { width: 100%; }
+  #qClr {
+    display: none; position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+    width: 24px; height: 24px; padding: 0 !important; border-radius: 50% !important;
+    background: #353c40 !important; color: #e2e8e4 !important; border: 1px solid #525c61 !important;
+    font: 700 11px/1 system-ui !important; align-items: center; justify-content: center; cursor: pointer;
+  }
+  body.g-touch #sb .qWrap.has-val #qClr { display: inline-flex !important; }
+  body.g-touch #sb .qWrap.has-val input { padding-right: 34px !important; }
+  #sr .srMeta { display: flex; flex-direction: column; align-items: flex-end; flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  #sr .srMeta .srBrg { font-size: 9.5px; opacity: .72; letter-spacing: .03em; margin-top: 1px; }
+
   /* Quick category chips inside #sb (visible in BOTH Glove Mode & Touch Mode) */
   #gQuickCats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 5px 0 4px; flex: none; }
   #gQuickCats.dim { opacity: .62; }
@@ -1626,7 +1640,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   <div class="gCalTouch"><button onclick="setHdgOff(hdgOff-5,true)">−5°</button><button onclick="setHdgOff(hdgOff-1,true)">−1°</button><button onclick="setHdgOff(hdgOff+1,true)">+1°</button><button onclick="setHdgOff(hdgOff+5,true)">+5°</button><button onclick="calReset()">0°</button><button class="ok" onclick="calToggle(false);gUpdateCross();gTickHud()">✓ Gotovo</button></div>
   <div id="gCalKeys"><span>◄ ► Pomjeri 1°</span><span>OK Gotovo · NAZAD</span></div>
 </div>
-<div class="card" id="sb"><div class="row"><input id="q" type="search" placeholder="Upiši mjesto, vrh, dom, jezero ili lat,lng" enterkeyhint="search" autocomplete="off" autocapitalize="off"><button class="x" onclick="gCloseSearch()">✕</button></div><div id="gKbd" aria-label="Tastatura"></div><div id="gQuickCats" aria-label="Brzi prijedlozi"><button data-term="vrh" onclick="gQuickSearch('vrh')">🏔 Vrhovi</button><button data-term="planinarski dom" onclick="gQuickSearch('planinarski dom')">🏠 Pl. dom</button><button data-term="jezero" onclick="gQuickSearch('jezero')">🏞 Jezera</button><button data-term="izvor" onclick="gQuickSearch('izvor')">💧 Izvori</button><button data-term="parking" onclick="gQuickSearch('parking')">🅿 Parking</button><button data-term="__marks__" onclick="gQuickSearch('__marks__')">📍 Markeri</button></div><div id="gSbHint" aria-hidden="true"></div><div id="sr"></div></div>
+<div class="card" id="sb"><div class="row"><div class="qWrap" id="qWrap"><input id="q" type="search" placeholder="Mjesto, vrh, parking ili lat,lng" enterkeyhint="search" autocomplete="off" autocapitalize="off"><button id="qClr" type="button" onclick="gClearSearchInput()" aria-label="Obriši unos">✕</button></div><button class="x" onclick="gCloseSearch()">✕</button></div><div id="gKbd" aria-label="Tastatura"></div><div id="gQuickCats" aria-label="Brzi prijedlozi"><button data-term="vrh" onclick="gQuickSearch('vrh')">🏔 Vrhovi</button><button data-term="planinarski dom" onclick="gQuickSearch('planinarski dom')">🏠 Pl. dom</button><button data-term="jezero" onclick="gQuickSearch('jezero')">🏞 Jezera</button><button data-term="izvor" onclick="gQuickSearch('izvor')">💧 Izvori</button><button data-term="parking" onclick="gQuickSearch('parking')">🅿 Parking</button><button data-term="__marks__" onclick="gQuickSearch('__marks__')">📍 Markeri</button></div><div id="gSbHint" aria-hidden="true"></div><div id="sr"></div></div>
 <div class="card" id="calPill" onclick="calToggle(true)" title="Status poravnanja kompasa"><span class="dot"></span><span id="calPillT">Nije poravnato</span></div>
 <div class="card" id="sheet"></div>
 <div class="card" id="ip"><button class="x" onclick="info.innerHTML='';prof.style.display='none';$('ip').classList.remove('route-dock');gTickHud()">✕</button><div id="info"></div><canvas id="prof"></canvas></div>
@@ -2007,25 +2021,102 @@ async function elevAt(p) { tools.clearLayers(); dot(p); info.innerHTML = '<b>' +
   info.innerHTML = '<b>' + fmtLL(p) + '</b><br>' + (el ? 'Nadmorska visina: <b class="big">' + Math.round(el[0]) + ' m</b>' : 'Visina nedostupna (treba internet).') + (me ? '<br>Od tebe: ' + fmtD(dist(me, p)) + ' · ' + brg(bearing(me, p)) : '');
   }
 
-/* ---------- Pretraga (najbliže prvo) ---------- */
+/* ---------- Pretraga (najbolja relevantnost + najbliže) ---------- */
 let sr = [];
-function closeSearch() { runId++; ctrls.forEach(c => c.abort()); clearTimeout(tPh); $('sb').style.display = 'none'; $('sb').classList.remove('g-open'); $('sr').innerHTML = ''; $('q').value = ''; $('q').blur(); }
+const RECENT_PLACES_KEY = 'hike_recent_places';
+function loadRecentPlaces() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(RECENT_PLACES_KEY) || '[]');
+    return Array.isArray(arr) ? arr.filter(x => x && x.name && Number.isFinite(x.lat) && Number.isFinite(x.lng)) : [];
+  } catch (e) { return []; }
+}
+function saveRecentPlace(ll, name, sub) {
+  if (!ll || !name) return;
+  const cleanName = String(name).trim();
+  if (!cleanName || /^koordinate\b/i.test(cleanName)) return;
+  const lat = Number(ll.lat), lng = Number(ll.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+  const nn = norm(cleanName);
+  const cleanSub = String(sub || '').replace(/^↺\s*Nedavno\s*·\s*/i, '').trim();
+  const list = loadRecentPlaces().filter(x => !(norm(x.name) === nn && Math.abs(x.lat - lat) < 0.002 && Math.abs(x.lng - lng) < 0.002));
+  list.unshift({ name: cleanName, sub: cleanSub, lat, lng, t: Date.now() });
+  try { localStorage.setItem(RECENT_PLACES_KEY, JSON.stringify(list.slice(0, 6))); } catch (e) {}
+}
+function syncSearchClearBtn() {
+  const wrap = $('qWrap'), q = $('q');
+  if (wrap && q) wrap.classList.toggle('has-val', q.value.length > 0);
+}
+function gClearSearchInput() {
+  runId++; ctrls.forEach(c => c.abort()); ctrls = []; clearTimeout(tPh);
+  gActiveQuickCat = '';
+  $('q').value = '';
+  syncSearchClearBtn();
+  renderQuickSuggest();
+  gSearchRenderFocus();
+  if (gTouchMode) { try { $('q').focus(); } catch (e) {} }
+}
+function closeSearch() {
+  runId++; ctrls.forEach(c => c.abort()); ctrls = []; clearTimeout(tPh); gActiveQuickCat = '';
+  $('sb').style.display = 'none'; $('sb').classList.remove('g-open'); $('sr').innerHTML = ''; $('q').value = ''; $('q').blur();
+  syncSearchClearBtn();
+}
 let gLastPlace = null;
-function goTo(ll, name) { closeSearch(); locLock = false; gSnapMk = null; gLastPlace = name ? { ll, name } : null; gViewAtCross(ll, Math.max(map.getZoom(), 14));
-  const f = L.circleMarker(ll, { radius: 16, color: '#d9702a', weight: 3, fill: false }).addTo(map); setTimeout(() => map.removeLayer(f), 3000); }
+function goTo(ll, name, sub) {
+  if (name) saveRecentPlace(ll, name, sub);
+  closeSearch(); locLock = false; gSnapMk = null; gLastPlace = name ? { ll, name } : null; gViewAtCross(ll, Math.max(map.getZoom(), 14));
+  const f = L.circleMarker(ll, { radius: 16, color: '#d9702a', weight: 3, fill: false }).addTo(map); setTimeout(() => map.removeLayer(f), 3000);
+  if (typeof gUpdateCross === 'function') gUpdateCross();
+  if (typeof gTickHud === 'function') gTickHud();
+}
 /* --- transliteracija, normalizacija, kategorije --- */
 const CYR = {}; 'АБВГДЂЕЖЗИЈКЛЉМНЊОПРСТЋУФХЦЧЏШ'.split('').forEach((c, i) => { const l = ['A','B','V','G','D','Đ','E','Ž','Z','I','J','K','L','Lj','M','N','Nj','O','P','R','S','T','Ć','U','F','H','C','Č','Dž','Š'][i]; CYR[c] = l; CYR[c.toLowerCase()] = l.toLowerCase(); });
 const tr = s => String(s || '').replace(/[\u0400-\u04FF]/g, c => CYR[c] || c);
 const norm = s => tr(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/dj/g, 'd');
-const H = [['tourism', 'alpine_hut|wilderness_hut'], ['amenity', 'shelter']], SPR = [['natural', 'spring']], WF = [['waterway', 'waterfall']], CV = [['natural', 'cave_entrance']],
+function cleanLbl(s) {
+  const txt = tr(s).trim();
+  if (!txt || txt.indexOf('/') < 0) return txt;
+  const seen = new Set(), parts = [];
+  for (const seg of txt.split(/\s*\/\s*/)) {
+    const t = seg.trim();
+    const k = norm(t);
+    if (t && !seen.has(k)) { seen.add(k); parts.push(t); }
+  }
+  return parts.join(' / ');
+}
+const H = [['tourism', 'alpine_hut|wilderness_hut'], ['amenity', 'shelter']], SPR = [['natural', 'spring'], ['amenity', 'drinking_water']], WF = [['waterway', 'waterfall']], CV = [['natural', 'cave_entrance']],
   FOOD = [['amenity', 'restaurant|cafe|bar|pub']], BED = [['tourism', 'hotel|guest_house|hostel|motel|chalet|apartment']];
-const CAT = { dom: H, domovi: H, planinarski: H, koliba: H, skloniste: H, bivak: H, hut: H, vrh: [['natural', 'peak']], vrhovi: [['natural', 'peak']], jezero: [['natural', 'water']], jezera: [['natural', 'water']], izvor: SPR, izvori: SPR, vrelo: SPR, vodopad: WF, slap: WF, pecina: CV, spilja: CV,
-  vidikovac: [['tourism', 'viewpoint']], kamp: [['tourism', 'camp_site']], parking: [['amenity', 'parking']], restoran: FOOD, kafic: FOOD, kafana: FOOD, hotel: BED, apartman: BED, smjestaj: BED, prenociste: BED,
-  benzinska: [['amenity', 'fuel']], pumpa: [['amenity', 'fuel']], apoteka: [['amenity', 'pharmacy']], bolnica: [['amenity', 'hospital']], market: [['shop', 'supermarket|convenience']], bankomat: [['amenity', 'atm']] };
-const FILL = new Set(['planina', 'planinski', 'masiv', 'mount', 'mt', 'na', 'u', 'i', 'kod']);
-const KIND = { peak: 'Vrh', alpine_hut: 'Planinarski dom', wilderness_hut: 'Koliba', shelter: 'Sklonište', spring: 'Izvor', water: 'Jezero/voda', waterfall: 'Vodopad', cave_entrance: 'Pećina', viewpoint: 'Vidikovac', camp_site: 'Kamp',
-  hotel: 'Hotel', guest_house: 'Smještaj', hostel: 'Hostel', restaurant: 'Restoran', cafe: 'Kafić', parking: 'Parkiralište', fuel: 'Benzinska', saddle: 'Sedlo', ridge: 'Greben', mountain_range: 'Planinski lanac', massif: 'Masiv',
-  valley: 'Dolina', city: 'Grad', town: 'Grad', village: 'Selo', hamlet: 'Zaselak', locality: 'Lokalitet', mountain_pass: 'Prijevoj', pharmacy: 'Apoteka', hospital: 'Bolnica', atm: 'Bankomat' };
+const CAT = { dom: H, domovi: H, planinarski: H, koliba: H, skloniste: H, bivak: H, hut: H, vrh: [['natural', 'peak']], vrhovi: [['natural', 'peak']], jezero: [['natural', 'water']], jezera: [['natural', 'water']], izvor: SPR, izvori: SPR, vrelo: SPR, cesma: SPR, voda: SPR, vodopad: WF, slap: WF, pecina: CV, spilja: CV,
+  vidikovac: [['tourism', 'viewpoint']], kamp: [['tourism', 'camp_site']], parking: [['amenity', 'parking']], parkiraliste: [['amenity', 'parking']], garaza: [['amenity', 'parking']], restoran: FOOD, kafic: FOOD, kafana: FOOD, hotel: BED, apartman: BED, smjestaj: BED, prenociste: BED,
+  benzinska: [['amenity', 'fuel']], pumpa: [['amenity', 'fuel']], apoteka: [['amenity', 'pharmacy']], bolnica: [['amenity', 'hospital']], market: [['shop', 'supermarket|convenience']], prodavnica: [['shop', 'supermarket|convenience']], bankomat: [['amenity', 'atm']] };
+const FILL = new Set(['planina', 'planinski', 'masiv', 'mount', 'mt', 'na', 'u', 'i', 'kod', 'blizu', 'oko', 'grad', 'selo']);
+const KIND = {
+  peak: 'Vrh', alpine_hut: 'Planinarski dom', wilderness_hut: 'Koliba', shelter: 'Sklonište',
+  spring: 'Izvor', drinking_water: 'Česma / pitka voda', water: 'Jezero', lake: 'Jezero',
+  reservoir: 'Akumulacija', pond: 'Jezero', waterfall: 'Vodopad', cave_entrance: 'Pećina',
+  viewpoint: 'Vidikovac', camp_site: 'Kamp', hotel: 'Hotel', guest_house: 'Smještaj',
+  hostel: 'Hostel', motel: 'Motel', chalet: 'Brvnara', apartment: 'Apartman',
+  restaurant: 'Restoran', cafe: 'Kafić', bar: 'Bar', pub: 'Pub', fast_food: 'Brza hrana',
+  parking: 'Parkiralište', parking_space: 'Parking', fuel: 'Benzinska',
+  saddle: 'Sedlo', ridge: 'Greben', mountain_range: 'Planina', massif: 'Masiv',
+  valley: 'Dolina', city: 'Grad', town: 'Grad', village: 'Selo', hamlet: 'Zaselak',
+  locality: 'Lokalitet', suburb: 'Naselje', neighbourhood: 'Kvart', quarter: 'Naselje',
+  region: 'Regija', protected_area: 'Zaštićeno područje', nature_reserve: 'Rezervat',
+  national_park: 'Nacionalni park', mountain_pass: 'Prijevoj', pharmacy: 'Apoteka',
+  hospital: 'Bolnica', clinic: 'Ambulanta', atm: 'Bankomat', bank: 'Banka',
+  supermarket: 'Market', convenience: 'Trgovina', bakery: 'Pekara',
+  bus_stop: 'Autobuska stanica', bus_station: 'Autobuska stanica', train_station: 'Željeznička stanica',
+  residential: 'Ulica', tertiary: 'Cesta', secondary: 'Cesta', primary: 'Magistrala',
+  trunk: 'Magistrala', unclassified: 'Put', service: 'Prilaz', living_street: 'Ulica',
+  pedestrian: 'Šetalište', road: 'Put', footway: 'Staza', path: 'Staza', track: 'Makadam',
+  stream: 'Potok', river: 'Rijeka', forest: 'Šuma', wood: 'Šuma', meadow: 'Livada',
+  building: 'Objekt', house: 'Kuća', place_of_worship: 'Bogomolja', school: 'Škola'
+};
+const RAW_KIND_SKIP = new Set(['yes', 'no', 'true', 'false', 'administrative', 'boundary', 'multipolygon']);
+const kindLabel = v => {
+  const k = String(v || '').toLowerCase();
+  if (!k || RAW_KIND_SKIP.has(k)) return '';
+  return KIND[k] || '';
+};
 function parseQ(q) { const cats = new Map(), toks = [];
   for (const w of norm(q).split(/[^a-z0-9]+/).filter(Boolean)) { if (CAT[w]) CAT[w].forEach(c => cats.set(c.join('='), c)); else if (!FILL.has(w)) toks.push(w); }
   return { toks, cats: [...cats.values()] }; }
@@ -2035,7 +2126,13 @@ const OPS = ['https://overpass-api.de/api/interpreter', 'https://lz4.overpass-ap
 const ckey = (a, o) => Math.floor(a / CS) + ':' + Math.floor(o / CS);
 const PT = [['tourism', /^(alpine_hut|wilderness_hut|viewpoint|camp_site)$/], ['natural', /^(peak|saddle|spring|cave_entrance|volcano|mountain_range|massif|water)$/], ['amenity', /^shelter$/], ['place', /^(city|town|village|hamlet|locality)$/], ['waterway', /^waterfall$/]];
 let PL = null, PSEEN = new Set(), CELLS = new Set(), idxBusy = false, idxCancel = false, idxErr = '', idxSt = { d: 0, t: 0, f: 0, run: false };
-const refPt = () => { const c = map.getCenter(); return me && dist(me, c) < 100000 ? me : c; };
+const refPt = () => {
+  const c = map.getCenter();
+  const res = typeof HikeMath !== 'undefined' && HikeMath.resolveSearchRefPoint
+    ? HikeMath.resolveSearchRefPoint(me, c, locLock)
+    : { pt: me && dist(me, c) < 5000 ? me : c };
+  return res.pt || c;
+};
 async function loadPlaces() { if (PL) return PL; const arr = await idb('places', 'readonly', o => o.getAll()).catch(() => []);
   PL = (arr || []).map(p => (p.w = p.nn.split(' '), p)); PSEEN = new Set(PL.map(p => p.id)); CELLS = new Set((await dbGet('meta', 'cells3')) || []); return PL; }
 const eq = (k, vs) => vs.map(v => 'nwr["' + k + '"="' + v + '"]["name"];').join('');
@@ -2078,10 +2175,20 @@ const boundsAround = (c, R) => L.latLngBounds([c.lat - R / 111320, c.lng - R / (
 function localSearch(toks, cats, ref) {
   if (!PL || !PL.length || (!toks.length && !cats.length)) return [];
   const cf = cats.map(([k, v]) => [k, new RegExp('^(' + v + ')$')]), out = [];
-  for (const p of PL) { if (cf.length && !cf.some(([k, re]) => p.t === k && re.test(p.k))) continue;
-    let sc = 0; for (const t of toks) sc += p.w.includes(t) ? 3 : p.w.some(w => w.startsWith(t)) ? 2 : p.nn.includes(t) ? 1 : 0; if (toks.length && !sc) continue;
-    out.push({ name: p.n, sub: (KIND[p.k] || p.k) + (p.e ? ' · ' + p.e + ' m' : ''), ll: L.latLng(p.a, p.o), lsc: sc, d: dist(ref, { lat: p.a, lng: p.o }) }); }
-  return out.sort((a, b) => b.lsc - a.lsc || a.d - b.d).slice(0, 60); }
+  for (const p of PL) {
+    if (cf.length && !cf.some(([k, re]) => p.t === k && re.test(p.k))) continue;
+    let sc = 0;
+    for (const t of toks) {
+      if (p.w.includes(t)) sc += 3;
+      else if (p.w.some(w => w.startsWith(t))) sc += 2;
+      else if (p.nn.includes(t)) sc += 1;
+      else if (t.length >= 5 && p.w.some(w => Math.abs(w.length - t.length) <= 1 && HikeMath.isEditDistanceOne(t, w))) sc += 1.5;
+    }
+    if (toks.length && !sc) continue;
+    out.push({ name: p.n, sub: (kindLabel(p.k) || p.k) + (p.e ? ' · ' + p.e + ' m' : ''), kind: p.k, ll: L.latLng(p.a, p.o), lsc: sc, d: dist(ref, { lat: p.a, lng: p.o }) });
+  }
+  return out.sort((a, b) => b.lsc - a.lsc || a.d - b.d).slice(0, 60);
+}
 const nf = n => n.toLocaleString('en').replace(/,/g, ' ');
 const NAME_RADS = [50, 100, 150, 250];
 let nameRadIdx = 1;
@@ -2115,81 +2222,261 @@ let runId = 0, ctrls = [], tPh = 0; const cache = new Map();
 const fj = (url, opt, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); ctrls.push(c); return fetch(url, { ...opt, signal: c.signal }).finally(() => clearTimeout(t)); };
 const cached = (k, fn) => cache.has(k) ? Promise.resolve(cache.get(k)) : fn().then(v => (cache.set(k, v), v));
 async function photon(q, c) {
-  const j = await (await fj('https://photon.komoot.io/api/?limit=12&lat=' + c.lat + '&lon=' + c.lng + '&q=' + encodeURIComponent(q), {}, 5000)).json();
-  return j.features.map(f => { const p = f.properties, g = f.geometry.coordinates;
-    return { name: tr(p.name || p.street), sub: [KIND[p.osm_value] || p.osm_value, p.city || p.county, p.state, p.country].filter(Boolean).map(tr).join(', '), ll: L.latLng(g[1], g[0]) }; }).filter(r => r.name); }
-async function overpass(toks, cats, c, R = 50000) {
-  const rx = toks.map(t => t.replace(/[^a-z0-9]/g, '').replace(/[cszd]/g, ch => ({ c: '[cčć]', s: '[sš]', z: '[zž]', d: '[dđ]' })[ch])).filter(Boolean).join('|'), ar = '(around:' + R + ',' + c.lat + ',' + c.lng + ')';
-  let body; if (cats.length) body = cats.map(([k, v]) => 'nwr' + ar + '["' + k + '"~"^(' + v + ')$"]' + (rx ? '["name"~"' + rx + '",i]' : (k === 'natural' && v === 'water' ? '["name"]' : '')) + ';').join('');
-  else if (rx) body = ['natural', 'tourism', 'place', 'amenity', 'waterway'].map(k => 'nwr' + ar + '["' + k + '"]["name"~"' + rx + '",i];').join(''); else return [];
-  const data = '[out:json][timeout:6];(' + body + ');out center 60;';
-  const one = u => fj(u, { method: 'POST', body: 'data=' + encodeURIComponent(data), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 7000).then(r => { if (!r.ok) throw 0; return r.json(); });
-  const j = await Promise.any(['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'].map(one));
-  return j.elements.filter(e => e.lat != null || e.center).map(e => { const t = e.tags || {}, p = e.center || e, k = t.tourism || t.natural || t.amenity || t.place || t.waterway || t.shop || '';
-    return { name: tr(t.name) || KIND[k] || 'Bez naziva', sub: (KIND[k] || k) + (t.ele ? ' · ' + Math.round(parseFloat(t.ele)) + ' m' : ''), ll: L.latLng(p.lat, p.lon) }; }); }
-async function nominatim(q, c) { const d = 1.5, base = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&accept-language=bs,hr,sr-Latn,en&q=' + encodeURIComponent(q);
-  let a = await (await fj(base + '&viewbox=' + [c.lng - d, c.lat + d, c.lng + d, c.lat - d].join(',') + '&bounded=1', {}, 6000)).json();
-  if (a.length < 3) { await new Promise(r => setTimeout(r, 1100)); a = a.concat(await (await fj(base, {}, 6000)).json()); }
-  return a.map(r => { const p = tr(r.display_name).split(', '); return { name: p[0], sub: p.slice(1, 4).join(', '), ll: L.latLng(+r.lat, +r.lon) }; }); }
-function finalize(list, toks, ref) { const seen = new Set(), out = [];
-  for (const r of list) { if (!r.name) continue; const k = norm(r.name) + '|' + r.ll.lat.toFixed(2) + r.ll.lng.toFixed(2); if (seen.has(k)) continue; seen.add(k);
-    r.dist = dist(ref, r.ll); const h = norm(r.name + ' ' + r.sub); r.sc = toks.filter(t => h.includes(t)).length; out.push(r); }
-  let f = toks.length ? out.filter(r => r.sc > 0) : out; if (!f.length) f = out; return f.sort((a, b) => b.sc - a.sc || a.dist - b.dist).slice(0, 15); }
+  const j = await (await fj('https://photon.komoot.io/api/?limit=15&lat=' + c.lat + '&lon=' + c.lng + '&q=' + encodeURIComponent(q), {}, 5000)).json();
+  return (j.features || []).map(f => {
+    const p = f.properties || {}, g = f.geometry && f.geometry.coordinates;
+    if (!g) return null;
+    const rawKind = String(p.osm_value || p.type || '').toLowerCase();
+    const kLbl = kindLabel(rawKind);
+    const area = [p.city || p.county, p.state, p.country].filter(Boolean).map(cleanLbl);
+    const areaUnique = [];
+    for (const a of area) if (!areaUnique.some(u => norm(u) === norm(a))) areaUnique.push(a);
+    const subBits = (kLbl ? [kLbl] : []).concat(areaUnique);
+    return {
+      name: cleanLbl(p.name || p.street),
+      sub: subBits.join(', '),
+      kind: rawKind,
+      ll: L.latLng(g[1], g[0])
+    };
+  }).filter(r => r && r.name);
+}
+async function overpassRing(toks, cats, c, R, limit = 120) {
+  const rx = toks.map(t => t.replace(/[^a-z0-9]/g, '').replace(/[cszd]/g, ch => ({ c: '[cčć]', s: '[sš]', z: '[zž]', d: '[dđ]' })[ch])).filter(Boolean).join('|');
+  const ar = '(around:' + R + ',' + c.lat + ',' + c.lng + ')';
+  let body;
+  if (cats.length) {
+    body = cats.map(([k, v]) => {
+      let extra = rx ? '["name"~"' + rx + '",i]' : '';
+      if (k === 'amenity' && v === 'parking') extra += '["access"!="private"]';
+      else if (k === 'natural' && v === 'water') extra += (rx ? '' : '["name"]') + '["water"!~"^(river|stream|canal|wastewater|drain|ditch)$"]';
+      return 'nwr' + ar + '["' + k + '"~"^(' + v + ')$"]' + extra + ';';
+    }).join('');
+  } else if (rx) {
+    body = ['natural', 'tourism', 'place', 'amenity', 'waterway'].map(k => 'nwr' + ar + '["' + k + '"]["name"~"' + rx + '",i];').join('');
+  } else return [];
+  const data = '[out:json][timeout:8];(' + body + ');out center ' + limit + ';';
+  const one = u => fj(u, { method: 'POST', body: 'data=' + encodeURIComponent(data), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' } }, 8500).then(r => { if (!r.ok) throw 0; return r.json(); });
+  const j = await Promise.any(['https://overpass-api.de/api/interpreter', 'https://lz4.overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'].map(one));
+  return (j.elements || []).filter(e => e.lat != null || e.center).map(e => {
+    const t = e.tags || {}, p = e.center || e;
+    const rawKind = t.water || t.tourism || t.natural || t.amenity || t.place || t.waterway || t.shop || '';
+    const ll = L.latLng(p.lat, p.lon);
+    const kindLbl = kindLabel(rawKind) || kindLabel(t.amenity) || kindLabel(t.natural) || kindLabel(t.tourism) || 'Objekt';
+    const street = tr(t['addr:street'] || t.operator || '');
+    const hasOwnName = !!t.name;
+    let nm = tr(t.name);
+    if (!nm) nm = street ? kindLbl + ' · ' + street : kindLbl;
+    const subParts = [kindLbl];
+    if (t.ele && !isNaN(parseFloat(t.ele))) subParts.push(Math.round(parseFloat(t.ele)) + ' m');
+    if (t.amenity === 'parking') {
+      if (t.parking === 'underground' || t.parking === 'multi-storey') subParts.push('Garaža');
+      if (t.fee === 'no') subParts.push('Besplatno');
+      else if (t.fee === 'yes') subParts.push('Naplata');
+      if (t.capacity && /^\d+$/.test(t.capacity)) subParts.push(t.capacity + ' mjesta');
+    }
+    return { name: nm, sub: subParts.filter(Boolean).join(' · '), kind: rawKind, ll, generic: !hasOwnName && !street };
+  });
+}
+async function overpass(toks, cats, c, R = null) {
+  if (R != null) return overpassRing(toks, cats, c, R, 120);
+  const plan = cats.length && !toks.length ? HikeMath.getCategorySearchPlan(cats) : { ringsM: [20000, 55000], limit: 120 };
+  const first = await overpassRing(toks, cats, c, plan.ringsM[0], plan.limit);
+  if (first.length >= 5 || plan.ringsM.length < 2) return first;
+  try {
+    const wider = await overpassRing(toks, cats, c, plan.ringsM[1], plan.limit);
+    return first.concat(wider);
+  } catch (e) {
+    return first;
+  }
+}
+async function nominatim(q, c, opts = {}) {
+  const d = opts.boxDeg || 1.5;
+  const expandDeg = opts.expandBoxDeg || null;
+  const base = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=20&accept-language=bs,hr,sr-Latn,en&q=' + encodeURIComponent(q);
+  const fetchBox = box => fj(base + '&viewbox=' + [c.lng - box, c.lat + box, c.lng + box, c.lat - box].join(',') + '&bounded=1', {}, 6500).then(r => { if (!r.ok) throw 0; return r.json(); });
+  let a = await fetchBox(d);
+  if (a.length < 4) {
+    await new Promise(r => setTimeout(r, 1100));
+    if (expandDeg) a = a.concat(await fetchBox(expandDeg));
+    else if (!opts.boundedOnly) a = a.concat(await fj(base, {}, 6500).then(r => { if (!r.ok) throw 0; return r.json(); }));
+  }
+  return (a || []).map(r => {
+    const parts = tr(r.display_name).split(', ').filter(Boolean);
+    const rawKind = String(r.type || r.addresstype || '').toLowerCase();
+    const kindLbl = kindLabel(rawKind);
+    const ownName = tr(r.name || '');
+    const streetOrFirst = parts[0] || '';
+    let nm = ownName || streetOrFirst || kindLbl || 'Bez naziva';
+    if (opts.isParking && !ownName && streetOrFirst) nm = 'Parking · ' + streetOrFirst;
+    const subBits = [];
+    if (kindLbl && norm(nm).indexOf(norm(kindLbl)) < 0) subBits.push(kindLbl);
+    const area = parts.slice(1, 3).join(', ');
+    if (area) subBits.push(area);
+    return { name: nm, sub: subBits.join(' · ') || parts.slice(1, 4).join(', '), kind: rawKind, ll: L.latLng(+r.lat, +r.lon), generic: !ownName };
+  });
+}
+function finalize(list, toks, ref, opts = {}) {
+  const prepared = [];
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i];
+    if (!r || !r.name || !r.ll) continue;
+    const nn = norm(r.name);
+    const isGeneric = !!r.generic || /^(parkiraliste|izvor|skloniste|jezero|cesma \/ pitka voda)$/.test(nn);
+    const distM = dist(ref, r.ll);
+    prepared.push({
+      ...r,
+      lat: r.ll.lat,
+      lng: r.ll.lng,
+      dist: distM,
+      distM,
+      normName: nn,
+      normSub: norm(r.sub || ''),
+      isGeneric
+    });
+  }
+  return HikeMath.rankAndDedupeSearchResults(prepared, {
+    toks,
+    pureCat: !!opts.pureCat,
+    hasAnchor: !!opts.hasAnchor,
+    limit: opts.limit || 25
+  });
+}
 const ok = p => p.then(v => ({ v }), () => ({ v: [], err: 1 }));
 
 /* --- pretraga uživo: rezultati se ispisuju čim stigne prvi izvor --- */
-const CRX = /^(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)$/;
 const POPULAR_HIKE_SPOTS = [
-  { name: 'Bjelašnica (Opservatorij)', sub: 'Vrh · 2067 m', lat: 43.7042, lng: 18.2567 },
-  { name: 'Trebević (Vrh)', sub: 'Vrh · 1629 m', lat: 43.8208, lng: 18.4646 },
-  { name: 'Prokoško jezero', sub: 'Jezero · 1636 m', lat: 43.9571, lng: 17.7544 },
-  { name: 'Boračko jezero', sub: 'Jezero · 397 m', lat: 43.5536, lng: 18.0319 },
-  { name: 'Planinarski dom Stanari', sub: 'Planinarski dom · 1540 m', lat: 43.7192, lng: 18.1879 },
-  { name: 'Vlašić (Paljenik)', sub: 'Vrh · 1933 m', lat: 44.2877, lng: 17.6431 },
-  { name: 'Prenj (Zelena glava)', sub: 'Vrh · 2155 m', lat: 43.5494, lng: 17.9044 },
-  { name: 'Čvrsnica (Pločno)', sub: 'Vrh · 2228 m', lat: 43.5992, lng: 17.5642 },
-  { name: 'Maglić', sub: 'Vrh · 2386 m', lat: 43.2811, lng: 18.7331 }
+  { name: 'Bjelašnica (Opservatorij)', sub: 'Vrh · 2067 m', kind: 'peak', lat: 43.7042, lng: 18.2567 },
+  { name: 'Trebević (Vrh)', sub: 'Vrh · 1629 m', kind: 'peak', lat: 43.8208, lng: 18.4646 },
+  { name: 'Prokoško jezero', sub: 'Jezero · 1636 m', kind: 'lake', lat: 43.9571, lng: 17.7544 },
+  { name: 'Boračko jezero', sub: 'Jezero · 397 m', kind: 'lake', lat: 43.5536, lng: 18.0319 },
+  { name: 'Planinarski dom Stanari', sub: 'Planinarski dom · 1540 m', kind: 'alpine_hut', lat: 43.7192, lng: 18.1879 },
+  { name: 'Vlašić (Paljenik)', sub: 'Vrh · 1933 m', kind: 'peak', lat: 44.2877, lng: 17.6431 },
+  { name: 'Prenj (Zelena glava)', sub: 'Vrh · 2155 m', kind: 'peak', lat: 43.5494, lng: 17.9044 },
+  { name: 'Čvrsnica (Pločno)', sub: 'Vrh · 2228 m', kind: 'peak', lat: 43.5992, lng: 17.5642 },
+  { name: 'Maglić', sub: 'Vrh · 2386 m', kind: 'peak', lat: 43.2811, lng: 18.7331 },
+  { name: 'Igman (Veliko polje)', sub: 'Planina · 1235 m', kind: 'mountain_range', lat: 43.7575, lng: 18.2486 },
+  { name: 'Jahorina (Ogorjelica)', sub: 'Vrh · 1916 m', kind: 'peak', lat: 43.7267, lng: 18.5772 },
+  { name: 'Vranica (Nadkrstac)', sub: 'Vrh · 2112 m', kind: 'peak', lat: 43.9522, lng: 17.7169 },
+  { name: 'Blidinje jezero', sub: 'Jezero · 1184 m', kind: 'lake', lat: 43.6119, lng: 17.4956 }
 ];
+function instantOfflineMatches(toks, cats, ref) {
+  const out = localSearch(toks, cats, ref);
+  const pureCat = cats.length > 0 && toks.length === 0;
+  const catVals = cats.map(([, v]) => new RegExp('^(' + v + ')$'));
+  const matchesToks = (textNorm) => {
+    if (!toks.length) return true;
+    const words = textNorm.split(/[^a-z0-9]+/).filter(Boolean);
+    return toks.some(t => textNorm.includes(t) || (t.length >= 5 && words.some(w => Math.abs(w.length - t.length) <= 1 && HikeMath.isEditDistanceOne(t, w))));
+  };
+  // 1) User saved markers (MK) — instant offline & boosted
+  if (!pureCat) {
+    for (const m of MK) {
+      const cat = catOf(m.cat);
+      const hay = norm(m.name + ' ' + (m.note || '') + ' ' + (cat ? cat.n : ''));
+      if (matchesToks(hay)) {
+        out.push({
+          name: m.name,
+          sub: '📍 Marker · ' + (cat ? cat.n : 'Tačka') + (m.note ? ' · ' + m.note : ''),
+          kind: 'marker',
+          isMarker: true,
+          ll: L.latLng(m.lat, m.lng)
+        });
+      }
+    }
+  }
+  // 2) Popular curated BiH spots — instant offline
+  for (const p of POPULAR_HIKE_SPOTS) {
+    if (pureCat) {
+      const k = p.kind === 'lake' ? 'water' : p.kind;
+      if (!catVals.some(re => re.test(k) || re.test(p.kind))) continue;
+    } else if (!matchesToks(norm(p.name + ' ' + p.sub))) {
+      continue;
+    }
+    out.push({ name: p.name, sub: p.sub, kind: p.kind, isPopular: true, ll: L.latLng(p.lat, p.lng) });
+  }
+  // 3) Recent places history
+  if (!pureCat && toks.length) {
+    for (const rp of loadRecentPlaces()) {
+      if (matchesToks(norm(rp.name + ' ' + (rp.sub || '')))) {
+        out.push({ name: rp.name, sub: '↺ Nedavno' + (rp.sub ? ' · ' + rp.sub : ''), kind: 'locality', ll: L.latLng(rp.lat, rp.lng) });
+      }
+    }
+  }
+  return out;
+}
+function renderSearchRow(r, i, ref, anchorInfo) {
+  const showAnchorDist = anchorInfo && r.anchorDistM != null && anchorInfo.farFromUser;
+  const distTxt = fmtD(showAnchorDist ? r.anchorDistM : (r.dist != null ? r.dist : r.d));
+  const brgTxt = showAnchorDist ? ('od ' + anchorInfo.shortName) : brg(bearing(ref, r.ll));
+  return '<div class="item" onclick="goTo(sr[' + i + '].ll,sr[' + i + '].name,sr[' + i + '].sub)"><span><b>' + esc(r.name) + '</b><br><small>' + esc(r.sub || '') + '</small></span><span class="srMeta"><b>' + distTxt + '</b><small class="srBrg">' + esc(brgTxt) + '</small></span></div>';
+}
 function renderQuickSuggest() {
   const out = $('sr'); if (!out) return;
   const ref = refPt();
-  const nearMk = MK.map(m => ({ name: m.name, sub: 'Marker · ' + catOf(m.cat).n, ll: L.latLng(m.lat, m.lng), d: dist(ref, m) })).sort((a, b) => a.d - b.d).slice(0, 4);
-  const nearPl = (PL || []).map(p => ({ name: p.n, sub: (KIND[p.k] || p.k) + (p.e ? ' · ' + p.e + ' m' : ''), ll: L.latLng(p.a, p.o), d: dist(ref, { lat: p.a, lng: p.o }) })).sort((a, b) => a.d - b.d).slice(0, 5);
-  let combined = nearMk.concat(nearPl);
-  let hdr = 'Brzi prijedlozi u blizini';
-  if (combined.length < 4) {
-    const popular = POPULAR_HIKE_SPOTS.map(p => ({ name: p.name, sub: p.sub, ll: L.latLng(p.lat, p.lng), d: dist(ref, p) })).sort((a, b) => a.d - b.d).slice(0, 6);
+  const recents = loadRecentPlaces().slice(0, 3).map(rp => ({
+    name: rp.name, sub: '↺ Nedavno' + (rp.sub ? ' · ' + rp.sub : ''), ll: L.latLng(rp.lat, rp.lng), d: dist(ref, rp)
+  }));
+  const seenKey = new Set(recents.map(r => norm(r.name)));
+  const nearMk = MK.map(m => ({ name: m.name, sub: '📍 Marker · ' + catOf(m.cat).n, ll: L.latLng(m.lat, m.lng), d: dist(ref, m) }))
+    .filter(r => !seenKey.has(norm(r.name))).sort((a, b) => a.d - b.d).slice(0, 4);
+  nearMk.forEach(r => seenKey.add(norm(r.name)));
+  const nearPl = (PL || []).map(p => ({ name: p.n, sub: (kindLabel(p.k) || p.k) + (p.e ? ' · ' + p.e + ' m' : ''), ll: L.latLng(p.a, p.o), d: dist(ref, { lat: p.a, lng: p.o }) }))
+    .filter(r => !seenKey.has(norm(r.name))).sort((a, b) => a.d - b.d).slice(0, 5);
+  let combined = recents.concat(nearMk, nearPl);
+  let hdr = recents.length ? 'Nedavno i prijedlozi u blizini' : 'Brzi prijedlozi u blizini';
+  if (combined.length < 5) {
+    const popular = POPULAR_HIKE_SPOTS
+      .filter(p => !seenKey.has(norm(p.name)))
+      .map(p => ({ name: p.name, sub: p.sub, ll: L.latLng(p.lat, p.lng), d: dist(ref, p) }))
+      .sort((a, b) => a.d - b.d).slice(0, 6);
     combined = combined.concat(popular);
-    if (!nearMk.length && !nearPl.length) hdr = 'Popularni vrhovi, domovi i jezera';
+    if (!recents.length && !nearMk.length && !nearPl.length) hdr = 'Popularni vrhovi, domovi i jezera';
   }
   sr = combined;
-  out.innerHTML = '<small>' + hdr + '</small>' + combined.map((r, i) =>
-    '<div class="item" onclick="goTo(sr[' + i + '].ll,sr[' + i + '].name)"><span><b>' + esc(r.name) + '</b><br><small>' + esc(r.sub) + '</small></span><span>' + fmtD(r.d) + '</span></div>'
-  ).join('');
+  out.innerHTML = '<small>' + hdr + '</small>' + combined.map((r, i) => renderSearchRow(r, i, ref, null)).join('');
 }
 function gQuickSearch(term) {
-  gActiveQuickCat = term || '';
+  const tog = HikeMath.resolveQuickCatToggle(gActiveQuickCat, term);
+  gActiveQuickCat = tog.nextCat;
+  if (!tog.active) {
+    runId++; ctrls.forEach(c => c.abort()); ctrls = []; clearTimeout(tPh);
+    $('q').value = '';
+    syncSearchClearBtn();
+    renderQuickSuggest();
+    if (!gTouchMode) {
+      gSearchZone = 'cats';
+      gSheetIdx = 0;
+    }
+    gSearchRenderFocus();
+    return;
+  }
   if (term === '__marks__') {
+    runId++; ctrls.forEach(c => c.abort()); ctrls = []; clearTimeout(tPh);
     const ref = refPt();
-    const nearMk = MK.map(m => ({ name: m.name, sub: 'Marker · ' + catOf(m.cat).n, ll: L.latLng(m.lat, m.lng), d: dist(ref, m) })).sort((a, b) => a.d - b.d);
+    const nearMk = MK.map(m => ({ name: m.name, sub: '📍 Marker · ' + catOf(m.cat).n, ll: L.latLng(m.lat, m.lng), d: dist(ref, m) })).sort((a, b) => a.d - b.d);
     sr = nearMk;
     $('q').value = '';
+    syncSearchClearBtn();
     $('sr').innerHTML = nearMk.length
-      ? '<small>Spremljeni markeri (' + nearMk.length + ')</small>' + nearMk.map((r, i) => '<div class="item" onclick="goTo(sr[' + i + '].ll,sr[' + i + '].name)"><span><b>' + esc(r.name) + '</b><br><small>' + esc(r.sub) + '</small></span><span>' + fmtD(r.d) + '</span></div>').join('')
+      ? '<small>Spremljeni markeri (' + nearMk.length + ')</small>' + nearMk.map((r, i) => renderSearchRow(r, i, ref, null)).join('')
       : '<small>Nema spremljenih markera.</small>';
     if (!gTouchMode) {
       gSearchPrevZone = 'cats';
       gSearchZone = nearMk.length ? 'sr' : 'cats';
       gSheetIdx = 0;
       gSearchRenderFocus();
-    } else gSearchRenderFocus();
+    } else {
+      try { $('q').blur(); } catch (e) {}
+      gSearchRenderFocus();
+    }
     return;
   }
   $('q').value = term;
+  syncSearchClearBtn();
   runSearch(term, true);
   if (gTouchMode) {
+    try { $('q').blur(); } catch (e) {}
     gSearchRenderFocus();
-    try { $('q').focus(); } catch (e) {}
   } else {
     gSearchPrevZone = 'cats';
     gSearchZone = 'sr';
@@ -2199,35 +2486,157 @@ function gQuickSearch(term) {
 }
 function runSearch(q, enter) {
   const id = ++runId, out = $('sr'); ctrls.forEach(c => c.abort()); ctrls = []; q = q.trim();
+  syncSearchClearBtn();
   if (q.length < 2) { renderQuickSuggest(); return; }
-  const m = q.match(CRX); if (m) { sr = [{ ll: L.latLng(+m[1], +m[2]) }]; out.innerHTML = '<div class="item" onclick="goTo(sr[0].ll)"><b>Idi na koordinate ' + esc(q) + '</b></div>'; if (enter) goTo(sr[0].ll); return; }
-  const ref = refPt(), { toks, cats } = parseQ(q), rk = ref.lat.toFixed(1) + ',' + ref.lng.toFixed(1), local = localSearch(toks, cats, ref), covered = CELLS.has(ckey(ref.lat, ref.lng));
+  const ref = refPt();
+  const parsedCoord = HikeMath.parseCoordinateQuery(q);
+  if (parsedCoord) {
+    const ll = L.latLng(parsedCoord.lat, parsedCoord.lng);
+    const dM = dist(ref, ll);
+    sr = [{ ll, name: 'Koordinate ' + parsedCoord.formatted, sub: fmtD(dM) + ' · ' + brg(bearing(ref, ll)), dist: dM }];
+    out.innerHTML = '<small>Koordinate (radi i offline)</small>' +
+      '<div class="item" onclick="goTo(sr[0].ll)"><span><b>Idi na ' + esc(parsedCoord.formatted) + '</b><br><small>Direktan skok na tačku</small></span><span class="srMeta"><b>' + fmtD(dM) + '</b><small class="srBrg">' + brg(bearing(ref, ll)) + '</small></span></div>';
+    if (enter) goTo(sr[0].ll);
+    return;
+  }
+  const { toks, cats } = parseQ(q), rk = ref.lat.toFixed(2) + ',' + ref.lng.toFixed(2);
+  const local = instantOfflineMatches(toks, cats, ref), covered = CELLS.has(ckey(ref.lat, ref.lng));
   const pureCat = cats.length > 0 && toks.length === 0;
-  let all = local.slice(), pend = 1, total = 1, errs = 0, nomDone = false;   // 1 = rezervisano mjesto za Overpass
-  const show = () => { if (id !== runId) return; const res = finalize(all, toks, ref); sr = res;
-    if (!pend && enter && !nomDone && !pureCat && res.length < 3 && errs < total) { nomDone = true; run(cached('n|' + norm(q) + rk, () => nominatim(q, ref))); }
-    out.innerHTML = (res.length ? '<small>Poredano po udaljenosti od ' + (ref === me ? 'tvoje lokacije' : 'centra mape') + '</small>' : pend ? '<small>⏳ tražim…</small>' : '') +
-      (res.length ? res.map((r, i) => '<div class="item" onclick="goTo(sr[' + i + '].ll,sr[' + i + '].name)"><span><b>' + esc(r.name) + '</b><br><small>' + esc(r.sub) + '</small></span><span>' + fmtD(r.dist) + '</span></div>').join('')
-        : pend ? '' : errs >= total ? 'Pretraga imena traži internet. Koordinate (lat,lng) rade i offline.' : 'Nema rezultata. Probaj samo ime ili samo vrstu (npr. „planinarski dom“).') + (pend && res.length ? '<small>⏳ još tražim dodatne rezultate…</small>' : ''); };
+  const isCombo = HikeMath.shouldRunComboAnchorSearch(cats, toks);
+  const plan = cats.length ? HikeMath.getCategorySearchPlan(cats) : null;
+  let all = local.slice(), pend = 1, total = 0, errs = 0, nomDone = false, anchorInfo = null;
+  const show = () => {
+    if (id !== runId) return;
+    const res = finalize(all, toks, ref, { pureCat, hasAnchor: !!anchorInfo });
+    sr = res;
+    if (!pend && enter && !nomDone && !pureCat && !isCombo && res.length < 4 && (total === 0 || errs < total)) {
+      nomDone = true;
+      run(cached('n|' + norm(q) + rk, () => nominatim(q, ref)));
+    }
+    const hdrTxt = anchorInfo
+      ? 'Najbliže kod „' + esc(anchorInfo.name) + '“'
+      : (pureCat
+        ? 'Najbliže od ' + (ref === me ? 'tvoje lokacije' : 'centra mape')
+        : 'Najbolji rezultati (' + (ref === me ? 'blizu tebe' : 'centar mape') + ')');
+    out.innerHTML =
+      (res.length ? '<small>' + hdrTxt + '</small>' : pend ? '<small>⏳ tražim…</small>' : '') +
+      (res.length ? res.map((r, i) => renderSearchRow(r, i, ref, anchorInfo)).join('')
+        : pend ? '' : (total > 0 && errs >= total)
+          ? 'Pretraga imena traži internet. Koordinate (lat,lng ili DMS) i spremljeni markeri rade i offline.'
+          : 'Nema rezultata. Probaj kraće ime, npr. „parking Zenica“ ili „vrh“.') +
+      (pend && res.length ? '<small>⏳ još tražim dodatne rezultate…</small>' : '');
+    if (!gTouchMode) {
+      gKbdRender();
+      if (gSearchZone === 'sr' && res.length) {
+        if (gSheetIdx >= res.length) gSheetIdx = Math.max(0, res.length - 1);
+        gSheetHighlight(0);
+      }
+    }
+  };
   const run = p => { pend++; total++; ok(p).then(r => { pend--; if (id !== runId) return; errs += r.err || 0; all = all.concat(r.v); show(); }); };
-  if (!pureCat) {
+  if (!pureCat && !isCombo) {
     run(cached('p|' + norm(q) + rk, () => photon(q, ref)));
-    if (toks.length > 1) toks.forEach(t => run(cached('p|' + t + rk, () => photon(t, ref))));
+  } else if (pureCat && enter && navigator.onLine && plan && plan.nomTag) {
+    nomDone = true;
+    run(cached('nc|' + plan.nomTag + rk, () => nominatim(plan.nomTag, ref, { boxDeg: plan.nomBoxDeg, expandBoxDeg: plan.expandBoxDeg, boundedOnly: true, isParking: plan.isParking })));
   }
   const startOp = async () => {
     if (id !== runId) return;
-    if (!(cats.length || toks.join('').length >= 3) || (covered && local.length)) { pend--; show(); return; }
-    total++; const r = await ok(cached('o|' + toks + cats.join() + rk, () => overpass(toks, cats, ref))); if (id !== runId) return; errs += r.err || 0; all = all.concat(r.v);
-    if (pureCat && !all.length) {
-      const ph = await ok(cached('p|' + norm(q) + rk, () => photon(q, ref))); if (id !== runId) return;
-      errs += ph.err || 0; all = all.concat(ph.v);
+    if (!navigator.onLine) { pend--; show(); return; }
+
+    // 1) Combo query: e.g. "parking Zenica", "planinarski dom Vlašić", "jezero Konjic"
+    if (isCombo) {
+      const placeQ = toks.join(' ');
+      total++;
+      // Find best anchor place from offline + Photon (and Nominatim fallback)
+      let anchorPool = instantOfflineMatches(toks, [], ref);
+      const phAnc = await ok(cached('pa|' + norm(placeQ) + rk, () => photon(placeQ, ref)));
+      if (id !== runId) return;
+      errs += phAnc.err || 0;
+      anchorPool = anchorPool.concat(phAnc.v);
+      let g = finalize(anchorPool, toks, ref, { pureCat: false, limit: 5 })[0];
+      if (!g) {
+        total++;
+        const nomAnc = await ok(cached('na|' + norm(placeQ) + rk, () => nominatim(placeQ, ref)));
+        if (id !== runId) return;
+        errs += nomAnc.err || 0;
+        g = finalize(nomAnc.v, toks, ref, { pureCat: false, limit: 5 })[0];
+      }
+      if (g) {
+        const shortName = g.name.split('(')[0].trim().slice(0, 14);
+        anchorInfo = { name: g.name, shortName, ll: g.ll, farFromUser: dist(ref, g.ll) > 8000 };
+        const ark = g.ll.lat.toFixed(2) + ',' + g.ll.lng.toFixed(2);
+        const tagResult = x => {
+          const copy = { ...x, anchorDistM: dist(g.ll, x.ll) };
+          if (!/kod /i.test(copy.sub || '')) copy.sub = (copy.sub ? copy.sub + ' · ' : '') + 'kod ' + g.name;
+          return copy;
+        };
+        const jobs = [];
+        jobs.push(ok(cached('oc|' + cats.join() + ark, () => overpass([], cats, g.ll))).then(res => {
+          if (id !== runId) return;
+          errs += res.err || 0;
+          all = all.concat(res.v.map(tagResult));
+          show();
+        }));
+        if (plan && plan.nomTag) {
+          jobs.push(ok(cached('nca|' + plan.nomTag + ark, () => nominatim(plan.nomTag, g.ll, { boxDeg: plan.nomBoxDeg, expandBoxDeg: plan.expandBoxDeg, boundedOnly: true, isParking: plan.isParking }))).then(res => {
+            if (id !== runId) return;
+            errs += res.err || 0;
+            all = all.concat(res.v.map(tagResult));
+            show();
+          }));
+        }
+        total += jobs.length;
+        await Promise.all(jobs);
+      } else {
+        // Fallback: direct text search if anchor place could not be geocoded
+        const ph = await ok(cached('p|' + norm(q) + rk, () => photon(q, ref)));
+        if (id !== runId) return;
+        errs += ph.err || 0;
+        all = all.concat(ph.v);
+      }
+      pend--; show(); return;
     }
-    if (cats.length && toks.length && !r.v.length && !r.err) {   // „planinarski dom Čvrsnica“: nađi mjesto, pa kategoriju oko njega
-      const g = finalize((await ok(cached('p|' + toks.join(' ') + rk, () => photon(toks.join(' '), ref)))).v, toks, ref)[0]; if (id !== runId) return;
-      if (g) { const near = (await ok(overpass([], cats, g.ll, 20000))).v; if (id !== runId) return; near.forEach(x => x.sub += ' · kod ' + g.name); all = all.concat(near); } }
-    pend--; show(); };
-  if (enter) startOp(); else setTimeout(startOp, 600); show(); }
-$('q').addEventListener('input', () => { clearTimeout(tPh); tPh = setTimeout(() => runSearch($('q').value, false), 250); });
+
+    // 2) Pure category OR regular text query
+    if (!(cats.length || toks.join('').length >= 3) || (covered && local.length >= 12 && !pureCat)) { pend--; show(); return; }
+    total++;
+    const r = await ok(cached('o|' + toks + cats.join() + rk, () => overpass(toks, cats, ref)));
+    if (id !== runId) return;
+    errs += r.err || 0;
+    all = all.concat(r.v);
+    show();
+    if (pureCat && !nomDone && plan && plan.nomTag && all.length < 6) {
+      nomDone = true;
+      total++;
+      const nom = await ok(cached('nc|' + plan.nomTag + rk, () => nominatim(plan.nomTag, ref, { boxDeg: plan.nomBoxDeg, expandBoxDeg: plan.expandBoxDeg, boundedOnly: true, isParking: plan.isParking })));
+      if (id !== runId) return;
+      errs += nom.err || 0;
+      all = all.concat(nom.v);
+      show();
+    }
+    if (pureCat && !all.length) {
+      total++;
+      const ph = await ok(cached('p|' + norm(q) + rk, () => photon(q, ref)));
+      if (id !== runId) return;
+      errs += ph.err || 0;
+      all = all.concat(ph.v);
+    }
+    pend--; show();
+  };
+  if (enter) startOp(); else setTimeout(startOp, isCombo ? 450 : 600);
+  show();
+}
+$('q').addEventListener('input', () => {
+  syncSearchClearBtn();
+  const val = $('q').value.trim();
+  if (gActiveQuickCat && norm(val) !== norm(gActiveQuickCat)) {
+    gActiveQuickCat = '';
+    gSearchRenderFocus();
+  }
+  clearTimeout(tPh);
+  tPh = setTimeout(() => runSearch($('q').value, false), 250);
+});
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(tPh); runSearch($('q').value, true); $('q').blur(); } });
 
 /* ---------- Rute: prikaz, GPX uvoz/izvoz ---------- */
@@ -4340,6 +4749,7 @@ function gOpenSearch() {
   gSearchPrevZone = 'kbd';
   gCatIdx = 0; gKr = 0; gKc = 0; gSheetIdx = 0; gActiveQuickCat = '';
   if ($('q').value.trim().length < 2) renderQuickSuggest();
+  syncSearchClearBtn();
   gSearchRenderFocus();
   if (gTouchMode) {
     setTimeout(() => { try { $('q').focus(); } catch (e) {} }, 40);
@@ -4354,9 +4764,9 @@ function gCloseSearch() {
 }
 function gKbdPress() {
   const ch = gKbdRows[gKr][gKc], q = $('q');
-  if (ch === '⌫') { q.value = q.value.slice(0, -1); gActiveQuickCat = ''; }
-  else if (ch === 'CLR') { q.value = ''; gActiveQuickCat = ''; renderQuickSuggest(); gSearchRenderFocus(); return; }
-  else if (ch === '␣') { q.value += ' '; gActiveQuickCat = ''; }
+  if (ch === '⌫') { q.value = q.value.slice(0, -1); gActiveQuickCat = ''; syncSearchClearBtn(); }
+  else if (ch === 'CLR') { q.value = ''; gActiveQuickCat = ''; syncSearchClearBtn(); renderQuickSuggest(); gSearchRenderFocus(); return; }
+  else if (ch === '␣') { q.value += ' '; gActiveQuickCat = ''; syncSearchClearBtn(); }
   else if (ch === 'GO') {
     if (gEnterSr('kbd')) return;
     clearTimeout(tPh);
@@ -4529,6 +4939,11 @@ async function trkDelYes(id, backToList = false) {
   gUpdateCross(); gTickHud();
 }
 let gMarkMode = false, gMarkDraftPaused = false, gMenuSlideBlockUntil = 0, gOkSlideBlockUntil = 0;
+let gMenuCrossPt = null, gMenuPinMk = null, gLastOkDownPt = null;
+function gClearMenuPin() {
+  gMenuCrossPt = null;
+  if (gMenuPinMk) { try { map.removeLayer(gMenuPinMk); } catch (e) {} gMenuPinMk = null; }
+}
 function gOverlayBlocksStatus() {
   const ip = $('ip');
   return $('gMenu').classList.contains('on')
@@ -4649,10 +5064,11 @@ function gMarkMenuItems() {
     items.push({ t: '✓ Nastavi / Spremi marker', s: mkDraft.name ? '„' + mkDraft.name + '“' : 'Povratak na formu', cls: 'mkAct', fn: () => { gMenuClose(); markForm(mkDraft); } });
     items.push({ t: '📍 Promijeni poziciju na mapi', s: gTouchMode ? 'Dodirni mapu' : 'Pomjeri krstić + OK', cls: 'mkAct', fn: () => { gMenuClose(); locLock = false; markPick(); } });
   } else {
-    items.push({ t: '📍 Postavi marker pod krstićem', s: fmtLL(gCrossLatLng()), cls: 'mkAct', fn: () => {
+    const mp = HikeMath.resolveFrozenMenuPoint(gMenuCrossPt, gCrossLatLng()) || gCrossLatLng();
+    items.push({ t: '📍 Postavi marker pod krstićem', s: fmtLL(mp), cls: 'mkAct', fn: () => {
         gMenuClose(); pickCb = null;
-        const p = gCrossLatLng(), nm = gLastPlace && dist(p, gLastPlace.ll) < 250 ? gLastPlace.name : '';
-        markForm({ lat: p.lat, lng: p.lng, name: nm });
+        const nm = gLastPlace && dist(mp, gLastPlace.ll) < 250 ? gLastPlace.name : '';
+        markForm({ lat: mp.lat, lng: mp.lng, name: nm });
       } });
     items.push({ t: '🎯 Postavi marker na mojoj lokaciji', s: me ? fmtLL(me) : 'Centar mape', cls: 'mkAct', fn: () => { gMenuClose(); pickCb = null; markHere(); } });
   }
@@ -4661,8 +5077,16 @@ function gMarkMenuItems() {
   items.push({ t: '✕ Izađi iz dodavanja markera', s: 'Nazad na kartu', cls: 'toolExit', fn: () => { gMarkMode = false; gMarkDraftPaused = false; mkDraft = null; pickCb = null; gMenuClose(); gUpdateCross(); gTickHud(); } });
   return items;
 }
-function gOpenCrossMenu() {
-  gStack = [{ id: 'cross', title: 'TAČKA POD KRSTIĆEM', prevIdx: 0 }];
+function gOpenCrossMenu(frozenPt = null) {
+  const freshDown = !frozenPt && gLastOkDownPt && (Date.now() - gLastOkDownPt.t < 800) ? gLastOkDownPt.pt : null;
+  gLastOkDownPt = null;
+  const locked = HikeMath.resolveFrozenMenuPoint(frozenPt || freshDown, gCrossLatLng()) || gCrossLatLng();
+  gClearMenuPin();
+  gMenuCrossPt = L.latLng(locked.lat, locked.lng);
+  gMenuPinMk = L.circleMarker(gMenuCrossPt, {
+    radius: 8, color: '#ffffff', weight: 2.5, fillColor: '#f0622b', fillOpacity: 0.95, interactive: false
+  }).addTo(map);
+  gStack = [{ id: 'cross', title: 'TAČKA POD KRSTIĆEM', prevIdx: 0, pt: gMenuCrossPt }];
   gIdx = 0; gObjPick = false;
   sheet(); closeSearch();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
@@ -4711,7 +5135,9 @@ function gMainItems() {
 }
 function gSubItems(id) {
   if (id === 'cross') {
-    const p = gCrossLatLng(), pi = HikeMath.getRouteProfile(rtProfVal);
+    const top = gStack[gStack.length - 1];
+    const locked = HikeMath.resolveFrozenMenuPoint((top && top.pt) || gMenuCrossPt, gCrossLatLng()) || gCrossLatLng();
+    const p = L.latLng(locked.lat, locked.lng), pi = HikeMath.getRouteProfile(rtProfVal);
     const nearNm = gLastPlace && dist(p, gLastPlace.ll) < 250 ? gLastPlace.name : '';
     const subPt = me ? fmtD(dist(me, p)) + ' · ' + brg(bearing(me, p)) : fmtLL(p);
     return [
@@ -4767,24 +5193,27 @@ function gSubItems(id) {
       { t: 'Vrati me do…', s: 'Navigacija', fn: () => { gMenuClose(true); navOpen(); } }
     ];
   }
-  if (id === 'marks') return [
-    { t: !locLock ? 'Označi pod krstićem' : 'Označi moju lokaciju', s: !locLock ? (gLastPlace && dist(gCrossLatLng(), gLastPlace.ll) < 250 ? gLastPlace.name : 'Tačka u centru') : 'Trenutna GPS pozicija', fn: () => {
-        gMenuClose(true);
-        if (!locLock) {
-          const p = gCrossLatLng(), nm = gLastPlace && dist(p, gLastPlace.ll) < 250 ? gLastPlace.name : '';
-          markForm({ lat: p.lat, lng: p.lng, name: nm });
-        } else { markHere(); }
-      } },
-    { t: 'Marker na mapi', s: gTouchMode ? 'Dodir na mapu' : 'Pomjeri krstić + OK', fn: () => {
-        const p = gCrossLatLng();
-        if (!gTouchMode && !locLock && gLastPlace && dist(p, gLastPlace.ll) < 300) {
-          gMenuClose(true); markForm({ lat: p.lat, lng: p.lng, name: gLastPlace.name });
-        } else {
-          gMenuClose(); locLock = false; markPick(); gUpdateCross(); gTickHud();
-        }
-      } },
-    { t: 'Lista markera', s: MK.length + ' spremljenih', fn: () => { gMenuClose(true); markList(); } }
-  ];
+  if (id === 'marks') {
+    const locked = HikeMath.resolveFrozenMenuPoint(gMenuCrossPt, gCrossLatLng()) || gCrossLatLng();
+    const mp = L.latLng(locked.lat, locked.lng);
+    return [
+      { t: !locLock ? 'Označi pod krstićem' : 'Označi moju lokaciju', s: !locLock ? (gLastPlace && dist(mp, gLastPlace.ll) < 250 ? gLastPlace.name : 'Tačka u centru') : 'Trenutna GPS pozicija', fn: () => {
+          gMenuClose(true);
+          if (!locLock) {
+            const nm = gLastPlace && dist(mp, gLastPlace.ll) < 250 ? gLastPlace.name : '';
+            markForm({ lat: mp.lat, lng: mp.lng, name: nm });
+          } else { markHere(); }
+        } },
+      { t: 'Marker na mapi', s: gTouchMode ? 'Dodir na mapu' : 'Pomjeri krstić + OK', fn: () => {
+          if (!gTouchMode && !locLock && gLastPlace && dist(mp, gLastPlace.ll) < 300) {
+            gMenuClose(true); markForm({ lat: mp.lat, lng: mp.lng, name: gLastPlace.name });
+          } else {
+            gMenuClose(); locLock = false; markPick(); gUpdateCross(); gTickHud();
+          }
+        } },
+      { t: 'Lista markera', s: MK.length + ' spremljenih', fn: () => { gMenuClose(true); markList(); } }
+    ];
+  }
   if (id === 'tools') {
     const curScale = HikeMath.calcScaleBar(map.getCenter().lat, map.getZoom(), 90);
     return [
@@ -4882,18 +5311,21 @@ function gMenuToggle(force) {
       mkDraft.cat = $('mkC').value || mkDraft.cat;
       gMarkMode = true; gMarkDraftPaused = true;
     }
+    gClearMenuPin();
+    const curPt = gCrossLatLng();
+    gMenuCrossPt = L.latLng(curPt.lat, curPt.lng);
     gStack = []; gIdx = 0; gObjPick = false;
     sheet(); closeSearch();
     token++; info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
     if (calOn) calToggle(false);
     el.classList.add('on'); gMenuRender();
-  } else { el.classList.remove('on'); el.classList.remove('cross-menu'); gStack = []; }
+  } else { el.classList.remove('on'); el.classList.remove('cross-menu'); gStack = []; gClearMenuPin(); }
   gUpdateCross();
   gTickHud();
 }
 function gMenuClose(keepReturn = false) {
   gReturnMenu = keepReturn && gStack.length ? { stack: gStack.map(x => ({ ...x })), idx: gIdx } : null;
-  $('gMenu').classList.remove('on'); $('gMenu').classList.remove('cross-menu'); gStack = []; gUpdateCross(); gTickHud();
+  $('gMenu').classList.remove('on'); $('gMenu').classList.remove('cross-menu'); gStack = []; gClearMenuPin(); gUpdateCross(); gTickHud();
 }
 function gMenuActivate() {
   const it = gCurMenu().items[gIdx]; if (!it) return;
@@ -4919,8 +5351,9 @@ function gPanDir(sx, sy, fast = false) {
   else { gUpdateCross(); gTickHud(); }
 }
 function gCrossLatLng() {
-  const sz = map.getSize(), px = sz.x / 2, py = sz.y * rotOrigY, dys = (0.5 - rotOrigY) * sz.y;
-  return map.containerPointToLatLng(L.point(px + dys * Math.sin(mapAng), py + dys * Math.cos(mapAng)));
+  const sz = map.getSize();
+  const pt = HikeMath.calcRotatedCrossPoint(sz.x, sz.y, rotOrigY, mapAng);
+  return map.containerPointToLatLng(L.point(pt.x, pt.y));
 }
 async function gPickCenter() {
   if (gSnapRtIdx !== null && rPts[gSnapRtIdx]) {
@@ -5420,11 +5853,13 @@ function gKey(k, fast = false) {
         if (!okSt || okSt.opened) return;
         okSt.opened = true;
         gBeep(true);
-        gOpenCrossMenu();
+        gOpenCrossMenu(okSt.pt);
       };
       okBtn.addEventListener('pointerdown', e => {
         if (!gTouchMode || menuEl.classList.contains('on') || gAimActive() || $('sheet').style.display === 'block' || $('sb').classList.contains('g-open')) return;
-        okSt = { id: e.pointerId, x0: e.clientX, y0: e.clientY, opened: false, idx: -1, leftOk: false, t: 0 };
+        const downPt = gCrossLatLng();
+        gLastOkDownPt = { pt: { lat: downPt.lat, lng: downPt.lng }, t: Date.now() };
+        okSt = { id: e.pointerId, x0: e.clientX, y0: e.clientY, pt: gLastOkDownPt.pt, opened: false, idx: -1, leftOk: false, t: 0 };
         okSt.t = setTimeout(openFromOk, 150);
       });
       window.addEventListener('pointermove', e => {

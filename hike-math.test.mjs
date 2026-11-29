@@ -667,6 +667,171 @@ test('getTouchOkButtonState maps idle map to pin, add-point tools to plus, and c
   assert.equal(HikeMath.getTouchOkButtonState({ mode: 'route', snapped: true }).kind, 'check');
 });
 
+test('calcRotatedCrossPoint inverts heading-up CSS rotation accurately around rotOrigY pivot', () => {
+  // No rotation (0 deg): always exact center (180, 320) regardless of rotOrigY
+  const p0 = HikeMath.calcRotatedCrossPoint(360, 640, 0.68, 0);
+  assert.ok(Math.abs(p0.x - 180) < 1e-6);
+  assert.ok(Math.abs(p0.y - 320) < 1e-6);
+
+  // Facing East (hdg = 90 deg -> mapAng = -PI/2): screen center above pivot maps East (+x) of pivot
+  const pE = HikeMath.calcRotatedCrossPoint(360, 640, 0.68, -Math.PI / 2);
+  const offset = (0.68 - 0.5) * 640; // 115.2 px
+  assert.ok(Math.abs(pE.x - (180 + offset)) < 1e-6);
+  assert.ok(Math.abs(pE.y - (640 * 0.68)) < 1e-6);
+
+  // Facing South (hdg = 180 deg -> mapAng = -PI): screen center above pivot maps South (+y) of pivot
+  const pS = HikeMath.calcRotatedCrossPoint(360, 640, 0.68, -Math.PI);
+  assert.ok(Math.abs(pS.x - 180) < 1e-6);
+  assert.ok(Math.abs(pS.y - (640 * 0.68 + offset)) < 1e-6);
+});
+
+test('resolveFrozenMenuPoint locks initial menu coordinate against rotation/GPS drift', () => {
+  const frozen = { lat: 43.8563, lng: 18.4131 };
+  const drifted = { lat: 43.8612, lng: 18.4205 };
+  const out = HikeMath.resolveFrozenMenuPoint(frozen, drifted);
+  assert.deepEqual(out, { lat: 43.8563, lng: 18.4131 });
+  // Returned object is detached from source reference
+  frozen.lat = 0;
+  assert.equal(out.lat, 43.8563);
+  // Falls back to live point if frozen point is absent
+  assert.deepEqual(HikeMath.resolveFrozenMenuPoint(null, drifted), drifted);
+});
+
+test('resolveQuickCatToggle toggles active category off on second click and switches cleanly', () => {
+  assert.deepEqual(HikeMath.resolveQuickCatToggle('', 'jezero'), { active: true, nextCat: 'jezero', clearInput: false });
+  assert.deepEqual(HikeMath.resolveQuickCatToggle('jezero', 'jezero'), { active: false, nextCat: '', clearInput: true });
+  assert.deepEqual(HikeMath.resolveQuickCatToggle('jezero', 'parking'), { active: true, nextCat: 'parking', clearInput: false });
+  assert.deepEqual(HikeMath.resolveQuickCatToggle('', '__marks__'), { active: true, nextCat: '__marks__', clearInput: true });
+  assert.deepEqual(HikeMath.resolveQuickCatToggle('__marks__', '__marks__'), { active: false, nextCat: '', clearInput: true });
+});
+
+test('getCategorySearchPlan uses tight local radius for parking and wider rings for mountain POIs', () => {
+  const park = HikeMath.getCategorySearchPlan([['amenity', 'parking']]);
+  assert.equal(park.isParking, true);
+  assert.equal(park.ringsM[0], 4000);
+  assert.equal(park.nomTag, '[amenity=parking]');
+  assert.ok(park.nomBoxDeg <= 0.08);
+
+  const lake = HikeMath.getCategorySearchPlan([['natural', 'water']]);
+  assert.equal(lake.isLake, true);
+  assert.equal(lake.nomTag, '[water=lake]');
+  assert.ok(lake.ringsM[0] >= 15000);
+
+  const peak = HikeMath.getCategorySearchPlan([['natural', 'peak']]);
+  assert.equal(peak.nomTag, '[natural=peak]');
+  assert.ok(peak.ringsM[0] >= 20000);
+});
+
+test('resolveSearchRefPoint prefers GPS when nearby or locked and map center when panned >5km away', () => {
+  const sarajevo = { lat: 43.8563, lng: 18.4131 };
+  const nearSjj = { lat: 43.8600, lng: 18.4150 };
+  const zenica = { lat: 44.2034, lng: 17.9077 };
+  assert.equal(HikeMath.resolveSearchRefPoint(sarajevo, nearSjj, false).source, 'me');
+  assert.equal(HikeMath.resolveSearchRefPoint(sarajevo, zenica, false).source, 'map');
+  assert.equal(HikeMath.resolveSearchRefPoint(sarajevo, zenica, true).source, 'me');
+  assert.equal(HikeMath.resolveSearchRefPoint(null, zenica, false).source, 'map');
+});
+
+test('buildSearchDedupKey preserves distinct nearby unnamed parkings (~120m apart) while merging duplicates', () => {
+  const k1 = HikeMath.buildSearchDedupKey('parkiraliste', 44.2034, 17.9077, true);
+  const k2 = HikeMath.buildSearchDedupKey('parkiraliste', 44.2045, 17.9077, true); // ~122m north
+  const k1Dup = HikeMath.buildSearchDedupKey('parkiraliste', 44.20341, 17.90771, true); // ~1m away
+  assert.notEqual(k1, k2);
+  assert.equal(k1, k1Dup);
+});
+
+test('parseCoordinateQuery parses decimal, geo URI, hemisphere decimal, DM, and DMS and rejects invalid coordinates', () => {
+  const dec = HikeMath.parseCoordinateQuery('44.2034, 17.9077');
+  assert.ok(dec);
+  assert.ok(Math.abs(dec.lat - 44.2034) < 1e-6);
+  assert.ok(Math.abs(dec.lng - 17.9077) < 1e-6);
+
+  const geo = HikeMath.parseCoordinateQuery('geo:43.8563,18.4131?z=15');
+  assert.ok(geo);
+  assert.ok(Math.abs(geo.lat - 43.8563) < 1e-6);
+  assert.ok(Math.abs(geo.lng - 18.4131) < 1e-6);
+
+  const hemi = HikeMath.parseCoordinateQuery('44.2034°N 17.9077°E');
+  assert.ok(hemi);
+  assert.ok(Math.abs(hemi.lat - 44.2034) < 1e-6);
+  assert.ok(Math.abs(hemi.lng - 17.9077) < 1e-6);
+
+  const southWest = HikeMath.parseCoordinateQuery('33.8688 S, 70.6693 W');
+  assert.ok(southWest);
+  assert.ok(Math.abs(southWest.lat + 33.8688) < 1e-6);
+  assert.ok(Math.abs(southWest.lng + 70.6693) < 1e-6);
+
+  const dm = HikeMath.parseCoordinateQuery("44°12.204'N 17°54.462'E");
+  assert.ok(dm);
+  assert.ok(Math.abs(dm.lat - 44.2034) < 1e-4);
+  assert.ok(Math.abs(dm.lng - 17.9077) < 1e-4);
+
+  const dms = HikeMath.parseCoordinateQuery(`44°12'12.2"N 17°54'27.7"E`);
+  assert.ok(dms);
+  assert.ok(Math.abs(dms.lat - 44.20339) < 1e-4);
+  assert.ok(Math.abs(dms.lng - 17.90769) < 1e-4);
+
+  assert.equal(HikeMath.parseCoordinateQuery('95.0, 18.0'), null);
+  assert.equal(HikeMath.parseCoordinateQuery("44°75'10\"N 17°54'10\"E"), null);
+  assert.equal(HikeMath.parseCoordinateQuery('Bjelašnica'), null);
+});
+
+test('isEditDistanceOne catches 1-char deletion, insertion, substitution, and adjacent swap', () => {
+  assert.equal(HikeMath.isEditDistanceOne('bjelasnca', 'bjelasnica'), true);
+  assert.equal(HikeMath.isEditDistanceOne('trebevc', 'trebevic'), true);
+  assert.equal(HikeMath.isEditDistanceOne('sarjaevo', 'sarajevo'), true);
+  assert.equal(HikeMath.isEditDistanceOne('saraejvo', 'sarajevo'), true);
+  assert.equal(HikeMath.isEditDistanceOne('sarajevo', 'zenica'), false);
+});
+
+test('rankAndDedupeSearchResults ranks exact city/peak above nearby street, collapses duplicate regions, supports 1-edit typos, and sorts pure categories by nearest distance', () => {
+  const sarajevoRank = HikeMath.rankAndDedupeSearchResults([
+    { name: 'Sarajevska', normName: 'sarajevska', normSub: 'ulica zenica', kind: 'residential', lat: 44.204, lng: 17.908, distM: 300 },
+    { name: 'Sarajevo', normName: 'sarajevo', normSub: 'grad bosna i hercegovina', kind: 'city', lat: 43.8563, lng: 18.4131, distM: 55000 }
+  ], { toks: ['sarajevo'], pureCat: false });
+  assert.equal(sarajevoRank[0].name, 'Sarajevo');
+
+  const trebRank = HikeMath.rankAndDedupeSearchResults([
+    { name: 'Trebevićka', normName: 'trebevicka', normSub: 'ulica sarajevo', kind: 'residential', lat: 43.855, lng: 18.414, distM: 300 },
+    { name: 'Trebević (Vrh)', normName: 'trebevic vrh', normSub: 'vrh 1629 m', kind: 'peak', isPopular: true, lat: 43.8208, lng: 18.4646, distM: 6000 }
+  ], { toks: ['trebevic'], pureCat: false });
+  assert.equal(trebRank[0].name, 'Trebević (Vrh)');
+
+  const bjelRank = HikeMath.rankAndDedupeSearchResults([
+    { name: 'Bjelašnica', normName: 'bjelasnica', normSub: 'planinski lanac', kind: 'mountain_range', lat: 43.704, lng: 18.257, distM: 60000 },
+    { name: 'Bjelašnica', normName: 'bjelasnica', normSub: 'regija', kind: 'region', lat: 43.714, lng: 18.264, distM: 59000 },
+    { name: 'Bjelašnica', normName: 'bjelasnica', normSub: 'planina', kind: 'mountain_range', lat: 43.698, lng: 18.251, distM: 61000 },
+    { name: 'Moj dom Bjelašnica', normName: 'moj dom bjelasnica', normSub: 'marker', kind: 'marker', isMarker: true, lat: 43.710, lng: 18.250, distM: 60200 }
+  ], { toks: ['bjelasnca'], pureCat: false });
+  assert.equal(bjelRank.filter(r => r.name === 'Bjelašnica').length, 1);
+  assert.equal(bjelRank.length, 2);
+
+  const parkRank = HikeMath.rankAndDedupeSearchResults([
+    { name: 'Parking Centar', normName: 'parking centar', normSub: 'parkiraliste', kind: 'parking', lat: 44.210, lng: 17.910, distM: 1200, isGeneric: false },
+    { name: 'Parkiralište', normName: 'parkiraliste', normSub: 'parkiraliste', kind: 'parking', lat: 44.2035, lng: 17.9078, distM: 150, isGeneric: true },
+    { name: 'Parkiralište', normName: 'parkiraliste', normSub: 'parkiraliste', kind: 'parking', lat: 44.2046, lng: 17.9078, distM: 280, isGeneric: true }
+  ], { toks: [], pureCat: true });
+  assert.equal(parkRank.length, 3);
+  assert.equal(parkRank[0].distM, 150);
+  assert.equal(parkRank[1].distM, 280);
+  assert.equal(parkRank[2].distM, 1200);
+
+  const comboRank = HikeMath.rankAndDedupeSearchResults([
+    { name: 'Parking Kiseljak', normName: 'parking kiseljak', normSub: 'parkiraliste', kind: 'parking', lat: 43.94, lng: 18.08, distM: 25000 },
+    { name: 'Parking Školska', normName: 'parking skolska', normSub: 'parkiraliste kod zenica', kind: 'parking', lat: 44.202, lng: 17.908, distM: 55000, anchorDistM: 220 },
+    { name: 'Parking Mokušnice', normName: 'parking mokusnice', normSub: 'parkiraliste kod zenica', kind: 'parking', lat: 44.206, lng: 17.912, distM: 55400, anchorDistM: 640 }
+  ], { toks: ['zenica'], pureCat: false, hasAnchor: true });
+  assert.equal(comboRank[0].name, 'Parking Školska');
+  assert.equal(comboRank[1].name, 'Parking Mokušnice');
+});
+
+test('shouldRunComboAnchorSearch returns true whenever both category and place tokens exist', () => {
+  assert.equal(HikeMath.shouldRunComboAnchorSearch([['amenity', 'parking']], ['zenica']), true);
+  assert.equal(HikeMath.shouldRunComboAnchorSearch([['tourism', 'alpine_hut']], ['vlasic']), true);
+  assert.equal(HikeMath.shouldRunComboAnchorSearch([['amenity', 'parking']], []), false);
+  assert.equal(HikeMath.shouldRunComboAnchorSearch([], ['zenica']), false);
+});
+
 
 
 

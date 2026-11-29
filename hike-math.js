@@ -1207,6 +1207,460 @@
     return { kind: 'pin', label: 'Akcije za tačku pod krstićem' };
   }
 
+  /**
+   * Maps the screen-center crosshair (width/2, height/2) back into unrotated
+   * map container coordinates when the map pane is rotated around
+   * (width/2, height * rotOrigY) by mapAngRad radians.
+   */
+  function calcRotatedCrossPoint(width, height, rotOrigY, mapAngRad) {
+    const w = Number(width) || 0;
+    const h = Number(height) || 0;
+    const oy = Number.isFinite(rotOrigY) ? rotOrigY : 0.5;
+    const ang = Number.isFinite(mapAngRad) ? mapAngRad : 0;
+    const px = w / 2;
+    const py = h * oy;
+    const dys = (0.5 - oy) * h;
+    return {
+      x: px + dys * Math.sin(ang),
+      y: py + dys * Math.cos(ang)
+    };
+  }
+
+  /**
+   * Returns an immutable coordinate copy preferring the point frozen when a
+   * menu opened over the live crosshair coordinate (prevents compass rotation
+   * or GPS drift while a menu covers the screen from shifting the chosen spot).
+   */
+  function resolveFrozenMenuPoint(frozenPt, livePt) {
+    const src = (frozenPt && Number.isFinite(frozenPt.lat) && Number.isFinite(frozenPt.lng))
+      ? frozenPt
+      : livePt;
+    if (!src || !Number.isFinite(src.lat) || !Number.isFinite(src.lng)) return null;
+    return { lat: src.lat, lng: src.lng };
+  }
+
+  /**
+   * Toggle state transition for quick category buttons in "Traži mjesto".
+   * Clicking the already active category turns it off and clears the input.
+   */
+  function resolveQuickCatToggle(activeCat, clickedTerm) {
+    const cur = String(activeCat || '').trim();
+    const term = String(clickedTerm || '').trim();
+    if (!term || cur === term) {
+      return { active: false, nextCat: '', clearInput: true };
+    }
+    return { active: true, nextCat: term, clearInput: term === '__marks__' };
+  }
+
+  /**
+   * Adaptive local-first search plan for OSM category queries.
+   * Dense urban POIs (parking, fuel, pharmacy, food) search a tight local ring
+   * first so low-ID distant results never crowd out nearby city POIs.
+   */
+  function getCategorySearchPlan(cats) {
+    const list = Array.isArray(cats) ? cats : [];
+    const first = list[0] || ['', ''];
+    const k = String(first[0] || '');
+    const v = String(first[1] || '');
+    const firstVal = v.split('|')[0] || '';
+    const isParking = k === 'amenity' && firstVal === 'parking';
+    const isLake = k === 'natural' && firstVal === 'water';
+    const isSpring = (k === 'natural' && firstVal === 'spring') || (k === 'amenity' && firstVal === 'drinking_water');
+    const isPeak = k === 'natural' && firstVal === 'peak';
+    const isHut = (k === 'tourism' && /alpine_hut|wilderness_hut/.test(v)) || (k === 'amenity' && firstVal === 'shelter');
+    const isDense = isParking || (k === 'amenity' && /fuel|pharmacy|hospital|atm|restaurant|cafe/.test(v)) || (k === 'shop');
+
+    if (isParking) {
+      return { ringsM: [4000, 15000], nomTag: '[amenity=parking]', nomBoxDeg: 0.06, expandBoxDeg: 0.18, limit: 150, isDense: true, isLake: false, isParking: true };
+    }
+    if (isDense) {
+      return { ringsM: [5000, 20000], nomTag: firstVal ? '[' + k + '=' + firstVal + ']' : '', nomBoxDeg: 0.07, expandBoxDeg: 0.22, limit: 120, isDense: true, isLake: false, isParking: false };
+    }
+    if (isLake) {
+      return { ringsM: [18000, 55000], nomTag: '[water=lake]', nomBoxDeg: 0.35, expandBoxDeg: 0.70, limit: 120, isDense: false, isLake: true, isParking: false };
+    }
+    if (isSpring) {
+      return { ringsM: [12000, 40000], nomTag: '[natural=spring]', nomBoxDeg: 0.20, expandBoxDeg: 0.45, limit: 120, isDense: false, isLake: false, isParking: false };
+    }
+    if (isPeak) {
+      return { ringsM: [20000, 55000], nomTag: '[natural=peak]', nomBoxDeg: 0.28, expandBoxDeg: 0.55, limit: 120, isDense: false, isLake: false, isParking: false };
+    }
+    if (isHut) {
+      return { ringsM: [25000, 65000], nomTag: '[tourism=alpine_hut]', nomBoxDeg: 0.35, expandBoxDeg: 0.70, limit: 120, isDense: false, isLake: false, isParking: false };
+    }
+    return {
+      ringsM: [15000, 50000],
+      nomTag: k && firstVal ? '[' + k + '=' + firstVal + ']' : '',
+      nomBoxDeg: 0.25,
+      expandBoxDeg: 0.55,
+      limit: 100,
+      isDense: false,
+      isLake: false,
+      isParking: false
+    };
+  }
+
+  /**
+   * Chooses whether proximity search centers on GPS (mePt) or the current map
+   * center (mapCenterPt). If user panned more than 5 km away from GPS and
+   * locLock is off, searches around where they are looking on the map.
+   */
+  function resolveSearchRefPoint(mePt, mapCenterPt, locLock) {
+    const hasMe = !!(mePt && Number.isFinite(mePt.lat) && Number.isFinite(mePt.lng));
+    const hasMap = !!(mapCenterPt && Number.isFinite(mapCenterPt.lat) && Number.isFinite(mapCenterPt.lng));
+    if (!hasMe) return { pt: hasMap ? mapCenterPt : null, source: 'map' };
+    if (!hasMap || locLock) return { pt: mePt, source: 'me' };
+    const toRad = d => d * Math.PI / 180;
+    const dLat = toRad(mapCenterPt.lat - mePt.lat);
+    const dLng = toRad(mapCenterPt.lng - mePt.lng);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(mePt.lat)) * Math.cos(toRad(mapCenterPt.lat)) * Math.sin(dLng / 2) ** 2;
+    const distM = 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(a)));
+    if (distM <= 5000) return { pt: mePt, source: 'me' };
+    return { pt: mapCenterPt, source: 'map' };
+  }
+
+  /**
+   * Builds a spatial deduplication key for search results.
+   * Unnamed/generic POIs (e.g. "Parkiralište", "Izvor") use ~35 m precision so
+   * distinct nearby parking lots in a town are never collapsed into one entry.
+   */
+  function buildSearchDedupKey(normName, lat, lng, isGeneric) {
+    if (isGeneric) {
+      return normName + '|' + Math.round(lat * 3000) + ':' + Math.round(lng * 3000);
+    }
+    return normName + '|' + Number(lat).toFixed(3) + ':' + Number(lng).toFixed(3);
+  }
+
+  /**
+   * Parses offline coordinate queries in decimal, geo: URI, hemisphere decimal,
+   * degrees + decimal minutes (DM), or degrees-minutes-seconds (DMS) formats.
+   */
+  function parseCoordinateQuery(raw) {
+    if (typeof raw !== 'string') return null;
+    let s = raw.trim();
+    if (!s) return null;
+    if (/^geo:/i.test(s)) {
+      s = s.replace(/^geo:/i, '').split(/[?;]/)[0].trim();
+    }
+
+    const build = (lat, lng) => {
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+      return { lat, lng, formatted: lat.toFixed(5) + ', ' + lng.toFixed(5) };
+    };
+
+    // 1. Plain decimal: "44.2034, 17.9077" or "44.2034 17.9077"
+    const dec = s.match(/^([+-]?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*([+-]?\d{1,3}(?:\.\d+)?)$/);
+    if (dec) return build(parseFloat(dec[1]), parseFloat(dec[2]));
+
+    // 2. Hemisphere decimal: "44.2034°N 17.9077°E" or "N44.2034 E17.9077"
+    const hemiTail = s.match(/^(\d{1,2}(?:\.\d+)?)\s*°?\s*([NSns])\s*[,;\s]\s*(\d{1,3}(?:\.\d+)?)\s*°?\s*([EWew])$/);
+    if (hemiTail) {
+      const lat = parseFloat(hemiTail[1]) * (/s/i.test(hemiTail[2]) ? -1 : 1);
+      const lng = parseFloat(hemiTail[3]) * (/w/i.test(hemiTail[4]) ? -1 : 1);
+      return build(lat, lng);
+    }
+    const hemiLead = s.match(/^([NSns])\s*(\d{1,2}(?:\.\d+)?)\s*°?\s*[,;\s]\s*([EWew])\s*(\d{1,3}(?:\.\d+)?)\s*°?$/);
+    if (hemiLead) {
+      const lat = parseFloat(hemiLead[2]) * (/s/i.test(hemiLead[1]) ? -1 : 1);
+      const lng = parseFloat(hemiLead[4]) * (/w/i.test(hemiLead[3]) ? -1 : 1);
+      return build(lat, lng);
+    }
+
+    // 3. DMS / DM with optional seconds and N/S E/W (trailing or leading)
+    const dmsPart = (str, isLat) => {
+      const m = str.trim().match(
+        /^(?:([NSEWnsew])\s*)?(\d{1,3})\s*[°d:\s]\s*(\d{1,2}(?:\.\d+)?)\s*(?:['′m:\s]\s*(?:(\d{1,2}(?:\.\d+)?)\s*(?:"|″|''|s)?)?)?\s*([NSEWnsew])?$/
+      );
+      if (!m) return null;
+      const hemi = (m[1] || m[5] || '').toUpperCase();
+      if (isLat && hemi && hemi !== 'N' && hemi !== 'S') return null;
+      if (!isLat && hemi && hemi !== 'E' && hemi !== 'W') return null;
+      const deg = parseFloat(m[2]);
+      const min = parseFloat(m[3]);
+      const sec = m[4] != null ? parseFloat(m[4]) : 0;
+      if (!Number.isFinite(deg) || !Number.isFinite(min) || !Number.isFinite(sec)) return null;
+      if (min >= 60 || sec >= 60) return null;
+      let val = deg + min / 60 + sec / 3600;
+      if (hemi === 'S' || hemi === 'W') val = -val;
+      return val;
+    };
+
+    const splitPair = s.match(/^(.+?[NSns]|.+?["″'′])\s*[,;\s]+\s*(.+)$/);
+    if (splitPair && /[°'′"″NSEWnsew]/.test(s)) {
+      const lat = dmsPart(splitPair[1], true);
+      const lng = dmsPart(splitPair[2], false);
+      if (lat != null && lng != null) return build(lat, lng);
+    }
+    return null;
+  }
+
+  /**
+   * Fast O(n) Damerau-Levenshtein <= 1 check for single-typo tolerance
+   * (1 insertion, 1 deletion, 1 substitution, or 1 adjacent transposition).
+   */
+  function isEditDistanceOne(a, b) {
+    if (typeof a !== 'string' || typeof b !== 'string') return false;
+    if (a === b) return true;
+    const la = a.length, lb = b.length;
+    if (Math.abs(la - lb) > 1) return false;
+    if (la === lb) {
+      let diff = -1;
+      for (let i = 0; i < la; i++) {
+        if (a[i] !== b[i]) {
+          if (diff === -1) {
+            diff = i;
+          } else {
+            // Check single adjacent transposition
+            if (i === diff + 1 && a[diff] === b[i] && a[i] === b[diff]) {
+              for (let j = i + 1; j < la; j++) {
+                if (a[j] !== b[j]) return false;
+              }
+              return true;
+            }
+            return false;
+          }
+        }
+      }
+      return diff !== -1;
+    }
+    // Insertion / deletion of 1 char
+    const sh = la < lb ? a : b;
+    const lg = la < lb ? b : a;
+    let i = 0, j = 0, skipped = false;
+    while (i < sh.length && j < lg.length) {
+      if (sh[i] === lg[j]) {
+        i++;
+        j++;
+      } else {
+        if (skipped) return false;
+        skipped = true;
+        j++;
+      }
+    }
+    return true;
+  }
+
+  const OUTDOOR_KINDS = new Set([
+    'peak', 'alpine_hut', 'wilderness_hut', 'shelter', 'lake', 'water', 'reservoir',
+    'waterfall', 'spring', 'drinking_water', 'cave_entrance', 'viewpoint', 'saddle',
+    'ridge', 'mountain_range', 'massif', 'mountain_pass', 'camp_site', 'volcano'
+  ]);
+  const MAJOR_PLACE_KINDS = new Set(['city', 'town']);
+  const MINOR_PLACE_KINDS = new Set(['village', 'hamlet', 'locality', 'suburb', 'neighbourhood']);
+  const STREET_KINDS = new Set([
+    'residential', 'tertiary', 'secondary', 'primary', 'trunk', 'unclassified',
+    'service', 'living_street', 'pedestrian', 'road', 'highway', 'footway', 'path', 'track', 'cycleway'
+  ]);
+  const BROAD_DEDUP_KINDS = new Set([
+    'mountain_range', 'massif', 'region', 'protected_area', 'administrative', 'county',
+    'state', 'city', 'town', 'village', 'locality', 'peak', 'water', 'lake', 'reservoir'
+  ]);
+
+  /**
+   * Computes a deterministic relevance score for a single search candidate.
+   * Balances lexical precision, 1-edit typo resilience, outdoor/settlement importance,
+   * user saved markers, and smooth geographic proximity.
+   */
+  function scoreSearchResult(item, opts) {
+    const o = opts || {};
+    const toks = Array.isArray(o.toks) ? o.toks : [];
+    const pureCat = !!o.pureCat;
+    const hasAnchor = !!o.hasAnchor;
+    const distM = Number.isFinite(item.distM) ? Math.max(0, item.distM) : 0;
+    const anchorDistM = Number.isFinite(item.anchorDistM) ? Math.max(0, item.anchorDistM) : null;
+
+    if (pureCat) {
+      return { score: -distM, matchedCount: 1, nameMatchedCount: 1 };
+    }
+    if (hasAnchor && anchorDistM != null) {
+      return {
+        score: 260 - Math.log10(1 + anchorDistM / 400) * 28 + (item.isGeneric ? 0 : 4),
+        matchedCount: toks.length || 1,
+        nameMatchedCount: toks.length || 1
+      };
+    }
+
+    const normName = String(item.normName || '');
+    const normWords = Array.isArray(item.normWords)
+      ? item.normWords
+      : normName.split(/[^a-z0-9]+/).filter(Boolean);
+    const normSub = String(item.normSub || '');
+    const subWords = normSub.split(/[^a-z0-9]+/).filter(Boolean);
+    const kind = String(item.kind || '').toLowerCase();
+
+    let score = 0;
+    let matchedCount = 0;
+    let nameMatchedCount = 0;
+
+    if (toks.length) {
+      const qJoin = toks.join(' ');
+      if (normName === qJoin) {
+        score += 120;
+      } else if (normName.startsWith(qJoin + ' ') || normName.startsWith(qJoin + '(')) {
+        score += 70;
+      } else if (normName.startsWith(qJoin) && qJoin.length >= 4) {
+        score += 24;
+      }
+
+      for (let i = 0; i < toks.length; i++) {
+        const t = toks[i];
+        if (!t) continue;
+        let hitName = false;
+        if (normWords.includes(t)) {
+          score += 44;
+          hitName = true;
+        } else if (normWords.some(w => w.startsWith(t))) {
+          score += 28;
+          hitName = true;
+        } else if (normName.includes(t)) {
+          score += 15;
+          hitName = true;
+        } else if (t.length >= 5 && normWords.some(w => Math.abs(w.length - t.length) <= 1 && isEditDistanceOne(t, w))) {
+          score += 20;
+          hitName = true;
+        }
+
+        if (hitName) {
+          matchedCount++;
+          nameMatchedCount++;
+        } else if (subWords.includes(t) || subWords.some(w => w.startsWith(t)) || normSub.includes(t)) {
+          score += 7;
+          matchedCount++;
+        }
+      }
+
+      if (matchedCount === 0) {
+        return { score: 0, matchedCount: 0, nameMatchedCount: 0 };
+      }
+      if (matchedCount === toks.length && toks.length > 1) score += 32;
+      if (nameMatchedCount === toks.length) score += 20;
+    }
+
+    if (nameMatchedCount > 0 || !toks.length) {
+      if (item.isMarker) score += 24;
+      if (OUTDOOR_KINDS.has(kind)) score += 16;
+      else if (MAJOR_PLACE_KINDS.has(kind)) score += 18;
+      else if (MINOR_PLACE_KINDS.has(kind)) score += 6;
+      else if (STREET_KINDS.has(kind)) score -= 14;
+      if (item.isPopular) score += 10;
+    }
+
+    // Smooth proximity bonus (~+14 at 0 km, +8 at 15 km, +5 at 60 km, +2 at 250 km)
+    score += Math.max(0, 14 - Math.log10(1 + distM / 1000) * 5.2);
+    return { score, matchedCount, nameMatchedCount };
+  }
+
+  function haversineApproxM(lat1, lng1, lat2, lng2) {
+    const toRad = d => (d * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+
+  /**
+   * Deduplicates (fine ~35 m for generic POIs, ~110 m for named POIs, ~3.5 km for
+   * duplicate broad regions/settlements with identical names), scores, filters noise,
+   * and returns the top ranked search results.
+   */
+  function rankAndDedupeSearchResults(items, opts) {
+    const o = opts || {};
+    const toks = Array.isArray(o.toks) ? o.toks : [];
+    const pureCat = !!o.pureCat;
+    const hasAnchor = !!o.hasAnchor;
+    const limit = Number(o.limit) > 0 ? Number(o.limit) : 25;
+
+    const scored = [];
+    for (let i = 0; i < (items || []).length; i++) {
+      const it = items[i];
+      if (!it || !it.name || !Number.isFinite(it.lat) || !Number.isFinite(it.lng)) continue;
+      const sc = scoreSearchResult(it, { toks, pureCat, hasAnchor });
+      scored.push({
+        item: it,
+        score: sc.score,
+        matchedCount: sc.matchedCount,
+        distM: Number.isFinite(it.distM) ? it.distM : 0,
+        anchorDistM: Number.isFinite(it.anchorDistM) ? it.anchorDistM : null
+      });
+    }
+
+    // Fine spatial dedup first
+    const byKey = new Map();
+    for (let i = 0; i < scored.length; i++) {
+      const cur = scored[i];
+      const it = cur.item;
+      const nn = String(it.normName || '');
+      const k = buildSearchDedupKey(nn, it.lat, it.lng, !!it.isGeneric);
+      const prev = byKey.get(k);
+      if (!prev) {
+        byKey.set(k, cur);
+      } else {
+        const curBetter =
+          (cur.anchorDistM != null && prev.anchorDistM == null) ||
+          (!!it.isMarker && !prev.item.isMarker) ||
+          (!it.isGeneric && prev.item.isGeneric) ||
+          (cur.score > prev.score + 0.5) ||
+          (Math.abs(cur.score - prev.score) <= 0.5 && String(it.sub || '').length > String(prev.item.sub || '').length);
+        if (curBetter) byKey.set(k, cur);
+      }
+    }
+
+    let list = [...byKey.values()];
+
+    // Sort preliminary order so best candidate survives broad same-name dedup
+    const cmp = (a, b) => {
+      if (pureCat) return a.distM - b.distM;
+      if (hasAnchor) {
+        const aHas = a.anchorDistM != null ? 1 : 0;
+        const bHas = b.anchorDistM != null ? 1 : 0;
+        if (aHas !== bHas) return bHas - aHas;
+        if (aHas && bHas) return a.anchorDistM - b.anchorDistM;
+      }
+      if (Math.abs(b.score - a.score) > 0.01) return b.score - a.score;
+      return a.distM - b.distM;
+    };
+    list.sort(cmp);
+
+    // Broad same-name dedup (~15 km for mountain ranges/regions, ~3.5 km for peaks/settlements)
+    const MASSIF_KINDS = new Set(['mountain_range', 'massif', 'region', 'protected_area', 'administrative', 'county', 'state']);
+    const kept = [];
+    for (let i = 0; i < list.length; i++) {
+      const cur = list[i];
+      const it = cur.item;
+      const nn = String(it.normName || '');
+      const kind = String(it.kind || '').toLowerCase();
+      let dup = false;
+      if (!it.isGeneric && !it.isMarker && nn) {
+        for (let j = 0; j < kept.length; j++) {
+          const prev = kept[j].item;
+          if (prev.normName !== nn || prev.isGeneric) continue;
+          const prevKind = String(prev.kind || '').toLowerCase();
+          if (BROAD_DEDUP_KINDS.has(kind) || BROAD_DEDUP_KINDS.has(prevKind)) {
+            const maxDupM = (MASSIF_KINDS.has(kind) || MASSIF_KINDS.has(prevKind)) ? 15000 : 3500;
+            if (haversineApproxM(it.lat, it.lng, prev.lat, prev.lng) < maxDupM) {
+              dup = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!dup) kept.push(cur);
+    }
+
+    let out = toks.length && !pureCat ? kept.filter(r => r.matchedCount > 0 || r.anchorDistM != null) : kept;
+    if (!out.length) out = kept;
+    return out.slice(0, limit).map(r => r.item);
+  }
+
+  /**
+   * Returns true whenever a query combines a POI category (e.g. parking, dom, izvor)
+   * with a place name (e.g. Zenica, Vlašić), regardless of initial Overpass status.
+   */
+  function shouldRunComboAnchorSearch(cats, toks) {
+    return Array.isArray(cats) && cats.length > 0 && Array.isArray(toks) && toks.length > 0;
+  }
+
   return {
     ROUTE_PROFILES,
     getRouteProfile,
@@ -1245,7 +1699,18 @@
     spliceRerouteTail,
     slopeColorForPct,
     buildSlopeColoredSegments,
-    getTouchOkButtonState
+    getTouchOkButtonState,
+    calcRotatedCrossPoint,
+    resolveFrozenMenuPoint,
+    resolveQuickCatToggle,
+    getCategorySearchPlan,
+    resolveSearchRefPoint,
+    buildSearchDedupKey,
+    parseCoordinateQuery,
+    isEditDistanceOne,
+    scoreSearchResult,
+    rankAndDedupeSearchResults,
+    shouldRunComboAnchorSearch
   };
 });
 
