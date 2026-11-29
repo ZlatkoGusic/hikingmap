@@ -3247,7 +3247,7 @@ function offClearAsk() {
 async function offClearYes() { await idb('tiles', 'readwrite', o => o.clear()); offOpen(); if ($('oP')) $('oP').innerHTML = '<span class="okc">✓ Sve offline mape obrisane.</span>'; }
 
 /* ---------- Kompas, strelica, ladica ---------- */
-let pickCb = null, routeEstMs = 0, MK = [], mkDraft = null, navT = null, navLine = null, navDot = null, navRot = 0, sunOff = 0, sosOn = false, lastFix = null, lastSave = 0;
+let pickCb = null, routeEstMs = 0, MK = [], mkDraft = null, navT = null, navLine = null, navLineCasing = null, navSnapDot = null, navDot = null, navRot = 0, sunOff = 0, sosOn = false, lastFix = null, lastSave = 0;
 let hdg = 0, hdgAt = 0, lastOri = 0, meAlt = null, meAcc = null, rPts = [], rSegs = [], busy = false;
 const ARROW = L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 18],
   html: '<svg class="arrow" viewBox="0 0 36 36" width="36" height="36"><path d="M18 3 L29 31 L18 24 L7 31 Z" fill="#d93025" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>' });
@@ -4301,7 +4301,9 @@ function navFollow(t) {
   navTrkSegs = L.layerGroup();
   navTrk = L.layerGroup([navTrkCasing, navTrkSegs]).addTo(map);
   navRenderAhead(rt, null, pf);
-  navLine = L.polyline([], { color: '#ff6d00', weight: 3, dashArray: '6 6' }).addTo(map);
+  navLineCasing = L.polyline([], { color: '#0f1316', weight: 6, opacity: .78, dashArray: '9 8', lineCap: 'round', interactive: false }).addTo(map);
+  navLine = L.polyline([], { color: '#ef4444', weight: 3.4, opacity: .98, dashArray: '9 8', lineCap: 'round', interactive: false }).addTo(map);
+  navSnapDot = L.circleMarker([0, 0], { radius: 5, color: '#fff', weight: 2, fillColor: '#ef4444', fillOpacity: 1, interactive: false });
   navDot = L.circleMarker(rt.pts[rt.pts.length - 1], { radius: 8, color: '#fff', weight: 2.5, fillColor: '#d93025', fillOpacity: 1 }).addTo(map);
   $('nav').style.display = 'flex'; document.body.classList.add('nav-on');
   if ($('navA')) $('navA').classList.add('hide');
@@ -4426,7 +4428,7 @@ async function navTryReroute(curNav, pos, snap) {
     }
   }
 }
-function navStop() { if (navLine) map.removeLayer(navLine); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navDot = navTrk = navTrkCasing = navTrkSegs = null; $('nav').style.display = 'none'; $('nav').classList.remove('off-trail', 'rerouting'); if ($('navA')) $('navA').classList.remove('hide'); if ($('navTurn')) $('navTurn').classList.add('hide'); if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide'); if ($('navOledBtn')) $('navOledBtn').classList.add('hide'); document.body.classList.remove('nav-on'); if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false); if (!rec) gBgWarnPending = false; if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gUpdateCross === 'function') gUpdateCross(); }
+function navStop() { if (navLineCasing) map.removeLayer(navLineCasing); if (navLine) map.removeLayer(navLine); if (navSnapDot && map.hasLayer(navSnapDot)) map.removeLayer(navSnapDot); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navLineCasing = navSnapDot = navDot = navTrk = navTrkCasing = navTrkSegs = null; $('nav').style.display = 'none'; $('nav').classList.remove('off-trail', 'rerouting'); if ($('navA')) $('navA').classList.remove('hide'); if ($('navTurn')) $('navTurn').classList.add('hide'); if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide'); if ($('navOledBtn')) $('navOledBtn').classList.add('hide'); document.body.classList.remove('nav-on'); if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false); if (!rec) gBgWarnPending = false; if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gUpdateCross === 'function') gUpdateCross(); }
 function navUpdate() { if (!navT) return;
   const setSlope = (sl) => {
     const el = $('navSlope'); if (!el) return;
@@ -4482,7 +4484,17 @@ function navUpdate() { if (!navT) return;
     let s = navT.lastSnap;
     if (meMoved) {
       s = snapToRoute(me, rt, navT.idx); navT.idx = s.idx; navT.lastSnap = s; navT.lastMeKey = meKey;
-      navLine.setLatLngs(s.d > 15 ? [me, s.pt] : []);
+      const offPts = s.d > 15 ? [me, s.pt] : [];
+      if (navLineCasing) navLineCasing.setLatLngs(offPts);
+      navLine.setLatLngs(offPts);
+      if (navSnapDot) {
+        if (offPts.length) {
+          navSnapDot.setLatLng(s.pt);
+          if (!map.hasLayer(navSnapDot)) navSnapDot.addTo(map);
+        } else if (map.hasLayer(navSnapDot)) {
+          map.removeLayer(navSnapDot);
+        }
+      }
       navRenderAhead(rt, s, pf);
     }
     const pct = rt.totalD > 0 ? Math.min(100, Math.round(s.doneD / rt.totalD * 100)) : 0;
@@ -4574,10 +4586,10 @@ function navUpdate() { if (!navT) return;
       }
       if (navT.rerouting) {
         $('nav').classList.add('rerouting');
-        $('navN').textContent = pf === 'car' ? '↻ Preračunavam novu rutu…' : '↻ Preračunavam rutu nazad na stazu…';
+        $('navN').textContent = '↻ Preračunavam novu rutu…';
       } else {
         $('nav').classList.remove('rerouting');
-        $('navN').textContent = '⚠ VAN STAZE · ' + Math.round(s.d) + ' m · ' + navT.name;
+        $('navN').textContent = '⚠ VAN RUTE · ' + fmtD(s.d) + ' · Pravac ' + brg(bearing(me, s.pt));
       }
       if (nowMs - (navT.lastOffAlert || 0) > 25000) {
         navT.lastOffAlert = nowMs;

@@ -1000,15 +1000,16 @@
   }
 
   /**
-   * Decides whether automatic off-route rerouting should fire, enforcing sustained
-   * off-route hysteresis, per-profile thresholds, and rate-limiting cooldowns.
+   * Decides whether automatic off-route rerouting should fire.
+   * Only enabled for Car profile; Trail and Foot keep the original planned route
+   * untouched and display a direct red dashed bearing line back to the route.
    */
   function shouldTriggerReroute(state) {
     if (!state || !state.isRouteNav || !state.isOnline || state.inFlight || state.atEnd) return false;
-    const isCar = state.profile === 'car';
-    const minOffM = isCar ? 45 : 55;
-    const holdMs = isCar ? 3000 : 4500;
-    const cooldownMs = isCar ? 10000 : 15000;
+    if (state.profile !== 'car') return false;
+    const minOffM = 45;
+    const holdMs = 3000;
+    const cooldownMs = 10000;
     if (!(Number(state.offTrailDistM) > minOffM)) return false;
     const nowMs = Number(state.nowMs) || 0;
     const sinceMs = Number(state.offTrailSinceMs) || 0;

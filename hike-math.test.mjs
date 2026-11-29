@@ -549,7 +549,7 @@ test('sliceRemainingRoute trims passed points behind user and starts from snappe
   assert.equal(endSlice.length, 2);
 });
 
-test('shouldTriggerReroute enforces hysteresis, profile thresholds, and cooldown', () => {
+test('shouldTriggerReroute enforces hysteresis, car-only auto-reroute, and cooldown', () => {
   const base = {
     isRouteNav: true,
     isOnline: true,
@@ -569,9 +569,9 @@ test('shouldTriggerReroute enforces hysteresis, profile thresholds, and cooldown
   assert.equal(HikeMath.shouldTriggerReroute({ ...base, lastRerouteMs: 8000 }), false);
   // Standing still after recent reroute (<20m moved within 3x cooldown) -> wait
   assert.equal(HikeMath.shouldTriggerReroute({ ...base, nowMs: 30000, lastRerouteMs: 15000, lastRerouteDistFromPosM: 5 }), false);
-  // Trail profile requires >55m and 4.5s hold
-  assert.equal(HikeMath.shouldTriggerReroute({ ...base, profile: 'trail', offTrailDistM: 50, nowMs: 16000 }), false);
-  assert.equal(HikeMath.shouldTriggerReroute({ ...base, profile: 'trail', offTrailDistM: 70, nowMs: 16000 }), true);
+  // Trail & Foot profiles never auto-reroute (use direct red dashed line back to planned route instead)
+  assert.equal(HikeMath.shouldTriggerReroute({ ...base, profile: 'trail', offTrailDistM: 120, nowMs: 25000 }), false);
+  assert.equal(HikeMath.shouldTriggerReroute({ ...base, profile: 'foot', offTrailDistM: 120, nowMs: 25000 }), false);
   // Offline -> never fire
   assert.equal(HikeMath.shouldTriggerReroute({ ...base, isOnline: false }), false);
 });
