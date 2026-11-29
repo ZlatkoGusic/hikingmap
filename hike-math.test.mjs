@@ -961,3 +961,105 @@ test('resolveNavTurns keeps router turns when non-empty and falls back to geomet
   assert.equal(HikeMath.resolveNavTurns(provided, lPts, new Float64Array(lCum)), provided);
 });
 
+test('aggregateWeatherHour computes ensemble average, circular wind mean, max gusts, max code, and handles missing regional ALADIN', () => {
+  const hourly = {
+    temperature_2m_icon_seamless: [12, 10],
+    temperature_2m_ecmwf_ifs025: [14, 12],
+    temperature_2m_chmi_aladin_seamless: [10, null],
+    apparent_temperature_icon_seamless: [11, 9],
+    apparent_temperature_ecmwf_ifs025: [13, 11],
+    apparent_temperature_chmi_aladin_seamless: [9, null],
+    precipitation_probability_icon_seamless: [30, 20],
+    precipitation_probability_ecmwf_ifs025: [60, 40],
+    precipitation_probability_chmi_aladin_seamless: [0, null],
+    precipitation_icon_seamless: [0.6, 0.2],
+    precipitation_ecmwf_ifs025: [1.2, 0.4],
+    precipitation_chmi_aladin_seamless: [0.0, null],
+    pressure_msl_icon_seamless: [1012, 1014],
+    pressure_msl_ecmwf_ifs025: [1015, 1016],
+    pressure_msl_chmi_aladin_seamless: [1018, null],
+    wind_speed_10m_icon_seamless: [10, 8],
+    wind_speed_10m_ecmwf_ifs025: [20, 12],
+    wind_speed_10m_chmi_aladin_seamless: [15, null],
+    wind_gusts_10m_icon_seamless: [25, 22],
+    wind_gusts_10m_ecmwf_ifs025: [30, 28],
+    wind_gusts_10m_chmi_aladin_seamless: [54, null],
+    wind_direction_10m_icon_seamless: [350, 90],
+    wind_direction_10m_ecmwf_ifs025: [10, 90],
+    wind_direction_10m_chmi_aladin_seamless: [0, null],
+    cloud_cover_icon_seamless: [40, 20],
+    cloud_cover_ecmwf_ifs025: [70, 50],
+    cloud_cover_chmi_aladin_seamless: [10, null],
+    weather_code_icon_seamless: [2, 1],
+    weather_code_ecmwf_ifs025: [61, 3],
+    weather_code_chmi_aladin_seamless: [3, null]
+  };
+
+  // Prosjek with all 3 models available (idx 0)
+  const avg0 = HikeMath.aggregateWeatherHour(hourly, 0, 'prosjek');
+  assert.equal(avg0.hasData, true);
+  assert.equal(avg0.temp, 12);
+  assert.equal(avg0.feels, 11);
+  assert.equal(avg0.pop, 30);
+  assert.ok(Math.abs(avg0.mm - 0.6) < 1e-9);
+  assert.equal(avg0.pressure, 1015);
+  assert.equal(avg0.wind, 15);
+  assert.equal(avg0.gusts, 54); // safety max across models
+  assert.equal(avg0.code, 61); // consensus max code
+  assert.ok(avg0.windDir < 1 || avg0.windDir > 359); // circular mean of 350, 10, 0
+
+  // Prosjek when ALADIN is null (idx 1 — e.g. outside Central Europe)
+  const avg1 = HikeMath.aggregateWeatherHour(hourly, 1, 'prosjek');
+  assert.equal(avg1.hasData, true);
+  assert.equal(avg1.temp, 11);
+  assert.equal(avg1.gusts, 28);
+  assert.equal(avg1.code, 3);
+
+  // Single model selection: ICON
+  const icon0 = HikeMath.aggregateWeatherHour(hourly, 0, 'icon_seamless');
+  assert.equal(icon0.hasData, true);
+  assert.equal(icon0.temp, 12);
+  assert.equal(icon0.gusts, 25);
+  assert.equal(icon0.code, 2);
+
+  // Single model selection: ALADIN unavailable at idx 1
+  const aladinMissing = HikeMath.aggregateWeatherHour(hourly, 1, 'chmi_aladin_seamless');
+  assert.equal(aladinMissing.hasData, false);
+  assert.equal(aladinMissing.temp, null);
+});
+
+test('stepGloveWeatherNav navigates hours in chart zone and switches models in models zone', () => {
+  const opts = { hourCount: 120, modelCount: 4, nowIdx: 14 };
+  let st = { zone: 'chart', hourIdx: 14, modelFocus: 0 };
+
+  let r = HikeMath.stepGloveWeatherNav(st, 'right', opts);
+  assert.equal(r.action, 'hour');
+  assert.equal(r.hourIdx, 15);
+
+  r = HikeMath.stepGloveWeatherNav(r, 'right', { ...opts, fast: true });
+  assert.equal(r.hourIdx, 18);
+
+  r = HikeMath.stepGloveWeatherNav(r, 'ok', opts);
+  assert.equal(r.action, 'reset_now');
+  assert.equal(r.hourIdx, 14);
+
+  r = HikeMath.stepGloveWeatherNav(r, 'down', opts);
+  assert.equal(r.zone, 'models');
+
+  r = HikeMath.stepGloveWeatherNav(r, 'right', opts);
+  assert.equal(r.modelFocus, 1);
+
+  r = HikeMath.stepGloveWeatherNav(r, 'ok', opts);
+  assert.equal(r.action, 'select_model');
+  assert.equal(r.modelFocus, 1);
+
+  r = HikeMath.stepGloveWeatherNav(r, 'left', opts);
+  assert.equal(r.modelFocus, 0);
+  r = HikeMath.stepGloveWeatherNav(r, 'left', opts);
+  assert.equal(r.modelFocus, 3); // wraps cleanly
+
+  r = HikeMath.stepGloveWeatherNav(r, 'up', opts);
+  assert.equal(r.zone, 'chart');
+});
+
+

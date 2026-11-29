@@ -1,0 +1,3802 @@
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vremenska Prognoza - BiH</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 4px;
+            min-height: 100vh;
+            padding: 12px;
+        }
+        .container {
+            background-color: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+            padding: 24px;
+            width: 100%;
+            max-width: 480px;
+        }
+        .header {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #f1f5f9;
+            padding-bottom: 15px;
+        }
+        .header-top {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .model-footer {
+            text-align: center;
+            color: #94a3b8;
+            font-size: 0.75rem;
+            margin-top: 16px;
+            padding-top: 12px;
+            border-top: 1px solid #f1f5f9;
+            line-height: 1.4;
+        }
+        .model-footer-label {
+            margin-bottom: 8px;
+        }
+        .model-selector {
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .model-btn {
+            font-family: inherit;
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #64748b;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 20px;
+            padding: 6px 12px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .model-btn:hover {
+            background-color: #f1f5f9;
+            border-color: #cbd5e1;
+        }
+        .model-btn.active {
+            background-color: #2563eb;
+            border-color: #2563eb;
+            color: #ffffff;
+        }
+        h2 { color: #0f172a; font-size: 1.35rem; font-weight: 800; }
+        
+        .controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+        }
+
+        select {
+            padding: 12px 14px;
+            border-radius: 12px;
+            border: 1px solid #e2e8f0;
+            background-color: #f8fafc;
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: #1e293b;
+            outline: none;
+            cursor: pointer;
+            flex-grow: 1;
+            appearance: none; 
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="%2364748b" viewBox="0 0 16 16"><path d="M7.247 11.14L2.451 5.658C1.885 5.013 2.345 4 3.204 4h9.592a1 1 0 0 1 .753 1.659l-4.796 5.48a1 1 0 0 1-1.506 0z"/></svg>');
+            background-repeat: no-repeat;
+            background-position: right 14px center;
+            padding-right: 40px;
+            transition: all 0.2s ease;
+        }
+        select:hover { background-color: #f1f5f9; border-color: #cbd5e1; }
+        select:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+
+        .btn-location {
+            background-color: #f8fafc;
+            color: #2563eb;
+            border: 1px solid #e2e8f0;
+            padding: 12px;
+            border-radius: 12px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            width: 46px; 
+            height: 46px;
+        }
+        .btn-location:hover { 
+            background-color: #eff6ff; 
+            border-color: #bfdbfe;
+            color: #1d4ed8;
+        }
+
+        .weather-display {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            margin: 5px 0 10px 0;
+        }
+
+        .weather-icon-display {
+            font-size: 3.5rem;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .sun-card {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 16px;
+            padding: 16px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .sun-title {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+        }
+        
+        .big-temp-display {
+            font-size: 2.8rem;
+            font-weight: 900;
+            color: #0f172a;
+            margin: 4px 0 12px 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .sun-path-wrapper {
+            width: 100%;
+            margin: 6px 0 2px 0;
+            overflow-x: auto;
+            overflow-y: hidden;
+            -webkit-overflow-scrolling: touch;
+            border-radius: 8px;
+            cursor: grab;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            position: relative;
+        }
+        .sun-path-wrapper.scrubbing-active {
+            cursor: ew-resize;
+        }
+        .sun-path-wrapper::-webkit-scrollbar {
+            height: 4px;
+        }
+        .sun-path-wrapper::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .sun-path-svg {
+            height: auto;
+            display: block;
+            overflow: visible;
+        }
+        .horizon-line {
+            stroke: #cbd5e1;
+            stroke-width: 2;
+        }
+        .sun-path-endpoint-label {
+            font-size: 10px;
+            font-weight: 700;
+            fill: #94a3b8;
+        }
+        .sun-title-row {
+            position: relative;
+            height: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 6px;
+        }
+        .sun-title-row .sun-title {
+            margin-bottom: 0;
+            line-height: 1;
+            white-space: nowrap;
+        }
+        .sun-path-status {
+            width: 100%;
+            text-align: center;
+            font-size: 0.76rem;
+            font-weight: 700;
+            color: #475569;
+            padding-top: 5px;
+            margin-top: 4px;
+            border-top: 1px solid #e2e8f0;
+        }
+        body.dark-mode .sun-path-status {
+            border-top-color: #263244;
+        }
+        .btn-meteogram-export {
+            margin-top: 8px;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            background-color: #ffffff;
+            color: #1e293b;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 8px 12px;
+            font-family: inherit;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .btn-meteogram-export:hover {
+            background-color: #f1f5f9;
+            border-color: #cbd5e1;
+            color: #2563eb;
+        }
+        body.dark-mode .btn-meteogram-export {
+            background-color: #141e30;
+            color: #e2e8f0;
+            border-color: #263244;
+        }
+        body.dark-mode .btn-meteogram-export:hover {
+            background-color: #1e293b;
+            border-color: #3b82f6;
+            color: #60a5fa;
+        }
+        .meteogram-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(4px);
+            z-index: 9999;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+        }
+        .meteogram-modal-backdrop.open {
+            display: flex;
+        }
+        .meteogram-modal-card {
+            background: #ffffff;
+            border-radius: 16px;
+            max-width: 96vw;
+            width: 1120px;
+            max-height: 92vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+            border: 1px solid #cbd5e1;
+        }
+        .meteogram-modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 16px;
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .meteogram-modal-title {
+            font-size: 0.92rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+        .meteogram-modal-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn-modal-download {
+            background: #16a34a;
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            padding: 7px 13px;
+            font-family: inherit;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+        .btn-modal-download:hover {
+            background: #15803d;
+        }
+        .btn-modal-close {
+            background: #e2e8f0;
+            color: #1e293b;
+            border: none;
+            border-radius: 8px;
+            padding: 7px 12px;
+            font-family: inherit;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .btn-modal-close:hover {
+            background: #cbd5e1;
+        }
+        .meteogram-modal-body {
+            padding: 12px;
+            overflow: auto;
+            background: #f1f5f9;
+            text-align: center;
+        }
+        .meteogram-preview-img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 8px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+            display: block;
+            margin: 0 auto;
+        }
+        .meteogram-modal-hint {
+            font-size: 0.72rem;
+            color: #64748b;
+            margin-top: 8px;
+            font-weight: 600;
+        }
+        body.dark-mode .meteogram-modal-card {
+            background: #141e30;
+            border-color: #334155;
+        }
+        body.dark-mode .meteogram-modal-header {
+            background: #101827;
+            border-bottom-color: #263244;
+        }
+        body.dark-mode .meteogram-modal-title {
+            color: #f1f5f9;
+        }
+        body.dark-mode .meteogram-modal-body {
+            background: #0b1220;
+        }
+        body.dark-mode .btn-modal-close {
+            background: #1e293b;
+            color: #e2e8f0;
+        }
+        .weather-icon-display {
+            height: 82px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.12));
+        }
+        @keyframes wxSpinSlow {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        @keyframes wxFloatCloud {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-2.2px); }
+        }
+        @keyframes wxPulseFlash {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.72; transform: scale(0.96); }
+        }
+        @keyframes wxRainPulse {
+            0%, 100% { transform: translateY(0px); opacity: 0.95; }
+            50% { transform: translateY(2px); opacity: 0.75; }
+        }
+        .wx-hero-svg .wx-sun-spin {
+            transform-origin: center;
+            transform-box: fill-box;
+            animation: wxSpinSlow 22s linear infinite;
+        }
+        .wx-hero-svg .wx-cloud-float {
+            animation: wxFloatCloud 4s ease-in-out infinite;
+        }
+        .wx-hero-svg .wx-bolt-flash {
+            transform-origin: center;
+            transform-box: fill-box;
+            animation: wxPulseFlash 1.8s ease-in-out infinite;
+        }
+        .wx-hero-svg .wx-precip-anim {
+            animation: wxRainPulse 1.6s ease-in-out infinite;
+        }
+
+        .sun-times {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            margin-top: 8px;
+            padding: 8px 12px;
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+        }
+        .sun-times-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            gap: 8px;
+        }
+        .sun-time-box {
+            display: inline-flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+        }
+        .sun-time-label {
+            font-size: 0.76rem;
+            color: #64748b;
+            font-weight: 700;
+        }
+        .sun-time-val {
+            font-size: 0.84rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+        body.dark-mode .sun-times {
+            background-color: #141e30;
+            border-color: #263244;
+        }
+
+        .combined-summary-box {
+            margin-top: 14px;
+            padding: 12px;
+            background-color: #ffffff;
+            border-radius: 12px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.02);
+            text-align: left;
+        }
+        .summary-header {
+            font-size: 0.7rem;
+            font-weight: 800;
+            color: #2563eb;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .summary-combined-text {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: #1e293b;
+            line-height: 1.45;
+        }
+
+        .meteo-alert-box {
+            margin-top: 10px;
+            padding: 8px 12px;
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            text-align: left;
+            display: none;
+        }
+        .alert-text {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #1e293b;
+            line-height: 1.35;
+        }
+        .mini-warn-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .mini-warn-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        .mini-warn-time {
+            color: #64748b;
+            font-weight: 700;
+        }
+        .mini-warn-label {
+            color: #0f172a;
+            font-weight: 800;
+        }
+        body.dark-mode .meteo-alert-box {
+            background-color: #141e30;
+            border-color: #263244;
+        }
+        body.dark-mode .alert-text {
+            color: #e2e8f0;
+        }
+        body.dark-mode .mini-warn-time {
+            color: #94a3b8;
+        }
+        body.dark-mode .mini-warn-label {
+            color: #f8fafc;
+        }
+
+        .chart-scrubber-box {
+            margin: 8px 0 6px 0;
+            padding: 8px 10px;
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .chart-scrubber-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .active-hour-badge {
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: #1e40af;
+            background-color: #eff6ff;
+            border: 1px solid #bfdbfe;
+            padding: 3px 10px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .btn-reset-now {
+            position: absolute;
+            right: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            font-family: inherit;
+            font-size: 0.68rem;
+            font-weight: 800;
+            line-height: 1;
+            color: #2563eb;
+            background-color: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 999px;
+            padding: 4px 8px;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+            white-space: nowrap;
+        }
+        .btn-reset-now:hover {
+            background-color: #eff6ff;
+            border-color: #93c5fd;
+        }
+        .chart-scrubber-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+        }
+        .btn-hour-step {
+            font-family: inherit;
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: #1e293b;
+            background-color: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            width: 32px;
+            height: 30px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: all 0.15s ease;
+            touch-action: manipulation;
+        }
+        .btn-hour-step:hover {
+            background-color: #e2e8f0;
+            color: #2563eb;
+        }
+        .btn-hour-step:active {
+            transform: scale(0.95);
+        }
+        .chart-hour-scrubber {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            background: linear-gradient(90deg, #93c5fd 0%, #2563eb 100%);
+            border-radius: 999px;
+            outline: none;
+            cursor: pointer;
+            margin: 0;
+            touch-action: pan-y;
+        }
+        .chart-hour-scrubber::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #2563eb;
+            border: 3px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.45);
+            cursor: grab;
+            transition: transform 0.1s ease;
+        }
+        .chart-hour-scrubber::-webkit-slider-thumb:active {
+            cursor: grabbing;
+            transform: scale(1.12);
+        }
+        .chart-hour-scrubber::-moz-range-thumb {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #2563eb;
+            border: 3px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.45);
+            cursor: grab;
+        }
+
+        .weather-info {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .info-card {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .info-card.full-width {
+            grid-column: span 2;
+            flex-direction: row;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .info-label {
+            font-size: 0.72rem;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+
+        .info-value { 
+            font-size: 1.05rem; 
+            font-weight: 800; 
+            color: #0f172a; 
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .trend-arrow { font-size: 1rem; font-weight: 900; }
+        .up { color: #ef4444; }
+        .down { color: #2563eb; }
+        .neutral { color: #94a3b8; }
+
+        .wind-arrow {
+            display: inline-block;
+            transition: transform 0.3s ease;
+            color: #2563eb;
+            font-size: 1rem;
+            font-weight: bold;
+        }
+        .wind-dir-text {
+            font-size: 0.8rem;
+            color: #64748b;
+            font-weight: 600;
+        }
+
+        .error-msg {
+            color: #ef4444;
+            font-size: 0.85rem;
+            text-align: center;
+            margin-top: 10px;
+            display: none;
+        }
+
+        /* ===================== TAMNA TEMA ===================== */
+        body.dark-mode {
+            background-color: #0b1220;
+            color: #e2e8f0;
+        }
+        body.dark-mode .container {
+            background-color: #141e30;
+            border-color: #263244;
+        }
+        body.dark-mode .header {
+            border-bottom-color: #263244;
+        }
+        body.dark-mode h2 {
+            color: #f1f5f9;
+        }
+        body.dark-mode .controls select {
+            background-color: #1e293b;
+            border-color: #334155;
+            color: #e2e8f0;
+        }
+        body.dark-mode .btn-location {
+            background-color: #1e293b;
+            border-color: #334155;
+        }
+        body.dark-mode .big-temp-display {
+            color: #f8fafc;
+        }
+        body.dark-mode .sun-card {
+            background-color: #101827;
+            border-color: #263244;
+        }
+        body.dark-mode .sun-title {
+            color: #cbd5e1;
+        }
+        body.dark-mode .sun-path-status {
+            color: #94a3b8;
+        }
+        body.dark-mode .sun-time-label {
+            color: #94a3b8;
+        }
+        body.dark-mode .sun-time-val {
+            color: #e2e8f0;
+        }
+        body.dark-mode .sun-path-endpoint-label {
+            fill: #64748b;
+        }
+        body.dark-mode .horizon-line {
+            stroke: #334155;
+        }
+        body.dark-mode .combined-summary-box {
+            background-color: #101827;
+            border-color: #263244;
+        }
+        body.dark-mode .summary-header {
+            color: #cbd5e1;
+        }
+        body.dark-mode .summary-combined-text {
+            color: #e2e8f0;
+        }
+        body.dark-mode .info-card {
+            background-color: #1e293b;
+            border-color: #334155;
+        }
+        body.dark-mode .info-label {
+            color: #94a3b8;
+        }
+        body.dark-mode .info-value {
+            color: #e2e8f0;
+        }
+        body.dark-mode .wind-dir-text {
+            color: #94a3b8;
+        }
+        body.dark-mode .chart-scrubber-box {
+            background-color: #141e30;
+            border-color: #263244;
+        }
+        body.dark-mode .active-hour-badge {
+            background-color: #1e293b;
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
+        body.dark-mode .btn-reset-now {
+            background-color: #1e293b;
+            border-color: #334155;
+            color: #93c5fd;
+        }
+        body.dark-mode .btn-hour-step {
+            background-color: #1e293b;
+            border-color: #334155;
+            color: #e2e8f0;
+        }
+        body.dark-mode .btn-hour-step:hover {
+            background-color: #334155;
+            color: #60a5fa;
+        }
+        body.dark-mode .model-footer {
+            border-top-color: #263244;
+            color: #64748b;
+        }
+        body.dark-mode .model-btn {
+            background-color: #1e293b;
+            border-color: #334155;
+            color: #94a3b8;
+        }
+        body.dark-mode .model-btn.active {
+            background-color: #2563eb;
+            border-color: #2563eb;
+            color: #ffffff;
+        }
+        body.dark-mode .error-msg {
+            background-color: #2a1215;
+            border-color: #4c1d1d;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="header">
+            <div class="header-top">
+                <h2>Vrijeme BiH</h2>
+            </div>
+            <div class="controls">
+                <select id="city-select" onchange="promjeniGrad()">
+                    <option value="44.2017,17.9078" selected>Zenica</option>
+                    <option value="43.8564,18.4131">Sarajevo</option>
+                    <option value="44.7758,17.1858">Banja Luka</option>
+                    <option value="44.5384,18.6671">Tuzla</option>
+                    <option value="43.3433,17.8081">Mostar</option>
+                    <option value="44.8167,15.8667">Bihać</option>
+                    <option value="44.7667,16.6667">Sanski Most</option>
+                    <option value="44.9575,18.3042">Modriča</option>
+                    <option value="44.8728,18.8106">Brčko</option>
+                    <option value="44.7569,19.2150">Bijeljina</option>
+                    <option value="44.7349,18.0842">Doboj</option>
+                    <option value="43.6514,17.9600">Konjic</option>
+                    <option value="42.7117,18.3439">Trebinje</option>
+                    <option value="43.8267,17.0075">Livno</option>
+                    <option value="44.2264,17.6658">Travnik</option>
+                </select>
+                <button class="btn-location" onclick="dajMojaLokacija()" title="Učitaj moju trenutnu lokaciju">📍</button>
+            </div>
+            <div id="error-box" class="error-msg">Greška pri učitavanju podataka.</div>
+        </div>
+
+        <div class="weather-display">
+            <div id="weather-icon" class="weather-icon-display">☀️</div>
+        </div>
+
+        <div class="sun-card">
+            <div class="sun-title-row">
+                <div id="sun-card-title" class="sun-title">Trenutna Temperatura</div>
+                <button type="button" id="btn-reset-now" class="btn-reset-now" onclick="vratiNaSada()" style="display: none;">↺ Sada</button>
+            </div>
+            <div id="big-temp-val" class="big-temp-display">-- °C</div>
+
+            <div class="sun-path-wrapper" id="sun-path-wrapper">
+                <svg id="sun-path-svg" class="sun-path-svg" viewBox="0 0 320 236" xmlns="http://www.w3.org/2000/svg">
+                    <g id="dnevni-grafikon-bg"></g>
+                    <line id="horizon-line-el" x1="0" y1="232" x2="1600" y2="232" class="horizon-line"></line>
+                    <g id="izabrani-sat-indikator"></g>
+                </svg>
+            </div>
+
+            <div class="sun-times">
+                <div class="sun-times-row">
+                    <div class="sun-time-box">
+                        <span class="sun-time-label">🌅 Izlazak:</span>
+                        <span id="sunrise-val" class="sun-time-val">--:--</span>
+                    </div>
+                    <div class="sun-time-box">
+                        <span class="sun-time-label">🌇 Zalazak:</span>
+                        <span id="sunset-val" class="sun-time-val">--:--</span>
+                    </div>
+                </div>
+                <div id="sun-path-status" class="sun-path-status">Računam poziciju sunca...</div>
+            </div>
+
+            <button type="button" id="btn-meteoblue-img" class="btn-meteogram-export" onclick="otvoriMeteoblueSliku()">
+                🖼️ Izvuci sliku od 5 dana
+            </button>
+
+            <div id="meteo-alert-box" class="meteo-alert-box">
+                <div id="meteo-alert-text" class="alert-text"></div>
+            </div>
+        </div>
+
+        <div class="weather-info">
+            <div class="info-card">
+                <div class="info-label">Subjektivni Osjećaj</div>
+                <div class="info-value">
+                    <span id="temp-val">-- °C</span>
+                    <span id="temp-arrow" class="trend-arrow neutral">→</span>
+                </div>
+            </div>
+            
+            <div class="info-card">
+                <div class="info-label">Vlažnost Zraka</div>
+                <div class="info-value">
+                    <span id="humidity-val">-- %</span>
+                </div>
+            </div>
+
+            <div class="info-card">
+                <div class="info-label">Šansa za Kišu</div>
+                <div class="info-value">
+                    <span id="pop-val">-- %</span>
+                </div>
+            </div>
+
+            <div class="info-card">
+                <div class="info-label">UV Indeks</div>
+                <div class="info-value">
+                    <span id="uv-val">--</span>
+                    <span id="uv-opis" class="wind-dir-text"></span>
+                </div>
+            </div>
+
+            <div class="info-card full-width">
+                <div class="info-label">Vjetar i Smjer</div>
+                <div class="info-value">
+                    <span id="wind-val">-- km/h</span>
+                    <span id="wind-arrow" class="wind-arrow">↑</span>
+                    <span id="wind-dir" class="wind-dir-text"></span>
+                </div>
+            </div>
+
+            <div class="info-card full-width">
+                <div class="info-label">Pritisak (MSL)</div>
+                <div class="info-value">
+                    <span id="pressure-val">-- hPa</span>
+                    <span id="pressure-arrow" class="trend-arrow neutral">→</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="model-footer">
+            <div class="model-footer-label">Izvor podataka</div>
+            <div class="model-selector">
+                <button class="model-btn active" data-model="prosjek" onclick="promijeniModel('prosjek')">Prosjek</button>
+                <button class="model-btn" data-model="icon_seamless" onclick="promijeniModel('icon_seamless')">ICON</button>
+                <button class="model-btn" data-model="ecmwf_ifs025" onclick="promijeniModel('ecmwf_ifs025')">ECMWF</button>
+                <button class="model-btn" data-model="chmi_aladin_seamless" onclick="promijeniModel('chmi_aladin_seamless')">ALADIN</button>
+            </div>
+        </div>
+
+    </div>
+
+
+    <div id="meteogram-modal" class="meteogram-modal-backdrop" onclick="zatvoriModalKlikomVani(event)">
+        <div class="meteogram-modal-card">
+            <div class="meteogram-modal-header">
+                <div id="meteogram-modal-title" class="meteogram-modal-title">Prognoza za 5 dana</div>
+                <div class="meteogram-modal-actions">
+                    <button type="button" id="btn-download-meteogram" class="btn-modal-download" onclick="preuzmiMeteoblueSliku()">⬇️ Preuzmi PNG sliku</button>
+                    <button type="button" id="btn-close-meteogram" class="btn-modal-close" onclick="zatvoriMeteoblueSliku()">✕ Zatvori</button>
+                </div>
+            </div>
+            <div class="meteogram-modal-body">
+                <img id="meteogram-preview-img" class="meteogram-preview-img" alt="5-dnevni meteogram" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" />
+                <div class="meteogram-modal-hint">Prikaz kompletnih 5 dana na jednoj slici (temperatura, oblaci po visini, padavine, vjetar i pritisak).</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let prognozaPodaci = []; 
+        let izabraniIndex = 0;
+        let pocetniSadaIndex = 0;
+        let scrollTimeout;
+        let isScrollingProgrammatically = false;
+        let zadnjaTemaGrafikona = null;
+        let globalDailyData = null;
+        let globalSunMapa = {};
+        let posljednjiIzborMap = {}; 
+        let zadnjiZahtjevId = 0;
+        let odabraniModel = "prosjek"; // "prosjek" | "icon_seamless" | "ecmwf_ifs025" | "chmi_aladin_seamless"
+        let zadnjaSirovaData = null;
+
+        function formatirajDatumString(d) {
+            const god = d.getFullYear();
+            const mj = String(d.getMonth() + 1).padStart(2, '0');
+            const dan = String(d.getDate()).padStart(2, '0');
+            return `${god}-${mj}-${dan}`;
+        }
+
+        function pomjeriDatumString(datumStr, brojDana) {
+            const [g, m, d] = datumStr.split('-').map(Number);
+            const dt = new Date(g, m - 1, d);
+            dt.setDate(dt.getDate() + brojDana);
+            return formatirajDatumString(dt);
+        }
+
+        function formatVrijemeSati(d) {
+            return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+        }
+
+        function parsirajApiVrijeme(apiString) {
+            return new Date(apiString + 'Z');
+        }
+
+        function formatTrajanje(ms) {
+            if (ms < 0) ms = 0;
+            const ukupnoMin = Math.round(ms / 60000);
+            const h = Math.floor(ukupnoMin / 60);
+            const m = ukupnoMin % 60;
+            if (h <= 0) return `${m} min`;
+            return `${h}h ${m}min`;
+        }
+
+        function dajUVOpis(uv) {
+            if (uv >= 11) return { tekst: "Ekstreman", boja: "#7c3aed" };
+            if (uv >= 8) return { tekst: "Vrlo visok", boja: "#dc2626" };
+            if (uv >= 6) return { tekst: "Visok", boja: "#f97316" };
+            if (uv >= 3) return { tekst: "Umjeren", boja: "#eab308" };
+            return { tekst: "Nizak", boja: "#22c55e" };
+        }
+
+        function dajIkonuVremena(code) {
+            if (code === 0) return "☀️";
+            if (code === 1) return "🌤️";
+            if (code === 2) return "⛅";
+            if (code === 3) return "☁️";
+            if (code === 45 || code === 48) return "🌫️";
+            if (code === 56 || code === 57 || code === 66 || code === 67) return "🌨️";
+            if (code >= 51 && code <= 67) return "🌧️";
+            if (code >= 71 && code <= 77) return "❄️";
+            if (code === 85 || code === 86) return "🌨️";
+            if (code >= 80 && code <= 82) return "🌦️";
+            if (code >= 95) return "⛈️";
+            return "🌤️";
+        }
+
+        function jeLedenaPadavina(code) {
+            return (code >= 71 && code <= 77) || code === 85 || code === 86 ||
+                   code === 56 || code === 57 || code === 66 || code === 67;
+        }
+
+        function jeSnijeg(code) {
+            return (code >= 71 && code <= 77) || code === 85 || code === 86;
+        }
+
+        function stepeniUSmjer(deg) {
+            const strane = ["S", "SI", "I", "JI", "J", "JZ", "Z", "SZ"];
+            return strane[Math.round(deg / 45) % 8];
+        }
+
+        const MODELI_ZA_PROSJEK = ["icon_seamless", "ecmwf_ifs025", "chmi_aladin_seamless"];
+
+        function nadjiDnevnoPolje(objekat, baseIme, idx) {
+            for (const m of MODELI_ZA_PROSJEK) {
+                const kljuc = `${baseIme}_${m}`;
+                if (objekat[kljuc] && objekat[kljuc][idx] !== null && objekat[kljuc][idx] !== undefined) {
+                    return objekat[kljuc][idx];
+                }
+            }
+            return objekat[baseIme] ? objekat[baseIme][idx] : undefined;
+        }
+
+        function prosjekSmjeraVjetra(objekat, idx) {
+            if (odabraniModel !== "prosjek") {
+                const kljuc = `wind_direction_10m_${odabraniModel}`;
+                if (objekat[kljuc] && objekat[kljuc][idx] !== null && objekat[kljuc][idx] !== undefined) {
+                    return objekat[kljuc][idx];
+                }
+            }
+            let sumX = 0, sumY = 0, brojac = 0;
+            for (const m of MODELI_ZA_PROSJEK) {
+                const kljuc = `wind_direction_10m_${m}`;
+                if (objekat[kljuc] && objekat[kljuc][idx] !== null && objekat[kljuc][idx] !== undefined) {
+                    const rad = objekat[kljuc][idx] * Math.PI / 180;
+                    sumX += Math.cos(rad);
+                    sumY += Math.sin(rad);
+                    brojac++;
+                }
+            }
+            if (brojac === 0) {
+                return objekat.wind_direction_10m ? objekat.wind_direction_10m[idx] : 0;
+            }
+            let deg = Math.atan2(sumY / brojac, sumX / brojac) * 180 / Math.PI;
+            if (deg < 0) deg += 360;
+            return deg;
+        }
+
+        function prosjekVrijednosti(objekat, baseIme, idx) {
+            if (odabraniModel !== "prosjek") {
+                const kljuc = `${baseIme}_${odabraniModel}`;
+                if (objekat[kljuc] && objekat[kljuc][idx] !== null && objekat[kljuc][idx] !== undefined) {
+                    return objekat[kljuc][idx];
+                }
+            }
+            let zbir = 0, brojac = 0;
+            for (const m of MODELI_ZA_PROSJEK) {
+                const kljuc = `${baseIme}_${m}`;
+                if (objekat[kljuc] && objekat[kljuc][idx] !== null && objekat[kljuc][idx] !== undefined) {
+                    zbir += objekat[kljuc][idx];
+                    brojac++;
+                }
+            }
+            if (brojac > 0) return zbir / brojac;
+            if (objekat[baseIme] && objekat[baseIme][idx] !== null && objekat[baseIme][idx] !== undefined) {
+                return objekat[baseIme][idx];
+            }
+            return null;
+        }
+
+        // NADOGRADNJA: Udari vjetra u kotlinama (Zenica, Sarajevo) često budu poništeni
+        // ako se uzme prosti prosjek sa globalnim ECMWF modelom (25km rezolucija).
+        // Kada je uključen "Prosjek", za udare vjetra uzimamo MAKSIMUM između modela
+        // (sigurnosni princip kao kod weather_code), kako bismo uhvatili lokalne olujne udare
+        // koje vide fini modeli (ICON / ALADIN), identično kako FHMZ pali Meteoalarm.
+        function maksimalniUdariVjetra(objekat, idx) {
+            if (odabraniModel !== "prosjek") {
+                const kljuc = `wind_gusts_10m_${odabraniModel}`;
+                if (objekat[kljuc] && objekat[kljuc][idx] !== null && objekat[kljuc][idx] !== undefined) {
+                    return objekat[kljuc][idx];
+                }
+            }
+            const vrijednosti = [];
+            for (const m of MODELI_ZA_PROSJEK) {
+                const kljuc = `wind_gusts_10m_${m}`;
+                if (objekat[kljuc] && objekat[kljuc][idx] !== null && objekat[kljuc][idx] !== undefined) {
+                    vrijednosti.push(objekat[kljuc][idx]);
+                }
+            }
+            if (vrijednosti.length > 0) return Math.max(...vrijednosti);
+            if (objekat.wind_gusts_10m && objekat.wind_gusts_10m[idx] !== null && objekat.wind_gusts_10m[idx] !== undefined) {
+                return objekat.wind_gusts_10m[idx];
+            }
+            const vProsjek = prosjekVrijednosti(objekat, "wind_speed_10m", idx);
+            return vProsjek !== null ? vProsjek * 1.45 + 2 : 0;
+        }
+
+        function konsenzusKodVremena(objekat, idx) {
+            if (odabraniModel !== "prosjek") {
+                const kljuc = `weather_code_${odabraniModel}`;
+                if (objekat[kljuc] && objekat[kljuc][idx] !== null && objekat[kljuc][idx] !== undefined) {
+                    return objekat[kljuc][idx];
+                }
+            }
+            const kodovi = [];
+            for (const m of MODELI_ZA_PROSJEK) {
+                const kljuc = `weather_code_${m}`;
+                if (objekat[kljuc] && objekat[kljuc][idx] !== null && objekat[kljuc][idx] !== undefined) {
+                    kodovi.push(objekat[kljuc][idx]);
+                }
+            }
+            if (kodovi.length === 0) {
+                return objekat.weather_code ? objekat.weather_code[idx] : 0;
+            }
+            return Math.max(...kodovi);
+        }
+
+        function izgradiProgozaPodaci(hourlyData, dailyData, offsetSekunde) {
+            const sada = new Date(Date.now() + offsetSekunde * 1000);
+
+            globalDailyData = dailyData;
+            globalSunMapa = {};
+            if (dailyData.time) {
+                dailyData.time.forEach((datStr, i) => {
+                    globalSunMapa[datStr] = {
+                        sunrise: parsirajApiVrijeme(nadjiDnevnoPolje(dailyData, "sunrise", i)),
+                        sunset: parsirajApiVrijeme(nadjiDnevnoPolje(dailyData, "sunset", i))
+                    };
+                });
+            }
+
+            let trenutniIndex = hourlyData.time.findIndex(t => parsirajApiVrijeme(t) > sada) - 1;
+            if (trenutniIndex < 0) trenutniIndex = 0;
+
+            const danasDatumStr = hourlyData.time[trenutniIndex]
+                ? hourlyData.time[trenutniIndex].split('T')[0]
+                : `${sada.getUTCFullYear()}-${String(sada.getUTCMonth() + 1).padStart(2, '0')}-${String(sada.getUTCDate()).padStart(2, '0')}`;
+            let start5DanaIdx = hourlyData.time.findIndex(t => t.startsWith(danasDatumStr));
+            if (start5DanaIdx < 0) start5DanaIdx = trenutniIndex;
+
+            const brojSatiGrafikona = 24 * 5;
+            pocetniSadaIndex = Math.max(0, Math.min(brojSatiGrafikona - 1, trenutniIndex - start5DanaIdx));
+
+            return hourlyData.time.slice(start5DanaIdx, start5DanaIdx + brojSatiGrafikona).map((t, i) => {
+                const gi = start5DanaIdx + i;
+                const satTekst = t.split('T')[1];
+                const satNum = parseInt(satTekst.split(':')[0], 10);
+                const datumStr = t.split('T')[0];
+                const code = konsenzusKodVremena(hourlyData, gi);
+                const itemDate = parsirajApiVrijeme(t);
+
+                const sunZaOvajDan = globalSunMapa[datumStr];
+                let jeMrak = false;
+                if (sunZaOvajDan) {
+                    jeMrak = itemDate < sunZaOvajDan.sunrise || itemDate > sunZaOvajDan.sunset;
+                } else {
+                    jeMrak = satNum < 5 || satNum > 20;
+                }
+
+                const temp = prosjekVrijednosti(hourlyData, "temperature_2m", gi);
+                const feels = prosjekVrijednosti(hourlyData, "apparent_temperature", gi);
+                const vjBrzina = prosjekVrijednosti(hourlyData, "wind_speed_10m", gi);
+                const vjUdari = maksimalniUdariVjetra(hourlyData, gi);
+
+                return {
+                    fullIso: t,
+                    datum: datumStr,
+                    vreme: satTekst,
+                    satNum: satNum,
+                    temp: temp !== null ? Math.round(temp) : 0,
+                    feelsLike: feels !== null ? Math.round(feels) : (temp !== null ? Math.round(temp) : 0),
+                    vlaznost: (() => { const v = prosjekVrijednosti(hourlyData, "relative_humidity_2m", gi); return v !== null ? Math.round(v) : 0; })(),
+                    pop: (() => { const v = prosjekVrijednosti(hourlyData, "precipitation_probability", gi); return v !== null ? Math.round(v) : 0; })(),
+                    mm: (() => { const v = prosjekVrijednosti(hourlyData, "precipitation", gi); return v !== null ? v : 0; })(),
+                    uv: (() => { const v = prosjekVrijednosti(hourlyData, "uv_index", gi); return v !== null ? Math.round(v) : 0; })(),
+                    vjetar: vjBrzina !== null ? Math.round(vjBrzina) : 0,
+                    udariVjetra: vjUdari !== null ? Math.round(vjUdari) : 0,
+                    smjerVjetra: (() => { const v = prosjekSmjeraVjetra(hourlyData, gi); return v !== null ? v : 0; })(),
+                    pritisak: (() => { const v = prosjekVrijednosti(hourlyData, "pressure_msl", gi); return v !== null ? Math.round(v) : 0; })(),
+                    picto: code,
+                    jeMrak: jeMrak
+                };
+            });
+        }
+
+        function promijeniModel(noviModel) {
+            if (noviModel === odabraniModel || !zadnjaSirovaData) return;
+            odabraniModel = noviModel;
+
+            document.querySelectorAll('.model-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.model === noviModel);
+            });
+
+            const zadrzaniIndex = izabraniIndex;
+            prognozaPodaci = izgradiProgozaPodaci(zadnjaSirovaData.hourly, zadnjaSirovaData.daily, zadnjaSirovaData.offsetSekunde);
+            izgradiRollerSati();
+            if (prognozaPodaci.length > 0) {
+                izgradiDnevniGrafikon(prognozaPodaci[0].datum);
+            }
+            skrolujNaIndex(Math.min(zadrzaniIndex, Math.max(0, prognozaPodaci.length - 1)));
+        }
+
+        async function dajPodatke(lat, lon, sacuvajPoziciju = false) {
+            const errorBox = document.getElementById('error-box');
+            errorBox.style.display = 'none';
+
+            zadnjiZahtjevId++;
+            const ovajZahtjevId = zadnjiZahtjevId;
+
+            try {
+                // NADOGRADNJA: Dodan wind_gusts_10m u API poziv kako bismo imali stvarne udare vjetra iz modela
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,precipitation,pressure_msl,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code,cloud_cover&daily=sunrise,sunset,weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&past_days=1&forecast_days=7&models=${MODELI_ZA_PROSJEK.join(',')}`;
+                const uvUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=uv_index&timezone=auto&past_days=1&forecast_days=7`;
+
+                const [res, uvRes] = await Promise.all([fetch(url), fetch(uvUrl).catch(() => null)]);
+
+                if (ovajZahtjevId !== zadnjiZahtjevId) return;
+
+                if (!res.ok) throw new Error("API odziv nije ispravan");
+
+                const data = await res.json();
+                let uvData = null;
+                if (uvRes && uvRes.ok) {
+                    try { uvData = await uvRes.json(); } catch (e) { uvData = null; }
+                }
+
+                if (ovajZahtjevId !== zadnjiZahtjevId) return;
+
+                if (data && data.hourly && data.daily) {
+                    if (uvData && uvData.hourly && uvData.hourly.uv_index) {
+                        data.hourly.uv_index = uvData.hourly.uv_index;
+                    }
+                    const offsetSekunde = data.utc_offset_seconds || 0;
+
+                    zadnjaSirovaData = { hourly: data.hourly, daily: data.daily, offsetSekunde: offsetSekunde };
+
+                    const prethodniIndex = izabraniIndex;
+                    prognozaPodaci = izgradiProgozaPodaci(data.hourly, data.daily, offsetSekunde);
+
+                    izgradiRollerSati();
+                    if (prognozaPodaci.length > 0) {
+                        azurirajTamnuTemu();
+                        izgradiDnevniGrafikon(prognozaPodaci[0].datum);
+                    }
+                    if (sacuvajPoziciju && prognozaPodaci.length > 0) {
+                        const noviIndex = Math.min(prethodniIndex, prognozaPodaci.length - 1);
+                        setTimeout(() => skrolujNaIndex(noviIndex), 60);
+                    } else {
+                        setTimeout(() => skrolujNaIndex(pocetniSadaIndex), 60);
+                    }
+                }
+            } catch (err) {
+                if (ovajZahtjevId !== zadnjiZahtjevId) return;
+                console.error("Greška pri učitavanju:", err);
+                errorBox.style.display = 'block';
+            }
+        }
+
+        function izracunajMinutuPrelaza(preth, tren, tip) {
+            if (!preth) return 0;
+            let frak = 0.35;
+            if (tip === 'mraz') {
+                const tP = preth.temp, tC = tren.temp;
+                if (tP > 2 && tC <= 2) {
+                    frak = (tP - 2) / Math.max(0.2, tP - tC);
+                } else {
+                    return 0;
+                }
+            } else if (tip === 'vjetar') {
+                const uP = preth.udari || preth.vjetar || 0;
+                const uC = tren.udari || tren.vjetar || 0;
+                const vP = preth.vjetar || 0;
+                const vC = tren.vjetar || 0;
+                if (uP < 48 && uC >= 48) {
+                    frak = (48 - uP) / Math.max(1, uC - uP);
+                } else if (vP < 30 && vC >= 30) {
+                    frak = (30 - vP) / Math.max(1, vC - vP);
+                } else {
+                    return 0;
+                }
+            } else if (tip === 'vrucina') {
+                const tP = preth.temp, tC = tren.temp;
+                if (tP < 34 && tC >= 34) {
+                    frak = (34 - tP) / Math.max(0.2, tC - tP);
+                } else {
+                    return 0;
+                }
+            } else {
+                const popP = preth.pop || 0, popC = tren.pop || 0;
+                const oblP = preth.oblacnost || 0, oblC = tren.oblacnost || 0;
+                if (popC > popP + 5) {
+                    const prag = Math.max(30, Math.min(55, (popP + popC) / 2));
+                    frak = (prag - popP) / Math.max(5, popC - popP);
+                } else if (oblC > oblP + 8) {
+                    frak = 1 - ((oblC - 60) / Math.max(10, oblC - oblP));
+                } else {
+                    frak = 0.33;
+                }
+            }
+            frak = Math.min(0.84, Math.max(0.0, frak));
+            const zaokruzeno10 = Math.round((frak * 60) / 10) * 10;
+            return Math.min(50, Math.max(0, zaokruzeno10));
+        }
+
+        // NADOGRADNJA: Funkcija sada vraća NIZ svih aktivnih upozorenja u tom satu!
+        // Time rješavamo problem u kojem je slaba kiša (0.2mm) blokirala prikaz olujnog vjetra.
+        function klasifikujUpozorenjaZaSat(u) {
+            const code = u.code;
+            const temp = u.temp;
+            const pop = u.pop;
+            const mm = u.mm;
+            const vjetar = u.vjetar;
+            const udari = u.udari || 0;
+            const obl = u.oblacnost;
+            const uv = u.uv;
+
+            const lista = [];
+
+            // A) Grupa padavina i olujnih nepogoda
+            if (code >= 96 || (code === 95 && (vjetar >= 35 || udari >= 60 || mm >= 3.5)) || ((vjetar >= 50 || udari >= 75) && (mm >= 2.5 || code >= 63))) {
+                lista.push({ kljuc: 'nevrijeme', tipPrelaza: 'padavine', naziv: 'Nevrijeme', boja: '#dc2626', prioritet: 1 });
+            } else if (code === 95) {
+                lista.push({ kljuc: 'grmljavina', tipPrelaza: 'padavine', naziv: 'Grmljavina', boja: '#f59e0b', prioritet: 2 });
+            } else if (code === 56 || code === 57 || code === 66 || code === 67 || (temp <= 0 && (mm >= 0.2 || pop >= 55) && !jeSnijeg(code))) {
+                lista.push({ kljuc: 'poledica', tipPrelaza: 'padavine', naziv: 'Ledena kiša / poledica', boja: '#ef4444', prioritet: 3 });
+            } else if (jeSnijeg(code)) {
+                const jak = code === 75 || code === 86 || mm >= 2.5;
+                lista.push({ kljuc: 'snijeg', tipPrelaza: 'padavine', naziv: jak ? 'Jak snijeg' : 'Snijeg', boja: '#06b6d4', prioritet: 4 });
+            } else if ((code >= 80 && code <= 82) || (code >= 51 && code <= 65) || (pop >= 55 && obl >= 35) || mm >= 0.25) {
+                let nazivKise = 'Kiša';
+                if (code >= 81 || mm >= 3.5) nazivKise = 'Jak pljusak';
+                else if (code === 80 || mm >= 1.5) nazivKise = 'Pljusak';
+                else if (code >= 51 && code <= 55 && mm < 0.3 && pop < 65) nazivKise = 'Slaba kiša';
+                lista.push({ kljuc: 'kisa', tipPrelaza: 'padavine', naziv: nazivKise, boja: '#2563eb', prioritet: 6 });
+            }
+
+            // B) Nezavisna provjera za jak i olujni vjetar (prema prosječnoj brzini ILI udarima vjetra)
+            // Pragovi usklađeni sa FHMZ / MeteoAlarm standardom (žuti alarm od ~48 km/h udara, narandžasti/olujni od ~65 km/h udara)
+            if (vjetar >= 30 || udari >= 48) {
+                const jeOlujni = vjetar >= 45 || udari >= 65;
+                const maxUdarZaPrikaz = Math.round(Math.max(udari, vjetar * 1.35));
+                const bazniNaziv = jeOlujni ? 'Olujni vjetar' : 'Jak vjetar';
+                lista.push({
+                    kljuc: 'vjetar',
+                    tipPrelaza: 'vjetar',
+                    naziv: `${bazniNaziv} (udari ${maxUdarZaPrikaz} km/h)`,
+                    maxUdar: maxUdarZaPrikaz,
+                    jeOlujni: jeOlujni,
+                    boja: jeOlujni ? '#dc2626' : '#f59e0b',
+                    prioritet: jeOlujni ? 2 : 5
+                });
+            }
+
+            // C) Ostale pojave (mraz, magla, ekstremna vrućina)
+            if (temp <= 2) {
+                lista.push({ kljuc: 'mraz', tipPrelaza: 'mraz', naziv: temp <= -3 ? 'Jak mraz' : 'Mraz', boja: '#38bdf8', prioritet: 7 });
+            }
+            if (code === 45 || code === 48) {
+                lista.push({ kljuc: 'magla', tipPrelaza: 'padavine', naziv: code === 48 ? 'Ledena magla' : 'Magla', boja: '#64748b', prioritet: 8 });
+            }
+            if (temp >= 34 || uv >= 8) {
+                lista.push({ kljuc: 'vrucina', tipPrelaza: 'vrucina', naziv: temp >= 34 ? 'Velika vrućina' : 'Visok UV indeks', boja: '#f97316', prioritet: 9 });
+            }
+
+            return lista;
+        }
+
+        function generisiKombinovaniIzvjestajZaSat(fokusIndex) {
+            const alertBoxEl = document.getElementById('meteo-alert-box');
+            const alertTextEl = document.getElementById('meteo-alert-text');
+
+            if (!prognozaPodaci || prognozaPodaci.length === 0 || !zadnjaSirovaData) return;
+
+            const hourly = zadnjaSirovaData.hourly;
+            const trenutniPodatak = prognozaPodaci[fokusIndex] || prognozaPodaci[0];
+            const offsetSekunde = zadnjaSirovaData.offsetSekunde || 0;
+            const stvarnoSada = new Date(Date.now() + offsetSekunde * 1000);
+            const danasStr = `${stvarnoSada.getUTCFullYear()}-${String(stvarnoSada.getUTCMonth() + 1).padStart(2, '0')}-${String(stvarnoSada.getUTCDate()).padStart(2, '0')}`;
+            const sutraStr = pomjeriDatumString(danasStr, 1);
+
+            let startGi = hourly.time.indexOf(trenutniPodatak.fullIso);
+            if (startGi === -1) startGi = 0;
+            const endGi = Math.min(hourly.time.length - 1, startGi + 48);
+
+            const uzorci48 = [];
+            for (let gi = Math.max(0, startGi - 1); gi <= endGi; gi++) {
+                const iso = hourly.time[gi];
+                const t = parsirajApiVrijeme(iso);
+                const datum = iso.split('T')[0];
+                const satTekst = iso.split('T')[1];
+                const satNum = parseInt(satTekst.split(':')[0], 10);
+                const temp = prosjekVrijednosti(hourly, "temperature_2m", gi);
+                const pop = prosjekVrijednosti(hourly, "precipitation_probability", gi);
+                const mm = prosjekVrijednosti(hourly, "precipitation", gi);
+                const vjetar = prosjekVrijednosti(hourly, "wind_speed_10m", gi);
+                const udari = maksimalniUdariVjetra(hourly, gi);
+                const obl = prosjekVrijednosti(hourly, "cloud_cover", gi);
+                const uv = prosjekVrijednosti(hourly, "uv_index", gi);
+                const code = konsenzusKodVremena(hourly, gi);
+
+                uzorci48.push({
+                    gi, iso, t, datum, satNum,
+                    temp: temp !== null ? temp : 10,
+                    pop: pop !== null ? pop : 0,
+                    mm: mm !== null ? mm : 0,
+                    vjetar: vjetar !== null ? vjetar : 0,
+                    udari: udari !== null ? udari : 0,
+                    oblacnost: obl !== null ? obl : proceniOblacnostIzKoda(code),
+                    uv: uv !== null ? uv : 0,
+                    code
+                });
+            }
+
+            // NADOGRADNJA: Pratimo odvojene blokove za svaki tip pojave istovremeno
+            // (tako da vjetar i kiša mogu teći paralelno u istom satu bez gašenja jednog drugim)
+            const dogadjaji = [];
+            const aktivniBlokovi = {};
+
+            for (let i = 0; i < uzorci48.length; i++) {
+                const u = uzorci48[i];
+                if (u.gi < startGi) continue;
+
+                const preth = i > 0 ? uzorci48[i - 1] : null;
+                const prethStanja = preth ? klasifikujUpozorenjaZaSat(preth) : [];
+                const stanjaSada = klasifikujUpozorenjaZaSat(u);
+                const aktivniKljuceviSada = new Set(stanjaSada.map(s => s.kljuc));
+
+                // Zatvori blokove koji više nisu aktivni u ovom satu
+                for (const kljuc of Object.keys(aktivniBlokovi)) {
+                    if (!aktivniKljuceviSada.has(kljuc)) {
+                        dogadjaji.push(aktivniBlokovi[kljuc]);
+                        delete aktivniBlokovi[kljuc];
+                    }
+                }
+
+                // Ažuriraj postojeće ili otvori nove blokove
+                for (const stanje of stanjaSada) {
+                    const kljuc = stanje.kljuc;
+                    if (aktivniBlokovi[kljuc]) {
+                        const blok = aktivniBlokovi[kljuc];
+                        blok.trajanjeSati++;
+                        if (kljuc === 'vjetar') {
+                            if ((stanje.maxUdar || 0) > (blok.maxUdar || 0)) {
+                                blok.maxUdar = stanje.maxUdar;
+                                blok.jeOlujni = blok.jeOlujni || stanje.jeOlujni;
+                                const bNaziv = blok.jeOlujni ? 'Olujni vjetar' : 'Jak vjetar';
+                                blok.naziv = `${bNaziv} (udari ${blok.maxUdar} km/h)`;
+                                blok.boja = blok.jeOlujni ? '#dc2626' : '#f59e0b';
+                                blok.prioritet = blok.jeOlujni ? 2 : 5;
+                            }
+                        } else if (stanje.prioritet < blok.prioritet || stanje.naziv.startsWith('Jak')) {
+                            blok.naziv = stanje.naziv;
+                            blok.boja = stanje.boja;
+                            blok.prioritet = stanje.prioritet;
+                        }
+                    } else {
+                        const jeOdmahNaStartu = (u.gi === startGi);
+                        const vecTrajalo = prethStanja.some(ps => ps.kljuc === kljuc);
+
+                        let minPrelaza = 0;
+                        if (jeOdmahNaStartu && vecTrajalo && fokusIndex === pocetniSadaIndex && u.datum === danasStr) {
+                            minPrelaza = Math.floor(stvarnoSada.getUTCMinutes() / 5) * 5;
+                        } else if (!vecTrajalo) {
+                            minPrelaza = izracunajMinutuPrelaza(preth, u, stanje.tipPrelaza);
+                        }
+
+                        aktivniBlokovi[kljuc] = {
+                            kljuc: stanje.kljuc,
+                            naziv: stanje.naziv,
+                            boja: stanje.boja,
+                            prioritet: stanje.prioritet,
+                            maxUdar: stanje.maxUdar || 0,
+                            jeOlujni: stanje.jeOlujni || false,
+                            datum: u.datum,
+                            satNum: u.satNum,
+                            minNum: minPrelaza,
+                            sortVrijeme: u.t.getTime() + minPrelaza * 60000,
+                            trajanjeSati: 1,
+                            jeOdmahNaStartu: jeOdmahNaStartu
+                        };
+                    }
+                }
+            }
+
+            for (const kljuc of Object.keys(aktivniBlokovi)) {
+                dogadjaji.push(aktivniBlokovi[kljuc]);
+            }
+
+            // Sortiramo hronološki, a ako počinju u isto vrijeme, prednost ima viši prioritet (npr. vjetar/nevrijeme)
+            dogadjaji.sort((a, b) => (a.sortVrijeme - b.sortVrijeme) || (a.prioritet - b.prioritet));
+
+            // Zadržavamo prvo pojavljivanje svakog tipa pojave (do 4 najvažnije nadolazeće pojave)
+            const prikazaniKljucevi = new Set();
+            const odabraniDogadjaji = [];
+            for (const d of dogadjaji) {
+                if (!prikazaniKljucevi.has(d.kljuc)) {
+                    prikazaniKljucevi.add(d.kljuc);
+                    odabraniDogadjaji.push(d);
+                }
+                if (odabraniDogadjaji.length >= 4) break;
+            }
+
+            if (alertBoxEl && alertTextEl) {
+                alertTextEl.innerHTML = '';
+                if (odabraniDogadjaji.length > 0) {
+                    odabraniDogadjaji.forEach(d => {
+                        const satStr = `${String(d.satNum).padStart(2, '0')}:${String(d.minNum).padStart(2, '0')}h`;
+                        let danPrefiks = '';
+                        if (d.datum === danasStr) {
+                            danPrefiks = d.trajanjeSati >= 2 ? `Danas od ${satStr}` : `Danas ${satStr}`;
+                        } else if (d.datum === sutraStr) {
+                            danPrefiks = d.trajanjeSati >= 3 ? `Sutra od ${satStr}` : `Sutra ${satStr}`;
+                        } else {
+                            const [gN, mN, dN] = d.datum.split('-').map(Number);
+                            const dt = new Date(gN, mN - 1, dN);
+                            danPrefiks = `${NAZIVI_DANA_BS[dt.getDay()]} ${satStr}`;
+                        }
+
+                        const red = document.createElement('div');
+                        red.className = 'mini-warn-row';
+
+                        const tacka = document.createElement('span');
+                        tacka.className = 'mini-warn-dot';
+                        tacka.style.backgroundColor = d.boja;
+
+                        const vrijemeSpan = document.createElement('span');
+                        vrijemeSpan.className = 'mini-warn-time';
+                        vrijemeSpan.innerText = `${danPrefiks} -`;
+
+                        const nazivSpan = document.createElement('span');
+                        nazivSpan.className = 'mini-warn-label';
+                        nazivSpan.innerText = d.naziv;
+
+                        red.appendChild(tacka);
+                        red.appendChild(vrijemeSpan);
+                        red.appendChild(nazivSpan);
+                        alertTextEl.appendChild(red);
+                    });
+                    alertBoxEl.style.display = 'block';
+                } else {
+                    const red = document.createElement('div');
+                    red.className = 'mini-warn-row';
+                    red.innerHTML = '<span class="mini-warn-dot" style="background-color:#22c55e"></span><span class="mini-warn-time">Narednih 48h -</span><span class="mini-warn-label">Mirno i bez padavina</span>';
+                    alertTextEl.appendChild(red);
+                    alertBoxEl.style.display = 'block';
+                }
+            }
+        }
+
+        let brojacSvgIkona = 0;
+
+        function odrediVarijantuIkone(code, jeMrak, mm = 0) {
+            if (code === 0) return jeMrak ? 'vedro_noc' : 'vedro_dan';
+            if (code === 1) return jeMrak ? 'malo_oblacno_noc' : 'malo_oblacno_dan';
+            if (code === 2) return jeMrak ? 'umjereno_oblacno_noc' : 'umjereno_oblacno_dan';
+            if (code === 3) return 'oblacno';
+            if (code === 45) return 'magla';
+            if (code === 48) return 'ledena_magla';
+
+            if (code === 51) return 'rosulja_slaba';
+            if (code === 53) return 'rosulja_srednja';
+            if (code === 55) return 'rosulja_jaka';
+
+            if (code === 56 || code === 66) return 'ledena_kisa_slaba';
+            if (code === 57 || code === 67) return 'ledena_kisa_jaka';
+
+            if (code >= 61 && code <= 65) {
+                if (code === 65 || mm >= 3.5) return 'kisa_jaka';
+                if (code === 63 || mm >= 1.2) return 'kisa_srednja';
+                return 'kisa_slaba';
+            }
+
+            if (code >= 80 && code <= 82) {
+                if (code === 82 || mm >= 4.0) return jeMrak ? 'pljusak_jak_noc' : 'pljusak_jak_dan';
+                if (code === 81 || mm >= 1.5) return jeMrak ? 'pljusak_srednji_noc' : 'pljusak_srednji_dan';
+                return jeMrak ? 'pljusak_slab_noc' : 'pljusak_slab_dan';
+            }
+
+            if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+                if (code === 75 || code === 86 || mm >= 2.5) return 'snijeg_jak';
+                if (code === 73 || code === 77 || mm >= 1.0) return 'snijeg_srednji';
+                return 'snijeg_slab';
+            }
+
+            if (code === 95) return mm >= 4.0 ? 'nevrijeme_jako' : 'grmljavina';
+            if (code >= 96) return 'nevrijeme_grad';
+
+            return jeMrak ? 'malo_oblacno_noc' : 'malo_oblacno_dan';
+        }
+
+        function dajNaprednuIkonuUnutrasnjost(code, jeMrak, mm = 0, uid = 'wx0') {
+            const v = odrediVarijantuIkone(code, jeMrak, mm);
+
+            const defs = `
+                <defs>
+                    <radialGradient id="sunCore_${uid}" cx="35%" cy="30%" r="65%">
+                        <stop offset="0%" stop-color="#fef08a"/>
+                        <stop offset="55%" stop-color="#facc15"/>
+                        <stop offset="100%" stop-color="#ea580c"/>
+                    </radialGradient>
+                    <radialGradient id="moonCore_${uid}" cx="35%" cy="30%" r="70%">
+                        <stop offset="0%" stop-color="#fef9c3"/>
+                        <stop offset="60%" stop-color="#fde047"/>
+                        <stop offset="100%" stop-color="#ca8a04"/>
+                    </radialGradient>
+                    <linearGradient id="cloudLight_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#ffffff"/>
+                        <stop offset="60%" stop-color="#e2e8f0"/>
+                        <stop offset="100%" stop-color="#94a3b8"/>
+                    </linearGradient>
+                    <linearGradient id="cloudMid_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#f1f5f9"/>
+                        <stop offset="55%" stop-color="#94a3b8"/>
+                        <stop offset="100%" stop-color="#475569"/>
+                    </linearGradient>
+                    <linearGradient id="cloudDark_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#64748b"/>
+                        <stop offset="55%" stop-color="#334155"/>
+                        <stop offset="100%" stop-color="#0f172a"/>
+                    </linearGradient>
+                    <linearGradient id="dropLight_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#7dd3fc"/>
+                        <stop offset="100%" stop-color="#2563eb"/>
+                    </linearGradient>
+                    <linearGradient id="dropHeavy_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#38bdf8"/>
+                        <stop offset="100%" stop-color="#1d4ed8"/>
+                    </linearGradient>
+                    <linearGradient id="boltGrad_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#fef08a"/>
+                        <stop offset="55%" stop-color="#facc15"/>
+                        <stop offset="100%" stop-color="#ea580c"/>
+                    </linearGradient>
+                </defs>
+            `;
+
+            const crtajSunce = (cx, cy, r) => {
+                let zrake = '';
+                for (let a = 0; a < 360; a += 45) {
+                    const rad = a * Math.PI / 180;
+                    const x1 = cx + Math.cos(rad) * (r + 3.2);
+                    const y1 = cy + Math.sin(rad) * (r + 3.2);
+                    const x2 = cx + Math.cos(rad) * (r + 7.2);
+                    const y2 = cy + Math.sin(rad) * (r + 7.2);
+                    zrake += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#f59e0b" stroke-width="2.8" stroke-linecap="round"/>`;
+                }
+                return `
+                    <g class="wx-sun-spin">
+                        ${zrake}
+                        <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#sunCore_${uid})"/>
+                    </g>
+                `;
+            };
+
+            const crtajMjesec = (tx, ty, scale = 1) => `
+                <g transform="translate(${tx}, ${ty}) scale(${scale})">
+                    <path d="M 28,12 A 14,14 0 1,0 42,28 A 11,11 0 1,1 28,12 Z" fill="url(#moonCore_${uid})"/>
+                    <circle cx="16" cy="14" r="1.4" fill="#fef08a"/>
+                    <circle cx="44" cy="13" r="1.7" fill="#fef08a"/>
+                </g>
+            `;
+
+            const crtajOblak = (gradId, tx = 0, ty = 0, scale = 1, op = 1) => `
+                <g class="wx-cloud-float" transform="translate(${tx}, ${ty}) scale(${scale})" opacity="${op}">
+                    <path d="M 17,42 H 47 A 9,9 0 0,0 49,24.3 A 12.5,12.5 0 0,0 25.2,20.5 A 9.5,9.5 0 0,0 11,29.5 A 7.5,7.5 0 0,0 17,42 Z" fill="url(#${gradId}_${uid})"/>
+                </g>
+            `;
+
+            const crtajKap = (x, y, duzina = 8, debljina = 2.6, grad = 'dropLight') => `
+                <line x1="${x}" y1="${y}" x2="${(x - duzina * 0.35).toFixed(1)}" y2="${(y + duzina).toFixed(1)}" stroke="url(#${grad}_${uid})" stroke-width="${debljina}" stroke-linecap="round"/>
+            `;
+
+            const crtajPahulju = (cx, cy, r = 3.6) => `
+                <g stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round">
+                    <line x1="${cx - r}" y1="${cy}" x2="${cx + r}" y2="${cy}"/>
+                    <line x1="${(cx - r * 0.5).toFixed(1)}" y1="${(cy - r * 0.86).toFixed(1)}" x2="${(cx + r * 0.5).toFixed(1)}" y2="${(cy + r * 0.86).toFixed(1)}"/>
+                    <line x1="${(cx + r * 0.5).toFixed(1)}" y1="${(cy - r * 0.86).toFixed(1)}" x2="${(cx - r * 0.5).toFixed(1)}" y2="${(cy + r * 0.86).toFixed(1)}"/>
+                </g>
+            `;
+
+            const crtajMunju = (tx, ty, scale = 1) => `
+                <g class="wx-bolt-flash" transform="translate(${tx}, ${ty}) scale(${scale})">
+                    <polygon points="31,34 22,47 29,47 26,59 40,43 32,43 36,34" fill="url(#boltGrad_${uid})"/>
+                </g>
+            `;
+
+            let tijelo = '';
+            switch (v) {
+                case 'vedro_dan':
+                    tijelo = crtajSunce(32, 32, 13.5);
+                    break;
+                case 'vedro_noc':
+                    tijelo = crtajMjesec(2, 4, 1.15);
+                    break;
+                case 'malo_oblacno_dan':
+                    tijelo = crtajSunce(23, 23, 10.5) + crtajOblak('cloudLight', 4, 6, 0.95);
+                    break;
+                case 'malo_oblacno_noc':
+                    tijelo = crtajMjesec(-5, -2, 0.95) + crtajOblak('cloudLight', 4, 6, 0.95);
+                    break;
+                case 'umjereno_oblacno_dan':
+                    tijelo = crtajSunce(21, 21, 9.5) + crtajOblak('cloudMid', 8, 1, 0.82, 0.85) + crtajOblak('cloudLight', 1, 6, 0.98);
+                    break;
+                case 'umjereno_oblacno_noc':
+                    tijelo = crtajMjesec(-7, -4, 0.88) + crtajOblak('cloudMid', 8, 1, 0.82, 0.85) + crtajOblak('cloudLight', 1, 6, 0.98);
+                    break;
+                case 'oblacno':
+                    tijelo = crtajOblak('cloudMid', 8, -2, 0.88, 0.9) + crtajOblak('cloudLight', -2, 5, 1.0);
+                    break;
+                case 'magla':
+                    tijelo = crtajOblak('cloudMid', 0, -3, 0.95, 0.75) + `
+                        <g stroke="#94a3b8" stroke-width="2.8" stroke-linecap="round">
+                            <line x1="14" y1="45" x2="50" y2="45"/>
+                            <line x1="18" y1="51" x2="46" y2="51"/>
+                            <line x1="22" y1="57" x2="42" y2="57"/>
+                        </g>`;
+                    break;
+                case 'ledena_magla':
+                    tijelo = crtajOblak('cloudMid', 0, -3, 0.95, 0.78) + `
+                        <g stroke="#06b6d4" stroke-width="2.6" stroke-linecap="round">
+                            <line x1="14" y1="45" x2="50" y2="45"/>
+                            <line x1="18" y1="52" x2="46" y2="52"/>
+                        </g>` + crtajPahulju(32, 58, 3.2);
+                    break;
+                case 'rosulja_slaba':
+                    tijelo = crtajOblak('cloudLight', 0, -2, 0.98) + `
+                        <g class="wx-precip-anim">
+                            ${crtajKap(26, 45, 5, 2.0)}
+                            ${crtajKap(38, 46, 5, 2.0)}
+                        </g>`;
+                    break;
+                case 'rosulja_srednja':
+                    tijelo = crtajOblak('cloudMid', 0, -2, 0.98) + `
+                        <g class="wx-precip-anim">
+                            ${crtajKap(22, 45, 5.5, 2.1)}
+                            ${crtajKap(32, 47, 5.5, 2.1)}
+                            ${crtajKap(42, 45, 5.5, 2.1)}
+                        </g>`;
+                    break;
+                case 'rosulja_jaka':
+                    tijelo = crtajOblak('cloudMid', 6, -5, 0.84, 0.85) + crtajOblak('cloudMid', -2, 0, 0.98) + `
+                        <g class="wx-precip-anim">
+                            ${crtajKap(20, 45, 6, 2.2)}
+                            ${crtajKap(28, 48, 6, 2.2)}
+                            ${crtajKap(36, 45, 6, 2.2)}
+                            ${crtajKap(44, 48, 6, 2.2)}
+                        </g>`;
+                    break;
+                case 'kisa_slaba':
+                    tijelo = crtajOblak('cloudLight', 0, -2, 0.98) + `
+                        <g class="wx-precip-anim">
+                            ${crtajKap(26, 44, 8.5, 2.6, 'dropLight')}
+                            ${crtajKap(38, 45, 8.5, 2.6, 'dropLight')}
+                        </g>`;
+                    break;
+                case 'kisa_srednja':
+                    tijelo = crtajOblak('cloudMid', 6, -5, 0.84, 0.8) + crtajOblak('cloudMid', -2, 0, 0.98) + `
+                        <g class="wx-precip-anim">
+                            ${crtajKap(21, 44, 10, 2.8, 'dropHeavy')}
+                            ${crtajKap(32, 46, 10.5, 2.8, 'dropHeavy')}
+                            ${crtajKap(43, 44, 10, 2.8, 'dropHeavy')}
+                        </g>`;
+                    break;
+                case 'kisa_jaka':
+                    tijelo = crtajOblak('cloudDark', 7, -5, 0.86, 0.9) + crtajOblak('cloudDark', -2, 0, 1.0) + `
+                        <g class="wx-precip-anim">
+                            ${crtajKap(18, 43, 13, 3.0, 'dropHeavy')}
+                            ${crtajKap(25, 45, 13.5, 3.0, 'dropHeavy')}
+                            ${crtajKap(32, 43, 13.5, 3.0, 'dropHeavy')}
+                            ${crtajKap(39, 45, 13.5, 3.0, 'dropHeavy')}
+                            ${crtajKap(46, 43, 13, 3.0, 'dropHeavy')}
+                        </g>`;
+                    break;
+                case 'pljusak_slab_dan':
+                    tijelo = crtajSunce(20, 19, 9) + crtajOblak('cloudLight', 2, 1, 0.95) + `
+                        <g class="wx-precip-anim">
+                            ${crtajKap(27, 45, 8.5, 2.6, 'dropLight')}
+                            ${crtajKap(39, 46, 8.5, 2.6, 'dropLight')}
+                        </g>`;
+                    break;
+                case 'pljusak_slab_noc':
+                    tijelo = crtajMjesec(-7, -5, 0.85) + crtajOblak('cloudLight', 2, 1, 0.95) + `
+                        <g class="wx-precip-anim">
+                            ${crtajKap(27, 45, 8.5, 2.6, 'dropLight')}
+                            ${crtajKap(39, 46, 8.5, 2.6, 'dropLight')}
+                        </g>`;
+                    break;
+                case 'pljusak_srednji_dan':
+                    tijelo = crtajSunce(20, 19, 9) + crtajOblak('cloudMid', 2, 1, 0.96) + `
+                        <g class="wx-precip-anim">
+                            ${crtajKap(22, 44, 10, 2.8, 'dropHeavy')}
+                            ${crtajKap(33, 46, 10.5, 2.8, 'dropHeavy')}
+                            ${crtajKap(44, 44, 10, 2.8, 'dropHeavy')}
+                        </g>`;
+                    break;
+                case 'pljusak_srednji_noc':
+                    tijelo = crtajMjesec(-7, -5, 0.85) + crtajOblak('cloudMid', 2, 1, 0.96) + `
+                        <g class="wx-precip-anim">
+                            ${crtajKap(22, 44, 10, 2.8, 'dropHeavy')}
+                            ${crtajKap(33, 46, 10.5, 2.8, 'dropHeavy')}
+                            ${crtajKap(44, 44, 10, 2.8, 'dropHeavy')}
+                        </g>`;
+                    break;
+                case 'pljusak_jak_dan':
+                    tijelo = crtajSunce(19, 18, 8.5) + crtajOblak('cloudDark', 2, 1, 0.98) + `
+                        <g class="wx-precip-anim">
+                            ${crtajKap(19, 44, 12.5, 3.0, 'dropHeavy')}
+                            ${crtajKap(27, 46, 13, 3.0, 'dropHeavy')}
+                            ${crtajKap(35, 44, 13, 3.0, 'dropHeavy')}
+                            ${crtajKap(43, 46, 12.5, 3.0, 'dropHeavy')}
+                        </g>`;
+                    break;
+                case 'pljusak_jak_noc':
+                    tijelo = crtajMjesec(-7, -5, 0.85) + crtajOblak('cloudDark', 2, 1, 0.98) + `
+                        <g class="wx-precip-anim">
+                            ${crtajKap(19, 44, 12.5, 3.0, 'dropHeavy')}
+                            ${crtajKap(27, 46, 13, 3.0, 'dropHeavy')}
+                            ${crtajKap(35, 44, 13, 3.0, 'dropHeavy')}
+                            ${crtajKap(43, 46, 12.5, 3.0, 'dropHeavy')}
+                        </g>`;
+                    break;
+                case 'ledena_kisa_slaba':
+                    tijelo = crtajOblak('cloudMid', 0, -2, 0.98) + `
+                        <g class="wx-precip-anim">
+                            ${crtajKap(23, 44, 9, 2.6, 'dropLight')}
+                            ${crtajPahulju(33, 50, 3.4)}
+                            ${crtajKap(43, 44, 9, 2.6, 'dropLight')}
+                        </g>`;
+                    break;
+                case 'ledena_kisa_jaka':
+                    tijelo = crtajOblak('cloudDark', 0, -2, 1.0) + `
+                        <g class="wx-precip-anim">
+                            ${crtajKap(19, 44, 11, 2.8, 'dropHeavy')}
+                            ${crtajPahulju(27, 51, 3.6)}
+                            ${crtajKap(35, 44, 11, 2.8, 'dropHeavy')}
+                            ${crtajPahulju(43, 51, 3.6)}
+                        </g>`;
+                    break;
+                case 'snijeg_slab':
+                    tijelo = crtajOblak('cloudLight', 0, -2, 0.98) + `
+                        <g class="wx-precip-anim">
+                            ${crtajPahulju(25, 49, 3.5)}
+                            ${crtajPahulju(39, 50, 3.5)}
+                        </g>`;
+                    break;
+                case 'snijeg_srednji':
+                    tijelo = crtajOblak('cloudMid', 0, -2, 0.98) + `
+                        <g class="wx-precip-anim">
+                            ${crtajPahulju(21, 48, 3.6)}
+                            ${crtajPahulju(32, 53, 3.8)}
+                            ${crtajPahulju(43, 48, 3.6)}
+                        </g>`;
+                    break;
+                case 'snijeg_jak':
+                    tijelo = crtajOblak('cloudDark', 6, -5, 0.85, 0.88) + crtajOblak('cloudMid', -2, 0, 1.0) + `
+                        <g class="wx-precip-anim">
+                            ${crtajPahulju(18, 47, 3.5)}
+                            ${crtajPahulju(27, 54, 3.8)}
+                            ${crtajPahulju(35, 47, 3.6)}
+                            ${crtajPahulju(44, 54, 3.8)}
+                        </g>`;
+                    break;
+                case 'grmljavina':
+                    tijelo = crtajOblak('cloudDark', 6, -5, 0.85, 0.88) + crtajOblak('cloudDark', -2, 0, 0.98) +
+                        crtajKap(20, 44, 9.5, 2.6, 'dropHeavy') +
+                        crtajKap(44, 44, 9.5, 2.6, 'dropHeavy') +
+                        crtajMunju(0, 0, 1);
+                    break;
+                case 'nevrijeme_jako':
+                    tijelo = crtajOblak('cloudDark', 7, -5, 0.86, 0.92) + crtajOblak('cloudDark', -2, 0, 1.0) +
+                        crtajKap(18, 43, 12.5, 2.9, 'dropHeavy') +
+                        crtajKap(25, 45, 12.5, 2.9, 'dropHeavy') +
+                        crtajKap(42, 44, 12.5, 2.9, 'dropHeavy') +
+                        crtajKap(48, 43, 12.5, 2.9, 'dropHeavy') +
+                        crtajMunju(0, 0, 1.04);
+                    break;
+                case 'nevrijeme_grad':
+                    tijelo = crtajOblak('cloudDark', 7, -5, 0.86, 0.95) + crtajOblak('cloudDark', -2, 0, 1.0) +
+                        crtajKap(18, 43, 11, 2.8, 'dropHeavy') +
+                        crtajKap(45, 43, 11, 2.8, 'dropHeavy') +
+                        crtajMunju(-4, 0, 1.0) +
+                        `<circle cx="23" cy="56" r="2.5" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1"/>
+                         <circle cx="38" cy="55" r="2.7" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1"/>
+                         <circle cx="44" cy="58" r="2.3" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1"/>`;
+                    break;
+            }
+
+            return defs + tijelo;
+        }
+
+        function dajNaprednuIkonuSvg(code, jeMrak = false, mm = 0, velicina = 76) {
+            brojacSvgIkona++;
+            const uid = `hero_${brojacSvgIkona}`;
+            const unutrasnjost = dajNaprednuIkonuUnutrasnjost(code, jeMrak, mm, uid);
+            return `<svg class="wx-hero-svg" width="${velicina}" height="${velicina}" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">${unutrasnjost}</svg>`;
+        }
+
+        function proceniOblacnostIzKoda(code) {
+            if (code === 0) return 5;
+            if (code === 1) return 25;
+            if (code === 2) return 55;
+            if (code === 3) return 95;
+            if (code === 45 || code === 48) return 90;
+            if (code >= 51) return 90;
+            return 50;
+        }
+
+        const TEMP_BOJA_TACKE = [
+            { temp: -15, boja: [30, 58, 138] },
+            { temp: 0, boja: [59, 130, 246] },
+            { temp: 10, boja: [34, 197, 94] },
+            { temp: 20, boja: [234, 179, 8] },
+            { temp: 28, boja: [249, 115, 22] },
+            { temp: 35, boja: [239, 68, 68] },
+            { temp: 42, boja: [127, 29, 29] }
+        ];
+
+        function bojaZaTemperaturu(temp) {
+            const t = TEMP_BOJA_TACKE;
+            if (temp <= t[0].temp) return `rgb(${t[0].boja.join(',')})`;
+            for (let i = 0; i < t.length - 1; i++) {
+                if (temp >= t[i].temp && temp <= t[i + 1].temp) {
+                    const frak = (temp - t[i].temp) / (t[i + 1].temp - t[i].temp);
+                    const c = t[i].boja.map((v, idx) => Math.round(v + (t[i + 1].boja[idx] - v) * frak));
+                    return `rgb(${c[0]},${c[1]},${c[2]})`;
+                }
+            }
+            return `rgb(${t[t.length - 1].boja.join(',')})`;
+        }
+
+        const NAZIVI_DANA_BS = ["Nedjelja", "Ponedjeljak", "Utorak", "Srijeda", "Četvrtak", "Petak", "Subota"];
+
+        function glatkaSvgPutanja(tacke) {
+            if (!tacke || tacke.length === 0) return "";
+            if (tacke.length === 1) return `M ${tacke[0].x.toFixed(1)},${tacke[0].y.toFixed(1)}`;
+            let d = `M ${tacke[0].x.toFixed(1)},${tacke[0].y.toFixed(1)}`;
+            for (let i = 0; i < tacke.length - 1; i++) {
+                const p0 = tacke[Math.max(0, i - 1)];
+                const p1 = tacke[i];
+                const p2 = tacke[i + 1];
+                const p3 = tacke[Math.min(tacke.length - 1, i + 2)];
+                const cp1x = p1.x + (p2.x - p0.x) / 6;
+                const cp1y = p1.y + (p2.y - p0.y) / 6;
+                const cp2x = p2.x - (p3.x - p1.x) / 6;
+                const cp2y = p2.y - (p3.y - p1.y) / 6;
+                d += ` C ${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+            }
+            return d;
+        }
+
+        function izgradiDnevniGrafikon(datumPocetni) {
+            const grupa = document.getElementById('dnevni-grafikon-bg');
+            grupa.innerHTML = '';
+            if (!zadnjaSirovaData || !datumPocetni) return;
+
+            const ns = 'http://www.w3.org/2000/svg';
+            const hourly = zadnjaSirovaData.hourly;
+
+            const Y_HEADER_DNO = 22;
+            const Y_TEMP_VRH = 66;
+            const Y_TEMP_BAZA = 122;
+            const Y_VJETAR_DNO = 152;
+            const Y_OBLACI_VRH = 154;
+            const baznaY = 232;
+
+            const jeTamniMod = document.body.classList.contains('dark-mode');
+            const bojaTekstGlavni = jeTamniMod ? '#f1f5f9' : '#1e293b';
+            const bojaTekstSporedni = jeTamniMod ? '#94a3b8' : '#64748b';
+            const bojaLinija = jeTamniMod ? '#334155' : '#cbd5e1';
+            const bojaNocTraka = jeTamniMod ? '#090d16' : '#cbd5e1';
+            const opNocTraka = jeTamniMod ? '0.45' : '0.26';
+
+            const DAN_SIRINA = 320;
+            const BROJ_DANA = 5;
+            const ukupnaSirina = DAN_SIRINA * BROJ_DANA;
+
+            const svgEl = document.getElementById('sun-path-svg');
+            svgEl.setAttribute('viewBox', `0 0 ${ukupnaSirina} 236`);
+            svgEl.style.width = `${ukupnaSirina}px`;
+
+            const horizonEl = document.getElementById('horizon-line-el');
+            if (horizonEl) {
+                horizonEl.setAttribute('x1', '0');
+                horizonEl.setAttribute('y1', baznaY.toFixed(1));
+                horizonEl.setAttribute('x2', ukupnaSirina.toFixed(1));
+                horizonEl.setAttribute('y2', baznaY.toFixed(1));
+            }
+
+            const offsetSekunde = zadnjaSirovaData.offsetSekunde || 0;
+            const stvarnoSada = new Date(Date.now() + offsetSekunde * 1000);
+
+            const pocetakSvih = parsirajApiVrijeme(`${datumPocetni}T00:00`);
+            const krajSvih = parsirajApiVrijeme(`${pomjeriDatumString(datumPocetni, BROJ_DANA - 1)}T23:59`);
+            const ukupnoSvihMs = krajSvih - pocetakSvih;
+
+            const sviUzorci = [];
+            for (let gi = 0; gi < hourly.time.length; gi++) {
+                const t = parsirajApiVrijeme(hourly.time[gi]);
+                if (t >= pocetakSvih && t <= krajSvih) {
+                    const temp = prosjekVrijednosti(hourly, "temperature_2m", gi);
+                    const feels = prosjekVrijednosti(hourly, "apparent_temperature", gi);
+                    const pop = prosjekVrijednosti(hourly, "precipitation_probability", gi);
+                    const oblacnost = prosjekVrijednosti(hourly, "cloud_cover", gi);
+                    const mm = prosjekVrijednosti(hourly, "precipitation", gi);
+                    const vjetar = prosjekVrijednosti(hourly, "wind_speed_10m", gi);
+                    const udari = maksimalniUdariVjetra(hourly, gi);
+                    const smjer = prosjekSmjeraVjetra(hourly, gi);
+                    const pritisak = prosjekVrijednosti(hourly, "pressure_msl", gi);
+                    const code = konsenzusKodVremena(hourly, gi);
+                    if (temp !== null) {
+                        const x = ((t - pocetakSvih) / ukupnoSvihMs) * ukupnaSirina;
+                        sviUzorci.push({
+                            gi, t, x,
+                            iso: hourly.time[gi],
+                            temp,
+                            feels: feels !== null ? feels : temp,
+                            pop: pop !== null ? Math.min(100, Math.max(0, pop)) : 0,
+                            oblacnost: oblacnost !== null ? Math.min(100, Math.max(0, oblacnost)) : proceniOblacnostIzKoda(code),
+                            mm: mm !== null ? Math.max(0, mm) : 0,
+                            vjetar: vjetar !== null ? Math.round(vjetar) : 0,
+                            udari: udari !== null ? Math.round(udari) : 0,
+                            smjer: smjer !== null ? smjer : 0,
+                            pritisak: pritisak !== null ? pritisak : 1015,
+                            code
+                        });
+                    }
+                }
+            }
+            if (sviUzorci.length < 2) return;
+
+            const sveTemp = sviUzorci.map(u => u.temp);
+            const minT = Math.min(...sveTemp);
+            const maxT = Math.max(...sveTemp);
+            const rasponT = Math.max(4, maxT - minT);
+
+            const sviPritisci = sviUzorci.map(u => u.pritisak);
+            const minP = Math.min(...sviPritisci) - 2;
+            const maxP = Math.max(...sviPritisci) + 2;
+            const rasponP = Math.max(6, maxP - minP);
+
+            const yZaTemp = (temp) => {
+                const norm = (temp - minT) / rasponT;
+                return (Y_TEMP_BAZA - 16) - norm * (Y_TEMP_BAZA - 16 - (Y_TEMP_VRH + 6));
+            };
+            const yZaPritisak = (p) => {
+                const norm = (p - minP) / rasponP;
+                return (baznaY - 36) - norm * ((baznaY - 36) - (Y_OBLACI_VRH + 12));
+            };
+
+            // 1. Pozadinske noćne kolone
+            for (let dan = 0; dan < BROJ_DANA; dan++) {
+                const datumD = pomjeriDatumString(datumPocetni, dan);
+                const sunInfoD = globalSunMapa[datumD];
+                const xOffset = dan * DAN_SIRINA;
+                const pocetakDana = parsirajApiVrijeme(`${datumD}T00:00`);
+                const krajDana = parsirajApiVrijeme(`${datumD}T23:59`);
+                const xZaDan = (t) => xOffset + Math.min(1, Math.max(0, (t - pocetakDana) / (krajDana - pocetakDana))) * DAN_SIRINA;
+
+                if (sunInfoD) {
+                    if (sunInfoD.sunrise > pocetakDana) {
+                        const wJutro = Math.max(0, xZaDan(sunInfoD.sunrise) - xOffset);
+                        const r1 = document.createElementNS(ns, 'rect');
+                        r1.setAttribute('x', xOffset.toFixed(1));
+                        r1.setAttribute('y', Y_HEADER_DNO.toFixed(1));
+                        r1.setAttribute('width', wJutro.toFixed(1));
+                        r1.setAttribute('height', (baznaY - Y_HEADER_DNO).toFixed(1));
+                        r1.setAttribute('fill', bojaNocTraka);
+                        r1.setAttribute('opacity', opNocTraka);
+                        grupa.appendChild(r1);
+                    }
+                    if (sunInfoD.sunset < krajDana) {
+                        const xVec = xZaDan(sunInfoD.sunset);
+                        const wVec = Math.max(0, (xOffset + DAN_SIRINA) - xVec);
+                        const r2 = document.createElementNS(ns, 'rect');
+                        r2.setAttribute('x', xVec.toFixed(1));
+                        r2.setAttribute('y', Y_HEADER_DNO.toFixed(1));
+                        r2.setAttribute('width', wVec.toFixed(1));
+                        r2.setAttribute('height', (baznaY - Y_HEADER_DNO).toFixed(1));
+                        r2.setAttribute('fill', bojaNocTraka);
+                        r2.setAttribute('opacity', opNocTraka);
+                        grupa.appendChild(r2);
+                    }
+                }
+            }
+
+            // Traka za vjetar
+            const vjetarTraka = document.createElementNS(ns, 'rect');
+            vjetarTraka.setAttribute('x', '0');
+            vjetarTraka.setAttribute('y', Y_TEMP_BAZA.toFixed(1));
+            vjetarTraka.setAttribute('width', ukupnaSirina.toFixed(1));
+            vjetarTraka.setAttribute('height', (Y_VJETAR_DNO - Y_TEMP_BAZA).toFixed(1));
+            vjetarTraka.setAttribute('fill', jeTamniMod ? '#141e30' : '#ffffff');
+            vjetarTraka.setAttribute('opacity', '0.92');
+            grupa.appendChild(vjetarTraka);
+
+            // 2. Temperaturna ispuna i glatka linija
+            const mapaIso = {};
+            prognozaPodaci.forEach(p => { mapaIso[p.fullIso] = p; });
+            sviUzorci.forEach(u => {
+                u.yTemp = yZaTemp(u.temp);
+                if (mapaIso[u.iso]) {
+                    mapaIso[u.iso].svgX = u.x;
+                    mapaIso[u.iso].svgYTemp = u.yTemp;
+                }
+            });
+            for (let i = 0; i < sviUzorci.length - 1; i++) {
+                const a = sviUzorci[i], b = sviUzorci[i + 1];
+                const prosjecnaTemp = (a.temp + b.temp) / 2;
+                const poly = document.createElementNS(ns, 'polygon');
+                poly.setAttribute('points', `${a.x.toFixed(1)},${Y_TEMP_BAZA.toFixed(1)} ${a.x.toFixed(1)},${a.yTemp.toFixed(1)} ${b.x.toFixed(1)},${b.yTemp.toFixed(1)} ${b.x.toFixed(1)},${Y_TEMP_BAZA.toFixed(1)}`);
+                poly.setAttribute('fill', bojaZaTemperaturu(prosjecnaTemp));
+                poly.setAttribute('opacity', jeTamniMod ? '0.42' : '0.48');
+                grupa.appendChild(poly);
+            }
+
+            const tempPutanja = document.createElementNS(ns, 'path');
+            tempPutanja.setAttribute('d', glatkaSvgPutanja(sviUzorci.map(u => ({ x: u.x, y: u.yTemp }))));
+            tempPutanja.setAttribute('fill', 'none');
+            tempPutanja.setAttribute('stroke', jeTamniMod ? '#fbbf24' : '#84cc16');
+            tempPutanja.setAttribute('stroke-width', '2.2');
+            tempPutanja.setAttribute('opacity', '0.85');
+            grupa.appendChild(tempPutanja);
+
+            // 3. Zona oblaka, pritiska i kiše
+            [168, 184, 200, 216].forEach((gy, idx) => {
+                const gl = document.createElementNS(ns, 'line');
+                gl.setAttribute('x1', '0');
+                gl.setAttribute('y1', gy.toFixed(1));
+                gl.setAttribute('x2', ukupnaSirina.toFixed(1));
+                gl.setAttribute('y2', gy.toFixed(1));
+                gl.setAttribute('stroke', bojaLinija);
+                gl.setAttribute('stroke-width', '0.7');
+                gl.setAttribute('stroke-dasharray', '3,3');
+                gl.setAttribute('opacity', '0.55');
+                grupa.appendChild(gl);
+
+                const visineTekst = ['9km', '5km', '3km', '1km'];
+                const vl = document.createElementNS(ns, 'text');
+                vl.setAttribute('x', '4');
+                vl.setAttribute('y', (gy - 2).toFixed(1));
+                vl.setAttribute('font-size', '7.5');
+                vl.setAttribute('font-weight', '600');
+                vl.setAttribute('fill', bojaTekstSporedni);
+                vl.setAttribute('opacity', '0.75');
+                vl.textContent = visineTekst[idx];
+                grupa.appendChild(vl);
+            });
+
+            const yOblakSredina = 183;
+            const slojOblaka = (prag, faktorDebljine, boja, prozirnost) => {
+                const gornje = [];
+                const donje = [];
+                sviUzorci.forEach(u => {
+                    const aktivan = Math.max(0, u.oblacnost - prag) / (100 - prag);
+                    const poluVisina = aktivan * 23 * faktorDebljine;
+                    gornje.push({ x: u.x, y: yOblakSredina - poluVisina });
+                    donje.unshift({ x: u.x, y: yOblakSredina + poluVisina * 0.85 });
+                });
+                const sveTacke = [...gornje, ...donje];
+                const poly = document.createElementNS(ns, 'polygon');
+                poly.setAttribute('points', sveTacke.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
+                poly.setAttribute('fill', boja);
+                poly.setAttribute('opacity', prozirnost);
+                grupa.appendChild(poly);
+            };
+            slojOblaka(12, 1.0, jeTamniMod ? '#64748b' : '#94a3b8', '0.25');
+            slojOblaka(38, 0.72, jeTamniMod ? '#475569' : '#64748b', '0.35');
+            slojOblaka(65, 0.45, jeTamniMod ? '#334155' : '#475569', '0.50');
+
+            const pritisakTacke = sviUzorci.map(u => ({ x: u.x, y: yZaPritisak(u.pritisak), p: u.pritisak }));
+            const pritisakPutanja = document.createElementNS(ns, 'path');
+            pritisakPutanja.setAttribute('d', glatkaSvgPutanja(pritisakTacke));
+            pritisakPutanja.setAttribute('fill', 'none');
+            pritisakPutanja.setAttribute('stroke', jeTamniMod ? '#93c5fd' : '#64748b');
+            pritisakPutanja.setAttribute('stroke-width', '1.2');
+            pritisakPutanja.setAttribute('opacity', '0.85');
+            grupa.appendChild(pritisakPutanja);
+
+            sviUzorci.forEach((u) => {
+                const imaPadavine = u.mm >= 0.1 || (u.pop >= 55 && u.oblacnost >= 35);
+                u.visinaStuba = 0;
+                if (imaPadavine) {
+                    const efektivniMm = u.mm >= 0.1 ? u.mm : ((u.pop - 50) / 50) * 0.6;
+                    const visinaStuba = Math.min(30, Math.max(4, efektivniMm * 7 + (u.pop / 100) * 6));
+                    u.visinaStuba = visinaStuba;
+                    const snijeg = jeSnijeg(u.code);
+                    const rect = document.createElementNS(ns, 'rect');
+                    rect.setAttribute('x', (u.x - 2.2).toFixed(1));
+                    rect.setAttribute('y', (baznaY - visinaStuba).toFixed(1));
+                    rect.setAttribute('width', '4.4');
+                    rect.setAttribute('height', visinaStuba.toFixed(1));
+                    rect.setAttribute('rx', '1');
+                    rect.setAttribute('fill', snijeg ? '#06b6d4' : '#1d4ed8');
+                    rect.setAttribute('opacity', '0.92');
+                    grupa.appendChild(rect);
+                }
+            });
+
+            let zadnjiMmLabelIdx = -10;
+            sviUzorci.forEach((u, idx) => {
+                if (u.mm >= 0.2 && idx - zadnjiMmLabelIdx >= 4) {
+                    const prethMm = idx > 0 ? sviUzorci[idx - 1].mm : 0;
+                    const sljedMm = idx < sviUzorci.length - 1 ? sviUzorci[idx + 1].mm : 0;
+                    if (u.mm >= prethMm && u.mm >= sljedMm) {
+                        let maxH = u.visinaStuba || 0;
+                        for (let k = Math.max(0, idx - 1); k <= Math.min(sviUzorci.length - 1, idx + 1); k++) {
+                            if ((sviUzorci[k].visinaStuba || 0) > maxH) maxH = sviUzorci[k].visinaStuba;
+                        }
+                        const snijeg = jeSnijeg(u.code);
+                        const mmTxt = document.createElementNS(ns, 'text');
+                        mmTxt.setAttribute('x', u.x.toFixed(1));
+                        mmTxt.setAttribute('y', (baznaY - maxH - 4).toFixed(1));
+                        mmTxt.setAttribute('text-anchor', 'middle');
+                        mmTxt.setAttribute('font-size', '7.5');
+                        mmTxt.setAttribute('font-weight', '800');
+                        mmTxt.setAttribute('fill', snijeg ? '#0891b2' : '#3b82f6');
+                        mmTxt.setAttribute('stroke', jeTamniMod ? '#101827' : '#f8fafc');
+                        mmTxt.setAttribute('stroke-width', '2.5');
+                        mmTxt.setAttribute('paint-order', 'stroke');
+                        mmTxt.textContent = `${u.mm.toFixed(1)}mm`;
+                        grupa.appendChild(mmTxt);
+                        zadnjiMmLabelIdx = idx;
+                    }
+                }
+            });
+
+            [Y_HEADER_DNO, Y_TEMP_BAZA, Y_VJETAR_DNO].forEach(yLin => {
+                const hl = document.createElementNS(ns, 'line');
+                hl.setAttribute('x1', '0');
+                hl.setAttribute('y1', yLin.toFixed(1));
+                hl.setAttribute('x2', ukupnaSirina.toFixed(1));
+                hl.setAttribute('y2', yLin.toFixed(1));
+                hl.setAttribute('stroke', bojaLinija);
+                hl.setAttribute('stroke-width', '1');
+                grupa.appendChild(hl);
+            });
+
+            // 4. Po danima: vertikalni razdjelnici, naziv dana i napredne SVG ikone u 3-satnim kolonama
+            const SATI_KOLONE = [1, 4, 7, 10, 13, 16, 19, 22];
+            for (let dan = 0; dan < BROJ_DANA; dan++) {
+                const datumD = pomjeriDatumString(datumPocetni, dan);
+                const sunInfoD = globalSunMapa[datumD];
+                const xOffset = dan * DAN_SIRINA;
+
+                if (dan > 0) {
+                    const razdjelnik = document.createElementNS(ns, 'line');
+                    razdjelnik.setAttribute('x1', xOffset.toFixed(1));
+                    razdjelnik.setAttribute('y1', '0');
+                    razdjelnik.setAttribute('x2', xOffset.toFixed(1));
+                    razdjelnik.setAttribute('y2', baznaY.toFixed(1));
+                    razdjelnik.setAttribute('stroke', bojaLinija);
+                    razdjelnik.setAttribute('stroke-width', '1.3');
+                    grupa.appendChild(razdjelnik);
+                }
+
+                const [gNum, mNum, dNum] = datumD.split('-').map(Number);
+                const dtObj = new Date(gNum, mNum - 1, dNum);
+                const imeDana = NAZIVI_DANA_BS[dtObj.getDay()];
+                const tekstDana = `${imeDana} ${dNum}`;
+
+                const danLabel = document.createElementNS(ns, 'text');
+                danLabel.setAttribute('x', (xOffset + 10).toFixed(1));
+                danLabel.setAttribute('y', '15');
+                danLabel.setAttribute('text-anchor', 'start');
+                danLabel.setAttribute('font-size', '11');
+                danLabel.setAttribute('font-weight', '800');
+                danLabel.setAttribute('fill', bojaTekstGlavni);
+                danLabel.textContent = tekstDana;
+                grupa.appendChild(danLabel);
+
+                const uzorciDana = sviUzorci.filter(u => u.iso.startsWith(datumD));
+                const maxPopDana = uzorciDana.length ? Math.max(...uzorciDana.map(u => u.pop)) : 0;
+                const bojaTacke = maxPopDana >= 60 ? '#2563eb' : (maxPopDana >= 30 ? '#eab308' : '#16a34a');
+                const dot = document.createElementNS(ns, 'circle');
+                dot.setAttribute('cx', (xOffset + 16 + tekstDana.length * 6.2).toFixed(1));
+                dot.setAttribute('cy', '11');
+                dot.setAttribute('r', '3.5');
+                dot.setAttribute('fill', bojaTacke);
+                grupa.appendChild(dot);
+
+                const podneUzorak = uzorciDana.find(u => u.t.getUTCHours() === 13) || uzorciDana[Math.floor(uzorciDana.length / 2)];
+                if (podneUzorak) {
+                    const pIdx = sviUzorci.indexOf(podneUzorak);
+                    let maxStubOkolo = 0;
+                    for (let k = Math.max(0, pIdx - 2); k <= Math.min(sviUzorci.length - 1, pIdx + 2); k++) {
+                        if ((sviUzorci[k].visinaStuba || 0) > maxStubOkolo) maxStubOkolo = sviUzorci[k].visinaStuba;
+                    }
+                    const yP = Math.min(yZaPritisak(podneUzorak.pritisak) - 5, baznaY - maxStubOkolo - 14);
+                    const pTxt = document.createElementNS(ns, 'text');
+                    pTxt.setAttribute('x', podneUzorak.x.toFixed(1));
+                    pTxt.setAttribute('y', Math.max(Y_OBLACI_VRH + 11, yP).toFixed(1));
+                    pTxt.setAttribute('text-anchor', 'middle');
+                    pTxt.setAttribute('font-size', '8');
+                    pTxt.setAttribute('font-weight', '700');
+                    pTxt.setAttribute('fill', jeTamniMod ? '#93c5fd' : '#475569');
+                    pTxt.setAttribute('stroke', jeTamniMod ? '#101827' : '#f8fafc');
+                    pTxt.setAttribute('stroke-width', '2.5');
+                    pTxt.setAttribute('paint-order', 'stroke');
+                    pTxt.textContent = `${Math.round(podneUzorak.pritisak)}hPa`;
+                    grupa.appendChild(pTxt);
+                }
+
+                SATI_KOLONE.forEach(sat => {
+                    const isoTrazeni = `${datumD}T${String(sat).padStart(2, '0')}:00`;
+                    const u = sviUzorci.find(item => item.iso === isoTrazeni);
+                    if (!u) return;
+
+                    const satTxt = document.createElementNS(ns, 'text');
+                    satTxt.setAttribute('x', u.x.toFixed(1));
+                    satTxt.setAttribute('y', '34');
+                    satTxt.setAttribute('text-anchor', 'middle');
+                    satTxt.setAttribute('font-size', '9.5');
+                    satTxt.setAttribute('font-weight', '700');
+                    satTxt.setAttribute('fill', bojaTekstSporedni);
+                    satTxt.textContent = `${sat}`;
+                    grupa.appendChild(satTxt);
+
+                    const jeMrakSat = sunInfoD ? (u.t < sunInfoD.sunrise || u.t > sunInfoD.sunset) : (sat < 6 || sat >= 20);
+                    brojacSvgIkona++;
+                    const ikonaGrupa = document.createElementNS(ns, 'g');
+                    const velIkone = 26;
+                    const sk = velIkone / 64;
+                    ikonaGrupa.setAttribute('transform', `translate(${(u.x - velIkone / 2).toFixed(1)}, 36) scale(${sk.toFixed(4)})`);
+                    ikonaGrupa.innerHTML = dajNaprednuIkonuUnutrasnjost(u.code, jeMrakSat, u.mm, `g_${dan}_${sat}_${brojacSvgIkona}`);
+                    grupa.appendChild(ikonaGrupa);
+
+                    const tempTxt = document.createElementNS(ns, 'text');
+                    tempTxt.setAttribute('x', u.x.toFixed(1));
+                    tempTxt.setAttribute('y', '106');
+                    tempTxt.setAttribute('text-anchor', 'middle');
+                    tempTxt.setAttribute('font-size', '11');
+                    tempTxt.setAttribute('font-weight', '800');
+                    tempTxt.setAttribute('fill', bojaTekstGlavni);
+                    tempTxt.textContent = `${Math.round(u.temp)}°`;
+                    grupa.appendChild(tempTxt);
+
+                    const feelsTxt = document.createElementNS(ns, 'text');
+                    feelsTxt.setAttribute('x', u.x.toFixed(1));
+                    feelsTxt.setAttribute('y', '118');
+                    feelsTxt.setAttribute('text-anchor', 'middle');
+                    feelsTxt.setAttribute('font-size', '8.2');
+                    feelsTxt.setAttribute('font-weight', '600');
+                    feelsTxt.setAttribute('fill', bojaTekstSporedni);
+                    feelsTxt.textContent = `${Math.round(u.feels)}°`;
+                    grupa.appendChild(feelsTxt);
+
+                    if (u.vjetar >= 12 || u.udari >= 40) {
+                        const vjetarBg = document.createElementNS(ns, 'rect');
+                        vjetarBg.setAttribute('x', (u.x - 16).toFixed(1));
+                        vjetarBg.setAttribute('y', (Y_TEMP_BAZA + 1).toFixed(1));
+                        vjetarBg.setAttribute('width', '32');
+                        vjetarBg.setAttribute('height', (Y_VJETAR_DNO - Y_TEMP_BAZA - 2).toFixed(1));
+                        vjetarBg.setAttribute('fill', u.udari >= 48 ? '#f59e0b' : '#38bdf8');
+                        vjetarBg.setAttribute('opacity', jeTamniMod ? '0.22' : '0.18');
+                        grupa.appendChild(vjetarBg);
+                    }
+
+                    const rot = (u.smjer + 180) % 360;
+                    const strelicaG = document.createElementNS(ns, 'g');
+                    strelicaG.setAttribute('transform', `translate(${(u.x - 9.5).toFixed(1)}, 133) rotate(${rot.toFixed(0)})`);
+                    const strelicaPath = document.createElementNS(ns, 'path');
+                    strelicaPath.setAttribute('d', 'M 0,-4.2 L 3.0,3.5 L 0,1.6 L -3.0,3.5 Z');
+                    strelicaPath.setAttribute('fill', 'none');
+                    strelicaPath.setAttribute('stroke', bojaTekstSporedni);
+                    strelicaPath.setAttribute('stroke-width', '1.2');
+                    strelicaG.appendChild(strelicaPath);
+                    grupa.appendChild(strelicaG);
+
+                    const vjBrzina = document.createElementNS(ns, 'text');
+                    vjBrzina.setAttribute('x', (u.x + 5).toFixed(1));
+                    vjBrzina.setAttribute('y', '136');
+                    vjBrzina.setAttribute('text-anchor', 'middle');
+                    vjBrzina.setAttribute('font-size', '9.5');
+                    vjBrzina.setAttribute('font-weight', '800');
+                    vjBrzina.setAttribute('fill', bojaTekstGlavni);
+                    vjBrzina.textContent = `${u.vjetar}`;
+                    grupa.appendChild(vjBrzina);
+
+                    // NADOGRADNJA: Prikaz stvarnih udara vjetra iz API-ja umjesto matematičke procjene
+                    const vjUdari = document.createElementNS(ns, 'text');
+                    vjUdari.setAttribute('x', u.x.toFixed(1));
+                    vjUdari.setAttribute('y', '148');
+                    vjUdari.setAttribute('text-anchor', 'middle');
+                    vjUdari.setAttribute('font-size', '8');
+                    vjUdari.setAttribute('font-weight', u.udari >= 48 ? '800' : '600');
+                    vjUdari.setAttribute('fill', u.udari >= 65 ? '#ef4444' : (u.udari >= 48 ? '#f59e0b' : bojaTekstSporedni));
+                    vjUdari.textContent = `${Math.max(u.vjetar, u.udari)}`;
+                    grupa.appendChild(vjUdari);
+                });
+            }
+
+            if (stvarnoSada >= pocetakSvih && stvarnoSada <= krajSvih) {
+                const xSada = ((stvarnoSada - pocetakSvih) / ukupnoSvihMs) * ukupnaSirina;
+                const sadaLinija = document.createElementNS(ns, 'line');
+                sadaLinija.setAttribute('x1', xSada.toFixed(1));
+                sadaLinija.setAttribute('y1', '0');
+                sadaLinija.setAttribute('x2', xSada.toFixed(1));
+                sadaLinija.setAttribute('y2', baznaY.toFixed(1));
+                sadaLinija.setAttribute('stroke', '#ef4444');
+                sadaLinija.setAttribute('stroke-width', '1.5');
+                sadaLinija.setAttribute('stroke-dasharray', '4,3');
+                sadaLinija.setAttribute('opacity', '0.85');
+                grupa.appendChild(sadaLinija);
+            }
+
+            zadnjaTemaGrafikona = jeTamniMod;
+            azurirajIndikatorSataNaGrafikonu(izabraniIndex);
+        }
+
+        let zadnjiMeteoblueDataUrl = "";
+
+        function nacrtajCanvasVremenskuIkonu(ctx, cx, cy, code, jeMrak, mm = 0) {
+            const v = odrediVarijantuIkone(code, jeMrak, mm);
+            ctx.save();
+            ctx.translate(cx, cy);
+
+            const sunce = (x, y, r) => {
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 1.8;
+                for (let a = 0; a < 360; a += 45) {
+                    const rad = a * Math.PI / 180;
+                    ctx.beginPath();
+                    ctx.moveTo(x + Math.cos(rad) * (r + 1.8), y + Math.sin(rad) * (r + 1.8));
+                    ctx.lineTo(x + Math.cos(rad) * (r + 4.2), y + Math.sin(rad) * (r + 4.2));
+                    ctx.stroke();
+                }
+                const g = ctx.createRadialGradient(x - r * 0.25, y - r * 0.25, 1, x, y, r);
+                g.addColorStop(0, '#fef08a');
+                g.addColorStop(0.6, '#facc15');
+                g.addColorStop(1, '#ea580c');
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fill();
+            };
+
+            const mjesec = (x, y, r) => {
+                ctx.fillStyle = '#eab308';
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0.25 * Math.PI, 1.45 * Math.PI, false);
+                ctx.arc(x + r * 0.45, y - r * 0.3, r * 0.82, 1.35 * Math.PI, 0.35 * Math.PI, true);
+                ctx.closePath();
+                ctx.fill();
+            };
+
+            const oblak = (ox, oy, sk, bojaTop, bojaBot) => {
+                ctx.save();
+                ctx.translate(ox, oy);
+                ctx.scale(sk, sk);
+                const g = ctx.createLinearGradient(0, -8, 0, 7);
+                g.addColorStop(0, bojaTop);
+                g.addColorStop(1, bojaBot);
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(-5, 1, 5.2, Math.PI * 0.5, Math.PI * 1.5);
+                ctx.arc(-1, -3.5, 6.2, Math.PI * 1.0, Math.PI * 1.85);
+                ctx.arc(5, -1, 5.5, Math.PI * 1.3, Math.PI * 0.45);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            };
+
+            const kapi = (broj, duzina, boja) => {
+                ctx.strokeStyle = boja;
+                ctx.lineWidth = broj >= 4 ? 1.9 : 1.7;
+                ctx.lineCap = 'round';
+                const startX = -((broj - 1) * 3.8) / 2;
+                for (let i = 0; i < broj; i++) {
+                    const kx = startX + i * 3.8;
+                    const ky = 5.5 + (i % 2) * 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(kx, ky);
+                    ctx.lineTo(kx - duzina * 0.32, ky + duzina);
+                    ctx.stroke();
+                }
+            };
+
+            const pahulje = (broj) => {
+                ctx.strokeStyle = '#0284c7';
+                ctx.lineWidth = 1.4;
+                const startX = -((broj - 1) * 5) / 2;
+                for (let i = 0; i < broj; i++) {
+                    const px = startX + i * 5;
+                    const py = 8 + (i % 2) * 1.5;
+                    for (let a = 0; a < 180; a += 60) {
+                        const rad = a * Math.PI / 180;
+                        ctx.beginPath();
+                        ctx.moveTo(px - Math.cos(rad) * 2.4, py - Math.sin(rad) * 2.4);
+                        ctx.lineTo(px + Math.cos(rad) * 2.4, py + Math.sin(rad) * 2.4);
+                        ctx.stroke();
+                    }
+                }
+            };
+
+            const munja = () => {
+                ctx.fillStyle = '#f59e0b';
+                ctx.beginPath();
+                ctx.moveTo(0, 2);
+                ctx.lineTo(-4, 8.5);
+                ctx.lineTo(-0.5, 8.5);
+                ctx.lineTo(-2.5, 14.5);
+                ctx.lineTo(4.5, 7);
+                ctx.lineTo(0.8, 7);
+                ctx.lineTo(2.5, 2);
+                ctx.closePath();
+                ctx.fill();
+            };
+
+            if (v === 'vedro_dan') {
+                sunce(0, 0, 6.8);
+            } else if (v === 'vedro_noc') {
+                mjesec(0, 0, 7.2);
+            } else if (v === 'malo_oblacno_dan' || v === 'umjereno_oblacno_dan') {
+                sunce(-4, -3, 5.2);
+                oblak(2, 2, 0.95, '#ffffff', '#94a3b8');
+            } else if (v === 'malo_oblacno_noc' || v === 'umjereno_oblacno_noc') {
+                mjesec(-4, -3, 5.5);
+                oblak(2, 2, 0.95, '#f1f5f9', '#64748b');
+            } else if (v === 'oblacno') {
+                oblak(3, -1, 0.82, '#cbd5e1', '#64748b');
+                oblak(-1, 2, 0.98, '#f8fafc', '#94a3b8');
+            } else if (v === 'magla' || v === 'ledena_magla') {
+                oblak(0, -1, 0.9, '#e2e8f0', '#94a3b8');
+                ctx.strokeStyle = v === 'ledena_magla' ? '#06b6d4' : '#64748b';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(-8, 6.5); ctx.lineTo(8, 6.5);
+                ctx.moveTo(-6, 10); ctx.lineTo(6, 10);
+                ctx.stroke();
+            } else if (v === 'rosulja_slaba' || v === 'kisa_slaba' || v.startsWith('pljusak_slab')) {
+                if (v.includes('dan')) sunce(-4, -4, 4.5);
+                oblak(0, -1, 0.95, '#f1f5f9', '#64748b');
+                kapi(2, 4.8, '#3b82f6');
+            } else if (v === 'rosulja_srednja' || v === 'rosulja_jaka' || v === 'kisa_srednja' || v.startsWith('pljusak_srednji')) {
+                if (v.includes('dan')) sunce(-4, -4, 4.5);
+                oblak(0, -1, 0.98, '#cbd5e1', '#475569');
+                kapi(3, 6.2, '#2563eb');
+            } else if (v === 'kisa_jaka' || v.startsWith('pljusak_jak')) {
+                oblak(2, -2, 0.82, '#94a3b8', '#334155');
+                oblak(-1, 0, 0.98, '#64748b', '#1e293b');
+                kapi(4, 7.8, '#1d4ed8');
+            } else if (v.startsWith('ledena_kisa')) {
+                oblak(0, -1, 0.98, '#cbd5e1', '#475569');
+                kapi(2, 6.0, '#2563eb');
+                pahulje(1);
+            } else if (v === 'snijeg_slab') {
+                oblak(0, -1, 0.95, '#f1f5f9', '#94a3b8');
+                pahulje(2);
+            } else if (v === 'snijeg_srednji') {
+                oblak(0, -1, 0.98, '#cbd5e1', '#64748b');
+                pahulje(3);
+            } else if (v === 'snijeg_jak') {
+                oblak(2, -2, 0.82, '#94a3b8', '#475569');
+                oblak(-1, 0, 0.98, '#94a3b8', '#334155');
+                pahulje(3);
+            } else {
+                oblak(2, -2, 0.82, '#64748b', '#1e293b');
+                oblak(-1, 0, 1.0, '#475569', '#0f172a');
+                kapi(2, 6.5, '#1d4ed8');
+                munja();
+            }
+
+            ctx.restore();
+        }
+
+        function generisiMeteoblueCanvas() {
+            if (!zadnjaSirovaData || !prognozaPodaci || prognozaPodaci.length === 0) return null;
+
+            const hourly = zadnjaSirovaData.hourly;
+            const datumPocetni = prognozaPodaci[0].datum;
+            const BROJ_DANA = 5;
+
+            const canvas = document.createElement('canvas');
+            const W = 1560;
+            const H = 960;
+            canvas.width = W;
+            canvas.height = H;
+            const ctx = canvas.getContext('2d');
+
+            const crtajTekstSaOkvirom = (tekst, x, y, bojaTeksta, bojaOkvira = 'rgba(255, 255, 255, 0.96)', debljina = 4.5) => {
+                ctx.save();
+                ctx.lineJoin = 'round';
+                ctx.miterLimit = 2;
+                ctx.strokeStyle = bojaOkvira;
+                ctx.lineWidth = debljina;
+                ctx.strokeText(tekst, x, y);
+                ctx.fillStyle = bojaTeksta;
+                ctx.fillText(tekst, x, y);
+                ctx.restore();
+            };
+
+            const crtajPiluluOznaku = (tekst, cx, cy, bgBoja, txtBoja = '#ffffff', fontStr = 'bold 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif') => {
+                ctx.save();
+                ctx.font = fontStr;
+                const wTxt = ctx.measureText(tekst).width;
+                const pw = Math.max(30, wTxt + 12);
+                const ph = 19;
+                const px = cx - pw / 2;
+                const py = cy - ph / 2;
+                ctx.fillStyle = bgBoja;
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.roundRect(px, py, pw, ph, 9);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = txtBoja;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(tekst, cx, cy + 0.5);
+                ctx.restore();
+            };
+
+            const jacaBojaZaTemperaturu = (temp) => {
+                const tacke = [
+                    { temp: -15, boja: [15, 23, 142] },
+                    { temp: 0,   boja: [29, 78, 216] },
+                    { temp: 8,   boja: [5, 150, 105] },
+                    { temp: 16,  boja: [234, 179, 8] },
+                    { temp: 24,  boja: [234, 88, 12] },
+                    { temp: 32,  boja: [220, 38, 38] },
+                    { temp: 40,  boja: [127, 29, 29] }
+                ];
+                if (temp <= tacke[0].temp) return `rgb(${tacke[0].boja.join(',')})`;
+                for (let i = 0; i < tacke.length - 1; i++) {
+                    if (temp >= tacke[i].temp && temp <= tacke[i + 1].temp) {
+                        const frak = (temp - tacke[i].temp) / (tacke[i + 1].temp - tacke[i].temp);
+                        const c = tacke[i].boja.map((v, idx) => Math.round(v + (tacke[i + 1].boja[idx] - v) * frak));
+                        return `rgb(${c[0]},${c[1]},${c[2]})`;
+                    }
+                }
+                return `rgb(${tacke[tacke.length - 1].boja.join(',')})`;
+            };
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(0, 0, W, H);
+
+            const selectEl = document.getElementById('city-select');
+            const imeGrada = selectEl && selectEl.options[selectEl.selectedIndex]
+                ? selectEl.options[selectEl.selectedIndex].text.replace('📍 ', '')
+                : 'BiH';
+            const mapaImenaModela = {
+                'prosjek': 'Ansambl Prosjek (ICON + ECMWF + ALADIN)',
+                'icon_seamless': 'DWD ICON (Njemačka)',
+                'ecmwf_ifs025': 'ECMWF IFS (Evropski centar)',
+                'chmi_aladin_seamless': 'CHMI ALADIN (Centralna Evropa)'
+            };
+            const nazivModela = mapaImenaModela[odabraniModel] || odabraniModel;
+
+            const hdrGrad = ctx.createLinearGradient(0, 0, W, 0);
+            hdrGrad.addColorStop(0, '#0f172a');
+            hdrGrad.addColorStop(0.5, '#1e3a8a');
+            hdrGrad.addColorStop(1, '#0f172a');
+            ctx.fillStyle = hdrGrad;
+            ctx.fillRect(0, 0, W, 58);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 25px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(`Prognoza za 5 dana — ${imeGrada}`, 24, 38);
+
+            ctx.fillStyle = '#facc15';
+            ctx.font = 'bold 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText(`Izvor: ${nazivModela}  |  Vrijeme BiH`, W - 24, 37);
+
+            const L = 96;
+            const R = W - 82;
+            const plotW = R - L;
+            const danW = plotW / BROJ_DANA;
+
+            const HDR_TOP = 66, HDR_BOT = 114;
+            const P1_TOP = 146, P1_BOT = 404;
+            const P2_TOP = 444, P2_BOT = 686;
+            const P3_TOP = 726, P3_BOT = 892;
+
+            const pocetakSvih = parsirajApiVrijeme(`${datumPocetni}T00:00`);
+            const krajSvih = parsirajApiVrijeme(`${pomjeriDatumString(datumPocetni, BROJ_DANA - 1)}T23:59`);
+            const ukupnoMs = krajSvih - pocetakSvih;
+
+            const uzorci = [];
+            for (let gi = 0; gi < hourly.time.length; gi++) {
+                const t = parsirajApiVrijeme(hourly.time[gi]);
+                if (t >= pocetakSvih && t <= krajSvih) {
+                    const temp = prosjekVrijednosti(hourly, "temperature_2m", gi);
+                    const feels = prosjekVrijednosti(hourly, "apparent_temperature", gi);
+                    const pop = prosjekVrijednosti(hourly, "precipitation_probability", gi);
+                    const oblacnost = prosjekVrijednosti(hourly, "cloud_cover", gi);
+                    const mm = prosjekVrijednosti(hourly, "precipitation", gi);
+                    const vjetar = prosjekVrijednosti(hourly, "wind_speed_10m", gi);
+                    const udari = maksimalniUdariVjetra(hourly, gi);
+                    const smjer = prosjekSmjeraVjetra(hourly, gi);
+                    const pritisak = prosjekVrijednosti(hourly, "pressure_msl", gi);
+                    const code = konsenzusKodVremena(hourly, gi);
+                    if (temp !== null) {
+                        const x = L + ((t - pocetakSvih) / ukupnoMs) * plotW;
+                        uzorci.push({
+                            t, x,
+                            iso: hourly.time[gi],
+                            temp,
+                            feels: feels !== null ? feels : temp,
+                            pop: pop !== null ? Math.min(100, Math.max(0, pop)) : 0,
+                            oblacnost: oblacnost !== null ? Math.min(100, Math.max(0, oblacnost)) : proceniOblacnostIzKoda(code),
+                            mm: mm !== null ? Math.max(0, mm) : 0,
+                            vjetar: vjetar !== null ? vjetar : 0,
+                            udari: udari !== null ? udari : 0,
+                            smjer: smjer !== null ? smjer : 0,
+                            pritisak: pritisak !== null ? pritisak : 1015,
+                            code
+                        });
+                    }
+                }
+            }
+            if (uzorci.length < 2) return canvas;
+
+            [[P1_TOP, P1_BOT], [P2_TOP, P2_BOT], [P3_TOP, P3_BOT]].forEach(([yT, yB]) => {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(L, yT, plotW, yB - yT);
+            });
+
+            for (let d = 0; d < BROJ_DANA; d++) {
+                const datumD = pomjeriDatumString(datumPocetni, d);
+                const sunInfoD = globalSunMapa[datumD];
+                const xDanStart = L + d * danW;
+                const pocetakD = parsirajApiVrijeme(`${datumD}T00:00`);
+                const krajD = parsirajApiVrijeme(`${datumD}T23:59`);
+                const xU = (t) => xDanStart + Math.min(1, Math.max(0, (t - pocetakD) / (krajD - pocetakD))) * danW;
+
+                ctx.fillStyle = d % 2 === 0 ? '#1e3a8a' : '#172554';
+                ctx.fillRect(xDanStart, HDR_TOP, danW, 26);
+                ctx.fillStyle = d % 2 === 0 ? '#dbeafe' : '#bfdbfe';
+                ctx.fillRect(xDanStart, HDR_TOP + 26, danW, HDR_BOT - (HDR_TOP + 26));
+
+                const [gN, mN, dN] = datumD.split('-').map(Number);
+                const dtObj = new Date(gN, mN - 1, dN);
+                const nazivDana = `${NAZIVI_DANA_BS[dtObj.getDay()]}, ${String(dN).padStart(2, '0')}.${String(mN).padStart(2, '0')}.`;
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(nazivDana, xDanStart + danW / 2, HDR_TOP + 18);
+
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                [3, 6, 9, 12, 15, 18, 21].forEach(h => {
+                    const xH = xDanStart + (h / 24) * danW;
+                    ctx.fillText(`${String(h).padStart(2, '0')}h`, xH, HDR_TOP + 42);
+                });
+
+                [[P1_TOP, P1_BOT], [P2_TOP, P2_BOT], [P3_TOP, P3_BOT]].forEach(([yT, yB]) => {
+                    if (sunInfoD) {
+                        ctx.fillStyle = 'rgba(30, 41, 59, 0.13)';
+                        if (sunInfoD.sunrise > pocetakD) {
+                            const wJ = Math.max(0, xU(sunInfoD.sunrise) - xDanStart);
+                            ctx.fillRect(xDanStart, yT, wJ, yB - yT);
+                        }
+                        if (sunInfoD.sunset < krajD) {
+                            const xV = xU(sunInfoD.sunset);
+                            ctx.fillRect(xV, yT, (xDanStart + danW) - xV, yB - yT);
+                        }
+                    }
+                });
+
+                if (sunInfoD) {
+                    const xSr = Math.max(xDanStart, xU(sunInfoD.sunrise));
+                    const xSs = Math.min(xDanStart + danW, xU(sunInfoD.sunset));
+                    ctx.fillStyle = '#f59e0b';
+                    ctx.fillRect(xSr, P1_BOT - 6, Math.max(0, xSs - xSr), 6);
+                }
+            }
+
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1.8;
+            ctx.strokeRect(L, HDR_TOP, plotW, HDR_BOT - HDR_TOP);
+            for (let d = 1; d < BROJ_DANA; d++) {
+                const xD = L + d * danW;
+                ctx.beginPath();
+                ctx.moveTo(xD, HDR_TOP);
+                ctx.lineTo(xD, HDR_BOT);
+                ctx.stroke();
+            }
+
+            // PANEL 1: TEMPERATURA & VREMENSKE PRILIKE
+            const sveT = uzorci.map(u => Math.min(u.temp, u.feels)).concat(uzorci.map(u => Math.max(u.temp, u.feels)));
+            const tMin = Math.floor((Math.min(...sveT) - 2) / 5) * 5;
+            const tMax = Math.ceil((Math.max(...sveT) + 3) / 5) * 5;
+            const tRaspon = Math.max(10, tMax - tMin);
+            const yTempP1 = (v) => (P1_BOT - 30) - ((v - tMin) / tRaspon) * ((P1_BOT - 30) - (P1_TOP + 64));
+
+            ctx.fillStyle = '#dc2626';
+            ctx.fillRect(L, P1_TOP - 23, 6, 16);
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('TEMPERATURA (°C) & VREMENSKE PRILIKE', L + 12, P1_TOP - 10);
+
+            const korakT = tRaspon > 25 ? 5 : 2;
+            for (let tv = tMin; tv <= tMax; tv += korakT) {
+                const yG = yTempP1(tv);
+                if (yG < P1_TOP + 46 || yG > P1_BOT - 10) continue;
+                ctx.strokeStyle = tv === 0 ? '#1d4ed8' : '#cbd5e1';
+                ctx.lineWidth = tv === 0 ? 2 : 1.1;
+                ctx.beginPath();
+                ctx.moveTo(L, yG);
+                ctx.lineTo(R, yG);
+                ctx.stroke();
+
+                ctx.fillStyle = tv === 0 ? '#1d4ed8' : '#0f172a';
+                ctx.font = 'bold 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillText(`${tv}°C`, L - 8, yG + 4);
+                ctx.textAlign = 'left';
+                ctx.fillText(`${tv}°C`, R + 8, yG + 4);
+            }
+
+            for (let i = 0; i < uzorci.length - 1; i++) {
+                const a = uzorci[i], b = uzorci[i + 1];
+                const yA = yTempP1(a.temp), yB = yTempP1(b.temp);
+                ctx.fillStyle = jacaBojaZaTemperaturu((a.temp + b.temp) / 2);
+                ctx.globalAlpha = 0.68;
+                ctx.beginPath();
+                ctx.moveTo(a.x, P1_BOT - 6);
+                ctx.lineTo(a.x, yA);
+                ctx.lineTo(b.x, yB);
+                ctx.lineTo(b.x, P1_BOT - 6);
+                ctx.closePath();
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1.0;
+
+            ctx.strokeStyle = '#312e81';
+            ctx.lineWidth = 2.4;
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath();
+            uzorci.forEach((u, i) => {
+                const yF = yTempP1(u.feels);
+                if (i === 0) ctx.moveTo(u.x, yF);
+                else ctx.lineTo(u.x, yF);
+            });
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 6.5;
+            ctx.beginPath();
+            uzorci.forEach((u, i) => {
+                const yT = yTempP1(u.temp);
+                if (i === 0) ctx.moveTo(u.x, yT);
+                else ctx.lineTo(u.x, yT);
+            });
+            ctx.stroke();
+
+            ctx.strokeStyle = '#dc2626';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            uzorci.forEach((u, i) => {
+                const yT = yTempP1(u.temp);
+                if (i === 0) ctx.moveTo(u.x, yT);
+                else ctx.lineTo(u.x, yT);
+            });
+            ctx.stroke();
+
+            ctx.fillStyle = 'rgba(241, 245, 249, 0.9)';
+            ctx.fillRect(L, P1_TOP, plotW, 38);
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(L, P1_TOP + 38);
+            ctx.lineTo(R, P1_TOP + 38);
+            ctx.stroke();
+
+            for (let d = 0; d < BROJ_DANA; d++) {
+                const datumD = pomjeriDatumString(datumPocetni, d);
+                const sunInfoD = globalSunMapa[datumD];
+                const uzorciD = uzorci.filter(u => u.iso.startsWith(datumD));
+                if (!uzorciD.length) continue;
+
+                const xDanStart = L + d * danW;
+                const xDanEnd = xDanStart + danW;
+
+                [1, 4, 7, 10, 13, 16, 19, 22].forEach(sat => {
+                    const u = uzorciD.find(item => item.t.getUTCHours() === sat);
+                    if (!u) return;
+                    const jeMrak = sunInfoD ? (u.t < sunInfoD.sunrise || u.t > sunInfoD.sunset) : (sat < 6 || sat >= 20);
+                    nacrtajCanvasVremenskuIkonu(ctx, u.x, P1_TOP + 18, u.code, jeMrak, u.mm);
+                });
+
+                let minU = uzorciD[0], maxU = uzorciD[0];
+                uzorciD.forEach(u => {
+                    if (u.temp < minU.temp) minU = u;
+                    if (u.temp > maxU.temp) maxU = u;
+                });
+
+                const xMinLbl = Math.min(xDanEnd - 22, Math.max(xDanStart + 22, minU.x));
+                const dnoKriveMin = Math.max(yTempP1(minU.temp), yTempP1(minU.feels));
+                const yMinLbl = Math.min(P1_BOT - 17, dnoKriveMin + 15);
+                crtajPiluluOznaku(`${Math.round(minU.temp)}°`, xMinLbl, yMinLbl, '#1d4ed8', '#ffffff');
+
+                const xMaxLbl = Math.min(xDanEnd - 22, Math.max(xDanStart + 22, maxU.x));
+                const vrhKriveMax = Math.min(yTempP1(maxU.temp), yTempP1(maxU.feels));
+                const yMaxLbl = Math.max(P1_TOP + 52, vrhKriveMax - 14);
+                crtajPiluluOznaku(`${Math.round(maxU.temp)}°`, xMaxLbl, yMaxLbl, '#dc2626', '#ffffff');
+            }
+
+            // PANEL 2: OBLACI PO VISINI & PADAVINE
+            ctx.fillStyle = '#1d4ed8';
+            ctx.fillRect(L, P2_TOP - 23, 6, 16);
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('OBLACI PO VISINI (%) & PADAVINE (mm/h i šansa %)', L + 12, P2_TOP - 10);
+
+            [0.25, 0.5, 0.75].forEach(frak => {
+                const yG = P2_TOP + frak * (P2_BOT - P2_TOP);
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.moveTo(L, yG);
+                ctx.lineTo(R, yG);
+                ctx.stroke();
+            });
+
+            ctx.fillStyle = '#334155';
+            ctx.font = 'bold 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText('Oblaci 100%', L - 8, P2_TOP + 16);
+            ctx.fillText('Oblaci 50%', L - 8, P2_TOP + (P2_BOT - P2_TOP) * 0.35);
+            ctx.fillStyle = '#1d4ed8';
+            ctx.fillText('10 mm', L - 8, P2_BOT - 80);
+            ctx.fillText('5 mm', L - 8, P2_BOT - 40);
+            ctx.fillText('0 mm', L - 8, P2_BOT - 4);
+
+            const oblakMaxDubina = (P2_BOT - P2_TOP) * 0.60;
+            [
+                { faktor: 1.0, boja: 'rgba(100, 116, 139, 0.62)' },
+                { faktor: 0.72, boja: 'rgba(71, 85, 105, 0.72)' },
+                { faktor: 0.44, boja: 'rgba(30, 41, 59, 0.85)' }
+            ].forEach(sloj => {
+                ctx.fillStyle = sloj.boja;
+                ctx.beginPath();
+                ctx.moveTo(uzorci[0].x, P2_TOP);
+                uzorci.forEach(u => {
+                    const dubina = (u.oblacnost / 100) * oblakMaxDubina * sloj.faktor;
+                    ctx.lineTo(u.x, P2_TOP + dubina);
+                });
+                ctx.lineTo(uzorci[uzorci.length - 1].x, P2_TOP);
+                ctx.closePath();
+                ctx.fill();
+            });
+
+            ctx.fillStyle = 'rgba(14, 165, 233, 0.36)';
+            ctx.beginPath();
+            ctx.moveTo(uzorci[0].x, P2_BOT);
+            uzorci.forEach(u => {
+                const hPop = (u.pop / 100) * ((P2_BOT - P2_TOP) * 0.45);
+                ctx.lineTo(u.x, P2_BOT - hPop);
+            });
+            ctx.lineTo(uzorci[uzorci.length - 1].x, P2_BOT);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = '#0284c7';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            uzorci.forEach((u, i) => {
+                const yPop = P2_BOT - (u.pop / 100) * ((P2_BOT - P2_TOP) * 0.45);
+                if (i === 0) ctx.moveTo(u.x, yPop);
+                else ctx.lineTo(u.x, yPop);
+            });
+            ctx.stroke();
+
+            const korakX = plotW / Math.max(1, uzorci.length);
+            uzorci.forEach((u) => {
+                u.hBar = 0;
+                if (u.mm >= 0.1 || (u.pop >= 60 && u.oblacnost >= 35)) {
+                    const mmVrijednost = u.mm >= 0.1 ? u.mm : 0.25;
+                    const hBar = Math.min(P2_BOT - P2_TOP - 28, Math.max(6, mmVrijednost * 8));
+                    u.hBar = hBar;
+                    const snijeg = jeSnijeg(u.code);
+                    ctx.fillStyle = snijeg ? '#0891b2' : '#1d4ed8';
+                    const bx = u.x - korakX * 0.40;
+                    const bw = Math.max(5, korakX * 0.80);
+                    ctx.fillRect(bx, P2_BOT - hBar, bw, hBar);
+                    ctx.strokeStyle = snijeg ? '#155e75' : '#1e3a8a';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(bx, P2_BOT - hBar, bw, hBar);
+                }
+            });
+
+            ctx.font = 'bold 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.textAlign = 'center';
+            let zadnjiMmIdx = -10;
+            uzorci.forEach((u, idx) => {
+                if (u.mm >= 0.4 && idx - zadnjiMmIdx >= 3) {
+                    const prethMm = idx > 0 ? uzorci[idx - 1].mm : 0;
+                    const sljedMm = idx < uzorci.length - 1 ? uzorci[idx + 1].mm : 0;
+                    if (u.mm >= prethMm && u.mm >= sljedMm) {
+                        let maxOkolniBar = u.hBar || 0;
+                        for (let k = Math.max(0, idx - 1); k <= Math.min(uzorci.length - 1, idx + 1); k++) {
+                            if ((uzorci[k].hBar || 0) > maxOkolniBar) maxOkolniBar = uzorci[k].hBar;
+                        }
+                        const danIdx = Math.min(BROJ_DANA - 1, Math.max(0, Math.floor((u.x - L) / danW)));
+                        const xDanStart = L + danIdx * danW;
+                        const xMm = Math.min(xDanStart + danW - 14, Math.max(xDanStart + 14, u.x));
+                        crtajTekstSaOkvirom(`${u.mm.toFixed(1)}`, xMm, P2_BOT - maxOkolniBar - 6, '#1e3a8a', 'rgba(255, 255, 255, 0.96)', 4);
+                        zadnjiMmIdx = idx;
+                    }
+                }
+            });
+
+            // PANEL 3: VJETAR & PRITISAK
+            ctx.fillStyle = '#0d9488';
+            ctx.fillRect(L, P3_TOP - 23, 6, 16);
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('VJETAR (km/h, udari i smjer) & PRITISAK (hPa)', L + 12, P3_TOP - 10);
+
+            const maxVj = Math.max(30, Math.ceil(Math.max(...uzorci.map(u => Math.max(u.vjetar, u.udari))) / 10) * 10);
+            const minPr = Math.floor(Math.min(...uzorci.map(u => u.pritisak)) - 2);
+            const maxPr = Math.ceil(Math.max(...uzorci.map(u => u.pritisak)) + 2);
+            const rasponPr = Math.max(8, maxPr - minPr);
+
+            const yVjP3 = (v) => (P3_BOT - 6) - (v / maxVj) * ((P3_BOT - 6) - (P3_TOP + 34));
+            const yPrP3 = (p) => (P3_BOT - 10) - ((p - minPr) / rasponPr) * ((P3_BOT - 10) - (P3_TOP + 34));
+
+            [0, 0.5, 1].forEach(frak => {
+                const yG = (P3_BOT - 6) - frak * ((P3_BOT - 6) - (P3_TOP + 34));
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.moveTo(L, yG);
+                ctx.lineTo(R, yG);
+                ctx.stroke();
+
+                const vVal = Math.round(frak * maxVj);
+                ctx.fillStyle = '#0f766e';
+                ctx.font = 'bold 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillText(`${vVal} km/h`, L - 8, yG + 4);
+
+                const pVal = Math.round(minPr + frak * rasponPr);
+                ctx.fillStyle = '#6d28d9';
+                ctx.textAlign = 'left';
+                ctx.fillText(`${pVal} hPa`, R + 8, yG + 4);
+            });
+
+            ctx.fillStyle = 'rgba(13, 148, 136, 0.45)';
+            ctx.beginPath();
+            ctx.moveTo(uzorci[0].x, P3_BOT);
+            uzorci.forEach(u => ctx.lineTo(u.x, yVjP3(u.vjetar)));
+            ctx.lineTo(uzorci[uzorci.length - 1].x, P3_BOT);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = '#0f766e';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            uzorci.forEach((u, i) => {
+                if (i === 0) ctx.moveTo(u.x, yVjP3(u.vjetar));
+                else ctx.lineTo(u.x, yVjP3(u.vjetar));
+            });
+            ctx.stroke();
+
+            // NADOGRADNJA: Narandžasta isprekidana kriva za udare vjetra na 5-dnevnoj slici
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            uzorci.forEach((u, i) => {
+                const yUd = yVjP3(Math.max(u.vjetar, u.udari));
+                if (i === 0) ctx.moveTo(u.x, yUd);
+                else ctx.lineTo(u.x, yUd);
+            });
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            uzorci.forEach((u, i) => {
+                if (i === 0) ctx.moveTo(u.x, yPrP3(u.pritisak));
+                else ctx.lineTo(u.x, yPrP3(u.pritisak));
+            });
+            ctx.stroke();
+
+            ctx.strokeStyle = '#7c3aed';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            uzorci.forEach((u, i) => {
+                if (i === 0) ctx.moveTo(u.x, yPrP3(u.pritisak));
+                else ctx.lineTo(u.x, yPrP3(u.pritisak));
+            });
+            ctx.stroke();
+
+            ctx.fillStyle = 'rgba(241, 245, 249, 0.9)';
+            ctx.fillRect(L, P3_TOP, plotW, 28);
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(L, P3_TOP + 28);
+            ctx.lineTo(R, P3_TOP + 28);
+            ctx.stroke();
+
+            for (let d = 0; d < BROJ_DANA; d++) {
+                const datumD = pomjeriDatumString(datumPocetni, d);
+                const uzorciD = uzorci.filter(u => u.iso.startsWith(datumD));
+                [1, 4, 7, 10, 13, 16, 19, 22].forEach(sat => {
+                    const u = uzorciD.find(item => item.t.getUTCHours() === sat);
+                    if (!u) return;
+                    const rad = ((u.smjer + 180) % 360) * Math.PI / 180;
+                    ctx.save();
+                    ctx.translate(u.x, P3_TOP + 14);
+                    ctx.rotate(rad);
+                    ctx.fillStyle = '#0f172a';
+                    ctx.beginPath();
+                    ctx.moveTo(0, -7);
+                    ctx.lineTo(4.5, 5.5);
+                    ctx.lineTo(0, 2.8);
+                    ctx.lineTo(-4.5, 5.5);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.restore();
+                });
+            }
+
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1.8;
+            [[P1_TOP, P1_BOT], [P2_TOP, P2_BOT], [P3_TOP, P3_BOT]].forEach(([yT, yB]) => {
+                ctx.strokeRect(L, yT, plotW, yB - yT);
+                for (let d = 1; d < BROJ_DANA; d++) {
+                    const xD = L + d * danW;
+                    ctx.beginPath();
+                    ctx.moveTo(xD, yT);
+                    ctx.lineTo(xD, yB);
+                    ctx.stroke();
+                }
+            });
+
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('Legenda: Crvena = Temperatura (°C) | Indigo isprekidana = Osjećaj | Sivo = Oblaci (%) | Plavi stubići = Padavine (mm) | Tirkizno = Vjetar | Narandžasta isprekidana = Udari vjetra | Ljubičasta = Pritisak', L, H - 22);
+
+            return canvas;
+        }
+
+        function otvoriMeteoblueSliku() {
+            const canvas = generisiMeteoblueCanvas();
+            if (!canvas) return;
+            zadnjiMeteoblueDataUrl = canvas.toDataURL('image/png');
+            const imgEl = document.getElementById('meteogram-preview-img');
+            if (imgEl) imgEl.src = zadnjiMeteoblueDataUrl;
+
+            const selectEl = document.getElementById('city-select');
+            const imeGrada = selectEl && selectEl.options[selectEl.selectedIndex]
+                ? selectEl.options[selectEl.selectedIndex].text.replace('📍 ', '')
+                : 'BiH';
+            const titleEl = document.getElementById('meteogram-modal-title');
+            if (titleEl) titleEl.innerText = `Prognoza za 5 dana — ${imeGrada}`;
+
+            const modal = document.getElementById('meteogram-modal');
+            if (modal) modal.classList.add('open');
+        }
+
+        function preuzmiMeteoblueSliku() {
+            if (!zadnjiMeteoblueDataUrl) {
+                const canvas = generisiMeteoblueCanvas();
+                if (canvas) zadnjiMeteoblueDataUrl = canvas.toDataURL('image/png');
+            }
+            if (!zadnjiMeteoblueDataUrl) return;
+
+            const selectEl = document.getElementById('city-select');
+            const imeGrada = selectEl && selectEl.options[selectEl.selectedIndex]
+                ? selectEl.options[selectEl.selectedIndex].text.replace('📍 ', '').toLowerCase().replace(/[^a-z0-9]+/gi, '-')
+                : 'bih';
+
+            const link = document.createElement('a');
+            link.download = `prognoza-5-dana-${imeGrada}.png`;
+            link.href = zadnjiMeteoblueDataUrl;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function zatvoriMeteoblueSliku() {
+            const modal = document.getElementById('meteogram-modal');
+            if (modal) modal.classList.remove('open');
+        }
+
+        function zatvoriModalKlikomVani(event) {
+            const modal = document.getElementById('meteogram-modal');
+            if (event && event.target === modal) {
+                zatvoriMeteoblueSliku();
+            }
+        }
+
+        const KRATKI_DANI_BS = ["Ned", "Pon", "Uto", "Sri", "Čet", "Pet", "Sub"];
+        let aktivnaVertikalnaLinija = false;
+        let tajmerSkrivanjaLinije = null;
+
+        function azurirajIndikatorSataNaGrafikonu(idx, prikaziPunuLiniju = aktivnaVertikalnaLinija) {
+            const indGrupa = document.getElementById('izabrani-sat-indikator');
+            if (!indGrupa || !prognozaPodaci || !prognozaPodaci[idx]) return;
+            indGrupa.innerHTML = '';
+
+            const podatak = prognozaPodaci[idx];
+            const ukupnaSirina = 320 * 5;
+            const ukupnoSati = Math.max(1, prognozaPodaci.length - 1);
+            const x = podatak.svgX !== undefined ? podatak.svgX : (idx / ukupnoSati) * ukupnaSirina;
+            const yTemp = podatak.svgYTemp !== undefined ? podatak.svgYTemp : 95;
+            const ns = 'http://www.w3.org/2000/svg';
+            const jeTamniMod = document.body.classList.contains('dark-mode');
+
+            if (prikaziPunuLiniju) {
+                const traka = document.createElementNS(ns, 'rect');
+                traka.setAttribute('x', (x - 8).toFixed(1));
+                traka.setAttribute('y', '22');
+                traka.setAttribute('width', '16');
+                traka.setAttribute('height', '210');
+                traka.setAttribute('fill', jeTamniMod ? '#60a5fa' : '#2563eb');
+                traka.setAttribute('opacity', jeTamniMod ? '0.18' : '0.13');
+                indGrupa.appendChild(traka);
+
+                const linija = document.createElementNS(ns, 'line');
+                linija.setAttribute('x1', x.toFixed(1));
+                linija.setAttribute('y1', '22');
+                linija.setAttribute('x2', x.toFixed(1));
+                linija.setAttribute('y2', '232');
+                linija.setAttribute('stroke', jeTamniMod ? '#60a5fa' : '#2563eb');
+                linija.setAttribute('stroke-width', '2.2');
+                indGrupa.appendChild(linija);
+
+                const krugHalo = document.createElementNS(ns, 'circle');
+                krugHalo.setAttribute('cx', x.toFixed(1));
+                krugHalo.setAttribute('cy', yTemp.toFixed(1));
+                krugHalo.setAttribute('r', '9');
+                krugHalo.setAttribute('fill', jeTamniMod ? '#60a5fa' : '#2563eb');
+                krugHalo.setAttribute('opacity', '0.28');
+                indGrupa.appendChild(krugHalo);
+
+                const krug = document.createElementNS(ns, 'circle');
+                krug.setAttribute('cx', x.toFixed(1));
+                krug.setAttribute('cy', yTemp.toFixed(1));
+                krug.setAttribute('r', '5.2');
+                krug.setAttribute('fill', '#2563eb');
+                krug.setAttribute('stroke', '#ffffff');
+                krug.setAttribute('stroke-width', '2');
+                indGrupa.appendChild(krug);
+            } else if (idx !== pocetniSadaIndex) {
+                const xSigurno = Math.min(ukupnaSirina - 6, Math.max(6, x));
+                const tragLinija = document.createElementNS(ns, 'line');
+                tragLinija.setAttribute('x1', xSigurno.toFixed(1));
+                tragLinija.setAttribute('y1', '22');
+                tragLinija.setAttribute('x2', xSigurno.toFixed(1));
+                tragLinija.setAttribute('y2', '232');
+                tragLinija.setAttribute('stroke', jeTamniMod ? '#60a5fa' : '#2563eb');
+                tragLinija.setAttribute('stroke-width', '1.3');
+                tragLinija.setAttribute('stroke-dasharray', '3,3');
+                tragLinija.setAttribute('opacity', '0.45');
+                indGrupa.appendChild(tragLinija);
+
+                const krugHalo = document.createElementNS(ns, 'circle');
+                krugHalo.setAttribute('cx', xSigurno.toFixed(1));
+                krugHalo.setAttribute('cy', yTemp.toFixed(1));
+                krugHalo.setAttribute('r', '7.5');
+                krugHalo.setAttribute('fill', jeTamniMod ? '#60a5fa' : '#2563eb');
+                krugHalo.setAttribute('opacity', '0.22');
+                indGrupa.appendChild(krugHalo);
+
+                const krug = document.createElementNS(ns, 'circle');
+                krug.setAttribute('cx', xSigurno.toFixed(1));
+                krug.setAttribute('cy', yTemp.toFixed(1));
+                krug.setAttribute('r', '4.2');
+                krug.setAttribute('fill', jeTamniMod ? '#60a5fa' : '#2563eb');
+                krug.setAttribute('stroke', '#ffffff');
+                krug.setAttribute('stroke-width', '1.8');
+                indGrupa.appendChild(krug);
+            }
+        }
+
+        function nacrtajSuncevuPutanju(item) {
+            const statusEl = document.getElementById('sun-path-status');
+            const sunInfo = globalSunMapa[item.datum];
+
+            if (!sunInfo) {
+                statusEl.innerText = "Nema podataka";
+                document.getElementById('dnevni-grafikon-bg').innerHTML = '';
+                return;
+            }
+
+            document.getElementById('sunrise-val').innerText = formatVrijemeSati(sunInfo.sunrise);
+            document.getElementById('sunset-val').innerText = formatVrijemeSati(sunInfo.sunset);
+
+            azurirajTamnuTemu();
+            const jeTamniModSada = document.body.classList.contains('dark-mode');
+            const bgGrupa = document.getElementById('dnevni-grafikon-bg');
+            if (!bgGrupa.hasChildNodes() || zadnjaTemaGrafikona !== jeTamniModSada) {
+                izgradiDnevniGrafikon(prognozaPodaci[0].datum);
+            } else {
+                azurirajIndikatorSataNaGrafikonu(izabraniIndex, aktivnaVertikalnaLinija);
+            }
+
+            const offsetSekundeStatus = (zadnjaSirovaData && zadnjaSirovaData.offsetSekunde) || 0;
+            const stvarnoSadaStatus = new Date(Date.now() + offsetSekundeStatus * 1000);
+            const danasStrStatus = `${stvarnoSadaStatus.getUTCFullYear()}-${String(stvarnoSadaStatus.getUTCMonth() + 1).padStart(2, '0')}-${String(stvarnoSadaStatus.getUTCDate()).padStart(2, '0')}`;
+            const trenutak = (izabraniIndex === pocetniSadaIndex && item.datum === danasStrStatus)
+                ? stvarnoSadaStatus
+                : parsirajApiVrijeme(item.fullIso);
+
+            if (trenutak >= sunInfo.sunrise && trenutak <= sunInfo.sunset) {
+                const doZalaska = formatTrajanje(sunInfo.sunset - trenutak);
+                statusEl.innerText = `☀️ Zalazak za ${doZalaska}`;
+            } else {
+                let krajNoci;
+                if (trenutak < sunInfo.sunrise) {
+                    krajNoci = sunInfo.sunrise;
+                } else {
+                    const sutraInfo = globalSunMapa[pomjeriDatumString(item.datum, 1)];
+                    krajNoci = sutraInfo ? sutraInfo.sunrise : new Date(sunInfo.sunset.getTime() + 11 * 3600 * 1000);
+                }
+
+                const doIzlaska = formatTrajanje(krajNoci - trenutak);
+                statusEl.innerText = `🌙 Izlazak za ${doIzlaska}`;
+            }
+        }
+
+        function azurirajTamnuTemu() {
+            if (!zadnjaSirovaData) return;
+            const offsetSekunde = zadnjaSirovaData.offsetSekunde || 0;
+            const stvarnoSada = new Date(Date.now() + offsetSekunde * 1000);
+            const danasStr = `${stvarnoSada.getUTCFullYear()}-${String(stvarnoSada.getUTCMonth() + 1).padStart(2, '0')}-${String(stvarnoSada.getUTCDate()).padStart(2, '0')}`;
+            const danasInfo = globalSunMapa[danasStr];
+            let jeNoc = false;
+            if (danasInfo) {
+                jeNoc = stvarnoSada < danasInfo.sunrise || stvarnoSada > danasInfo.sunset;
+            }
+            document.body.classList.toggle('dark-mode', jeNoc);
+        }
+
+        function izgradiRollerSati() {
+        }
+
+        function skrolujGrafikonPremaIndexu(idx, glatko = false) {
+            const wrapper = document.getElementById('sun-path-wrapper');
+            if (!wrapper || !prognozaPodaci || prognozaPodaci.length <= 1) return;
+            const podatak = prognozaPodaci[idx];
+            const ukupnaSirina = 320 * 5;
+            const x = (podatak && podatak.svgX !== undefined)
+                ? podatak.svgX
+                : (idx / (prognozaPodaci.length - 1)) * ukupnaSirina;
+            const maxScroll = Math.max(0, wrapper.scrollWidth - wrapper.clientWidth);
+            if (maxScroll <= 0) return;
+
+            const ciljniScroll = Math.min(maxScroll, Math.max(0, x - wrapper.clientWidth / 2));
+            isScrollingProgrammatically = true;
+            clearTimeout(scrollTimeout);
+
+            if (glatko && typeof wrapper.scrollTo === 'function') {
+                try {
+                    wrapper.scrollTo({ left: ciljniScroll, behavior: 'smooth' });
+                } catch (e) {
+                    wrapper.scrollLeft = ciljniScroll;
+                }
+                scrollTimeout = setTimeout(() => {
+                    isScrollingProgrammatically = false;
+                }, 320);
+            } else {
+                wrapper.scrollLeft = ciljniScroll;
+                scrollTimeout = setTimeout(() => {
+                    isScrollingProgrammatically = false;
+                }, 80);
+            }
+        }
+
+        function skrolujNaIndex(idx, glatko = false) {
+            if (!prognozaPodaci || prognozaPodaci.length === 0) return;
+            const siguranIdx = Math.max(0, Math.min(prognozaPodaci.length - 1, idx));
+            postaviIndex(siguranIdx);
+            skrolujGrafikonPremaIndexu(siguranIdx, glatko);
+        }
+
+        function pomjeriSat(korak) {
+            if (!prognozaPodaci || prognozaPodaci.length === 0) return;
+            const noviIdx = Math.max(0, Math.min(prognozaPodaci.length - 1, izabraniIndex + korak));
+            aktivnaVertikalnaLinija = true;
+            clearTimeout(tajmerSkrivanjaLinije);
+            skrolujNaIndex(noviIdx, false);
+            tajmerSkrivanjaLinije = setTimeout(() => {
+                aktivnaVertikalnaLinija = false;
+                azurirajIndikatorSataNaGrafikonu(izabraniIndex, false);
+            }, 900);
+        }
+
+        function vratiNaSada() {
+            aktivnaVertikalnaLinija = false;
+            skrolujNaIndex(pocetniSadaIndex, true);
+        }
+
+        function postaviIndex(idx) {
+            if (!prognozaPodaci || prognozaPodaci.length === 0) return;
+            idx = Math.max(0, Math.min(prognozaPodaci.length - 1, idx));
+            izabraniIndex = idx;
+
+            const podatak = prognozaPodaci[idx];
+            if (podatak) {
+                const titleEl = document.getElementById('sun-card-title');
+                const resetBtn = document.getElementById('btn-reset-now');
+                const [gN, mN, dN] = podatak.datum.split('-').map(Number);
+                const dt = new Date(gN, mN - 1, dN);
+                const jeSada = (idx === pocetniSadaIndex);
+                if (titleEl) {
+                    const kratkiDan = KRATKI_DANI_BS[dt.getDay()];
+                    titleEl.innerText = jeSada
+                        ? 'Trenutna Temperatura'
+                        : `${kratkiDan}, ${String(dN).padStart(2, '0')}.${String(mN).padStart(2, '0')}. • ${podatak.vreme}h`;
+                }
+                if (resetBtn) {
+                    resetBtn.style.display = jeSada ? 'none' : 'inline-flex';
+                }
+            }
+            const prethodni = prognozaPodaci[idx - 1] || podatak;
+
+            if (podatak) {
+                generisiKombinovaniIzvjestajZaSat(idx);
+                nacrtajSuncevuPutanju(podatak);
+
+                document.getElementById('big-temp-val').innerText = `${podatak.temp} °C`;
+                document.getElementById('weather-icon').innerHTML = dajNaprednuIkonuSvg(podatak.picto, podatak.jeMrak, podatak.mm || 0, 78);
+
+                document.getElementById('temp-val').innerText = `${podatak.feelsLike} °C`;
+                const tempArrow = document.getElementById('temp-arrow');
+                if (podatak.feelsLike > prethodni.feelsLike) {
+                    tempArrow.innerText = "↑";
+                    tempArrow.className = "trend-arrow up";
+                } else if (podatak.feelsLike < prethodni.feelsLike) {
+                    tempArrow.innerText = "↓";
+                    tempArrow.className = "trend-arrow down";
+                } else {
+                    tempArrow.innerText = "→";
+                    tempArrow.className = "trend-arrow neutral";
+                }
+
+                document.getElementById('humidity-val').innerText = `${podatak.vlaznost} %`;
+                document.getElementById('pop-val').innerText = `${podatak.pop} %`;
+                document.getElementById('uv-val').innerText = `${podatak.uv}`;
+                const uvOpis = dajUVOpis(podatak.uv);
+                const uvOpisEl = document.getElementById('uv-opis');
+                uvOpisEl.innerText = `(${uvOpis.tekst})`;
+                uvOpisEl.style.color = uvOpis.boja;
+
+                document.getElementById('wind-val').innerText = `${podatak.vjetar} km/h`;
+                const windArrow = document.getElementById('wind-arrow');
+                const smjerDeg = podatak.smjerVjetra || 0;
+                windArrow.style.transform = `rotate(${(smjerDeg + 180) % 360}deg)`;
+                // Prikaz smjera + udara vjetra u kartici ako su udari izraženi
+                const udarTekst = (podatak.udariVjetra && podatak.udariVjetra >= podatak.vjetar + 10)
+                    ? `(${stepeniUSmjer(smjerDeg)} • udari ${podatak.udariVjetra} km/h)`
+                    : `(${stepeniUSmjer(smjerDeg)})`;
+                document.getElementById('wind-dir').innerText = udarTekst;
+
+                document.getElementById('pressure-val').innerText = `${podatak.pritisak} hPa`;
+                const pressureArrow = document.getElementById('pressure-arrow');
+                if (podatak.pritisak > prethodni.pritisak) {
+                    pressureArrow.innerText = "↑";
+                    pressureArrow.className = "trend-arrow up";
+                } else if (podatak.pritisak < prethodni.pritisak) {
+                    pressureArrow.innerText = "↓";
+                    pressureArrow.className = "trend-arrow down";
+                } else {
+                    pressureArrow.innerText = "→";
+                    pressureArrow.className = "trend-arrow neutral";
+                }
+            }
+        }
+
+        // Pretvara GPS koordinate u naziv naselja/oblasti (reverse geocoding)
+        async function dajImeLokacije(lat, lon) {
+            const sTimeout = (url, ms = 5000) => {
+                const ctrl = new AbortController();
+                const t = setTimeout(() => ctrl.abort(), ms);
+                return fetch(url, { signal: ctrl.signal, headers: { 'Accept': 'application/json' } })
+                    .finally(() => clearTimeout(t));
+            };
+
+            // 1. OpenStreetMap Nominatim (najpreciznije: naselje, četvrt, općina)
+            try {
+                const r = await sTimeout(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=14&addressdetails=1&accept-language=bs`);
+                if (r.ok) {
+                    const a = (await r.json()).address || {};
+                    const naselje = a.neighbourhood || a.suburb || a.quarter || a.city_district ||
+                                    a.hamlet || a.village || a.town || a.city || a.locality || '';
+                    const opcina = a.municipality || a.city || a.town || a.county || '';
+                    if (naselje && opcina && naselje !== opcina) return `${naselje}, ${opcina}`;
+                    if (naselje || opcina) return naselje || opcina;
+                }
+            } catch (e) { /* prelazimo na rezervni servis */ }
+
+            // 2. Rezervni servis: BigDataCloud (bez ključa)
+            try {
+                const r = await sTimeout(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=bs`);
+                if (r.ok) {
+                    const d = await r.json();
+                    const naselje = d.locality || '';
+                    const grad = d.city || '';
+                    if (naselje && grad && naselje !== grad) return `${naselje}, ${grad}`;
+                    if (naselje || grad) return naselje || grad;
+                }
+            } catch (e) { /* ostaju koordinate */ }
+
+            return null;
+        }
+
+        async function dajMojaLokacija() {
+            const btn = document.querySelector('.btn-location');
+            const originalIcon = btn.innerText;
+            btn.innerText = "⏳"; 
+
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    async (position) => {
+                        const lat = position.coords.latitude;
+                        const lon = position.coords.longitude;
+                        const latF = lat.toFixed(4);
+                        const lonF = lon.toFixed(4);
+                        
+                        const imeNaselja = await dajImeLokacije(lat, lon);
+                        const imeLokacije = imeNaselja || `${latF}, ${lonF}`;
+                        const select = document.getElementById('city-select');
+
+                        Array.from(select.querySelectorAll('option[data-gps="1"]')).forEach(opt => opt.remove());
+
+                        const newOpt = document.createElement('option');
+                        newOpt.value = `${latF},${lonF}`;
+                        newOpt.innerText = `📍 ${imeLokacije}`;
+                        newOpt.dataset.gps = "1";
+                        newOpt.selected = true;
+                        select.insertBefore(newOpt, select.firstChild);
+
+                        btn.innerText = originalIcon;
+                        dajPodatke(latF, lonF);
+                    },
+                    (err) => {
+                        btn.innerText = originalIcon;
+                        const eb = document.getElementById("error-box"); eb.innerText = "Nije moguće pristupiti lokaciji. Provjerite dozvole u pregledniku."; eb.style.display = "block";
+                    },
+                    { timeout: 10000, enableHighAccuracy: true }
+                );
+            } else {
+                btn.innerText = originalIcon;
+                const eb = document.getElementById("error-box"); eb.innerText = "Geolokacija nije podržana u vašem pregledniku."; eb.style.display = "block";
+            }
+        }
+
+        async function promjeniGrad(sacuvajPoziciju = false) {
+            const select = document.getElementById('city-select');
+            const [lat, lon] = select.value.split(',');
+            await dajPodatke(lat, lon, sacuvajPoziciju);
+        }
+
+        (function inicijalizujInterakcijuGrafikona() {
+            const wrapper = document.getElementById('sun-path-wrapper');
+            const svgEl = document.getElementById('sun-path-svg');
+            if (!wrapper || !svgEl) return;
+
+            const VRIJEME_CUVANJA_TOUCH_MS = 350;
+            const VRIJEME_CUVANJA_MIS_MS = 200;
+
+            let tajmerCuvanja = null;
+            let rezimSkrolanjaSata = false;
+            let rezimPomjeranjaDanaMisem = false;
+            let misPritisnut = false;
+            let startX = 0;
+            let startY = 0;
+            let startScrollLeft = 0;
+
+            const izracunajIndexIzKlika = (clientX) => {
+                if (!prognozaPodaci || prognozaPodaci.length <= 1) return 0;
+                const rect = svgEl.getBoundingClientRect();
+                if (!rect || rect.width <= 0) return izabraniIndex;
+                const relX = Math.max(0, Math.min(rect.width, clientX - rect.left));
+                const frak = relX / rect.width;
+                return Math.round(frak * (prognozaPodaci.length - 1));
+            };
+
+            const aktivirajVertikalnuLiniju = (clientX) => {
+                rezimSkrolanjaSata = true;
+                aktivnaVertikalnaLinija = true;
+                clearTimeout(tajmerSkrivanjaLinije);
+                wrapper.classList.add('scrubbing-active');
+                if (navigator.vibrate) {
+                    try { navigator.vibrate(15); } catch (e) {}
+                }
+                const idx = izracunajIndexIzKlika(clientX);
+                postaviIndex(idx);
+                azurirajIndikatorSataNaGrafikonu(idx, true);
+            };
+
+            const deaktivirajVertikalnuLiniju = () => {
+                clearTimeout(tajmerCuvanja);
+                tajmerCuvanja = null;
+                if (rezimSkrolanjaSata || aktivnaVertikalnaLinija) {
+                    rezimSkrolanjaSata = false;
+                    aktivnaVertikalnaLinija = false;
+                    wrapper.classList.remove('scrubbing-active');
+                    azurirajIndikatorSataNaGrafikonu(izabraniIndex, false);
+                }
+                rezimPomjeranjaDanaMisem = false;
+                misPritisnut = false;
+            };
+
+            const azurirajSatPriPovlacenju = (clientX) => {
+                const wRect = wrapper.getBoundingClientRect();
+                if (clientX > wRect.right - 32) {
+                    wrapper.scrollLeft += 10;
+                } else if (clientX < wRect.left + 32) {
+                    wrapper.scrollLeft -= 10;
+                }
+                const idx = izracunajIndexIzKlika(clientX);
+                if (idx !== izabraniIndex) {
+                    postaviIndex(idx);
+                } else {
+                    azurirajIndikatorSataNaGrafikonu(idx, true);
+                }
+            };
+
+            wrapper.addEventListener('touchstart', (e) => {
+                if (!e.touches || e.touches.length !== 1) return;
+                const touch = e.touches[0];
+                startX = touch.clientX;
+                startY = touch.clientY;
+                startScrollLeft = wrapper.scrollLeft;
+                rezimSkrolanjaSata = false;
+
+                clearTimeout(tajmerCuvanja);
+                tajmerCuvanja = setTimeout(() => {
+                    aktivirajVertikalnuLiniju(startX);
+                }, VRIJEME_CUVANJA_TOUCH_MS);
+            }, { passive: true });
+
+            wrapper.addEventListener('touchmove', (e) => {
+                if (!e.touches || e.touches.length !== 1) return;
+                const touch = e.touches[0];
+                const dx = Math.abs(touch.clientX - startX);
+                const dy = Math.abs(touch.clientY - startY);
+
+                if (rezimSkrolanjaSata) {
+                    if (e.cancelable) e.preventDefault();
+                    azurirajSatPriPovlacenju(touch.clientX);
+                } else if (dx > 8 || dy > 8) {
+                    clearTimeout(tajmerCuvanja);
+                    tajmerCuvanja = null;
+                }
+            }, { passive: false });
+
+            wrapper.addEventListener('touchend', () => {
+                deaktivirajVertikalnuLiniju();
+            }, { passive: true });
+
+            wrapper.addEventListener('touchcancel', () => {
+                deaktivirajVertikalnuLiniju();
+            }, { passive: true });
+
+            svgEl.addEventListener('mousedown', (e) => {
+                if (e.button !== 0) return;
+                misPritisnut = true;
+                startX = e.clientX;
+                startY = e.clientY;
+                startScrollLeft = wrapper.scrollLeft;
+                rezimSkrolanjaSata = false;
+                rezimPomjeranjaDanaMisem = false;
+
+                clearTimeout(tajmerCuvanja);
+                tajmerCuvanja = setTimeout(() => {
+                    if (misPritisnut && !rezimPomjeranjaDanaMisem) {
+                        aktivirajVertikalnuLiniju(startX);
+                    }
+                }, VRIJEME_CUVANJA_MIS_MS);
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!misPritisnut) return;
+                const dx = e.clientX - startX;
+
+                if (rezimSkrolanjaSata) {
+                    azurirajSatPriPovlacenju(e.clientX);
+                } else if (Math.abs(dx) > 7) {
+                    clearTimeout(tajmerCuvanja);
+                    tajmerCuvanja = null;
+                    rezimPomjeranjaDanaMisem = true;
+                    wrapper.scrollLeft = startScrollLeft - dx;
+                }
+            });
+
+            window.addEventListener('mouseup', (e) => {
+                if (!misPritisnut) return;
+                const bioKratkiKlik = !rezimSkrolanjaSata && !rezimPomjeranjaDanaMisem && Math.abs(e.clientX - startX) < 7;
+                deaktivirajVertikalnuLiniju();
+                if (bioKratkiKlik) {
+                    const idx = izracunajIndexIzKlika(e.clientX);
+                    postaviIndex(idx);
+                    azurirajIndikatorSataNaGrafikonu(idx, false);
+                }
+            });
+
+            wrapper.addEventListener('wheel', (e) => {
+                if (!prognozaPodaci || prognozaPodaci.length === 0) return;
+                e.preventDefault();
+                const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+                if (delta === 0) return;
+                const korak = delta > 0 ? 1 : -1;
+                pomjeriSat(korak);
+            }, { passive: false });
+
+            window.addEventListener('keydown', (e) => {
+                const tag = (document.activeElement && document.activeElement.tagName) || '';
+                if (tag === 'SELECT' || tag === 'INPUT') return;
+                if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    pomjeriSat(1);
+                } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    pomjeriSat(-1);
+                }
+            });
+        })();
+
+        promjeniGrad();
+
+        setInterval(() => {
+            promjeniGrad(true);
+        }, 3 * 60 * 60 * 1000);
+    </script>
+
+</body>
+</html>
