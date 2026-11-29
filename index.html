@@ -1462,7 +1462,6 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .tFab.okBtn { min-width: 44px; padding: 0 11px; background: rgba(34, 41, 37, .94); border-color: #a6b4ac; color: #fff; font-weight: 800; touch-action: none; }
   .tFab.backBtn { display: none; width: 42px; padding: 0; background: rgba(153, 27, 27, .94); border-color: #ef4444; color: #fff; }
   #gTouchBar.has-back .tFab.backBtn { display: inline-flex; }
-  #gTouchBar.has-back .tTipkeTxt { display: none; }
   @media (max-width: 390px) {
     #gTouchBar { left: 6px; right: 6px; gap: 4px; }
     #gTouchBar .tbGrp { gap: 4px; }
@@ -1656,7 +1655,6 @@ svg.leaflet-image-layer.leaflet-interactive path {
 <div id="gStatus" onclick="gStatusTap()"><span class="tag" id="gStatTag">SPREMNO</span><span id="gStatTxt">Pritisni MENU ili OK</span><button id="gStatOled" class="stOled" onclick="event.stopPropagation();gOledToggle(true,true)" aria-label="OLED štednja ekrana"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2A5.8 5.8 0 1 0 13.8 11a4.7 4.7 0 0 1-3-8.8Z" fill="currentColor"/></svg>OLED</button><button id="gStatExit" class="stExit" onclick="event.stopPropagation();gKey('back')" aria-label="Izađi iz alata">✕ Izađi</button></div>
 <div id="gTouchBar" aria-label="Dodirne kontrole">
   <div class="tbGrp">
-    <button class="tFab" id="tModeBtn" onclick="gSetTouchMode(false)" aria-label="Prebaci na tipke za rukavice">🧤<span class="tTipkeTxt"> Tipke</span></button>
     <button class="tFab ico" id="tLocBtn" onclick="locGo()" aria-label="Moja lokacija"><svg class="i" style="width:20px;height:20px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5"/></svg></button>
     <button class="tFab ico" id="tRotBtn" onclick="setMapRot(!mapRot)" aria-label="Po sjeveru (klikni za Smjer)" title="Po sjeveru / Po smjeru"><svg viewBox="0 0 24 24" style="width:20px;height:20px;display:block" aria-hidden="true"><g class="icoN"><circle cx="12" cy="12" r="9.2" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="1.4"/><path d="M12 3.5L15.4 12H8.6Z" fill="#ff5447"/><path d="M12 20.5L15.4 12H8.6Z" fill="#aeb8b2"/><circle cx="12" cy="12" r="1.4" fill="#181a1b"/></g><g class="icoH"><path d="M12 2.8L19.4 20.2L12 16L4.6 20.2Z" fill="#9ad67f" stroke="#181a1b" stroke-width="0.7" stroke-linejoin="round"/></g></svg></button>
   </div>
