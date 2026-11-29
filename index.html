@@ -1459,15 +1459,20 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .tFab.rot .icoN { display: none; }
   .tFab.rot .icoH { display: block; }
   .tFab.pri { background: #26362b; border-color: #7fb069; color: #fff; }
-  .tFab.okBtn { min-width: 44px; padding: 0 11px; background: rgba(34, 41, 37, .94); border-color: #a6b4ac; color: #fff; font-weight: 800; touch-action: none; }
+  .tFab.okBtn { width: 44px; padding: 0; background: rgba(34, 41, 37, .94); border-color: #a6b4ac; color: #fff; touch-action: none; }
+  .tFab.okBtn svg { width: 21px; height: 21px; display: none; pointer-events: none; }
+  .tFab.okBtn[data-kind="pin"] .okPin,
+  .tFab.okBtn[data-kind="plus"] .okPlus,
+  .tFab.okBtn[data-kind="check"] .okCheck { display: block; }
+  .tFab.okBtn[data-kind="plus"] { background: #1f3a29; border-color: #7fb069; color: #b7f29d; }
+  .tFab.okBtn[data-kind="check"] { background: #23442e; border-color: #86efac; color: #86efac; }
   .tFab.backBtn { display: none; width: 42px; padding: 0; background: rgba(153, 27, 27, .94); border-color: #ef4444; color: #fff; }
   #gTouchBar.has-back .tFab.backBtn { display: inline-flex; }
   @media (max-width: 390px) {
     #gTouchBar { left: 6px; right: 6px; gap: 4px; }
     #gTouchBar .tbGrp { gap: 4px; }
     .tFab { height: 42px; padding: 0 8px; font-size: 11px; gap: 3px; letter-spacing: .02em; }
-    .tFab.ico, .tFab.backBtn { width: 38px; }
-    .tFab.okBtn { min-width: 40px; padding: 0 9px; }
+    .tFab.ico, .tFab.backBtn, .tFab.okBtn { width: 40px; padding: 0; }
   }
   #tZoomStack {
     display: none; position: absolute; right: 8px; bottom: calc(114px + var(--safe-b)); z-index: 950;
@@ -1660,7 +1665,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   </div>
   <div class="tbGrp">
     <button class="tFab backBtn" id="tBackBtn" onclick="gKey('back')" aria-label="Nazad / Izađi iz alata"><svg style="width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round" viewBox="0 0 24 24"><path d="M9.5 14L5 9.5L9.5 5"/><path d="M5.5 9.5h9a4.5 4.5 0 0 1 0 9h-5"/></svg></button>
-    <button class="tFab okBtn" id="tOkBtn" onclick="if(Date.now()<gOkSlideBlockUntil)return;gKey('ok')" aria-label="Akcije za tačku pod krstićem">OK</button>
+    <button class="tFab okBtn" id="tOkBtn" data-kind="pin" onclick="if(Date.now()<gOkSlideBlockUntil)return;gKey('ok')" aria-label="Akcije za tačku pod krstićem" title="Akcije za tačku pod krstićem"><svg class="okPin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8a6.7 6.7 0 0 0-6.7 6.7c0 4.8 6.7 11.7 6.7 11.7s6.7-6.9 6.7-11.7A6.7 6.7 0 0 0 12 2.8Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><circle cx="12" cy="9.4" r="2.3" fill="currentColor"/></svg><svg class="okPlus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/></svg><svg class="okCheck" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.8 12.6l4.7 4.7L19.4 7.2" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="tFab pri" id="tMenuBtn" onclick="gMenuToggle()" aria-label="Otvori glavni meni">MENU</button>
   </div>
 </div>
@@ -4542,6 +4547,26 @@ function gSyncTouchBar() {
   const hasTool = !!(mode || pickCb || gObjPick || calOn);
   const canBack = !!(menuOpen || shOpen || sbOpen || hasInfo || hasTool || navT || tools.getLayers().length || trk.getLayers().length);
   if (tb) tb.classList.toggle('has-back', canBack);
+  const okBtn = $('tOkBtn');
+  if (okBtn && typeof HikeMath !== 'undefined' && HikeMath.getTouchOkButtonState) {
+    const snapped = gSnapRtIdx !== null || gSnapAltIdx !== null || gSnapRouteOpen || (!gAimActive() && !!(gSnapMk || gSnapTrk));
+    const okSt = HikeMath.getTouchOkButtonState({
+      mode,
+      hasPickCb: !!pickCb,
+      isMarkMode: gMarkMode,
+      isObjPick: gObjPick,
+      isCalOn: calOn,
+      isMenuOpen: menuOpen,
+      isSheetOpen: shOpen,
+      isSearchOpen: sbOpen,
+      snapped
+    });
+    if (okBtn.dataset.kind !== okSt.kind) okBtn.dataset.kind = okSt.kind;
+    if (okBtn.getAttribute('aria-label') !== okSt.label) {
+      okBtn.setAttribute('aria-label', okSt.label);
+      okBtn.title = okSt.label;
+    }
+  }
   const st = $('gStatus');
   if (st) {
     st.classList.toggle('has-exit', gTouchMode && (hasTool || !!navT));

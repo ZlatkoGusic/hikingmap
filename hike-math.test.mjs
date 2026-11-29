@@ -653,6 +653,20 @@ test('slopeColorForPct and buildSlopeColoredSegments color uphill/flat/downhill 
   assert.equal(fallback[0].color, '#00e5ff');
 });
 
+test('getTouchOkButtonState maps idle map to pin, add-point tools to plus, and confirm states to check', () => {
+  assert.equal(HikeMath.getTouchOkButtonState({}).kind, 'pin');
+  assert.equal(HikeMath.getTouchOkButtonState({ mode: 'route' }).kind, 'plus');
+  assert.equal(HikeMath.getTouchOkButtonState({ mode: 'measure' }).kind, 'plus');
+  assert.equal(HikeMath.getTouchOkButtonState({ mode: 'radius' }).kind, 'plus');
+  assert.equal(HikeMath.getTouchOkButtonState({ hasPickCb: true, isMarkMode: true }).kind, 'plus');
+  assert.equal(HikeMath.getTouchOkButtonState({ hasPickCb: true, isMarkMode: false }).kind, 'check');
+  assert.equal(HikeMath.getTouchOkButtonState({ mode: 'bearing' }).kind, 'check');
+  assert.equal(HikeMath.getTouchOkButtonState({ mode: 'elev' }).kind, 'check');
+  assert.equal(HikeMath.getTouchOkButtonState({ isCalOn: true }).kind, 'check');
+  assert.equal(HikeMath.getTouchOkButtonState({ isMenuOpen: true }).kind, 'check');
+  assert.equal(HikeMath.getTouchOkButtonState({ mode: 'route', snapped: true }).kind, 'check');
+});
+
 
 
 

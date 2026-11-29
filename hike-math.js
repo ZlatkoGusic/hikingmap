@@ -1180,6 +1180,33 @@
     return runs;
   }
 
+  /**
+   * Resolves the contextual icon and accessible label for the Touch Mode
+   * action button (#tOkBtn). Glove Mode keeps its physical "OK" label.
+   *
+   * @param {object} [opts]
+   * @returns {{ kind: 'pin'|'plus'|'check', label: string }}
+   */
+  function getTouchOkButtonState(opts) {
+    const o = opts || {};
+    if (o.isMenuOpen || o.isSheetOpen || o.isSearchOpen || o.isCalOn || o.isObjPick) {
+      return { kind: 'check', label: 'Potvrdi' };
+    }
+    if (o.snapped) {
+      return { kind: 'check', label: 'Otvori ili potvrdi označeno' };
+    }
+    if (o.hasPickCb) {
+      if (o.isMarkMode) return { kind: 'plus', label: 'Postavi marker ovdje' };
+      return { kind: 'check', label: 'Potvrdi odabranu tačku' };
+    }
+    if (o.mode === 'route') return { kind: 'plus', label: 'Dodaj tačku rute' };
+    if (o.mode === 'measure') return { kind: 'plus', label: 'Dodaj tačku mjerenja' };
+    if (o.mode === 'radius') return { kind: 'plus', label: 'Postavi tačku kruga' };
+    if (o.mode === 'bearing') return { kind: 'check', label: 'Izmjeri azimut do tačke' };
+    if (o.mode === 'elev') return { kind: 'check', label: 'Prikaži visinu tačke' };
+    return { kind: 'pin', label: 'Akcije za tačku pod krstićem' };
+  }
+
   return {
     ROUTE_PROFILES,
     getRouteProfile,
@@ -1217,7 +1244,8 @@
     pickRerouteTarget,
     spliceRerouteTail,
     slopeColorForPct,
-    buildSlopeColoredSegments
+    buildSlopeColoredSegments,
+    getTouchOkButtonState
   };
 });
 
