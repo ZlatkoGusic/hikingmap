@@ -977,6 +977,118 @@
     return activeRec || Boolean(state.isNavigating);
   }
 
+  /**
+   * Slices a route polyline starting at the snapped projection point so the passed
+   * trail behind the user disappears and only the ahead route to the finish remains.
+   */
+  function sliceRemainingRoute(pts, snap) {
+    if (!Array.isArray(pts) || pts.length < 2) return [];
+    if (!snap || !snap.pt || !Number.isFinite(snap.pt.lat) || !Number.isFinite(snap.pt.lng)) {
+      return pts.map(p => [p.lat, p.lng]);
+    }
+    const n = pts.length;
+    const startIdx = Math.max(0, Math.min(n - 1, (Number.isInteger(snap.idx) ? snap.idx : 0) + 1));
+    const out = [[snap.pt.lat, snap.pt.lng]];
+    for (let i = startIdx; i < n; i++) {
+      out.push([pts[i].lat, pts[i].lng]);
+    }
+    if (out.length < 2) {
+      const last = pts[n - 1];
+      out.push([last.lat, last.lng]);
+    }
+    return out;
+  }
+
+  /**
+   * Decides whether automatic off-route rerouting should fire, enforcing sustained
+   * off-route hysteresis, per-profile thresholds, and rate-limiting cooldowns.
+   */
+  function shouldTriggerReroute(state) {
+    if (!state || !state.isRouteNav || !state.isOnline || state.inFlight || state.atEnd) return false;
+    const isCar = state.profile === 'car';
+    const minOffM = isCar ? 45 : 55;
+    const holdMs = isCar ? 3000 : 4500;
+    const cooldownMs = isCar ? 10000 : 15000;
+    if (!(Number(state.offTrailDistM) > minOffM)) return false;
+    const nowMs = Number(state.nowMs) || 0;
+    const sinceMs = Number(state.offTrailSinceMs) || 0;
+    if (!sinceMs || nowMs - sinceMs < holdMs) return false;
+    const lastMs = Number(state.lastRerouteMs) || 0;
+    if (lastMs > 0) {
+      const elapsed = nowMs - lastMs;
+      if (elapsed < cooldownMs) return false;
+      const movedM = Number(state.lastRerouteDistFromPosM);
+      if (Number.isFinite(movedM) && movedM < 20 && elapsed < cooldownMs * 3) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Picks the best target point for off-route rerouting:
+   * - Car (non-loop): routes directly to the final destination for optimal road turn-by-turn.
+   * - Hiking / Foot / Loop: routes back onto a smart ahead rejoin point on the planned trail
+   *   and preserves the remaining planned route afterward.
+   */
+  function pickRerouteTarget(rt, snap, profile) {
+    if (!rt || !Array.isArray(rt.pts) || rt.pts.length < 2) return null;
+    const pts = rt.pts;
+    const n = pts.length;
+    const dest = pts[n - 1];
+    const doneD = snap && Number.isFinite(snap.doneD) ? snap.doneD : 0;
+    const offD = snap && Number.isFinite(snap.d) ? snap.d : 60;
+    const totalD = Number(rt.totalD) || 0;
+    const isCar = profile === 'car';
+    const dLat = ((dest.lat - pts[0].lat) * Math.PI) / 180;
+    const dLng = ((dest.lng - pts[0].lng) * Math.PI) / 180;
+    const la1 = (pts[0].lat * Math.PI) / 180, la2 = (dest.lat * Math.PI) / 180;
+    const sh = Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLng / 2) ** 2;
+    const startToEndM = 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(sh)));
+    const isLoop = startToEndM < 400 && doneD < totalD * 0.65;
+
+    if (isCar && !isLoop) {
+      return { mode: 'to-dest', target: dest, rejoinIdx: n - 1 };
+    }
+
+    const lookaheadM = isCar ? 350 : Math.min(240, Math.max(90, offD * 1.4));
+    const targetD = doneD + lookaheadM;
+    if (targetD >= totalD - 80 || !rt.cumD || rt.cumD.length !== n) {
+      return { mode: 'to-dest', target: dest, rejoinIdx: n - 1 };
+    }
+    let rejoinIdx = Math.max(1, (snap && Number.isInteger(snap.idx) ? snap.idx + 1 : 1));
+    while (rejoinIdx < n - 1 && rt.cumD[rejoinIdx] < targetD) rejoinIdx++;
+    if (rejoinIdx >= n - 1) {
+      return { mode: 'to-dest', target: dest, rejoinIdx: n - 1 };
+    }
+    return { mode: 'rejoin', target: pts[rejoinIdx], rejoinIdx };
+  }
+
+  /**
+   * Splices a newly computed connector segment back onto the remaining tail of an
+   * existing route, shifting remaining turn-by-turn indices accurately.
+   */
+  function spliceRerouteTail(connectorSeg, oldRt, rejoinIdx, mode) {
+    const connPts = connectorSeg && Array.isArray(connectorSeg.pts) ? connectorSeg.pts : [];
+    const connTurns = connectorSeg && Array.isArray(connectorSeg.turns) ? connectorSeg.turns : [];
+    if (mode !== 'rejoin' || !oldRt || !Array.isArray(oldRt.pts) || !Number.isInteger(rejoinIdx) || rejoinIdx >= oldRt.pts.length - 1) {
+      return { pts: connPts.slice(), turns: connTurns.slice() };
+    }
+    const tailPts = oldRt.pts.slice(rejoinIdx + 1);
+    const pts = connPts.concat(tailPts);
+    const shift = connPts.length - (rejoinIdx + 1);
+    const turns = connTurns.slice();
+    if (Array.isArray(oldRt.turns)) {
+      for (let i = 0; i < oldRt.turns.length; i++) {
+        const t = oldRt.turns[i];
+        if (!t || !Number.isInteger(t.ptIdx) || t.ptIdx <= rejoinIdx) continue;
+        const newIdx = t.ptIdx + shift;
+        if (newIdx >= 1 && newIdx < pts.length - 1) {
+          turns.push({ ...t, ptIdx: newIdx });
+        }
+      }
+    }
+    return { pts, turns };
+  }
+
   return {
     ROUTE_PROFILES,
     getRouteProfile,
@@ -1008,7 +1120,11 @@
     getNextTurn,
     shouldAutoOled,
     shouldWakeOledForNav,
-    shouldWarnOnBackground
+    shouldWarnOnBackground,
+    sliceRemainingRoute,
+    shouldTriggerReroute,
+    pickRerouteTarget,
+    spliceRerouteTail
   };
 });
 

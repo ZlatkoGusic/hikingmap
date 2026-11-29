@@ -531,6 +531,83 @@ test('shouldWarnOnBackground triggers immediately when locking screen during act
   assert.equal(HikeMath.shouldWarnOnBackground({ isHidden: false, isRecording: true, isRecPaused: false, isNavigating: true }), false);
 });
 
+test('sliceRemainingRoute trims passed points behind user and starts from snapped point', () => {
+  const pts = [
+    { lat: 43.840, lng: 18.420 },
+    { lat: 43.841, lng: 18.420 },
+    { lat: 43.842, lng: 18.420 },
+    { lat: 43.843, lng: 18.420 }
+  ];
+  const ahead = HikeMath.sliceRemainingRoute(pts, { idx: 1, pt: { lat: 43.8415, lng: 18.420 } });
+  assert.deepEqual(ahead, [
+    [43.8415, 18.420],
+    [43.842, 18.420],
+    [43.843, 18.420]
+  ]);
+  // Near very end still yields a 2-point valid polyline
+  const endSlice = HikeMath.sliceRemainingRoute(pts, { idx: 3, pt: { lat: 43.8429, lng: 18.420 } });
+  assert.equal(endSlice.length, 2);
+});
+
+test('shouldTriggerReroute enforces hysteresis, profile thresholds, and cooldown', () => {
+  const base = {
+    isRouteNav: true,
+    isOnline: true,
+    inFlight: false,
+    atEnd: false,
+    offTrailDistM: 65,
+    offTrailSinceMs: 10000,
+    nowMs: 14000,
+    lastRerouteMs: 0,
+    lastRerouteDistFromPosM: Infinity,
+    profile: 'car'
+  };
+  assert.equal(HikeMath.shouldTriggerReroute(base), true);
+  // Too brief (1.5s < 3s hold) -> ignore GPS spike
+  assert.equal(HikeMath.shouldTriggerReroute({ ...base, nowMs: 11500 }), false);
+  // Within car cooldown (<10s) -> wait
+  assert.equal(HikeMath.shouldTriggerReroute({ ...base, lastRerouteMs: 8000 }), false);
+  // Standing still after recent reroute (<20m moved within 3x cooldown) -> wait
+  assert.equal(HikeMath.shouldTriggerReroute({ ...base, nowMs: 30000, lastRerouteMs: 15000, lastRerouteDistFromPosM: 5 }), false);
+  // Trail profile requires >55m and 4.5s hold
+  assert.equal(HikeMath.shouldTriggerReroute({ ...base, profile: 'trail', offTrailDistM: 50, nowMs: 16000 }), false);
+  assert.equal(HikeMath.shouldTriggerReroute({ ...base, profile: 'trail', offTrailDistM: 70, nowMs: 16000 }), true);
+  // Offline -> never fire
+  assert.equal(HikeMath.shouldTriggerReroute({ ...base, isOnline: false }), false);
+});
+
+test('pickRerouteTarget and spliceRerouteTail route cars to dest and rejoin trails smoothly', () => {
+  const pts = Array.from({ length: 31 }, (_, i) => ({ lat: 43.840 + i * 0.0002, lng: 18.420 }));
+  const cumD = Array.from({ length: 31 }, (_, i) => i * 22);
+  const rt = { pts, cumD, totalD: 660, turns: [{ ptIdx: 25, type: 'left', label: 'Skreni lijevo', exitNo: 0, name: 'Vrh' }] };
+  const snap = { idx: 5, doneD: 110, d: 80 };
+
+  // Car (non-loop) routes straight to destination
+  const carTgt = HikeMath.pickRerouteTarget(rt, snap, 'car');
+  assert.equal(carTgt.mode, 'to-dest');
+  assert.equal(carTgt.rejoinIdx, 30);
+
+  // Trail rejoins ahead on original planned route and preserves tail turns with exact shifted index
+  const trailTgt = HikeMath.pickRerouteTarget(rt, snap, 'trail');
+  assert.equal(trailTgt.mode, 'rejoin');
+  assert.ok(trailTgt.rejoinIdx > 5 && trailTgt.rejoinIdx < 25);
+
+  const conn = {
+    pts: [
+      { lat: 43.841, lng: 18.421 },
+      { lat: 43.842, lng: 18.4205 },
+      trailTgt.target
+    ],
+    turns: [{ ptIdx: 1, type: 'right', label: 'Skreni desno', exitNo: 0, name: 'Spoj' }]
+  };
+  const spliced = HikeMath.spliceRerouteTail(conn, rt, trailTgt.rejoinIdx, 'rejoin');
+  assert.equal(spliced.pts.length, conn.pts.length + (pts.length - (trailTgt.rejoinIdx + 1)));
+  assert.equal(spliced.turns.length, 2);
+  assert.equal(spliced.turns[0].ptIdx, 1);
+  assert.equal(spliced.turns[1].ptIdx, 25 + (conn.pts.length - (trailTgt.rejoinIdx + 1)));
+});
+
+
 
 
 

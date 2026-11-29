@@ -1091,78 +1091,88 @@ svg.leaflet-image-layer.leaflet-interactive path {
   #gScreen #nav {
     left: 6px !important; right: 6px !important; top: 6px !important; bottom: auto !important;
     width: auto !important; max-width: none !important;
-    flex-direction: column !important; align-items: stretch !important; gap: 5px !important;
+    flex-direction: column !important; align-items: stretch !important; gap: 4px !important;
     border-radius: 6px !important;
     background: rgba(13, 16, 17, .96) !important;
     border: 1px solid #3c4347 !important;
     border-top: 2px solid #7fb069 !important;
     box-shadow: 0 6px 20px rgba(0,0,0,.62) !important;
-    padding: 7px 10px 9px !important;
+    padding: 6px 8px 7px !important;
     animation: gSlideIn .14s ease-out;
   }
   #gScreen #nav.off-trail {
     border-color: #ef4444 !important; border-top-color: #ff6b57 !important;
   }
-  #gScreen #nav .navTop { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  #gScreen #navA { width: 42px !important; height: 42px !important; flex: none; }
+  #gScreen #nav.rerouting {
+    border-color: #38bdf8 !important; border-top-color: #38bdf8 !important;
+  }
+  #gScreen #nav .navBody {
+    display: flex; align-items: stretch; gap: 8px; min-width: 0;
+  }
+  #gScreen #nav .navMain {
+    flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+  }
+  #gScreen #nav .navTop { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  #gScreen #navA { width: 46px !important; height: 46px !important; align-self: center; flex: none; }
   #gScreen #navA.hide { display: none !important; }
   #gScreen #nav .navTurn {
-    width: 56px; min-height: 46px; flex: none; border-radius: 6px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-    padding: 2px;
-    background: rgba(154, 214, 127, .12); border: 1.5px solid rgba(154, 214, 127, .42);
+    width: 78px; align-self: stretch; flex: none; border-radius: 7px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 4px 3px;
+    background: rgba(154, 214, 127, .14); border: 1.5px solid rgba(154, 214, 127, .48);
     color: #9ad67f; transition: background .18s, border-color .18s, color .18s;
   }
+  body:not(.g-touch) #gScreen #nav .navTurn { width: 74px; }
   #gScreen #nav .navTurn.hide { display: none !important; }
   #gScreen #nav .navTurn.turn-approach {
-    background: rgba(251, 191, 36, .18); border-color: #fbbf24; color: #fde68a;
+    background: rgba(251, 191, 36, .20); border-color: #fbbf24; color: #fde68a;
   }
   #gScreen #nav .navTurn.turn-imminent {
-    background: rgba(249, 115, 22, .30); border-color: #fb923c; color: #ffffff;
+    background: rgba(249, 115, 22, .34); border-color: #fb923c; color: #ffffff;
   }
   #gScreen #nav .navTurn.turn-finish {
     background: rgba(134, 239, 172, .16); border-color: #86efac; color: #bbf7d0;
   }
   #gScreen #nav .navTurn .ntIco {
-    width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; flex: none;
+    width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; flex: none;
   }
-  #gScreen #nav .navTurn .ntIco svg { width: 24px; height: 24px; display: block; }
+  #gScreen #nav .navTurn .ntIco svg { width: 46px; height: 46px; display: block; }
   #gScreen #nav .navTurn .ntDist {
-    font: 800 11.5px/1 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums;
-    color: #ffffff; letter-spacing: -.01em; white-space: nowrap;
+    font: 900 17px/1.02 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums;
+    color: #ffffff; letter-spacing: -.02em; white-space: nowrap;
   }
   #gScreen #nav .navPri {
-    flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+    flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 6px;
   }
   #gScreen #nav .navDistBox { min-width: 0; }
   #gScreen #nav .big {
-    font: 800 22px/1.05 ui-monospace, Menlo, system-ui, monospace !important;
+    font: 800 18.5px/1.05 ui-monospace, Menlo, system-ui, monospace !important;
     color: #ffffff !important; letter-spacing: -.01em; font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   #gScreen #nav .navLbl {
-    font: 700 9px/1.1 ui-monospace, Menlo, monospace; letter-spacing: .08em;
+    font: 700 8.5px/1.1 ui-monospace, Menlo, monospace; letter-spacing: .07em;
     color: #8f9a94; text-transform: uppercase; margin-top: 2px; white-space: nowrap;
   }
   #gScreen #nav .navEtaBox { text-align: right; min-width: 0; flex-shrink: 0; }
   #gScreen #nav .etaVal {
-    font: 800 17px/1.08 ui-monospace, Menlo, system-ui, monospace !important;
+    font: 800 15px/1.08 ui-monospace, Menlo, system-ui, monospace !important;
     color: #9ad67f !important; font-variant-numeric: tabular-nums; white-space: nowrap;
   }
   #gScreen #nav .etaSub {
-    font: 700 11px/1.15 ui-monospace, Menlo, monospace !important;
+    font: 700 10.5px/1.15 ui-monospace, Menlo, monospace !important;
     color: #dce4df !important; margin-top: 2px; white-space: nowrap;
   }
   #gScreen #nav .etaSub .warn { color: #fbbf24; font-weight: 800; }
   #gScreen #nav .navMid {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    padding-top: 4px; border-top: 1px solid rgba(255,255,255,.10);
+    display: flex; align-items: center; justify-content: space-between; gap: 5px;
+    padding-top: 3px; border-top: 1px solid rgba(255,255,255,.10);
     min-width: 0;
   }
   #gScreen #nav .navSlope {
-    display: inline-flex; align-items: center; gap: 3px; flex: none;
-    padding: 2px 6px; border-radius: 3px;
-    font: 800 12px/1.15 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums;
+    display: inline-flex; align-items: center; gap: 2px; flex: none;
+    padding: 1.5px 5px; border-radius: 3px;
+    font: 800 11px/1.15 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums;
     background: rgba(154,214,127,.14); color: #b7eab0; border: 1px solid rgba(154,214,127,.35);
     white-space: nowrap;
   }
@@ -1172,15 +1182,15 @@ svg.leaflet-image-layer.leaflet-interactive path {
   #gScreen #nav .navSlope.slope-steep-down { background: rgba(56,189,248,.16); color: #7dd3fc; border-color: rgba(56,189,248,.45); }
   #gScreen #nav .navElev {
     flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    font: 600 11px/1.15 ui-monospace, Menlo, monospace !important;
+    font: 600 10.5px/1.15 ui-monospace, Menlo, monospace !important;
     color: #9ea8a2 !important; font-variant-numeric: tabular-nums;
   }
   #gScreen #nav .navPct {
-    flex: none; font: 700 11px/1.15 ui-monospace, Menlo, monospace;
+    flex: none; font: 700 10.5px/1.15 ui-monospace, Menlo, monospace;
     color: #cbd5d0; font-variant-numeric: tabular-nums;
   }
   #gScreen #nav .navMute {
-    flex: none; height: 22px; min-width: 26px; padding: 0 5px; border-radius: 4px;
+    flex: none; height: 22px; min-width: 24px; padding: 0 4px; border-radius: 4px;
     border: 1px solid rgba(154,214,127,.38); background: rgba(154,214,127,.10); color: #b7eab0;
     cursor: pointer; touch-action: manipulation;
     display: inline-flex; align-items: center; justify-content: center;
@@ -1192,13 +1202,18 @@ svg.leaflet-image-layer.leaflet-interactive path {
   body:not(.g-touch) #gScreen #nav .navMute.oledBtn { display: none !important; }
   #gScreen #nav .navMute:active { transform: scale(.94); }
   #gScreen #nav .navFoot {
-    font: 600 11px/1.2 system-ui, -apple-system, sans-serif !important;
-    color: #b7c2bc !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font: 700 11.5px/1.2 system-ui, -apple-system, sans-serif !important;
+    color: #cbd5d0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   #gScreen #nav.off-trail .navFoot {
     background: rgba(220, 38, 38, .26); color: #fecaca !important;
-    padding: 3px 6px; border-radius: 3px; font-weight: 800 !important;
+    padding: 2px 6px; border-radius: 3px; font-weight: 800 !important;
     border-left: 3px solid #ff6b57;
+  }
+  #gScreen #nav.rerouting .navFoot {
+    background: rgba(56, 189, 248, .20); color: #bae6fd !important;
+    padding: 2px 6px; border-radius: 3px; font-weight: 800 !important;
+    border-left: 3px solid #38bdf8;
   }
   #gScreen #nav #navProg { height: 4px; background: rgba(255,255,255,.10); }
   #gScreen #nav #navProg i { background: #7fb069; }
@@ -1505,7 +1520,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     left: 6px !important; right: 6px !important; width: auto !important; max-width: none !important;
     top: 6px !important; border-radius: 10px !important;
   }
-  body.g-touch #gScreen #nav button.x { min-width: 30px; height: 30px; align-self: flex-start; }
+  body.g-touch #gScreen #nav button.x { min-width: 28px; height: 28px; align-self: flex-start; }
   body.g-touch #gScreen #calBar {
     left: 8px !important; right: 8px !important; bottom: calc(64px + var(--safe-b)) !important;
     max-width: none !important; border-radius: 12px !important;
@@ -1610,26 +1625,30 @@ svg.leaflet-image-layer.leaflet-interactive path {
 <div class="card" id="sheet"></div>
 <div class="card" id="ip"><button class="x" onclick="info.innerHTML='';prof.style.display='none';$('ip').classList.remove('route-dock');gTickHud()">✕</button><div id="info"></div><canvas id="prof"></canvas></div>
 <div class="card" id="nav">
-  <div class="navTop">
-    <svg id="navA" viewBox="-30 -30 60 60" width="44" height="44" style="transition:transform .2s linear;flex:none"><circle r="28" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="2.2"/><path d="M0-22L13 16L0 9L-13 16Z" fill="#86efac"/></svg>
+  <div class="navBody">
+    <svg id="navA" viewBox="-30 -30 60 60" width="46" height="46" style="transition:transform .2s linear;flex:none"><circle r="28" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="2.2"/><path d="M0-22L13 16L0 9L-13 16Z" fill="#86efac"/></svg>
     <div id="navTurn" class="navTurn hide" aria-live="polite">
       <div class="ntIco" id="navTurnIco"></div>
       <div class="ntDist" id="navTurnDist">—</div>
     </div>
-    <div class="navPri">
-      <div class="navDistBox"><div class="big" id="navD">–</div><div class="navLbl" id="navDLbl">DO CILJA</div></div>
-      <div class="navEtaBox"><div class="etaVal" id="navB">–</div><div class="etaSub" id="navEta"></div></div>
+    <div class="navMain">
+      <div class="navTop">
+        <div class="navPri">
+          <div class="navDistBox"><div class="big" id="navD">–</div><div class="navLbl" id="navDLbl">DO CILJA</div></div>
+          <div class="navEtaBox"><div class="etaVal" id="navB">–</div><div class="etaSub" id="navEta"></div></div>
+        </div>
+        <button class="x" onclick="navStop();gTickHud()" aria-label="Prekini">✕</button>
+      </div>
+      <div class="navMid">
+        <span class="navSlope hide" id="navSlope"></span>
+        <span class="navElev" id="navE"></span>
+        <span class="navPct" id="navPct"></span>
+        <button class="navMute hide" id="navMuteBtn" onclick="toggleNavSound()" aria-label="Zvuk pri skretanju" title="Zvuk pri skretanju">🔊</button>
+        <button class="navMute oledBtn hide" id="navOledBtn" onclick="gOledToggle(true,true)" aria-label="OLED štednja ekrana" title="OLED štednja ekrana"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2A5.8 5.8 0 1 0 13.8 11a4.7 4.7 0 0 1-3-8.8Z" fill="currentColor"/></svg></button>
+      </div>
+      <div class="navFoot" id="navN"></div>
     </div>
-    <button class="x" onclick="navStop();gTickHud()" aria-label="Prekini">✕</button>
   </div>
-  <div class="navMid">
-    <span class="navSlope hide" id="navSlope"></span>
-    <span class="navElev" id="navE"></span>
-    <span class="navPct" id="navPct"></span>
-    <button class="navMute hide" id="navMuteBtn" onclick="toggleNavSound()" aria-label="Zvuk pri skretanju" title="Zvuk pri skretanju">🔊</button>
-    <button class="navMute oledBtn hide" id="navOledBtn" onclick="gOledToggle(true,true)" aria-label="OLED štednja ekrana" title="OLED štednja ekrana"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2A5.8 5.8 0 1 0 13.8 11a4.7 4.7 0 0 1-3-8.8Z" fill="currentColor"/></svg></button>
-  </div>
-  <div class="navFoot" id="navN"></div>
   <div id="navProg"><i></i></div>
 </div>
 <div id="gStatus" onclick="gStatusTap()"><span class="tag" id="gStatTag">SPREMNO</span><span id="gStatTxt">Pritisni MENU ili OK</span><button id="gStatOled" class="stOled" onclick="event.stopPropagation();gOledToggle(true,true)" aria-label="OLED štednja ekrana"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2A5.8 5.8 0 1 0 13.8 11a4.7 4.7 0 0 1-3-8.8Z" fill="currentColor"/></svg>OLED</button><button id="gStatExit" class="stExit" onclick="event.stopPropagation();gKey('back')" aria-label="Izađi iz alata">✕ Izađi</button></div>
@@ -2241,7 +2260,7 @@ async function tracksOpen() {
     '<div class="trkAct2"><button class="red" onclick="trkDelAsk(\'' + t.id + '\',true)">✕ Obriši rutu</button><button class="gray" onclick="sheet()">Zatvori</button></div></div>'
   ).join('') : '<p style="color:#96a09b">Nema spremljenih ruta. Snimi rutu ili uvezi GPX.</p>')); }
 const trkShow = id => { if (typeof gReturnMenu !== 'undefined') gReturnMenu = null; sheet(); showTrack(trackCache[id]); };
-const trkFollow = id => { if (typeof gReturnMenu !== 'undefined') gReturnMenu = null; sheet(); const t = trackCache[id]; if (t) { showTrack(t, false); navFollow(t); } };
+const trkFollow = id => { if (typeof gReturnMenu !== 'undefined') gReturnMenu = null; sheet(); const t = trackCache[id]; if (t) navFollow(t); };
 let renTrkId = null, gRenKbdOn = false, gRenKr = 0, gRenKc = 0;
 function trkRenameOpen(id) {
   const t = trackCache[id] || (curTrack && curTrack.id === id ? curTrack : null); if (!t) return;
@@ -3611,7 +3630,7 @@ function navOpen() { const r = refPt(), a = MK.map(m => ({ m, d: dist(r, m) })).
     (a.length ? '' : '<p><small>Tip: označi parking ili početak ture markerom, pa ga ovdje izaberi za povratak.</small></p>')); }
 const navMark = id => { const m = MK.find(x => x.id === id); if (m) navTo(L.latLng(m.lat, m.lng), m.name); };
 function navPick() { sheet(); locLock = false; info.innerHTML = ''; prof.style.display = 'none'; pickCb = p => navTo(p, 'Tačka na mapi'); gUpdateCross(); gTickHud(); }
-let navTrk = null;
+let navTrk = null, navTrkCasing = null, navTrkLine = null;
 function prepRouteNav(t) {
   const pts = t.pts.map(p => ({ lat: p.lat, lng: p.lng, alt: p.alt != null ? +p.alt : null }));
   const n = pts.length, cumD = new Float64Array(n), remUp = new Float64Array(n), remDn = new Float64Array(n);
@@ -3662,17 +3681,17 @@ function navFollow(t) {
   navStop(); sheet(); closeSearch();
   if (typeof gMenuClose === 'function') gMenuClose();
   startWatch(); unlockTick();
+  trk.clearLayers(); curTrack = null;
   info.innerHTML = ''; prof.style.display = 'none';
   $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   gSnapMk = null; gSnapTrk = null;
   const rt = prepRouteNav(t);
   const pf = t.prof || 'trail';
-  navT = { name: t.name || 'Ruta', rt, prof: pf, estMs: t.estMs || null, idx: null, startT: null, startDone: null, startRemUp: null, lastSnap: null, lastMeKey: '', lastTxtT: 0, lastOffAlert: 0, beepPreIdx: -1, beepNowIdx: -1, wokeTurnIdx: -1, wokeOff: false, lastTurn: null, done: false };
+  navT = { name: t.name || 'Ruta', rt, prof: pf, estMs: t.estMs || null, idx: null, startT: null, startDone: null, startRemUp: null, lastSnap: null, lastMeKey: '', lastTxtT: 0, lastOffAlert: 0, offSince: 0, rerouting: false, lastRerouteT: 0, lastReroutePos: null, rerouteSeq: 0, beepPreIdx: -1, beepNowIdx: -1, wokeTurnIdx: -1, wokeOff: false, lastTurn: null, done: false };
   const ll = rt.pts.map(p => [p.lat, p.lng]);
-  navTrk = L.layerGroup([
-    L.polyline(ll, { color: '#0b1116', weight: 7.5, opacity: .85 }),
-    L.polyline(ll, { color: '#00e5ff', weight: 4.5, opacity: .98 })
-  ]).addTo(map);
+  navTrkCasing = L.polyline(ll, { color: '#0b1116', weight: 7.5, opacity: .85 });
+  navTrkLine = L.polyline(ll, { color: '#00e5ff', weight: 4.5, opacity: .98 });
+  navTrk = L.layerGroup([navTrkCasing, navTrkLine]).addTo(map);
   navLine = L.polyline([], { color: '#ff6d00', weight: 3, dashArray: '6 6' }).addTo(map);
   navDot = L.circleMarker(rt.pts[rt.pts.length - 1], { radius: 8, color: '#fff', weight: 2.5, fillColor: '#d93025', fillOpacity: 1 }).addTo(map);
   $('nav').style.display = 'flex'; document.body.classList.add('nav-on');
@@ -3684,7 +3703,7 @@ function navFollow(t) {
   $('navN').textContent = '→ ' + navT.name;
   navUpdate();
   if (typeof syncWakeLock === 'function') syncWakeLock();
-  if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
+  if (typeof gUpdateCross === 'function') gUpdateCross();
   if (me) { locLock = true; centerOnMe(Math.max(map.getZoom(), 15), true); } else map.fitBounds(L.latLngBounds(ll), { padding: [40, 40] });
   if (pf !== 'car' && !rt.hasAlt && navigator.onLine) {
     const n = Math.min(100, rt.pts.length), S = [], idxs = [];
@@ -3740,14 +3759,57 @@ function navTo(ll, name) {
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();
 }
-function navStop() { if (navLine) map.removeLayer(navLine); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navDot = navTrk = null; $('nav').style.display = 'none'; $('nav').classList.remove('off-trail'); if ($('navA')) $('navA').classList.remove('hide'); if ($('navTurn')) $('navTurn').classList.add('hide'); if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide'); if ($('navOledBtn')) $('navOledBtn').classList.add('hide'); document.body.classList.remove('nav-on'); if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false); if (!rec) gBgWarnPending = false; if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gSyncTouchBar === 'function') gSyncTouchBar(); }
+async function navTryReroute(curNav, pos, snap) {
+  if (!curNav || !curNav.rt || curNav.rerouting || !pos) return;
+  const tgt = HikeMath.pickRerouteTarget(curNav.rt, snap, curNav.prof);
+  if (!tgt || !tgt.target) return;
+  curNav.rerouting = true;
+  curNav.lastRerouteT = Date.now();
+  curNav.lastReroutePos = { lat: pos.lat, lng: pos.lng };
+  const seq = ++curNav.rerouteSeq;
+  $('nav').classList.add('rerouting');
+  $('navN').textContent = tgt.mode === 'rejoin' ? '↻ Preračunavam rutu nazad na stazu…' : '↻ Preračunavam novu rutu…';
+  try {
+    const alts = await routeSegAlts(pos, tgt.target, curNav.prof, false);
+    if (navT !== curNav || curNav.rerouteSeq !== seq) return;
+    const seg = alts && alts[0];
+    if (!seg || seg.direct || !seg.pts || seg.pts.length < 2) return;
+    const oldTotalD = curNav.rt.totalD || 0;
+    const spliced = HikeMath.spliceRerouteTail(seg, curNav.rt, tgt.rejoinIdx, tgt.mode);
+    if (!spliced.pts || spliced.pts.length < 2) return;
+    const newRt = prepRouteNav({ pts: spliced.pts, turns: spliced.turns });
+    curNav.rt = newRt;
+    if (curNav.prof === 'car') {
+      if (tgt.mode === 'to-dest') curNav.estMs = seg.ms || null;
+      else if (curNav.estMs && oldTotalD > 0) {
+        const tailFrac = Math.max(0, (oldTotalD - (snap ? snap.doneD : 0)) / oldTotalD);
+        curNav.estMs = (seg.ms || 0) + curNav.estMs * tailFrac;
+      }
+    }
+    curNav.idx = 0; curNav.lastSnap = null; curNav.lastMeKey = ''; curNav.lastTxtT = 0;
+    curNav.offSince = 0; curNav.wokeOff = false;
+    curNav.beepPreIdx = -1; curNav.beepNowIdx = -1; curNav.wokeTurnIdx = -1;
+    const ll = newRt.pts.map(p => [p.lat, p.lng]);
+    if (navTrkCasing) navTrkCasing.setLatLngs(ll);
+    if (navTrkLine) navTrkLine.setLatLngs(ll);
+    if (navSoundOn) calTick(true);
+  } catch (e) {} finally {
+    if (navT === curNav && curNav.rerouteSeq === seq) {
+      curNav.rerouting = false;
+      $('nav').classList.remove('rerouting');
+      navUpdate();
+      if (typeof gTickHud === 'function') gTickHud();
+    }
+  }
+}
+function navStop() { if (navLine) map.removeLayer(navLine); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navDot = navTrk = navTrkCasing = navTrkLine = null; $('nav').style.display = 'none'; $('nav').classList.remove('off-trail', 'rerouting'); if ($('navA')) $('navA').classList.remove('hide'); if ($('navTurn')) $('navTurn').classList.add('hide'); if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide'); if ($('navOledBtn')) $('navOledBtn').classList.add('hide'); document.body.classList.remove('nav-on'); if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false); if (!rec) gBgWarnPending = false; if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gUpdateCross === 'function') gUpdateCross(); }
 function navUpdate() { if (!navT) return;
   const setSlope = (sl) => {
     const el = $('navSlope'); if (!el) return;
     el.className = 'navSlope';
     if (!sl) { el.classList.add('hide'); el.textContent = ''; return; }
     el.classList.add('slope-' + sl.level);
-    el.textContent = sl.arrow + ' ' + sl.label + ' nagib';
+    el.textContent = sl.arrow + ' ' + sl.label;
   };
   const renderTurn = (nt, atEnd) => {
     const box = $('navTurn'), ico = $('navTurnIco'), dst = $('navTurnDist');
@@ -3789,6 +3851,9 @@ function navUpdate() { if (!navT) return;
     if (meMoved) {
       s = snapToRoute(me, rt, navT.idx); navT.idx = s.idx; navT.lastSnap = s; navT.lastMeKey = meKey;
       navLine.setLatLngs(s.d > 15 ? [me, s.pt] : []);
+      const aheadLL = HikeMath.sliceRemainingRoute(rt.pts, s);
+      if (navTrkCasing) navTrkCasing.setLatLngs(aheadLL);
+      if (navTrkLine) navTrkLine.setLatLngs(aheadLL);
     }
     const pct = rt.totalD > 0 ? Math.min(100, Math.round(s.doneD / rt.totalD * 100)) : 0;
     if (!meMoved && nowMs - navT.lastTxtT < 900 && navT.startT != null) return;
@@ -3830,14 +3895,19 @@ function navUpdate() { if (!navT) return;
     } else if (rt.hasAlt) {
       elevParts.push('▲+' + Math.round(s.rUp) + 'm');
       elevParts.push('▼−' + Math.round(s.rDn) + 'm');
-      if (curEl != null) elevParts.push(curEl + 'm');
     } else if (curEl != null) {
       elevParts.push('Visina ' + curEl + ' m');
     }
     $('navE').textContent = elevParts.join(' · ');
     if ($('navPct')) $('navPct').textContent = pct + '%';
-    const isOff = s.d > 45;
-    if (!isOff) navT.wokeOff = false;
+    const offLim = pf === 'car' ? 45 : 55;
+    const isOff = s.d > offLim;
+    if (!isOff) {
+      navT.wokeOff = false;
+      navT.offSince = 0;
+    } else if (!navT.offSince) {
+      navT.offSince = nowMs;
+    }
     const wakeChk = HikeMath.shouldWakeOledForNav({
       oledOn: gOledOn,
       isOffTrail: isOff,
@@ -3853,18 +3923,39 @@ function navUpdate() { if (!navT) return;
     }
     if (isOff) {
       $('nav').classList.add('off-trail');
-      $('navN').textContent = '⚠ VAN STAZE · ' + Math.round(s.d) + ' m · ' + navT.name;
+      const movedSinceRe = navT.lastReroutePos ? dist(me, navT.lastReroutePos) : Infinity;
+      if (HikeMath.shouldTriggerReroute({
+        isRouteNav: true,
+        isOnline: typeof navigator === 'undefined' || navigator.onLine !== false,
+        inFlight: navT.rerouting,
+        atEnd,
+        offTrailDistM: s.d,
+        offTrailSinceMs: navT.offSince,
+        nowMs,
+        lastRerouteMs: navT.lastRerouteT,
+        lastRerouteDistFromPosM: movedSinceRe,
+        profile: pf
+      })) {
+        navTryReroute(navT, me, s);
+      }
+      if (navT.rerouting) {
+        $('nav').classList.add('rerouting');
+        $('navN').textContent = pf === 'car' ? '↻ Preračunavam novu rutu…' : '↻ Preračunavam rutu nazad na stazu…';
+      } else {
+        $('nav').classList.remove('rerouting');
+        $('navN').textContent = '⚠ VAN STAZE · ' + Math.round(s.d) + ' m · ' + navT.name;
+      }
       if (nowMs - (navT.lastOffAlert || 0) > 25000) {
         navT.lastOffAlert = nowMs;
         if (navSoundOn) { calTick(true); setTimeout(() => calTick(true), 140); }
         if (navigator.vibrate) navigator.vibrate([180, 90, 180]);
       }
     } else {
-      $('nav').classList.remove('off-trail');
+      $('nav').classList.remove('off-trail', 'rerouting');
       if (atEnd) {
         $('navN').textContent = '✓ Cilj dostignut · ' + navT.name;
       } else if (nt.idx >= 0) {
-        $('navN').textContent = nt.label + ' · ' + HikeMath.fmtTurnDist(nt.distM) + (nt.name ? ' · ' + nt.name : ' · ' + navT.name);
+        $('navN').textContent = nt.label + (nt.name ? ' · ' + nt.name : ' · ' + navT.name);
         if (nt.urgency === 'imminent' && navT.beepNowIdx < nt.idx) {
           navT.beepNowIdx = nt.idx;
           navT.beepPreIdx = Math.max(navT.beepPreIdx, nt.idx);
@@ -4423,7 +4514,8 @@ function gUpdateCross() {
   const cr = $('gCross'), menuOpen = $('gMenu').classList.contains('on'), shOpen = $('sheet').style.display === 'block';
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
   const dockOpen = $('ip').style.display === 'block' && $('ip').classList.contains('route-dock');
-  const show = !menuOpen && !shOpen && !sbOpen && !dockOpen && (!calOn || gObjPick);
+  const navHidesCross = !!(typeof navT !== 'undefined' && navT && !gAimActive());
+  const show = !menuOpen && !shOpen && !sbOpen && !dockOpen && !navHidesCross && (!calOn || gObjPick);
   const snapped = gSnapRtIdx !== null || gSnapAltIdx !== null || gSnapRouteOpen || (!gAimActive() && !!(gSnapMk || gSnapTrk));
   cr.classList.toggle('on', show);
   cr.classList.toggle('aim', gAimActive() && !snapped);
@@ -5317,6 +5409,7 @@ function gTickHud() {
   const bars = me ? (meAcc <= 8 ? 4 : meAcc <= 18 ? 3 : meAcc <= 40 ? 2 : 1) : 0;
   $('gSig').querySelectorAll('i').forEach((el, i) => el.classList.toggle('on', i < bars));
   $('gGpsTxt').textContent = me ? 'GPS ±' + Math.round(meAcc) + 'm' : 'GPS —';
+  if (navT && navT.rt && navT.offSince && !navT.rerouting) navUpdate();
   const overlayOpen = $('gMenu').classList.contains('on') || $('sheet').style.display === 'block' || $('sb').classList.contains('g-open') || calOn;
   if (!gOledOn && HikeMath.shouldAutoOled({
     enabled: gAutoOled,
