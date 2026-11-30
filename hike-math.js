@@ -2089,6 +2089,53 @@
     return { action: 'none', zone, hourIdx, modelFocus };
   }
 
+  /**
+   * Formats a concise, human-readable Bosnian area/place name from Nominatim
+   * `address` or BigDataCloud reverse-geocode payloads without duplicate parts.
+   */
+  function formatWeatherPlaceName(nomAddress, bdcData) {
+    const clean = v => (typeof v === 'string' ? v.trim() : '');
+    const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+    if (nomAddress && typeof nomAddress === 'object') {
+      const a = nomAddress;
+      const specific =
+        clean(a.peak) ||
+        clean(a.mountain_pass) ||
+        clean(a.natural) ||
+        clean(a.neighbourhood) ||
+        clean(a.suburb) ||
+        clean(a.quarter) ||
+        clean(a.city_district) ||
+        clean(a.hamlet) ||
+        clean(a.village) ||
+        clean(a.town) ||
+        clean(a.city) ||
+        clean(a.locality);
+      const area =
+        clean(a.municipality) ||
+        clean(a.city) ||
+        clean(a.town) ||
+        clean(a.county) ||
+        clean(a.state);
+      if (specific && area && !same(specific, area) && !area.toLowerCase().includes(specific.toLowerCase())) {
+        return specific + ', ' + area;
+      }
+      if (specific || area) return specific || area;
+    }
+
+    if (bdcData && typeof bdcData === 'object') {
+      const loc = clean(bdcData.locality);
+      const city = clean(bdcData.city) || clean(bdcData.principalSubdivision);
+      if (loc && city && !same(loc, city) && !city.toLowerCase().includes(loc.toLowerCase())) {
+        return loc + ', ' + city;
+      }
+      if (loc || city) return loc || city;
+    }
+
+    return null;
+  }
+
   return {
     ROUTE_PROFILES,
     getRouteProfile,
@@ -2146,7 +2193,8 @@
     getNavSoundPattern,
     WEATHER_MODELS,
     aggregateWeatherHour,
-    stepGloveWeatherNav
+    stepGloveWeatherNav,
+    formatWeatherPlaceName
   };
 });
 

@@ -1062,4 +1062,25 @@ test('stepGloveWeatherNav navigates hours in chart zone and switches models in m
   assert.equal(r.zone, 'chart');
 });
 
+test('formatWeatherPlaceName builds clean area names from Nominatim or BigDataCloud without duplicates', () => {
+  assert.equal(
+    HikeMath.formatWeatherPlaceName({ village: 'Umoljani', municipality: 'Trnovo' }, null),
+    'Umoljani, Trnovo'
+  );
+  assert.equal(
+    HikeMath.formatWeatherPlaceName({ peak: 'Bjelašnica', municipality: 'Trnovo' }, null),
+    'Bjelašnica, Trnovo'
+  );
+  assert.equal(
+    HikeMath.formatWeatherPlaceName({ city: 'Zenica', municipality: 'Grad Zenica' }, null),
+    'Zenica'
+  );
+  assert.equal(
+    HikeMath.formatWeatherPlaceName(null, { locality: 'Babanovac', city: 'Travnik' }),
+    'Babanovac, Travnik'
+  );
+  assert.equal(HikeMath.formatWeatherPlaceName({}, {}), null);
+});
+
+
 

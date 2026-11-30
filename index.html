@@ -1626,27 +1626,39 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   .wxTopBar {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    margin-bottom: 4px;
+    height: 26px; min-height: 26px; margin-bottom: 4px; overflow: hidden;
   }
   .wxLoc {
-    font: 600 10.5px/1.2 ui-monospace, Menlo, system-ui, monospace;
-    color: #93a09a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    flex: 1 1 auto; min-width: 0;
+    font: 700 11px/1.2 system-ui, -apple-system, sans-serif;
+    color: #b7c4bd; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .wxResetBtn {
-    display: none; align-items: center; gap: 3px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+    flex: 0 0 auto; width: 62px; height: 24px;
     font: 700 10.5px/1 system-ui, -apple-system, sans-serif;
-    padding: 4px 8px !important; border-radius: 4px !important;
+    padding: 0 6px !important; border-radius: 4px !important;
     background: #1f2b24 !important; color: #9cc387 !important;
     border: 1px solid #486b52 !important; cursor: pointer; white-space: nowrap;
+    visibility: hidden; opacity: 0; pointer-events: none;
+    transition: opacity .12s ease;
+  }
+  .wxResetBtn.on {
+    visibility: visible; opacity: 1; pointer-events: auto;
+  }
+  #gScreen #sheet.wx-sheet .wxResetBtn.gFocus {
+    outline: none !important; box-shadow: none !important;
+    background: #1f2b24 !important; color: #9cc387 !important;
   }
   .wxHero {
     display: flex; flex-direction: column; align-items: center; text-align: center;
     margin: 0 0 6px;
   }
   .wxSubTitle {
-    font: 700 10.5px/1.2 ui-monospace, Menlo, system-ui, sans-serif;
+    height: 14px; line-height: 14px; max-width: 100%;
+    font: 700 10.5px/14px ui-monospace, Menlo, system-ui, sans-serif;
     color: #94a39c; text-transform: uppercase; letter-spacing: .04em;
-    margin-bottom: 2px;
+    margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .wxTempRow {
     display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -4273,9 +4285,15 @@ function markInfo(id) { const m = MK.find(x => x.id === id); if (!m) return; con
     '<div class="mkCardAct">' +
       '<button class="mkRoute" onclick="routeToMark(\'' + id + '\')">🥾 Ruta do ovdje</button>' +
       '<button class="mkDir" onclick="navMark(\'' + id + '\')">🧭 Pravac</button>' +
+      '<button class="mkDir" style="grid-column:1/-1" onclick="wxForMark(\'' + id + '\')">🌤 Vrijeme za ovu lokaciju</button>' +
       '<button class="gray" onclick="markEdit(\'' + id + '\')">Uredi</button>' +
       '<button class="red" onclick="markDel(\'' + id + '\')">Obriši</button>' +
     '</div>'; }
+function wxForMark(id) {
+  const m = MK.find(x => x.id === id); if (!m) return;
+  gReturnMenu = null;
+  gOpenWeather(L.latLng(m.lat, m.lng), m.name || '');
+}
 async function routeToMark(id) {
   const m = MK.find(x => x.id === id); if (!m || busy) return;
   const origRes = HikeMath.resolveRouteOrigin(me, map.getCenter(), m, 30);
@@ -4938,8 +4956,9 @@ const WX_TEMP_STOPS = [
   { t: 42, c: [127, 29, 29] }
 ];
 let gWxOn = false, gWxModel = 'prosjek', gWxZone = 'chart', gWxModelFocus = 0, gWxUnbindWin = null;
-let gWxRaw = null, gWxData = [], gWxSunMap = {}, gWxIdx = 0, gWxNowIdx = 0, gWxReqId = 0;
+let gWxRaw = null, gWxData = [], gWxSunMap = {}, gWxIdx = 0, gWxNowIdx = 0, gWxReqId = 0, gWxPlaceReqId = 0;
 let gWxActiveLine = false, gWxHideTimer = null, gWxIconUid = 0, gWxLastLL = null, gWxLastFetchMs = 0;
+const gWxPlaceCache = {};
 
 function wxShiftDate(datumStr, days) {
   const [g, m, d] = datumStr.split('-').map(Number);
@@ -5514,7 +5533,7 @@ function wxSetIdx(idx, scrollChart, smooth) {
         ? 'Trenutna temperatura'
         : `${dayS}, ${String(dN).padStart(2, '0')}.${String(mN).padStart(2, '0')}. • ${p.vreme}h`;
     }
-    if (resetEl) resetEl.style.display = isNow ? 'none' : 'inline-flex';
+    if (resetEl) resetEl.classList.toggle('on', !isNow);
     if (tempEl) tempEl.textContent = p.hasData && p.temp !== null ? `${p.temp} °C` : '-- °C';
     if (iconEl) iconEl.innerHTML = p.hasData ? wxHeroIconSvg(p.picto, p.jeMrak, p.mm) : '';
   }
@@ -5729,11 +5748,59 @@ async function wxFetch(lat, lon) {
     }
   }
 }
-function gOpenWeather(targetPt = null) {
+async function wxResolvePlace(lat, lon, placeReqId, presetName, prefix) {
+  const key = lat.toFixed(3) + ',' + lon.toFixed(3);
+  const applyText = (areaName) => {
+    if (placeReqId !== gWxPlaceReqId || !gWxOn) return;
+    const el = $('wxLoc');
+    if (!el) return;
+    const pClean = (presetName || '').trim();
+    let label = '';
+    if (pClean && areaName) {
+      const same = pClean.toLowerCase() === areaName.toLowerCase() || areaName.toLowerCase().includes(pClean.toLowerCase());
+      label = same ? areaName : `${pClean} · ${areaName}`;
+    } else {
+      label = areaName || pClean || `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
+    }
+    el.textContent = `${prefix} ${label}`;
+    el.title = `${label} (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
+  };
+  if (gWxPlaceCache[key]) {
+    applyText(gWxPlaceCache[key]);
+    return;
+  }
+  const fetchT = (url, ms) => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), ms || 4500);
+    return fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } }).finally(() => clearTimeout(t));
+  };
+  let areaName = null;
+  try {
+    const r = await fetchT(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&zoom=14&addressdetails=1&accept-language=bs,hr,sr-Latn,en`, 4500);
+    if (r && r.ok) {
+      const j = await r.json();
+      areaName = HikeMath.formatWeatherPlaceName(j && j.address, null);
+    }
+  } catch (e) {}
+  if (!areaName) {
+    try {
+      const r2 = await fetchT(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(5)}&longitude=${lon.toFixed(5)}&localityLanguage=bs`, 4500);
+      if (r2 && r2.ok) {
+        const j2 = await r2.json();
+        areaName = HikeMath.formatWeatherPlaceName(null, j2);
+      }
+    } catch (e) {}
+  }
+  if (areaName) gWxPlaceCache[key] = areaName;
+  applyText(areaName);
+}
+function gOpenWeather(targetPt = null, presetName = '') {
   if (calOn) calToggle(false);
   mode = null; pickCb = null; gObjPick = false;
   const pt = targetPt || me || gCrossLatLng();
-  const srcLabel = targetPt ? '🎯 Odabrana tačka' : (me ? '📍 Moja lokacija' : '🎯 Centar karte');
+  const prefix = (targetPt || me) ? '📍' : '🎯';
+  const cleanPreset = (presetName || '').trim();
+  const initPlace = cleanPreset || `${pt.lat.toFixed(3)}, ${pt.lng.toFixed(3)}`;
   gWxZone = 'chart';
   gWxModelFocus = Math.max(0, WX_MODELS_UI.findIndex(m => m.id === gWxModel));
   const modBtns = WX_MODELS_UI.map(m =>
@@ -5741,7 +5808,7 @@ function gOpenWeather(targetPt = null) {
   ).join('');
   sheet(
     `<div class="wxTopBar">
-      <div class="wxLoc">${srcLabel} · ${pt.lat.toFixed(3)}, ${pt.lng.toFixed(3)}</div>
+      <div id="wxLoc" class="wxLoc">${prefix} ${esc(initPlace)}</div>
       <button type="button" id="wxResetBtn" class="wxResetBtn" onclick="wxResetNow()">↺ Sada</button>
     </div>
     <div class="wxHero">
@@ -5766,7 +5833,9 @@ function gOpenWeather(targetPt = null) {
   $('sheet').classList.add('wx-sheet');
   wxBindChart();
   wxSyncFocusUi();
-  const sameSpot = gWxRaw && gWxLastLL && dist(gWxLastLL, pt) < 1500 && (Date.now() - gWxLastFetchMs) < 15 * 60 * 1000;
+  gWxPlaceReqId++;
+  wxResolvePlace(pt.lat, pt.lng, gWxPlaceReqId, cleanPreset, prefix);
+  const sameSpot = gWxRaw && gWxLastLL && dist(gWxLastLL, pt) < 350 && (Date.now() - gWxLastFetchMs) < 15 * 60 * 1000;
   if (sameSpot) {
     const built = wxBuildSeries(gWxRaw.hourly, gWxRaw.daily, gWxRaw.offsetSec);
     gWxData = built.rows;
@@ -6305,6 +6374,7 @@ function gSubItems(id) {
     const subPt = me ? fmtD(dist(me, p)) + ' · ' + brg(bearing(me, p)) : fmtLL(p);
     return [
       { t: '📍 Dodaj marker ovdje', s: nearNm || subPt, cls: 'mkAct', fn: () => { gMenuClose(); markForm({ lat: p.lat, lng: p.lng, name: nearNm }); } },
+      { t: '🌤 Vrijeme za ovu tačku', s: nearNm || '5-dnevna prognoza · 3 modela', fn: () => { gMenuClose(true); gOpenWeather(p, nearNm); } },
       { t: '⛰ Nadmorska visina', s: 'Visina tačke pod krstićem', fn: () => { gMenuClose(); locLock = false; setMode('elev'); elevAt(p); gUpdateCross(); gTickHud(); } },
       { t: '🥾 Planiraj rutu odavde (' + pi.short + ')', s: 'Postavlja tačku A · Po sjeveru', fn: () => { gMenuClose(); locLock = false; setMode('route'); routeAdd(p); gUpdateCross(); gTickHud(); } },
       { t: '🧭 Azimut do ove tačke', s: subPt, fn: () => { gMenuClose(); locLock = false; setMode('bearing'); bearingTo(p); gUpdateCross(); gTickHud(); } },
