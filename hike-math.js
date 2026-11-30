@@ -2136,6 +2136,387 @@
     return null;
   }
 
+  /**
+   * Decodes a Valhalla precision-6 (1e6) encoded polyline string into
+   * [{ lat, lng, alt: null }, ...].
+   */
+  function decodePolyline6(encoded) {
+    if (typeof encoded !== 'string' || !encoded.length) return [];
+    const pts = [];
+    let idx = 0;
+    const len = encoded.length;
+    let lat = 0;
+    let lng = 0;
+    while (idx < len) {
+      let b = 0;
+      let shift = 0;
+      let res = 0;
+      do {
+        b = encoded.charCodeAt(idx++) - 63;
+        res |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20 && idx < len);
+      lat += (res & 1) ? ~(res >> 1) : (res >> 1);
+
+      shift = 0;
+      res = 0;
+      do {
+        b = encoded.charCodeAt(idx++) - 63;
+        res |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20 && idx < len);
+      lng += (res & 1) ? ~(res >> 1) : (res >> 1);
+
+      pts.push({ lat: lat / 1e6, lng: lng / 1e6, alt: null });
+    }
+    return pts;
+  }
+
+  /**
+   * Builds an optimal Valhalla /route JSON request payload:
+   * - car: strong priority for highways (Autocesta A1/E*) & magistralne ceste (M-*),
+   *   fastest travel time (shortest: false), avoids alleys/service roads/unpaved tracks,
+   *   penalizes zig-zag local turns, and supports heading continuity during live rerouting.
+   * - foot: pedestrian costing preferring sidewalks, walkways, and safe crossings.
+   * - trail: mountain pedestrian fallback allowing trails/tracks up to T5 difficulty.
+   */
+  function buildValhallaRequest(a, b, profile, opts) {
+    const pf = profile || 'car';
+    const wantAlts = !!(opts && opts.wantAlts);
+    const headingDeg = opts && opts.headingDeg != null && Number.isFinite(Number(opts.headingDeg))
+      ? ((Math.round(Number(opts.headingDeg)) % 360) + 360) % 360
+      : null;
+
+    const orig = { lat: Number(a.lat), lon: Number(a.lng) };
+    if (pf === 'car' && headingDeg != null) {
+      orig.heading = headingDeg;
+      orig.heading_tolerance = 60;
+    }
+    const dest = { lat: Number(b.lat), lon: Number(b.lng) };
+
+    if (pf === 'car') {
+      return {
+        locations: [orig, dest],
+        costing: 'auto',
+        costing_options: {
+          auto: {
+            use_highways: 0.92,
+            use_tolls: 0.85,
+            use_tracks: 0.0,
+            maneuver_penalty: 12,
+            alley_factor: 6.0,
+            service_penalty: 25,
+            service_factor: 2.0,
+            country_crossing_cost: 900,
+            country_crossing_penalty: 2400,
+            shortest: false
+          }
+        },
+        alternates: wantAlts ? 2 : 0,
+        units: 'kilometers',
+        directions_type: 'maneuvers'
+      };
+    }
+
+    if (pf === 'trail') {
+      return {
+        locations: [orig, dest],
+        costing: 'pedestrian',
+        costing_options: {
+          pedestrian: {
+            walking_speed: 4.8,
+            walkway_factor: 0.8,
+            use_hills: 0.7,
+            max_hiking_difficulty: 5
+          }
+        },
+        alternates: wantAlts ? 2 : 0,
+        units: 'kilometers',
+        directions_type: 'maneuvers'
+      };
+    }
+
+    // foot (urban / road walking)
+    return {
+      locations: [orig, dest],
+      costing: 'pedestrian',
+      costing_options: {
+        pedestrian: {
+          walking_speed: 4.8,
+          walkway_factor: 0.85,
+          sidewalk_factor: 0.9,
+          alley_factor: 1.5,
+          driveway_factor: 3.0,
+          use_hills: 0.45,
+          step_penalty: 8,
+          max_hiking_difficulty: 2
+        }
+      },
+      alternates: wantAlts ? 2 : 0,
+      units: 'kilometers',
+      directions_type: 'maneuvers'
+    };
+  }
+
+  /**
+   * Maps Valhalla legs[].maneuvers[] directly onto normalized turn instructions
+   * using exact begin_shape_index (zero geometric drift).
+   */
+  function parseValhallaTurns(legs, pts) {
+    if (!Array.isArray(legs) || !Array.isArray(pts) || pts.length < 3) return [];
+    const maxIdx = pts.length - 2;
+    // Official Valhalla Maneuver Type enum:
+    // 9=slight_right, 10=right, 11=sharp_right, 12=uturn_right, 13=uturn_left,
+    // 14=sharp_left, 15=left, 16=slight_left, 17=ramp_straight(skip),
+    // 18=ramp_right, 19=ramp_left, 20=exit_right, 21=exit_left,
+    // 22=stay_straight(skip), 23=stay_right, 24=stay_left, 25=merge(skip unless angled),
+    // 26=roundabout_enter, 27=roundabout_exit(skip)
+    const typeMap = {
+      9: 'slight-right',
+      10: 'right',
+      11: 'sharp-right',
+      12: 'uturn',
+      13: 'uturn',
+      14: 'sharp-left',
+      15: 'left',
+      16: 'slight-left',
+      18: 'keep-right',
+      19: 'keep-left',
+      20: 'keep-right',
+      21: 'keep-left',
+      23: 'keep-right',
+      24: 'keep-left',
+      26: 'roundabout'
+    };
+    const out = [];
+    const seen = new Set();
+    for (let l = 0; l < legs.length; l++) {
+      const man = legs[l] && Array.isArray(legs[l].maneuvers) ? legs[l].maneuvers : [];
+      for (let i = 0; i < man.length; i++) {
+        const m = man[i];
+        if (!m) continue;
+        const type = typeMap[Number(m.type)];
+        if (!type) continue;
+        const ptIdx = Number(m.begin_shape_index);
+        if (!Number.isInteger(ptIdx) || ptIdx < 1 || ptIdx > maxIdx || seen.has(ptIdx)) continue;
+        seen.add(ptIdx);
+        const exitNo = type === 'roundabout' ? Math.max(1, Number(m.roundabout_exit_count) || 1) : 0;
+        let name = '';
+        if (Array.isArray(m.street_names) && m.street_names.length) {
+          name = String(m.street_names[0] || '').trim();
+        } else if (type === 'roundabout' && man[i + 1] && Array.isArray(man[i + 1].street_names) && man[i + 1].street_names.length) {
+          name = String(man[i + 1].street_names[0] || '').trim();
+        }
+        out.push({
+          ptIdx,
+          type,
+          label: turnLabelFor(type, exitNo),
+          exitNo,
+          name
+        });
+      }
+    }
+    out.sort((a, b) => a.ptIdx - b.ptIdx);
+    return out;
+  }
+
+  /**
+   * Extracts a concise corridor label (1-2 highest-priority road refs) from route road names,
+   * prioritizing Autocesta (A1/A2) > Magistrala (M-17/M-5) > Euro (E 73) > Regionalni (R-413a).
+   */
+  function extractRouteCorridorLabel(roadNames) {
+    if (!Array.isArray(roadNames) || !roadNames.length) return '';
+    const tierOf = (ref) => {
+      const s = ref.trim();
+      if (/^A[\s-]?\d+[a-z]?$/i.test(s)) return 1;      // Autocesta (A1, A2, A3...)
+      if (/^M[\s-]?\d+(?:\.\d+)?$/i.test(s)) return 2; // Magistralni put (M-17, M-5, M-18...)
+      if (/^E[\s-]?\d+$/i.test(s)) return 3;           // Evropski koridor (E 73, E 661...)
+      if (/^R[\s-]?\d+[a-z]?$/i.test(s)) return 4;     // Regionalni put (R-413a, R-441...)
+      return 99;
+    };
+    const bestByKey = new Map();
+    for (let i = 0; i < roadNames.length; i++) {
+      const raw = String(roadNames[i] || '').trim();
+      if (!raw) continue;
+      // Split combined strings like "Trg rudara/R-441" or "M-17; E 73"
+      const parts = raw.split(/[\/;,]+/);
+      for (let j = 0; j < parts.length; j++) {
+        const tok = parts[j].trim();
+        const tier = tierOf(tok);
+        if (tier >= 99) continue;
+        const norm = tok.toUpperCase().replace(/\s+/g, ' ');
+        const prev = bestByKey.get(norm);
+        if (!prev) {
+          bestByKey.set(norm, { ref: norm, tier, count: 1, firstIdx: i });
+        } else {
+          prev.count++;
+        }
+      }
+    }
+    if (!bestByKey.size) return '';
+    const ranked = Array.from(bestByKey.values()).sort((x, y) => {
+      if (x.tier !== y.tier) return x.tier - y.tier;
+      if (x.count !== y.count) return y.count - x.count;
+      return x.firstIdx - y.firstIdx;
+    });
+    // Prefer up to 2 distinct road tiers/numbers (avoid listing E-road if we already have A + M)
+    const picked = [];
+    for (let i = 0; i < ranked.length && picked.length < 2; i++) {
+      const r = ranked[i];
+      if (r.tier === 3 && picked.some(p => p.tier <= 2)) continue;
+      picked.push(r);
+    }
+    if (!picked.length) picked.push(ranked[0]);
+    return picked.map(p => p.ref).join(' · ');
+  }
+
+  /**
+   * Deduplicates near-identical route candidates and ranks them by real-world travel quality:
+   * - car: fastest travel time primary, with road-hierarchy (Autocesta/Magistrala) and
+   *   low-turn-count smoothness bonus so highway/magistrala corridors win close ties
+   *   over congested/twisty local shortcuts.
+   * - foot / trail: fastest Naismith/walking ETA primary.
+   */
+  function rankRouteAlternatives(routes, profile) {
+    if (!Array.isArray(routes) || !routes.length) return [];
+    const pf = profile || 'car';
+    const haversineQuick = (p1, p2) => {
+      if (!p1 || !p2) return 0;
+      const dLat = (p2.lat - p1.lat) * 111320;
+      const dLng = (p2.lng - p1.lng) * 111320 * Math.cos(((p1.lat + p2.lat) * 0.5 * Math.PI) / 180);
+      return Math.hypot(dLat, dLng);
+    };
+    const uniq = [];
+    for (let i = 0; i < routes.length; i++) {
+      const r = routes[i];
+      if (!r || !Array.isArray(r.pts) || r.pts.length < 2) continue;
+      const mid = r.pts[r.pts.length >> 1];
+      const dup = uniq.some(u =>
+        Math.abs((u.d || 0) - (r.d || 0)) < (pf === 'car' ? 120 : 40) &&
+        haversineQuick(u.pts[u.pts.length >> 1], mid) < (pf === 'car' ? 140 : 45)
+      );
+      if (!dup) uniq.push(r);
+    }
+
+    const scoreCar = (r) => {
+      const baseSec = (Number(r.ms) || 0) / 1000;
+      const via = String(r.via || '');
+      const hasMajor = !!(r.hasHighway || /\b(A\d|M-\d|E\s?\d)/i.test(via));
+      const turnCount = Array.isArray(r.turns) ? r.turns.length : 0;
+      // Modest smoothness tie-breaker: ~90s bonus for staying on Autocesta/Magistrala,
+      // +4s penalty per turn to penalize twisty residential cut-throughs.
+      return baseSec - (hasMajor ? 90 : 0) + turnCount * 4;
+    };
+
+    uniq.sort((x, y) => {
+      if (pf === 'car') return scoreCar(x) - scoreCar(y);
+      return (Number(x.ms) || 0) - (Number(y.ms) || 0);
+    });
+    return uniq.slice(0, 3);
+  }
+
+  /**
+   * Parses Nominatim `address` or Photon `properties` into a structured travel-entry
+   * settlement/village/city/region announcement object:
+   * { primary, kind, kindCode, secondary, key }
+   */
+  function parseTravelPlace(nomAddress, photonProps) {
+    const clean = (v) => {
+      if (typeof v !== 'string') return '';
+      let s = v.trim();
+      if (!s) return '';
+      // Keep first side of bilingual slash names like "Srednjobosanski kanton / Županija..."
+      if (s.includes(' / ')) s = s.split(' / ')[0].trim();
+      // Remove administrative entity suffixes like "(FBiH)" or "(RS)" for clean road-sign display
+      s = s.replace(/\s*\((?:FBiH|RS|BD)\)\s*$/i, '').trim();
+      return s;
+    };
+    const stripPref = (s) => s.toLowerCase().replace(/^(grad|općina|opština|opstina|opcina)\s+/i, '').trim();
+    const samePlace = (a, b) => {
+      if (!a || !b) return false;
+      return stripPref(a) === stripPref(b);
+    };
+
+    const buildResult = (primary, kind, kindCode, parentCity, region) => {
+      if (!primary) return null;
+      const subParts = [];
+      if (parentCity && !samePlace(primary, parentCity)) subParts.push(parentCity);
+      if (region && !samePlace(primary, region) && !subParts.some(p => samePlace(p, region))) {
+        subParts.push(region);
+      }
+      const secondary = subParts.join(' · ');
+      const key = stripPref(primary) + '|' + stripPref(parentCity || region || '');
+      return { primary, kind, kindCode, secondary, key };
+    };
+
+    if (nomAddress && typeof nomAddress === 'object') {
+      const a = nomAddress;
+      const naselje = clean(a.suburb) || clean(a.neighbourhood) || clean(a.quarter) || clean(a.city_district);
+      const selo = clean(a.village) || clean(a.hamlet) || clean(a.isolated_dwelling);
+      const grad = clean(a.city) || clean(a.town);
+      const opcina = clean(a.municipality) || clean(a.county);
+      const regija = clean(a.state_district) || clean(a.region) || clean(a.state);
+
+      if (naselje) return buildResult(naselje, 'NASELJE', 'naselje', grad || opcina, regija);
+      if (selo) return buildResult(selo, 'SELO', 'selo', grad || opcina, regija);
+      if (grad) return buildResult(grad, 'GRAD', 'grad', opcina && !samePlace(grad, opcina) ? opcina : '', regija);
+      if (opcina) return buildResult(opcina, 'MJESTO', 'mjesto', '', regija);
+      if (regija) return buildResult(regija, 'REGIJA', 'regija', '', '');
+    }
+
+    if (photonProps && typeof photonProps === 'object') {
+      const p = photonProps;
+      const district = clean(p.district) || clean(p.locality);
+      const city = clean(p.city);
+      const region = clean(p.county) || clean(p.state);
+      if (district) return buildResult(district, 'NASELJE', 'naselje', city, region);
+      if (city) return buildResult(city, 'MJESTO', 'mjesto', '', region);
+      if (region) return buildResult(region, 'REGIJA', 'regija', '', '');
+    }
+
+    return null;
+  }
+
+  /**
+   * Decides whether the app should poll reverse-geocoding for a travel settlement sign.
+   * Respects online status, active travel (nav / recording / driving speed >= 3.5 m/s),
+   * 12s minimum cooldown, and adaptive distance thresholds (400m fast/car, 160m walk/hike).
+   */
+  function shouldPollTravelPlace(state) {
+    if (!state || !state.online || state.inFlight) return false;
+    const speedMps = Number(state.speedMps) || 0;
+    const isTraveling = !!(state.navActive || state.recActive || speedMps >= 3.5);
+    if (!isTraveling) return false;
+    const nowMs = Number(state.nowMs) || 0;
+    const lastPollMs = Number(state.lastPollMs) || 0;
+    if (lastPollMs > 0 && (nowMs - lastPollMs) < 12000) return false;
+    if (!state.lastPollPos) return true;
+    const movedM = Number(state.movedM) || 0;
+    const fast = state.profile === 'car' || speedMps >= 5;
+    const minDistM = fast ? 400 : 160;
+    return movedM >= minDistM;
+  }
+
+  /**
+   * Evaluates whether a newly resolved travel place should trigger the side road sign,
+   * suppressing identical places and boundary-wobble re-announcements within 3 minutes.
+   */
+  function evaluateTravelPlaceChange(prevKey, recentMap, nextPlace, nowMs) {
+    if (!nextPlace || !nextPlace.key || !nextPlace.primary) {
+      return { announce: false, nextKey: prevKey || '' };
+    }
+    const key = nextPlace.key;
+    if (key === prevKey) {
+      return { announce: false, nextKey: prevKey };
+    }
+    const now = Number(nowMs) || Date.now();
+    const lastSeen = recentMap && typeof recentMap[key] === 'number' ? recentMap[key] : 0;
+    if (lastSeen > 0 && (now - lastSeen) < 180000) {
+      return { announce: false, nextKey: key };
+    }
+    return { announce: true, nextKey: key };
+  }
+
   return {
     ROUTE_PROFILES,
     getRouteProfile,
@@ -2194,8 +2575,18 @@
     WEATHER_MODELS,
     aggregateWeatherHour,
     stepGloveWeatherNav,
-    formatWeatherPlaceName
+    formatWeatherPlaceName,
+    decodePolyline6,
+    buildValhallaRequest,
+    parseValhallaTurns,
+    extractRouteCorridorLabel,
+    rankRouteAlternatives,
+    parseTravelPlace,
+    shouldPollTravelPlace,
+    evaluateTravelPlaceChange
   };
 });
+
+
 
 

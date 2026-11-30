@@ -1082,5 +1082,176 @@ test('formatWeatherPlaceName builds clean area names from Nominatim or BigDataCl
   assert.equal(HikeMath.formatWeatherPlaceName({}, {}), null);
 });
 
+test('decodePolyline6 decodes Valhalla 6-digit precision coordinates accurately', () => {
+  // Encode two known BiH points (44.202000, 17.908000) -> (44.203000, 17.909500)
+  const encVal = (v) => {
+    let n = v < 0 ? ~(v << 1) : (v << 1);
+    let out = '';
+    while (n >= 0x20) {
+      out += String.fromCharCode((0x20 | (n & 0x1f)) + 63);
+      n >>= 5;
+    }
+    return out + String.fromCharCode(n + 63);
+  };
+  const encoded = encVal(44202000) + encVal(17908000) + encVal(1000) + encVal(1500);
+  const pts = HikeMath.decodePolyline6(encoded);
+  assert.equal(pts.length, 2);
+  assert.ok(Math.abs(pts[0].lat - 44.202) < 1e-6);
+  assert.ok(Math.abs(pts[0].lng - 17.908) < 1e-6);
+  assert.ok(Math.abs(pts[1].lat - 44.203) < 1e-6);
+  assert.ok(Math.abs(pts[1].lng - 17.9095) < 1e-6);
+  assert.deepEqual(HikeMath.decodePolyline6(''), []);
+});
+
+test('buildValhallaRequest prioritizes highways/magistrale for car, heading on reroute, and sidewalks for foot', () => {
+  const carReq = HikeMath.buildValhallaRequest(
+    { lat: 44.202, lng: 17.908 },
+    { lat: 44.2264, lng: 17.6658 },
+    'car',
+    { wantAlts: true, headingDeg: 275.4 }
+  );
+  assert.equal(carReq.costing, 'auto');
+  assert.equal(carReq.alternates, 2);
+  assert.equal(carReq.costing_options.auto.shortest, false);
+  assert.ok(carReq.costing_options.auto.use_highways >= 0.9);
+  assert.equal(carReq.costing_options.auto.use_tracks, 0);
+  assert.equal(carReq.locations[0].heading, 275);
+  assert.equal(carReq.locations[0].heading_tolerance, 60);
+
+  const footReq = HikeMath.buildValhallaRequest(
+    { lat: 43.856, lng: 18.413 },
+    { lat: 43.848, lng: 18.431 },
+    'foot',
+    { wantAlts: false }
+  );
+  assert.equal(footReq.costing, 'pedestrian');
+  assert.equal(footReq.alternates, 0);
+  assert.equal(footReq.locations[0].heading, undefined);
+});
+
+test('parseValhallaTurns maps Valhalla maneuver types with exact shape index and roundabout exit', () => {
+  const pts = Array.from({ length: 20 }, (_, i) => ({ lat: 44.2 + i * 0.001, lng: 17.9, alt: null }));
+  const legs = [{
+    maneuvers: [
+      { type: 3, begin_shape_index: 0, street_names: ['Bulevar Kulina Bana'] }, // depart (skip)
+      { type: 26, begin_shape_index: 4, roundabout_exit_count: 3, street_names: [] }, // roundabout enter
+      { type: 27, begin_shape_index: 6, street_names: ['Školska'] }, // roundabout exit (skip, supplies street name)
+      { type: 10, begin_shape_index: 10, street_names: ['M-5'] }, // right
+      { type: 15, begin_shape_index: 14, street_names: ['Travnička'] }, // left
+      { type: 4, begin_shape_index: 19 } // arrive (skip)
+    ]
+  }];
+  const turns = HikeMath.parseValhallaTurns(legs, pts);
+  assert.equal(turns.length, 3);
+  assert.equal(turns[0].type, 'roundabout');
+  assert.equal(turns[0].exitNo, 3);
+  assert.equal(turns[0].ptIdx, 4);
+  assert.equal(turns[0].name, 'Školska');
+  assert.equal(turns[1].type, 'right');
+  assert.equal(turns[1].ptIdx, 10);
+  assert.equal(turns[1].name, 'M-5');
+  assert.equal(turns[2].type, 'left');
+  assert.equal(turns[2].ptIdx, 14);
+});
+
+test('extractRouteCorridorLabel and rankRouteAlternatives prefer fast highway/magistrala routes over twisty local detours', () => {
+  assert.equal(
+    HikeMath.extractRouteCorridorLabel(['Bulevar', 'R-441', 'M-5', 'E 661', 'M-5']),
+    'M-5 · R-441'
+  );
+  assert.equal(
+    HikeMath.extractRouteCorridorLabel(['R-445a', 'M-18', 'A1', 'E 73', 'M-17']),
+    'A1 · M-18'
+  );
+
+  const localDetour = {
+    pts: [{ lat: 44.2, lng: 17.9 }, { lat: 44.25, lng: 17.8 }, { lat: 44.22, lng: 17.66 }],
+    d: 31800,
+    ms: 40 * 60000,
+    via: 'R-413a',
+    hasHighway: false,
+    turns: Array.from({ length: 24 }, (_, i) => ({ ptIdx: i + 1 }))
+  };
+  const magistrala = {
+    pts: [{ lat: 44.2, lng: 17.9 }, { lat: 44.16, lng: 17.78 }, { lat: 44.22, lng: 17.66 }],
+    d: 29500,
+    ms: 41 * 60000, // 1 min nominal diff, but stays on M-5 with 12 fewer turns!
+    via: 'M-5',
+    hasHighway: true,
+    turns: Array.from({ length: 12 }, (_, i) => ({ ptIdx: i + 1 }))
+  };
+  const ranked = HikeMath.rankRouteAlternatives([localDetour, magistrala], 'car');
+  assert.equal(ranked.length, 2);
+  assert.equal(ranked[0].via, 'M-5');
+});
+
+test('parseTravelPlace extracts Bosnian naselje, selo, grad, and regija cleanly without clutter', () => {
+  const naselje = HikeMath.parseTravelPlace({
+    suburb: 'Nova Zenica',
+    city: 'Zenica',
+    county: 'Grad Zenica',
+    state_district: 'Zeničko-dobojski kanton'
+  }, null);
+  assert.equal(naselje.primary, 'Nova Zenica');
+  assert.equal(naselje.kind, 'NASELJE');
+  assert.equal(naselje.secondary, 'Zenica · Zeničko-dobojski kanton');
+
+  const selo = HikeMath.parseTravelPlace({
+    village: 'Umoljani',
+    town: 'Općina Trnovo (FBiH)',
+    state_district: 'Kanton Sarajevo'
+  }, null);
+  assert.equal(selo.primary, 'Umoljani');
+  assert.equal(selo.kind, 'SELO');
+  assert.equal(selo.secondary, 'Općina Trnovo · Kanton Sarajevo');
+
+  const bila = HikeMath.parseTravelPlace({
+    hamlet: 'Kolotin',
+    city_district: 'Bila',
+    municipality: 'Općina Vitez',
+    state_district: 'Srednjobosanski kanton'
+  }, null);
+  assert.equal(bila.primary, 'Bila');
+  assert.equal(bila.kind, 'NASELJE');
+  assert.equal(bila.secondary, 'Općina Vitez · Srednjobosanski kanton');
+
+  const photon = HikeMath.parseTravelPlace(null, {
+    district: 'Kolotin',
+    city: 'Bila',
+    county: 'Srednjobosanski kanton / Županija Središnja Bosna'
+  });
+  assert.equal(photon.primary, 'Kolotin');
+  assert.equal(photon.secondary, 'Bila · Srednjobosanski kanton');
+});
+
+test('shouldPollTravelPlace and evaluateTravelPlaceChange gate polling and suppress boundary flicker', () => {
+  assert.equal(HikeMath.shouldPollTravelPlace({ online: false, navActive: true, nowMs: 20000 }), false);
+  assert.equal(HikeMath.shouldPollTravelPlace({ online: true, navActive: false, recActive: false, speedMps: 1.0, nowMs: 20000 }), false);
+  assert.equal(HikeMath.shouldPollTravelPlace({ online: true, navActive: true, lastPollPos: null, nowMs: 20000 }), true);
+  assert.equal(HikeMath.shouldPollTravelPlace({ online: true, navActive: true, profile: 'car', lastPollPos: { lat: 44, lng: 17 }, lastPollMs: 15000, nowMs: 20000, movedM: 600 }), false); // <12s
+  assert.equal(HikeMath.shouldPollTravelPlace({ online: true, navActive: true, profile: 'car', lastPollPos: { lat: 44, lng: 17 }, lastPollMs: 5000, nowMs: 20000, movedM: 250 }), false); // <400m
+  assert.equal(HikeMath.shouldPollTravelPlace({ online: true, navActive: true, profile: 'car', lastPollPos: { lat: 44, lng: 17 }, lastPollMs: 5000, nowMs: 20000, movedM: 450 }), true);
+  assert.equal(HikeMath.shouldPollTravelPlace({ online: true, navActive: true, profile: 'trail', lastPollPos: { lat: 44, lng: 17 }, lastPollMs: 5000, nowMs: 20000, movedM: 180 }), true);
+
+  const p1 = { primary: 'Nova Zenica', key: 'nova zenica|zenica' };
+  const p2 = { primary: 'Dusina', key: 'dusina|zenica' };
+  const recent = {};
+  let ev = HikeMath.evaluateTravelPlaceChange('', recent, p1, 10000);
+  assert.equal(ev.announce, true);
+  recent[ev.nextKey] = 10000;
+  // Same place -> no repeat
+  assert.equal(HikeMath.evaluateTravelPlaceChange(ev.nextKey, recent, p1, 25000).announce, false);
+  // New place -> announce
+  ev = HikeMath.evaluateTravelPlaceChange(ev.nextKey, recent, p2, 30000);
+  assert.equal(ev.announce, true);
+  recent[ev.nextKey] = 30000;
+  // Immediate boundary wobble back to p1 within 3 min -> suppressed
+  assert.equal(HikeMath.evaluateTravelPlaceChange(ev.nextKey, recent, p1, 60000).announce, false);
+  // Returning to p1 after >3 min -> announce again
+  assert.equal(HikeMath.evaluateTravelPlaceChange(ev.nextKey, recent, p1, 250000).announce, true);
+});
+
+
+
 
 
