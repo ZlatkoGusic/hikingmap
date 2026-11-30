@@ -2022,7 +2022,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 <input type="file" id="gpxIn" accept=".gpx,.xml,application/gpx+xml,text/xml" multiple hidden>
 <input type="file" id="bkIn" accept=".json,application/json" hidden>
 <input type="checkbox" id="gHap" switch style="position:fixed;left:-9999px;opacity:0;pointer-events:none"><label for="gHap" id="gHapL" style="position:fixed;left:-9999px;opacity:0;pointer-events:none"></label>
-<script src="hike-math.js"></script>
+<script src="hike-math.js?v=58"></script>
 <script>/* @preserve
  * Leaflet 1.9.4, a JS library for interactive maps. https://leafletjs.com
  * (c) 2010-2023 Vladimir Agafonkin, (c) 2010-2011 CloudMade
@@ -2218,6 +2218,8 @@ const sheet = h => {
 
 /* ---------- Lokacija ---------- */
 let me = null, meMarker = null, meCircle = null, watchId = null, follow = false, firstFix = true, mode = null, meCourse = null, meCourseAt = 0;
+let gWatchStartedAt = 0, gLastFixAt = 0, gLastFixTs = 0, gWatchRetryTimer = null, gWatchRetries = 0, gWatchLowAcc = false;
+const GPS_STATUS_MSGS = new Set(['Tražim lokaciju…', 'Isteklo vrijeme.', 'Lokacija nedostupna – uključi GPS.', 'Pristup lokaciji odbijen.']);
 function centerOnMe(z, anim = false) {
   if (!me) return;
   if (mapRot && !calOn) setRotOrig(0.68);
@@ -2227,20 +2229,39 @@ function centerOnMe(z, anim = false) {
   const p = map.project(me, tz);
   map.setView(map.unproject(L.point(p.x - ux, p.y - uy), tz), tz, { animate: anim });
 }
-function onPos(pos) {
-  const c = pos.coords; me = L.latLng(c.latitude, c.longitude); meAlt = c.altitude; meAcc = c.accuracy;
-  if (info.textContent === 'Tražim lokaciju…') info.textContent = '';
+function onPos(pos, source = 'watch') {
+  if (!pos || !pos.coords) return;
+  const c = pos.coords;
+  const accM = (c.accuracy != null && isFinite(c.accuracy)) ? Math.max(0, c.accuracy) : 50;
+  const ts = (pos.timestamp && isFinite(pos.timestamp)) ? pos.timestamp : Date.now();
+  const chk = (typeof HikeMath !== 'undefined' && HikeMath.evaluateGpsFixAcceptance)
+    ? HikeMath.evaluateGpsFixAcceptance(
+        { hasFix: !!me, lastTs: gLastFixTs, lastAccM: meAcc },
+        { lat: c.latitude, lng: c.longitude, accM, ts, source }
+      )
+    : { accept: Number.isFinite(c.latitude) && Number.isFinite(c.longitude) };
+  if (!chk.accept) return;
+  me = L.latLng(c.latitude, c.longitude); meAlt = c.altitude; meAcc = accM;
+  gLastFixAt = Date.now(); gLastFixTs = ts; gWatchRetries = 0;
+  if (gWatchRetryTimer) { clearTimeout(gWatchRetryTimer); gWatchRetryTimer = null; }
+  if (GPS_STATUS_MSGS.has(info.textContent.trim())) info.textContent = '';
   updDecl();
-  if (c.heading != null && !isNaN(c.heading) && c.heading >= 0 && c.speed != null && c.speed >= 1.5 && (c.accuracy == null || c.accuracy <= 25)) {
+  if (c.heading != null && !isNaN(c.heading) && c.heading >= 0 && c.speed != null && c.speed >= 1.5 && accM <= 25) {
     meCourse = c.heading; meCourseAt = Date.now();
     if (!gotOri) { gpsMode = true; setHdg(c.heading); }
     else if (Math.abs(lastBeta) < 70) checkGpsDrift(c.heading);
   }
   if (walk) walkSample(c);
-  if (!meMarker) { meCircle = L.circle(me, { radius: c.accuracy, weight: 1, color: '#d93025' }).addTo(map); meMarker = L.marker(me, { icon: ARROW, zIndexOffset: 1000 }).addTo(map); applyHdg(true); }
-  else { meMarker.setLatLng(me); meCircle.setLatLng(me).setRadius(c.accuracy); }
+  if (!meMarker) { meCircle = L.circle(me, { radius: accM, weight: 1, color: '#d93025' }).addTo(map); meMarker = L.marker(me, { icon: ARROW, zIndexOffset: 1000 }).addTo(map); applyHdg(true); }
+  else { meMarker.setLatLng(me); meCircle.setLatLng(me).setRadius(accM); }
   if (firstFix) { locLock = true; centerOnMe(15, false); firstFix = false; } else if (locLock || follow) centerOnMe(map.getZoom(), true);
   recPoint(pos); navUpdate(); sosTick(pos); travelPlaceTick(pos);
+  if (typeof gTickHud === 'function') gTickHud();
+  // If we fell back to low-accuracy watch to get a quick fix indoors, upgrade back to high-accuracy watch
+  if (gWatchLowAcc && source === 'watch') {
+    gWatchLowAcc = false;
+    setTimeout(() => { if (watchId !== null) startWatch(true, { silent: true }); }, 4000);
+  }
 }
 
 /* ---------- Obavijest o ulasku u mjesto / naselje / selo / regiju (10s sa strane) ---------- */
@@ -2328,16 +2349,101 @@ async function travelPlaceTick(pos) {
     gTpInFlight = false;
   }
 }
-function onErr(e) { if ($('gMenu') && $('gMenu').classList.contains('on')) return; info.textContent = ({1:'Pristup lokaciji odbijen.',2:'Lokacija nedostupna – uključi GPS.',3:'Isteklo vrijeme.'})[e.code] || e.message; if (!isSecureContext) info.textContent += ' (Potreban je HTTPS.)'; }
-function startWatch() { if (!navigator.geolocation) { info.textContent = 'Geolokacija nije podržana.'; return; }
-  if (watchId !== null) { if (me) centerOnMe(Math.max(map.getZoom(), 15), true); return; }
-  info.textContent = 'Tražim lokaciju…'; watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 }); }
+function stopWatch() {
+  if (gWatchRetryTimer) { clearTimeout(gWatchRetryTimer); gWatchRetryTimer = null; }
+  if (watchId !== null && navigator.geolocation) {
+    try { navigator.geolocation.clearWatch(watchId); } catch (e) {}
+  }
+  watchId = null;
+}
+function onErr(e) {
+  if (!e) return;
+  if (e.code === 1) {
+    stopWatch();
+    if ($('gMenu') && $('gMenu').classList.contains('on')) return;
+    info.textContent = 'Pristup lokaciji odbijen.' + (!isSecureContext ? ' (Potreban je HTTPS.)' : '');
+    return;
+  }
+  // If we already have a position, don't overwrite UI with transient GPS timeout/unavailable noise
+  if (me) return;
+  // Auto-fallback to fast low-accuracy watch on timeout / unavailable before giving up
+  if ((e.code === 2 || e.code === 3) && gWatchRetries < 2) {
+    gWatchRetries++;
+    startWatch(true, { lowAcc: true, silent: true });
+    return;
+  }
+  stopWatch();
+  if ($('gMenu') && $('gMenu').classList.contains('on')) return;
+  info.textContent = ({ 2: 'Lokacija nedostupna – uključi GPS.', 3: 'Isteklo vrijeme.' })[e.code] || e.message;
+  if (!isSecureContext) info.textContent += ' (Potreban je HTTPS.)';
+}
+function startWatch(force = false, opts = {}) {
+  if (!navigator.geolocation) { info.textContent = 'Geolokacija nije podržana.'; return; }
+  const needRestart = (typeof HikeMath !== 'undefined' && HikeMath.shouldRestartGpsWatch)
+    ? HikeMath.shouldRestartGpsWatch({
+        hasWatch: watchId !== null,
+        hasFix: !!me,
+        watchStartedAt: gWatchStartedAt,
+        lastFixAt: gLastFixAt,
+        nowMs: Date.now(),
+        force: !!force
+      })
+    : (watchId === null || (!!force && !me));
+  if (!needRestart) {
+    if (me) centerOnMe(Math.max(map.getZoom(), 15), true);
+    return;
+  }
+  stopWatch();
+  gWatchStartedAt = Date.now();
+  gWatchLowAcc = !!opts.lowAcc;
+  if (!me && !opts.silent) info.textContent = 'Tražim lokaciju…';
+
+  // Fast coarse/cached fix in parallel so refresh/indoor startup locates within <1s
+  if (!me || force) {
+    try {
+      navigator.geolocation.getCurrentPosition(
+        p => onPos(p, 'coarse'),
+        () => {},
+        { enableHighAccuracy: false, maximumAge: 60000, timeout: 7000 }
+      );
+    } catch (e) {}
+  }
+
+  const watchOpts = gWatchLowAcc
+    ? { enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 }
+    : { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 };
+  try {
+    watchId = navigator.geolocation.watchPosition(p => onPos(p, 'watch'), onErr, watchOpts);
+  } catch (e) {
+    watchId = null;
+    onErr(e);
+    return;
+  }
+
+  // Watchdog: recover from silent iOS Safari reload stalls where neither onPos nor onErr fires
+  if (!me) {
+    gWatchRetryTimer = setTimeout(() => {
+      gWatchRetryTimer = null;
+      if (me || watchId === null) return;
+      if (gWatchRetries < 2) {
+        gWatchRetries++;
+        startWatch(true, { lowAcc: true, silent: true });
+      }
+    }, 8500);
+  }
+}
 function locGo() {
-  locLock = true; startWatch();
+  locLock = true;
+  if (!me) gWatchRetries = 0;
+  startWatch(!me || (Date.now() - gLastFixAt) > 15000);
   if (me) info.innerHTML = '<b>Ti si ovdje:</b> ' + fmtLL(me) + ' (±' + Math.round(meAcc) + ' m)' + (meAlt != null ? '<br>GPS visina: <b>' + Math.round(meAlt) + ' m</b>' : '') + '<br>Smjer: ' + brg(hdg);
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();
 }
+window.addEventListener('pagehide', () => { stopWatch(); });
+window.addEventListener('pageshow', e => {
+  if (e.persisted || watchId === null) startWatch(true, { silent: !!me });
+});
 
 /* ---------- Alati: mjerenje, bearing, radius, visina ---------- */
 let mPts = [], mLine = null, rCenter = null, bStart = null, token = 0;
@@ -3419,6 +3525,13 @@ document.addEventListener('visibilitychange', () => {
   } else if (document.visibilityState === 'visible') {
     gLastActAt = Date.now();
     syncWakeLock();
+    if ((typeof HikeMath !== 'undefined' && HikeMath.shouldRestartGpsWatch)
+      ? HikeMath.shouldRestartGpsWatch({
+          hasWatch: watchId !== null, hasFix: !!me,
+          watchStartedAt: gWatchStartedAt, lastFixAt: gLastFixAt,
+          nowMs: Date.now(), force: false
+        })
+      : (watchId === null)) startWatch(true, { silent: !!me });
     if (gBgWarnPending) {
       gBgWarnPending = false;
       showPowerLockWarning();

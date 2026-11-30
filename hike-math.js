@@ -1391,6 +1391,69 @@
   ]);
 
   /**
+   * Decides whether an incoming geolocation fix (fast coarse fallback vs
+   * high-accuracy GPS watch) should update the active user position.
+   * Always accepts the very first fix so startup/refresh never hangs indoors,
+   * while preventing a stale/coarse fallback from overwriting a fresh GPS lock.
+   */
+  function evaluateGpsFixAcceptance(current, incoming) {
+    if (!incoming || !Number.isFinite(incoming.lat) || !Number.isFinite(incoming.lng)) {
+      return { accept: false, reason: 'invalid' };
+    }
+    const cur = current || {};
+    const hasFix = !!cur.hasFix;
+    const src = incoming.source === 'coarse' ? 'coarse' : 'watch';
+    const ts = Number.isFinite(incoming.ts) ? incoming.ts : Date.now();
+    const accM = Number.isFinite(incoming.accM) && incoming.accM >= 0 ? incoming.accM : 50;
+
+    if (!hasFix) {
+      return { accept: true, reason: 'first_fix' };
+    }
+
+    const lastTs = Number.isFinite(cur.lastTs) ? cur.lastTs : 0;
+    const lastAccM = Number.isFinite(cur.lastAccM) ? cur.lastAccM : 9999;
+
+    // Never let a coarse fallback clobber a recent accurate fix
+    if (src === 'coarse') {
+      if (lastAccM <= 50 && (ts - lastTs) < 20000) {
+        return { accept: false, reason: 'coarse_ignored_accurate_lock' };
+      }
+      if (ts < lastTs - 2000) {
+        return { accept: false, reason: 'coarse_older' };
+      }
+      return { accept: true, reason: 'coarse_refresh' };
+    }
+
+    // Watch fix: reject clearly out-of-order older samples that are less accurate
+    if (lastTs > 0 && ts < lastTs - 5000 && accM > lastAccM) {
+      return { accept: false, reason: 'watch_stale' };
+    }
+    return { accept: true, reason: 'watch_ok' };
+  }
+
+  /**
+   * Decides whether the geolocation watch should be (re)started.
+   * Recovers cleanly from iOS Safari reload stalls, timed-out watches, and
+   * background-suspended watches when returning to foreground or tapping "Moja lokacija".
+   */
+  function shouldRestartGpsWatch(state) {
+    const s = state || {};
+    const now = Number.isFinite(s.nowMs) ? s.nowMs : Date.now();
+    if (!s.hasWatch) return true;
+    if (s.force) {
+      if (!s.hasFix) return true;
+      const fixAge = Number.isFinite(s.lastFixAt) ? (now - s.lastFixAt) : Infinity;
+      return fixAge >= 12000;
+    }
+    if (!s.hasFix) {
+      const watchAge = Number.isFinite(s.watchStartedAt) ? (now - s.watchStartedAt) : Infinity;
+      return watchAge >= 8000;
+    }
+    const fixAge = Number.isFinite(s.lastFixAt) ? (now - s.lastFixAt) : 0;
+    return fixAge >= 45000;
+  }
+
+  /**
    * Adaptive local-first search plan for OSM category queries.
    * Dense urban POIs (parking, fuel, pharmacy, food, lodging, shops) search a tight local ring
    * first so low-ID distant results never crowd out nearby city POIs.
@@ -3105,6 +3168,8 @@
     resolveFrozenMenuPoint,
     resolveQuickCatToggle,
     SEARCH_QUICK_CATS,
+    evaluateGpsFixAcceptance,
+    shouldRestartGpsWatch,
     getCategorySearchPlan,
     resolveSearchRefPoint,
     buildSearchDedupKey,
