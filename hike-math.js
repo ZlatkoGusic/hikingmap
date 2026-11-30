@@ -647,13 +647,20 @@
       if (!Number.isInteger(ptIdx) || ptIdx < 1 || ptIdx > maxIdx || seen.has(ptIdx)) continue;
       seen.add(ptIdx);
       const exitNo = type === 'roundabout' ? Math.max(1, Number(vh[2]) || 1) : 0;
-      out.push({
+      const rawAng = type === 'roundabout' && vh.length >= 5 && Number.isFinite(Number(vh[4]))
+        ? Number(vh[4])
+        : null;
+      const item = {
         ptIdx,
         type,
         label: turnLabelFor(type, exitNo),
         exitNo,
         name: ''
-      });
+      };
+      if (type === 'roundabout' && rawAng != null) {
+        item.exitAngleDeg = snapRoundaboutAngle(rawAng);
+      }
+      out.push(item);
     }
     out.sort((a, b) => a.ptIdx - b.ptIdx);
     return out;
@@ -724,17 +731,107 @@
         }
         cursor = Math.max(cursor, bestIdx);
         if (out.length && out[out.length - 1].ptIdx === bestIdx) continue;
-        const name = typeof st.name === 'string' ? st.name.trim() : '';
-        out.push({
+        let name = typeof st.name === 'string' ? st.name.trim() : '';
+        const nextSt = steps[s + 1];
+        if (type === 'roundabout' && !name && nextSt && typeof nextSt.name === 'string') {
+          name = nextSt.name.trim();
+        }
+        const item = {
           ptIdx: bestIdx,
           type,
           label: turnLabelFor(type, exitNo),
           exitNo,
           name
-        });
+        };
+        if (type === 'roundabout') {
+          let exitAngleDeg = null;
+          const nextM = nextSt && nextSt.maneuver;
+          if (Number.isFinite(m.bearing_before) && nextM && Number.isFinite(nextM.bearing_after)) {
+            const delta = (((nextM.bearing_after - m.bearing_before) % 360) + 540) % 360 - 180;
+            exitAngleDeg = snapRoundaboutAngle(delta);
+          } else if (nextM && Array.isArray(nextM.location) && nextM.location.length >= 2) {
+            const exLng = Number(nextM.location[0]), exLat = Number(nextM.location[1]);
+            let exIdx = bestIdx, exBestD2 = Infinity;
+            for (let i = bestIdx; i <= maxIdx; i++) {
+              const dx = (pts[i].lng - exLng) * kx;
+              const dy = pts[i].lat - exLat;
+              const d2 = dx * dx + dy * dy;
+              if (d2 < exBestD2) { exBestD2 = d2; exIdx = i; }
+            }
+            exitAngleDeg = calcRoundaboutExitAngle(pts, bestIdx, exIdx);
+          }
+          if (exitAngleDeg != null) item.exitAngleDeg = exitAngleDeg;
+        }
+        // Extract real OSM lane guidance from this maneuver's entry intersection
+        // (or the immediately preceding approach intersection if absent on entry).
+        const curIxs = Array.isArray(st.intersections) ? st.intersections : [];
+        const prevSt = s > 0 ? steps[s - 1] : null;
+        const prevIxs = prevSt && Array.isArray(prevSt.intersections) ? prevSt.intersections : [];
+        const rawLanes = (curIxs[0] && Array.isArray(curIxs[0].lanes) && curIxs[0].lanes.length >= 2)
+          ? curIxs[0].lanes
+          : (prevIxs.length && Array.isArray(prevIxs[prevIxs.length - 1].lanes) && prevIxs[prevIxs.length - 1].lanes.length >= 2
+              ? prevIxs[prevIxs.length - 1].lanes
+              : null);
+        const lanes = normalizeTurnLanes(rawLanes);
+        if (lanes) item.lanes = lanes;
+        out.push(item);
       }
     }
     return out;
+  }
+
+  /**
+   * Normalizes OSRM / Valhalla-OSRM `intersections[].lanes` into a compact array
+   * of lane descriptors for turn-by-turn lane guidance. Returns null when fewer
+   * than 2 lanes exist, no lane is valid, or all lanes are identical straight-only
+   * lanes with no separation choice.
+   */
+  function normalizeTurnLanes(rawLanes) {
+    if (!Array.isArray(rawLanes) || rawLanes.length < 2) return null;
+    const normInd = (raw) => {
+      const s = String(raw || '').toLowerCase().trim();
+      if (!s || s === 'none') return null;
+      if (s === 'straight') return 'straight';
+      if (s === 'left') return 'left';
+      if (s === 'slight left' || s === 'slight_left') return 'slight-left';
+      if (s === 'sharp left' || s === 'sharp_left') return 'sharp-left';
+      if (s === 'right') return 'right';
+      if (s === 'slight right' || s === 'slight_right') return 'slight-right';
+      if (s === 'sharp right' || s === 'sharp_right') return 'sharp-right';
+      if (s === 'uturn' || s === 'u-turn' || s === 'reverse') return 'uturn';
+      return null;
+    };
+
+    const lanes = [];
+    for (let i = 0; i < rawLanes.length && lanes.length < 7; i++) {
+      const l = rawLanes[i];
+      if (!l || typeof l !== 'object') continue;
+      const inds = [];
+      if (Array.isArray(l.indications)) {
+        for (let j = 0; j < l.indications.length; j++) {
+          const tok = normInd(l.indications[j]);
+          if (tok && !inds.includes(tok)) inds.push(tok);
+        }
+      }
+      if (!inds.length) inds.push('straight');
+      const valid = Boolean(l.valid);
+      const active = l.active != null ? Boolean(l.active) : valid;
+      const validIndication = normInd(l.valid_indication) || (valid && inds.length === 1 ? inds[0] : null);
+      lanes.push({
+        indications: inds,
+        valid,
+        active: valid && active,
+        validIndication
+      });
+    }
+
+    if (lanes.length < 2) return null;
+    const hasValid = lanes.some(l => l.valid);
+    if (!hasValid) return null;
+    // Skip redundant straight-only lanes where every lane goes straight with no choice
+    const allIdenticalStraight = lanes.every(l => l.valid && l.indications.length === 1 && l.indications[0] === 'straight');
+    if (allIdenticalStraight) return null;
+    return lanes;
   }
 
   /**
@@ -852,13 +949,20 @@
           if (!t || !Number.isInteger(t.ptIdx)) continue;
           const idx = offset + t.ptIdx;
           if (out.length && out[out.length - 1].ptIdx === idx) continue;
-          out.push({
+          const merged = {
             ptIdx: idx,
             type: t.type,
             label: t.label || turnLabelFor(t.type, t.exitNo),
             exitNo: t.exitNo || 0,
             name: t.name || ''
-          });
+          };
+          if (t.exitAngleDeg != null && Number.isFinite(Number(t.exitAngleDeg))) {
+            merged.exitAngleDeg = Number(t.exitAngleDeg);
+          }
+          if (Array.isArray(t.lanes) && t.lanes.length >= 2) {
+            merged.lanes = t.lanes;
+          }
+          out.push(merged);
         }
       }
       offset += len;
@@ -897,7 +1001,7 @@
         if (turnD >= curD - 8) {
           const distM = Math.max(0, turnD - curD);
           const urgency = distM <= nowM ? 'imminent' : (distM <= preM ? 'approach' : 'far');
-          return {
+          const nextObj = {
             idx: i,
             ptIdx: t.ptIdx,
             type: t.type,
@@ -910,6 +1014,13 @@
             preM,
             nowM
           };
+          if (t.exitAngleDeg != null && Number.isFinite(Number(t.exitAngleDeg))) {
+            nextObj.exitAngleDeg = Number(t.exitAngleDeg);
+          }
+          if (Array.isArray(t.lanes) && t.lanes.length >= 2) {
+            nextObj.lanes = t.lanes;
+          }
+          return nextObj;
         }
       }
     }
@@ -1007,8 +1118,11 @@
   function shouldTriggerReroute(state) {
     if (!state || !state.isRouteNav || !state.isOnline || state.inFlight || state.atEnd) return false;
     if (state.profile !== 'car') return false;
-    const minOffM = 45;
-    const holdMs = 3000;
+    const accM = Number(state.accuracyM);
+    const minOffM = Number.isFinite(accM) && accM > 0
+      ? Math.max(45, Math.min(110, Math.round(accM * 1.15)))
+      : 45;
+    const holdMs = state.inRoundabout ? 5000 : 3000;
     const cooldownMs = 10000;
     if (!(Number(state.offTrailDistM) > minOffM)) return false;
     const nowMs = Number(state.nowMs) || 0;
@@ -1254,8 +1368,31 @@
   }
 
   /**
+   * Logical quick-search categories for hybrid hiking + car GPS navigation.
+   * Ordered in 4 semantic groups (Planina/Priroda -> Auto/Putovanje -> Zdravlje -> Moje tačke)
+   * with 15 entries (exact 5x3 grid for symmetrical Glove Mode D-pad navigation).
+   */
+  const SEARCH_QUICK_CATS = Object.freeze([
+    { term: 'vrh', icon: '🏔', label: 'Vrhovi', grp: 'hike' },
+    { term: 'planinarski dom', icon: '🏠', label: 'Pl. dom', grp: 'hike' },
+    { term: 'izvor', icon: '💧', label: 'Izvori', grp: 'hike' },
+    { term: 'jezero', icon: '🏞', label: 'Jezera', grp: 'hike' },
+    { term: 'vodopad', icon: '💦', label: 'Vodopadi', grp: 'hike' },
+    { term: 'vidikovac', icon: '👁', label: 'Vidikovci', grp: 'hike' },
+    { term: 'kamp', icon: '⛺', label: 'Kampovi', grp: 'hike' },
+    { term: 'parking', icon: '🅿', label: 'Parking', grp: 'road' },
+    { term: 'benzinska', icon: '⛽', label: 'Benzinska', grp: 'road' },
+    { term: 'restoran', icon: '🍽', label: 'Restorani', grp: 'road' },
+    { term: 'smjestaj', icon: '🛏', label: 'Smještaj', grp: 'road' },
+    { term: 'market', icon: '🛒', label: 'Market', grp: 'road' },
+    { term: 'apoteka', icon: '💊', label: 'Apoteka', grp: 'help' },
+    { term: 'bolnica', icon: '🏥', label: 'Bolnica', grp: 'help' },
+    { term: '__marks__', icon: '📍', label: 'Markeri', grp: 'mine' }
+  ]);
+
+  /**
    * Adaptive local-first search plan for OSM category queries.
-   * Dense urban POIs (parking, fuel, pharmacy, food) search a tight local ring
+   * Dense urban POIs (parking, fuel, pharmacy, food, lodging, shops) search a tight local ring
    * first so low-ID distant results never crowd out nearby city POIs.
    */
   function getCategorySearchPlan(cats) {
@@ -1265,20 +1402,40 @@
     const v = String(first[1] || '');
     const firstVal = v.split('|')[0] || '';
     const isParking = k === 'amenity' && firstVal === 'parking';
+    const isHospital = k === 'amenity' && /hospital|clinic/.test(v);
+    const isLodging = k === 'tourism' && /hotel|guest_house|hostel|motel|chalet|apartment/.test(v);
     const isLake = k === 'natural' && firstVal === 'water';
     const isSpring = (k === 'natural' && firstVal === 'spring') || (k === 'amenity' && firstVal === 'drinking_water');
     const isPeak = k === 'natural' && firstVal === 'peak';
     const isHut = (k === 'tourism' && /alpine_hut|wilderness_hut/.test(v)) || (k === 'amenity' && firstVal === 'shelter');
-    const isDense = isParking || (k === 'amenity' && /fuel|pharmacy|hospital|atm|restaurant|cafe/.test(v)) || (k === 'shop');
+    const isWaterfall = k === 'waterway' && firstVal === 'waterfall';
+    const isViewpoint = k === 'tourism' && firstVal === 'viewpoint';
+    const isCamp = k === 'tourism' && firstVal === 'camp_site';
+    const isDense = isParking || (k === 'amenity' && /fuel|pharmacy|atm|restaurant|cafe|fast_food/.test(v)) || (k === 'shop');
 
     if (isParking) {
       return { ringsM: [4000, 15000], nomTag: '[amenity=parking]', nomBoxDeg: 0.06, expandBoxDeg: 0.18, limit: 150, isDense: true, isLake: false, isParking: true };
+    }
+    if (isHospital) {
+      return { ringsM: [8000, 35000], nomTag: '[amenity=hospital]', nomBoxDeg: 0.12, expandBoxDeg: 0.35, limit: 120, isDense: true, isLake: false, isParking: false };
+    }
+    if (isLodging) {
+      return { ringsM: [6000, 25000], nomTag: '[tourism=hotel]', nomBoxDeg: 0.09, expandBoxDeg: 0.25, limit: 120, isDense: true, isLake: false, isParking: false };
     }
     if (isDense) {
       return { ringsM: [5000, 20000], nomTag: firstVal ? '[' + k + '=' + firstVal + ']' : '', nomBoxDeg: 0.07, expandBoxDeg: 0.22, limit: 120, isDense: true, isLake: false, isParking: false };
     }
     if (isLake) {
       return { ringsM: [18000, 55000], nomTag: '[water=lake]', nomBoxDeg: 0.35, expandBoxDeg: 0.70, limit: 120, isDense: false, isLake: true, isParking: false };
+    }
+    if (isWaterfall) {
+      return { ringsM: [20000, 60000], nomTag: '[waterway=waterfall]', nomBoxDeg: 0.30, expandBoxDeg: 0.65, limit: 120, isDense: false, isLake: false, isParking: false };
+    }
+    if (isViewpoint) {
+      return { ringsM: [12000, 40000], nomTag: '[tourism=viewpoint]', nomBoxDeg: 0.20, expandBoxDeg: 0.45, limit: 120, isDense: false, isLake: false, isParking: false };
+    }
+    if (isCamp) {
+      return { ringsM: [18000, 55000], nomTag: '[tourism=camp_site]', nomBoxDeg: 0.28, expandBoxDeg: 0.60, limit: 120, isDense: false, isLake: false, isParking: false };
     }
     if (isSpring) {
       return { ringsM: [12000, 40000], nomTag: '[natural=spring]', nomBoxDeg: 0.20, expandBoxDeg: 0.45, limit: 120, isDense: false, isLake: false, isParking: false };
@@ -2187,34 +2344,59 @@
       ? ((Math.round(Number(opts.headingDeg)) % 360) + 360) % 360
       : null;
 
+    const relaxedFilter = !!(opts && opts.relaxedFilter);
+
     const orig = { lat: Number(a.lat), lon: Number(a.lng) };
-    if (pf === 'car' && headingDeg != null) {
-      orig.heading = headingDeg;
-      orig.heading_tolerance = 60;
+    if (pf === 'car') {
+      orig.radius = 15;
+      if (headingDeg != null) {
+        orig.heading = headingDeg;
+        orig.heading_tolerance = 60;
+      }
     }
     const dest = { lat: Number(b.lat), lon: Number(b.lng) };
+    if (pf === 'car') {
+      // Evaluate all road edges within 45m of the destination pin by actual driving cost
+      // (prevents a pin on a building from locking onto a narrow backyard service alley
+      // when a main boulevard/street reaches the building smoothly).
+      dest.radius = 45;
+      dest.rank_candidates = false;
+      if (!relaxedFilter) {
+        dest.search_filter = { max_road_class: 'trunk', exclude_tunnel: true };
+      }
+    }
 
     if (pf === 'car') {
+      const autoOpts = {
+        use_highways: 0.92,
+        use_tolls: 0.85,
+        use_tracks: 0.0,
+        use_living_streets: 0.05,
+        use_ferry: 0.1,
+        maneuver_penalty: 18,
+        alley_factor: 10.0,
+        service_penalty: 120,
+        service_factor: 6.0,
+        destination_only_penalty: 150,
+        gate_penalty: 300,
+        private_access_penalty: 450,
+        country_crossing_cost: 900,
+        country_crossing_penalty: 2400,
+        shortest: false
+      };
+      if (!relaxedFilter) {
+        autoOpts.exclude_unpaved = true;
+      }
       return {
         locations: [orig, dest],
         costing: 'auto',
         costing_options: {
-          auto: {
-            use_highways: 0.92,
-            use_tolls: 0.85,
-            use_tracks: 0.0,
-            maneuver_penalty: 12,
-            alley_factor: 6.0,
-            service_penalty: 25,
-            service_factor: 2.0,
-            country_crossing_cost: 900,
-            country_crossing_penalty: 2400,
-            shortest: false
-          }
+          auto: autoOpts
         },
         alternates: wantAlts ? 2 : 0,
         units: 'kilometers',
-        directions_type: 'maneuvers'
+        format: 'osrm',
+        shape_format: 'polyline6'
       };
     }
 
@@ -2255,6 +2437,153 @@
       alternates: wantAlts ? 2 : 0,
       units: 'kilometers',
       directions_type: 'maneuvers'
+    };
+  }
+
+  /**
+   * Snaps a raw clockwise exit angle (-180..180, 0 = straight ahead, +90 = right,
+   * -90 = left, 180 = U-turn) to clean 45-degree roundabout compass directions.
+   */
+  function snapRoundaboutAngle(rawDeg) {
+    const d = Number(rawDeg);
+    if (!Number.isFinite(d)) return null;
+    const norm = (((d % 360) + 540) % 360) - 180; // [-180, 180)
+    const snapped = Math.round(norm / 45) * 45;
+    if (snapped === -180 || snapped === 180) return 180;
+    return snapped === 0 ? 0 : snapped;
+  }
+
+  /**
+   * Computes the true geometric roundabout exit direction (clockwise degrees
+   * relative to entry heading, snapped to 45° steps: 0=straight, +90=right,
+   * -90=left, 180=U-turn) from the route polyline approaching `enterIdx` and
+   * leaving `exitIdx`. Skips immediate ~5m yield-line flare when enough road
+   * geometry is present.
+   */
+  function calcRoundaboutExitAngle(pts, enterIdx, exitIdx) {
+    if (!Array.isArray(pts) || pts.length < 3) return null;
+    const n = pts.length;
+    const eIdx = Math.max(0, Math.min(n - 1, Number(enterIdx) || 0));
+    const xIdx = Math.max(eIdx, Math.min(n - 1, Number(exitIdx) || eIdx));
+
+    const dM = (p1, p2) => {
+      const dLat = (p2.lat - p1.lat) * 111320;
+      const dLng = (p2.lng - p1.lng) * 111320 * Math.cos(((p1.lat + p2.lat) * 0.5 * Math.PI) / 180);
+      return Math.hypot(dLat, dLng);
+    };
+    const brg = (a, b) => {
+      const r = Math.PI / 180;
+      const dLng = (b.lng - a.lng) * r;
+      const la1 = a.lat * r, la2 = b.lat * r;
+      const y = Math.sin(dLng) * Math.cos(la2);
+      const x = Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(dLng);
+      return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+    };
+
+    // Walk backward from enterIdx (~28m) to capture true approach bearing
+    let iPrev = eIdx, iEnterRef = eIdx, accIn = 0;
+    while (iPrev > 0 && accIn < 28) {
+      const step = dM(pts[iPrev - 1], pts[iPrev]);
+      accIn += step;
+      iPrev--;
+      if (iEnterRef === eIdx && accIn >= 5 && accIn < 18) iEnterRef = iPrev;
+    }
+    if (iEnterRef <= iPrev || dM(pts[iPrev], pts[iEnterRef]) < 6) iEnterRef = eIdx;
+
+    // Walk forward from exitIdx (~28m) to capture true exit bearing
+    let iNext = xIdx, iExitRef = xIdx, accOut = 0;
+    while (iNext < n - 1 && accOut < 28) {
+      const step = dM(pts[iNext], pts[iNext + 1]);
+      accOut += step;
+      iNext++;
+      if (iExitRef === xIdx && accOut >= 5 && accOut < 18) iExitRef = iNext;
+    }
+    if (iExitRef >= iNext || dM(pts[iExitRef], pts[iNext]) < 6) iExitRef = xIdx;
+
+    if (iPrev === iEnterRef || iExitRef === iNext) return null;
+    if (dM(pts[iPrev], pts[iEnterRef]) < 2 || dM(pts[iExitRef], pts[iNext]) < 2) return null;
+
+    const bIn = brg(pts[iPrev], pts[iEnterRef]);
+    const bOut = brg(pts[iExitRef], pts[iNext]);
+    const delta = (((bOut - bIn) % 360) + 540) % 360 - 180;
+    return snapRoundaboutAngle(delta);
+  }
+
+  /**
+   * Builds crisp SVG geometry for a right-hand-traffic (CCW) roundabout icon in a
+   * 28x28 viewBox using the true exit direction (`exitAngleDeg`, clockwise from
+   * straight ahead = 0°), falling back to standard 4-arm exit angles when absent.
+   */
+  function buildRoundaboutIconSpec(exitNo, exitAngleDeg) {
+    const ex = Math.max(1, Math.min(9, Math.round(Number(exitNo) || 1)));
+    let angleDeg = exitAngleDeg != null && Number.isFinite(Number(exitAngleDeg))
+      ? snapRoundaboutAngle(Number(exitAngleDeg))
+      : null;
+    if (angleDeg == null) {
+      angleDeg = ex === 1 ? 90 : ex === 2 ? 0 : ex === 3 ? -90 : 180;
+    }
+
+    const r2 = v => Math.round(v * 100) / 100;
+    const cx = 14, cy = 14, r = 6.4;
+
+    if (angleDeg === 180) {
+      // U-turn roundabout: enter cleanly right of bottom center, loop CCW almost full
+      // circle around the ring, and exit straight down on the left side with clear spacing.
+      const enA = (152 * Math.PI) / 180;
+      const exA = (-152 * Math.PI) / 180;
+      const enX = r2(cx + r * Math.sin(enA));
+      const enY = r2(cy - r * Math.cos(enA));
+      const exX = r2(cx + r * Math.sin(exA));
+      const exY = r2(cy - r * Math.cos(exA));
+      const tipX = exX, tipY = 25.8;
+      return {
+        exitNo: ex,
+        angleDeg: 180,
+        cx,
+        cy,
+        r,
+        entryPath: `M${enX} 26.2L${enX} ${enY}`,
+        arcPath: `M${enX} ${enY}A${r} ${r} 0 1 0 ${exX} ${exY}`,
+        stemPath: `M${exX} ${exY}L${tipX} ${tipY}`,
+        headPath: `M${r2(tipX - 2.2)} ${r2(tipY - 2.6)}L${tipX} ${tipY}L${r2(tipX + 2.2)} ${r2(tipY - 2.6)}`
+      };
+    }
+
+    const rad = (angleDeg * Math.PI) / 180;
+    const ux = Math.sin(rad);
+    const uy = -Math.cos(rad);
+    const px = -uy;
+    const py = ux;
+
+    const startX = cx;
+    const startY = r2(cy + r);
+    const endX = r2(cx + r * ux);
+    const endY = r2(cy + r * uy);
+
+    const isDiag = Math.abs(angleDeg) % 90 !== 0;
+    const rTip = isDiag ? 12.6 : 12.1;
+    const tipX = r2(cx + rTip * ux);
+    const tipY = r2(cy + rTip * uy);
+
+    const wLen = 2.9, wHalf = 2.3;
+    const w1X = r2(tipX - wLen * ux + wHalf * px);
+    const w1Y = r2(tipY - wLen * uy + wHalf * py);
+    const w2X = r2(tipX - wLen * ux - wHalf * px);
+    const w2Y = r2(tipY - wLen * uy - wHalf * py);
+
+    const ccwSpan = (((180 - angleDeg) % 360) + 360) % 360;
+    const largeArc = ccwSpan > 180 ? 1 : 0;
+
+    return {
+      exitNo: ex,
+      angleDeg,
+      cx,
+      cy,
+      r,
+      entryPath: `M${cx} 26.2L${startX} ${startY}`,
+      arcPath: `M${startX} ${startY}A${r} ${r} 0 ${largeArc} 0 ${endX} ${endY}`,
+      stemPath: `M${endX} ${endY}L${tipX} ${tipY}`,
+      headPath: `M${w1X} ${w1Y}L${tipX} ${tipY}L${w2X} ${w2Y}`
     };
   }
 
@@ -2307,13 +2636,22 @@
         } else if (type === 'roundabout' && man[i + 1] && Array.isArray(man[i + 1].street_names) && man[i + 1].street_names.length) {
           name = String(man[i + 1].street_names[0] || '').trim();
         }
-        out.push({
+        const item = {
           ptIdx,
           type,
           label: turnLabelFor(type, exitNo),
           exitNo,
           name
-        });
+        };
+        if (type === 'roundabout') {
+          const nextM = man[i + 1];
+          const exitIdx = nextM && Number(nextM.type) === 27 && Number.isInteger(Number(nextM.begin_shape_index))
+            ? Number(nextM.begin_shape_index)
+            : (Number.isInteger(Number(m.end_shape_index)) ? Number(m.end_shape_index) : ptIdx);
+          const ang = calcRoundaboutExitAngle(pts, ptIdx, exitIdx);
+          if (ang != null) item.exitAngleDeg = ang;
+        }
+        out.push(item);
       }
     }
     out.sort((a, b) => a.ptIdx - b.ptIdx);
@@ -2402,10 +2740,15 @@
       const baseSec = (Number(r.ms) || 0) / 1000;
       const via = String(r.via || '');
       const hasMajor = !!(r.hasHighway || /\b(A\d|M-\d|E\s?\d)/i.test(via));
-      const turnCount = Array.isArray(r.turns) ? r.turns.length : 0;
-      // Modest smoothness tie-breaker: ~90s bonus for staying on Autocesta/Magistrala,
-      // +4s penalty per turn to penalize twisty residential cut-throughs.
-      return baseSec - (hasMajor ? 90 : 0) + turnCount * 4;
+      const turnsArr = Array.isArray(r.turns) ? r.turns : [];
+      const turnCount = turnsArr.length;
+      const uturnCount = turnsArr.filter(t => t && t.type === 'uturn').length;
+      const unnamedTurns = Math.max(0, Number(r.unnamedTurns) || 0);
+      // Proportional smoothness tie-breaker: up to ~90s bonus for staying on Autocesta/Magistrala
+      // on longer corridors (scaled down on short urban hops), +4s per turn, +10s per awkward
+      // U-turn, and +14s per unnamed alley/service turn so calm main boulevards always win.
+      const majorBonus = hasMajor ? Math.min(90, Math.max(20, Math.round(baseSec * 0.12))) : 0;
+      return baseSec - majorBonus + turnCount * 4 + uturnCount * 10 + unnamedTurns * 14;
     };
 
     uniq.sort((x, y) => {
@@ -2563,13 +2906,48 @@
       }
     }
 
-    // 2. Open-Meteo geocoding results (with BA/Balkans slight tie-break priority when exact name matches)
+    // 2. Open-Meteo geocoding results (with BA/Balkans tie-break priority and full Region, Country)
+    const countryNamesByCode = {
+      BA: 'Bosna i Hercegovina',
+      HR: 'Hrvatska',
+      RS: 'Srbija',
+      ME: 'Crna Gora',
+      SI: 'Slovenija',
+      MK: 'Sjeverna Makedonija',
+      AL: 'Albanija',
+      XK: 'Kosovo',
+      AT: 'Austrija',
+      DE: 'Njemačka',
+      CH: 'Švicarska',
+      IT: 'Italija',
+      FR: 'Francuska',
+      HU: 'Mađarska',
+      RO: 'Rumunija',
+      BG: 'Bugarska',
+      GR: 'Grčka',
+      TR: 'Turska',
+      CZ: 'Češka',
+      SK: 'Slovačka',
+      PL: 'Poljska',
+      ES: 'Španija',
+      GB: 'Ujedinjeno Kraljevstvo',
+      US: 'SAD'
+    };
     const cleanAdmin = (s) => {
       if (typeof s !== 'string') return '';
       let t = s.trim();
+      if (!t) return '';
+      if (t.includes(' / ')) t = t.split(' / ')[0].trim();
+      t = t.replace(/\s*\((?:FBiH|RS|BD)\)\s*$/i, '').trim();
       if (t === 'Federacija Bosne i Hercegovine') return 'FBiH';
-      if (t === 'Republika Srpska') return 'RS';
+      t = t.replace(/\s+(?:County|Province|Prefecture)$/i, '').trim();
       return t;
+    };
+    const resolveCountry = (country, code) => {
+      const cStr = typeof country === 'string' ? country.trim() : '';
+      if (cStr) return cStr;
+      const cc = String(code || '').toUpperCase().trim();
+      return countryNamesByCode[cc] || cc;
     };
     const regionalCodes = new Set(['BA', 'HR', 'RS', 'ME', 'SI', 'MK']);
     const sortedOm = omResults.slice().sort((a, b) => {
@@ -2591,14 +2969,22 @@
       const ele = r.elevation != null && Number.isFinite(Number(r.elevation)) && Number(r.elevation) > -500
         ? Math.round(Number(r.elevation))
         : null;
-      const parts = [];
-      const adm = cleanAdmin(r.admin1);
-      if (adm && norm(adm) !== norm(name)) parts.push(adm);
-      if (r.country_code) parts.push(String(r.country_code).toUpperCase());
-      if (ele != null) parts.push(ele + ' m');
+      const adm1 = cleanAdmin(r.admin1);
+      const adm2 = cleanAdmin(r.admin2);
+      const region = (adm1 && norm(adm1) !== norm(name))
+        ? adm1
+        : (adm2 && norm(adm2) !== norm(name) ? adm2 : '');
+      const country = resolveCountry(r.country, r.country_code);
+      const locParts = [];
+      if (region) locParts.push(region);
+      if (country && norm(country) !== norm(region) && norm(country) !== norm(name)) {
+        locParts.push(country);
+      }
       out.push({
         name,
-        sub: parts.join(' · '),
+        region,
+        country,
+        sub: locParts.join(', '),
         lat,
         lng,
         ele,
@@ -2606,17 +2992,38 @@
       });
     }
 
-    // 3. Nominatim fallback results
+    // 3. Nominatim fallback results (prefer structured addressdetails: region + full country)
     for (let i = 0; i < nomResults.length && out.length < 6; i++) {
       const n = nomResults[i];
       if (!n || !Number.isFinite(Number(n.lat)) || !Number.isFinite(Number(n.lon))) continue;
       const lat = Number(n.lat), lng = Number(n.lon);
       const rawName = (n.name && String(n.name).trim()) || String(n.display_name || '').split(',')[0].trim();
       if (!rawName || isNearDup(lat, lng, rawName)) continue;
-      const rest = String(n.display_name || '').split(',').slice(1, 3).map(s => s.trim()).filter(Boolean);
+      let region = '';
+      let country = '';
+      if (n.address && typeof n.address === 'object') {
+        const a = n.address;
+        const candRegion = cleanAdmin(a.state_district || a.county || a.state || a.region || '');
+        if (candRegion && norm(candRegion) !== norm(rawName)) region = candRegion;
+        country = resolveCountry(a.country, a.country_code);
+      } else {
+        const segs = String(n.display_name || '').split(',').map(s => s.trim()).filter(Boolean);
+        if (segs.length >= 2) country = segs[segs.length - 1];
+        if (segs.length >= 3) {
+          const mid = segs.slice(1, segs.length - 1).find(s => !/^\d[\d\s-]*$/.test(s) && norm(s) !== norm(rawName));
+          if (mid) region = cleanAdmin(mid);
+        }
+      }
+      const locParts = [];
+      if (region) locParts.push(region);
+      if (country && norm(country) !== norm(region) && norm(country) !== norm(rawName)) {
+        locParts.push(country);
+      }
       out.push({
         name: rawName,
-        sub: rest.join(' · '),
+        region,
+        country,
+        sub: locParts.join(', '),
         lat,
         lng,
         ele: null,
@@ -2679,6 +3086,7 @@
     findNearestPointIdx,
     parseBrouterTurns,
     parseOsrmTurns,
+    normalizeTurnLanes,
     extractFallbackTurns,
     mergeSegmentTurns,
     fmtTurnDist,
@@ -2696,6 +3104,7 @@
     calcRotatedCrossPoint,
     resolveFrozenMenuPoint,
     resolveQuickCatToggle,
+    SEARCH_QUICK_CATS,
     getCategorySearchPlan,
     resolveSearchRefPoint,
     buildSearchDedupKey,
@@ -2715,6 +3124,9 @@
     formatWeatherPlaceName,
     decodePolyline6,
     buildValhallaRequest,
+    snapRoundaboutAngle,
+    calcRoundaboutExitAngle,
+    buildRoundaboutIconSpec,
     parseValhallaTurns,
     extractRouteCorridorLabel,
     rankRouteAlternatives,

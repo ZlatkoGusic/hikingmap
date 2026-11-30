@@ -1117,6 +1117,27 @@ test('buildValhallaRequest prioritizes highways/magistrale for car, heading on r
   assert.equal(carReq.costing_options.auto.use_tracks, 0);
   assert.equal(carReq.locations[0].heading, 275);
   assert.equal(carReq.locations[0].heading_tolerance, 60);
+  assert.equal(carReq.locations[0].radius, 15);
+  assert.equal(carReq.locations[1].radius, 45);
+  assert.equal(carReq.locations[1].rank_candidates, false);
+  assert.deepEqual(carReq.locations[1].search_filter, { max_road_class: 'trunk', exclude_tunnel: true });
+  assert.ok(carReq.costing_options.auto.service_penalty >= 100);
+  assert.ok(carReq.costing_options.auto.alley_factor >= 10);
+  assert.equal(carReq.costing_options.auto.exclude_unpaved, true);
+  assert.ok(carReq.costing_options.auto.maneuver_penalty >= 15);
+  assert.ok(carReq.costing_options.auto.use_living_streets <= 0.1);
+  assert.ok(carReq.costing_options.auto.gate_penalty >= 200);
+  assert.ok(carReq.costing_options.auto.private_access_penalty >= 300);
+  assert.ok(carReq.costing_options.auto.use_ferry <= 0.2);
+
+  const relaxedReq = HikeMath.buildValhallaRequest(
+    { lat: 44.202, lng: 17.908 },
+    { lat: 44.2264, lng: 17.6658 },
+    'car',
+    { wantAlts: false, relaxedFilter: true }
+  );
+  assert.equal(relaxedReq.locations[1].search_filter, undefined);
+  assert.equal(relaxedReq.costing_options.auto.exclude_unpaved, undefined);
 
   const footReq = HikeMath.buildValhallaRequest(
     { lat: 43.856, lng: 18.413 },
@@ -1154,7 +1175,7 @@ test('parseValhallaTurns maps Valhalla maneuver types with exact shape index and
   assert.equal(turns[2].ptIdx, 14);
 });
 
-test('extractRouteCorridorLabel and rankRouteAlternatives prefer fast highway/magistrala routes over twisty local detours', () => {
+test('extractRouteCorridorLabel and rankRouteAlternatives prefer fast highway/magistrala routes over twisty local detours and backyard alleys', () => {
   assert.equal(
     HikeMath.extractRouteCorridorLabel(['Bulevar', 'R-441', 'M-5', 'E 661', 'M-5']),
     'M-5 · R-441'
@@ -1183,6 +1204,28 @@ test('extractRouteCorridorLabel and rankRouteAlternatives prefer fast highway/ma
   const ranked = HikeMath.rankRouteAlternatives([localDetour, magistrala], 'car');
   assert.equal(ranked.length, 2);
   assert.equal(ranked[0].via, 'M-5');
+
+  // Urban boulevard vs backyard unnamed alley cut-through
+  const alleyCut = {
+    pts: [{ lat: 44.209, lng: 17.911 }, { lat: 44.2095, lng: 17.910 }, { lat: 44.210, lng: 17.911 }],
+    d: 290,
+    ms: 42000,
+    via: '',
+    hasHighway: false,
+    turns: [{ ptIdx: 1 }, { ptIdx: 2 }, { ptIdx: 3 }],
+    unnamedTurns: 3
+  };
+  const mainBlvd = {
+    pts: [{ lat: 44.209, lng: 17.911 }, { lat: 44.2098, lng: 17.9116 }, { lat: 44.210, lng: 17.911 }],
+    d: 450,
+    ms: 52000,
+    via: '',
+    hasHighway: false,
+    turns: [{ ptIdx: 1 }],
+    unnamedTurns: 0
+  };
+  const urbRanked = HikeMath.rankRouteAlternatives([alleyCut, mainBlvd], 'car');
+  assert.equal(urbRanked[0].d, 450);
 });
 
 test('parseTravelPlace extracts Bosnian naselje, selo, grad, and regija cleanly without clutter', () => {
@@ -1251,7 +1294,7 @@ test('shouldPollTravelPlace and evaluateTravelPlaceChange gate polling and suppr
   assert.equal(HikeMath.evaluateTravelPlaceChange(ev.nextKey, recent, p1, 250000).announce, true);
 });
 
-test('formatWeatherSearchResults merges markers, prioritizes BA/regional matches, formats elevation, and dedupes', () => {
+test('formatWeatherSearchResults merges markers, prioritizes BA/regional matches, includes region & full country, and dedupes', () => {
   const res = HikeMath.formatWeatherSearchResults({
     query: 'Bjelasnica',
     markers: [
@@ -1262,13 +1305,35 @@ test('formatWeatherSearchResults merges markers, prioritizes BA/regional matches
       { name: 'Bjelašnica', latitude: 43.704, longitude: 18.257, admin1: 'Federacija Bosne i Hercegovine', country_code: 'BA', elevation: 2062 },
       { name: 'Bjelasnica', latitude: 43.7041, longitude: 18.2572, admin1: 'Federacija Bosne i Hercegovine', country_code: 'BA', elevation: 2060 } // near-dup
     ],
-    nominatim: []
+    nominatim: [
+      {
+        name: 'Bjelašnica Konjic',
+        lat: '43.65',
+        lon: '18.18',
+        address: { state_district: 'Hercegovačko-neretvanski kanton', state: 'Federacija Bosne i Hercegovine', country: 'Bosna i Hercegovina', country_code: 'ba' }
+      }
+    ]
   });
-  assert.equal(res.length, 2);
+  assert.equal(res.length, 3);
   assert.equal(res[0].badge, '📍');
   assert.equal(res[0].name, 'Bjelašnica vrh');
   assert.equal(res[1].badge, '⛰');
-  assert.equal(res[1].sub, 'FBiH · BA · 2062 m');
+  assert.equal(res[1].sub, 'FBiH, Bosna i Hercegovina');
+  assert.equal(res[1].ele, 2062);
+  assert.equal(res[2].name, 'Bjelašnica Konjic');
+  assert.equal(res[2].sub, 'Hercegovačko-neretvanski kanton, Bosna i Hercegovina');
+
+  const splitRes = HikeMath.formatWeatherSearchResults({
+    query: 'Split',
+    markers: [],
+    openMeteo: [
+      { name: 'Split', latitude: 43.508, longitude: 16.44, admin1: 'Split-Dalmatia County', country: 'Hrvatska', country_code: 'HR', elevation: 12 },
+      { name: 'Zenica', latitude: 43.35, longitude: 19.35, admin1: 'Pljevlja', country: 'Crna Gora', country_code: 'ME', elevation: 811 }
+    ],
+    nominatim: []
+  });
+  assert.equal(splitRes[0].sub, 'Split-Dalmatia, Hrvatska');
+  assert.equal(splitRes[1].sub, 'Pljevlja, Crna Gora');
 });
 
 test('insertRouteWaypoint inserts via points before destination and appends sequential points after', () => {
@@ -1304,3 +1369,255 @@ test('insertRouteWaypoint inserts via points before destination and appends sequ
   assert.equal(r0.mode, 'append');
   assert.deepEqual(r0.pts, [A, B]);
 });
+
+test('calcRoundaboutExitAngle and buildRoundaboutIconSpec compute true geometric exit direction across 3-arm, 4-arm, and U-turn roundabouts', () => {
+  // Helper: approach north along lng=17.900, enter roundabout at idx 3, exit at idx 5 heading in bearingDeg
+  const mkRoundaboutPts = (exitBearingDeg) => {
+    const pts = [];
+    // Approach north: 4 points spaced ~12m apart
+    for (let i = 0; i <= 3; i++) {
+      pts.push({ lat: 44.2000 + i * 0.00011, lng: 17.9000 });
+    }
+    // Roundabout ring mid + exit vertex
+    const exStart = { lat: 44.20045, lng: 17.9001 };
+    pts.push({ lat: 44.2004, lng: 17.90018 });
+    pts.push(exStart);
+    // Leave exit along exitBearingDeg for ~36m (3 steps of 12m)
+    for (let k = 1; k <= 3; k++) {
+      const p = HikeMath.destinationPoint(exStart.lat, exStart.lng, k * 12, exitBearingDeg);
+      pts.push({ lat: p.lat, lng: p.lng });
+    }
+    return pts;
+  };
+
+  assert.equal(HikeMath.calcRoundaboutExitAngle(mkRoundaboutPts(0), 3, 5), 0);       // straight
+  assert.equal(HikeMath.calcRoundaboutExitAngle(mkRoundaboutPts(90), 3, 5), 90);     // right
+  assert.equal(HikeMath.calcRoundaboutExitAngle(mkRoundaboutPts(45), 3, 5), 45);     // slight right
+  assert.equal(HikeMath.calcRoundaboutExitAngle(mkRoundaboutPts(270), 3, 5), -90);   // left
+  assert.equal(HikeMath.calcRoundaboutExitAngle(mkRoundaboutPts(315), 3, 5), -45);   // slight left
+  assert.equal(HikeMath.calcRoundaboutExitAngle(mkRoundaboutPts(225), 3, 5), -135);  // sharp left
+  assert.equal(HikeMath.calcRoundaboutExitAngle(mkRoundaboutPts(180), 3, 5), 180);   // U-turn
+
+  // 3-arm roundabout where Exit 1 is STRAIGHT (0°) and Exit 2 is LEFT (-90°)
+  const straight1 = HikeMath.buildRoundaboutIconSpec(1, 0);
+  assert.equal(straight1.exitNo, 1);
+  assert.equal(straight1.angleDeg, 0);
+  assert.ok(straight1.arcPath.includes(' 0 0 0 ')); // 180° CCW arc on right side
+  assert.ok(straight1.stemPath.endsWith('L14 1.9')); // shoots straight UP
+
+  const left2 = HikeMath.buildRoundaboutIconSpec(2, -90);
+  assert.equal(left2.exitNo, 2);
+  assert.equal(left2.angleDeg, -90);
+  assert.ok(left2.arcPath.includes(' 0 1 0 ')); // 270° CCW large-arc around right->top->left
+  assert.ok(left2.stemPath.endsWith('L1.9 14')); // shoots straight LEFT
+
+  const right1 = HikeMath.buildRoundaboutIconSpec(1, 90);
+  assert.equal(right1.angleDeg, 90);
+  assert.ok(right1.arcPath.includes(' 0 0 0 ')); // 90° CCW short arc
+  assert.ok(right1.stemPath.endsWith('L26.1 14')); // shoots straight RIGHT
+
+  const uturn4 = HikeMath.buildRoundaboutIconSpec(4, 180);
+  assert.equal(uturn4.angleDeg, 180);
+  assert.ok(uturn4.arcPath.includes(' 0 1 0 '));
+  assert.notEqual(uturn4.entryPath, uturn4.stemPath); // separate entry & downward exit stems
+
+  // Fallback when exitAngleDeg is omitted
+  assert.equal(HikeMath.buildRoundaboutIconSpec(1, null).angleDeg, 90);
+  assert.equal(HikeMath.buildRoundaboutIconSpec(2, null).angleDeg, 0);
+  assert.equal(HikeMath.buildRoundaboutIconSpec(3, null).angleDeg, -90);
+  assert.equal(HikeMath.buildRoundaboutIconSpec(4, null).angleDeg, 180);
+
+  // Preserve exitAngleDeg through parseValhallaTurns -> mergeSegmentTurns -> getNextTurn
+  const leftPts = mkRoundaboutPts(270);
+  const valTurns = HikeMath.parseValhallaTurns([{
+    maneuvers: [
+      { type: 3, begin_shape_index: 0 },
+      { type: 26, begin_shape_index: 3, roundabout_exit_count: 2 },
+      { type: 27, begin_shape_index: 5, street_names: ['Dr. Abdulaziza'] },
+      { type: 4, begin_shape_index: leftPts.length - 1 }
+    ]
+  }], leftPts);
+  assert.equal(valTurns.length, 1);
+  assert.equal(valTurns[0].exitNo, 2);
+  assert.equal(valTurns[0].exitAngleDeg, -90);
+
+  const merged = HikeMath.mergeSegmentTurns([{ pts: leftPts, turns: valTurns }]);
+  assert.equal(merged[0].exitAngleDeg, -90);
+
+  const cumD = leftPts.map((_, i) => i * 15);
+  const nt = HikeMath.getNextTurn(merged, cumD, 0, cumD[cumD.length - 1], 'car');
+  assert.equal(nt.type, 'roundabout');
+  assert.equal(nt.exitNo, 2);
+  assert.equal(nt.exitAngleDeg, -90);
+});
+
+test('shouldTriggerReroute adapts calmly to poor GPS accuracy and roundabout grace, and rankRouteAlternatives avoids U-turn shortcuts', () => {
+  const base = {
+    isRouteNav: true,
+    isOnline: true,
+    inFlight: false,
+    atEnd: false,
+    profile: 'car',
+    offTrailDistM: 55,
+    offTrailSinceMs: 10000,
+    nowMs: 13500,
+    lastRerouteMs: 0
+  };
+  // Crisp GPS (±8m): 55m > 45m and 3.5s >= 3s -> triggers
+  assert.equal(HikeMath.shouldTriggerReroute({ ...base, accuracyM: 8 }), true);
+  // Poor GPS (±60m -> effective minOffM = 69m): 55m drift is within GPS jitter -> suppressed
+  assert.equal(HikeMath.shouldTriggerReroute({ ...base, accuracyM: 60 }), false);
+  // Poor GPS (±60m) with genuine 80m departure -> triggers
+  assert.equal(HikeMath.shouldTriggerReroute({ ...base, accuracyM: 60, offTrailDistM: 80 }), true);
+  // Inside roundabout: 3.5s < 5s grace -> suppressed; at 5.2s -> triggers
+  assert.equal(HikeMath.shouldTriggerReroute({ ...base, accuracyM: 8, inRoundabout: true }), false);
+  assert.equal(HikeMath.shouldTriggerReroute({ ...base, accuracyM: 8, inRoundabout: true, nowMs: 15200 }), true);
+
+  // Ranking prefers smooth forward route over 6s-faster route containing an awkward U-turn
+  const withUturn = {
+    pts: [{ lat: 44.20, lng: 17.90 }, { lat: 44.205, lng: 17.905 }, { lat: 44.21, lng: 17.90 }],
+    d: 800,
+    ms: 54000,
+    via: '',
+    turns: [{ ptIdx: 1, type: 'uturn' }]
+  };
+  const smoothForward = {
+    pts: [{ lat: 44.20, lng: 17.90 }, { lat: 44.205, lng: 17.912 }, { lat: 44.21, lng: 17.90 }],
+    d: 950,
+    ms: 60000,
+    via: '',
+    turns: [{ ptIdx: 1, type: 'right' }]
+  };
+  const ranked = HikeMath.rankRouteAlternatives([withUturn, smoothForward], 'car');
+  assert.equal(ranked[0].d, 950);
+});
+
+test('normalizeTurnLanes and parseOsrmTurns extract and propagate multi-lane separation guidance cleanly', () => {
+  // Single lane or identical straight-only lanes -> null (no clutter)
+  assert.equal(HikeMath.normalizeTurnLanes([{ indications: ['straight'], valid: true }]), null);
+  assert.equal(HikeMath.normalizeTurnLanes([
+    { indications: ['straight'], valid: true, active: true },
+    { indications: ['straight'], valid: true, active: true }
+  ]), null);
+
+  // 3-lane highway exit: two straight lanes inactive, far-right split lane active on 'right'
+  const lanes = HikeMath.normalizeTurnLanes([
+    { indications: ['straight'], valid: false, active: false },
+    { indications: ['straight'], valid: false, active: false },
+    { indications: ['straight', 'right'], valid: true, active: true, valid_indication: 'right' }
+  ]);
+  assert.ok(Array.isArray(lanes) && lanes.length === 3);
+  assert.equal(lanes[0].valid, false);
+  assert.equal(lanes[2].active, true);
+  assert.deepEqual(lanes[2].indications, ['straight', 'right']);
+  assert.equal(lanes[2].validIndication, 'right');
+
+  // parseOsrmTurns -> mergeSegmentTurns -> getNextTurn preserves lanes & car Valhalla request enables format=osrm
+  const pts = [
+    { lat: 43.855, lng: 18.400 },
+    { lat: 43.856, lng: 18.405 },
+    { lat: 43.857, lng: 18.410 },
+    { lat: 43.858, lng: 18.410 }
+  ];
+  const legs = [{
+    steps: [
+      { maneuver: { type: 'depart', location: [18.400, 43.855] }, name: 'Zmaja od Bosne', intersections: [] },
+      {
+        maneuver: { type: 'turn', modifier: 'right', location: [18.405, 43.856] },
+        name: 'Hamze Hume',
+        intersections: [{
+          lanes: [
+            { indications: ['left'], valid: false, active: false },
+            { indications: ['straight'], valid: false, active: false },
+            { indications: ['right'], valid: true, active: true, valid_indication: 'right' }
+          ]
+        }]
+      },
+      { maneuver: { type: 'arrive', location: [18.410, 43.858] }, name: '', intersections: [] }
+    ]
+  }];
+  const turns = HikeMath.parseOsrmTurns(legs, pts);
+  assert.equal(turns.length, 1);
+  assert.equal(turns[0].lanes.length, 3);
+  assert.equal(turns[0].lanes[2].active, true);
+
+  const merged = HikeMath.mergeSegmentTurns([{ pts, turns }]);
+  assert.equal(merged[0].lanes.length, 3);
+  const cumD = [0, 120, 240, 360];
+  const nt = HikeMath.getNextTurn(merged, cumD, 0, 360, 'car');
+  assert.equal(nt.lanes.length, 3);
+  assert.equal(nt.lanes[2].validIndication, 'right');
+
+  const carReq = HikeMath.buildValhallaRequest(pts[0], pts[3], 'car', { wantAlts: true });
+  assert.equal(carReq.format, 'osrm');
+  assert.equal(carReq.shape_format, 'polyline6');
+});
+
+test('SEARCH_QUICK_CATS and getCategorySearchPlan cover hiking, car, emergency, and marker categories cleanly', () => {
+  const cats = HikeMath.SEARCH_QUICK_CATS;
+  assert.equal(cats.length, 15);
+  assert.equal(cats.length % 3, 0, 'must form symmetrical 3-column Glove Mode D-pad grid');
+  const terms = new Set(cats.map(c => c.term));
+  assert.equal(terms.size, cats.length, 'every quick category term must be unique');
+
+  // Logical group ordering: hike -> road -> help -> mine
+  const grpOrder = { hike: 0, road: 1, help: 2, mine: 3 };
+  for (let i = 1; i < cats.length; i++) {
+    assert.ok(grpOrder[cats[i].grp] >= grpOrder[cats[i - 1].grp], 'categories must stay logically grouped');
+  }
+  assert.equal(cats[0].term, 'vrh');
+  assert.equal(cats[cats.length - 1].term, '__marks__');
+
+  // Car/road & emergency search plans
+  const fuel = HikeMath.getCategorySearchPlan([['amenity', 'fuel']]);
+  assert.equal(fuel.isDense, true);
+  assert.deepEqual(fuel.ringsM, [5000, 20000]);
+  assert.equal(fuel.nomTag, '[amenity=fuel]');
+
+  const food = HikeMath.getCategorySearchPlan([['amenity', 'restaurant|cafe|fast_food|bar|pub']]);
+  assert.equal(food.isDense, true);
+  assert.equal(food.nomTag, '[amenity=restaurant]');
+
+  const lodging = HikeMath.getCategorySearchPlan([['tourism', 'hotel|guest_house|hostel|motel|chalet|apartment']]);
+  assert.equal(lodging.isDense, true);
+  assert.deepEqual(lodging.ringsM, [6000, 25000]);
+  assert.equal(lodging.nomTag, '[tourism=hotel]');
+
+  const market = HikeMath.getCategorySearchPlan([['shop', 'supermarket|convenience|general']]);
+  assert.equal(market.isDense, true);
+  assert.equal(market.nomTag, '[shop=supermarket]');
+
+  const hosp = HikeMath.getCategorySearchPlan([['amenity', 'hospital|clinic']]);
+  assert.equal(hosp.isDense, true);
+  assert.deepEqual(hosp.ringsM, [8000, 35000]);
+  assert.equal(hosp.nomTag, '[amenity=hospital]');
+
+  // Hiking/nature search plans
+  const wf = HikeMath.getCategorySearchPlan([['waterway', 'waterfall']]);
+  assert.equal(wf.isDense, false);
+  assert.deepEqual(wf.ringsM, [20000, 60000]);
+  assert.equal(wf.nomTag, '[waterway=waterfall]');
+
+  const vp = HikeMath.getCategorySearchPlan([['tourism', 'viewpoint']]);
+  assert.deepEqual(vp.ringsM, [12000, 40000]);
+  assert.equal(vp.nomTag, '[tourism=viewpoint]');
+
+  const camp = HikeMath.getCategorySearchPlan([['tourism', 'camp_site']]);
+  assert.deepEqual(camp.ringsM, [18000, 55000]);
+  assert.equal(camp.nomTag, '[tourism=camp_site]');
+
+  // Glove D-pad navigation across 5x3 grid reaches row 5 (index 14) and steps to results
+  let nav = { zone: 'cats', prevZone: 'cats', catIdx: 0, kr: 0, kc: 0, srIdx: 0 };
+  const opts = { catCount: cats.length, catCols: 3, kbdRows: 5, kbdCols: 8, srCount: 4 };
+  for (let r = 0; r < 4; r++) {
+    nav = HikeMath.stepGloveSearchNav(nav, 'down', opts);
+  }
+  assert.equal(nav.zone, 'cats');
+  assert.equal(nav.catIdx, 12); // Apoteka (row 5 col 1)
+  nav = HikeMath.stepGloveSearchNav(nav, 'right', opts);
+  nav = HikeMath.stepGloveSearchNav(nav, 'right', opts);
+  assert.equal(nav.catIdx, 14); // Markeri (row 5 col 3)
+  nav = HikeMath.stepGloveSearchNav(nav, 'down', opts);
+  assert.equal(nav.zone, 'sr');
+});
+
