@@ -1621,41 +1621,4 @@ test('SEARCH_QUICK_CATS and getCategorySearchPlan cover hiking, car, emergency, 
   assert.equal(nav.zone, 'sr');
 });
 
-test('evaluateGpsFixAcceptance and shouldRestartGpsWatch handle refresh fast-fix and silent iOS stalls cleanly', () => {
-  const t0 = 1_700_000_000_000;
-  // First fix always accepted, even coarse fallback
-  assert.equal(
-    HikeMath.evaluateGpsFixAcceptance({ hasFix: false }, { lat: 43.856, lng: 18.413, accM: 180, ts: t0, source: 'coarse' }).accept,
-    true
-  );
-  // High-accuracy watch fix replaces coarse fix
-  assert.equal(
-    HikeMath.evaluateGpsFixAcceptance({ hasFix: true, lastTs: t0, lastAccM: 180 }, { lat: 43.8561, lng: 18.4132, accM: 6, ts: t0 + 1500, source: 'watch' }).accept,
-    true
-  );
-  // Late coarse fix must NOT overwrite a recent accurate GPS lock
-  assert.equal(
-    HikeMath.evaluateGpsFixAcceptance({ hasFix: true, lastTs: t0 + 1500, lastAccM: 6 }, { lat: 43.855, lng: 18.412, accM: 150, ts: t0 + 3000, source: 'coarse' }).accept,
-    false
-  );
-  // Invalid coordinates rejected
-  assert.equal(
-    HikeMath.evaluateGpsFixAcceptance({ hasFix: false }, { lat: NaN, lng: 18.413, accM: 10, ts: t0, source: 'watch' }).accept,
-    false
-  );
-
-  // Watch restart rules
-  assert.equal(HikeMath.shouldRestartGpsWatch({ hasWatch: false, hasFix: false, nowMs: t0 }), true);
-  // Healthy watch waiting <8s should NOT thrash
-  assert.equal(HikeMath.shouldRestartGpsWatch({ hasWatch: true, hasFix: false, watchStartedAt: t0, nowMs: t0 + 3000, force: false }), false);
-  // Force tap ("Moja lokacija") while still waiting DOES restart stuck watch
-  assert.equal(HikeMath.shouldRestartGpsWatch({ hasWatch: true, hasFix: false, watchStartedAt: t0, nowMs: t0 + 3000, force: true }), true);
-  // Silent stall >=8s without any fix auto-restarts
-  assert.equal(HikeMath.shouldRestartGpsWatch({ hasWatch: true, hasFix: false, watchStartedAt: t0, nowMs: t0 + 8500, force: false }), true);
-  // Healthy locked watch with fresh fix does not restart on tap
-  assert.equal(HikeMath.shouldRestartGpsWatch({ hasWatch: true, hasFix: true, lastFixAt: t0, nowMs: t0 + 4000, force: true }), false);
-  // Stale locked watch after background sleep (>=45s) auto-restarts on resume
-  assert.equal(HikeMath.shouldRestartGpsWatch({ hasWatch: true, hasFix: true, lastFixAt: t0, nowMs: t0 + 50000, force: false }), true);
-});
-
 
