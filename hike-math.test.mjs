@@ -1251,6 +1251,27 @@ test('shouldPollTravelPlace and evaluateTravelPlaceChange gate polling and suppr
   assert.equal(HikeMath.evaluateTravelPlaceChange(ev.nextKey, recent, p1, 250000).announce, true);
 });
 
+test('formatWeatherSearchResults merges markers, prioritizes BA/regional matches, formats elevation, and dedupes', () => {
+  const res = HikeMath.formatWeatherSearchResults({
+    query: 'Bjelasnica',
+    markers: [
+      { name: 'Bjelašnica vrh', lat: 43.7042, lng: 18.2567, alt: 2067 },
+      { name: 'Sarajevo stan', lat: 43.856, lng: 18.413, alt: 520 }
+    ],
+    openMeteo: [
+      { name: 'Bjelašnica', latitude: 43.704, longitude: 18.257, admin1: 'Federacija Bosne i Hercegovine', country_code: 'BA', elevation: 2062 },
+      { name: 'Bjelasnica', latitude: 43.7041, longitude: 18.2572, admin1: 'Federacija Bosne i Hercegovine', country_code: 'BA', elevation: 2060 } // near-dup
+    ],
+    nominatim: []
+  });
+  assert.equal(res.length, 2);
+  assert.equal(res[0].badge, '📍');
+  assert.equal(res[0].name, 'Bjelašnica vrh');
+  assert.equal(res[1].badge, '⛰');
+  assert.equal(res[1].sub, 'FBiH · BA · 2062 m');
+});
+
+
 
 
 

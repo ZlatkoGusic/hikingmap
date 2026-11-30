@@ -2517,6 +2517,116 @@
     return { announce: true, nextKey: key };
   }
 
+  /**
+   * Normalizes and deduplicates weather location search results from saved markers,
+   * Open-Meteo Geocoding API, and Nominatim fallback into clean UI items:
+   * [{ name, sub, lat, lng, ele, badge }]
+   */
+  function formatWeatherSearchResults(opts) {
+    const query = String((opts && opts.query) || '').trim().toLowerCase();
+    const markers = Array.isArray(opts && opts.markers) ? opts.markers : [];
+    const omResults = Array.isArray(opts && opts.openMeteo) ? opts.openMeteo : [];
+    const nomResults = Array.isArray(opts && opts.nominatim) ? opts.nominatim : [];
+    const out = [];
+
+    const norm = (s) => String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .trim();
+
+    const qNorm = norm(query);
+    const isNearDup = (lat, lng, name) => out.some(it =>
+      Math.abs(it.lat - lat) < 0.015 &&
+      Math.abs(it.lng - lng) < 0.015 &&
+      norm(it.name) === norm(name)
+    );
+
+    // 1. Matching saved user markers first
+    if (qNorm.length >= 2) {
+      for (let i = 0; i < markers.length; i++) {
+        const m = markers[i];
+        if (!m || !m.name || !Number.isFinite(Number(m.lat)) || !Number.isFinite(Number(m.lng))) continue;
+        if (!norm(m.name).includes(qNorm)) continue;
+        const lat = Number(m.lat), lng = Number(m.lng);
+        const ele = m.alt != null && Number.isFinite(Number(m.alt)) ? Math.round(Number(m.alt)) : null;
+        out.push({
+          name: String(m.name).trim(),
+          sub: 'Marker' + (ele != null ? ' · ' + ele + ' m' : ''),
+          lat,
+          lng,
+          ele,
+          badge: '📍'
+        });
+        if (out.length >= 2) break;
+      }
+    }
+
+    // 2. Open-Meteo geocoding results (with BA/Balkans slight tie-break priority when exact name matches)
+    const cleanAdmin = (s) => {
+      if (typeof s !== 'string') return '';
+      let t = s.trim();
+      if (t === 'Federacija Bosne i Hercegovine') return 'FBiH';
+      if (t === 'Republika Srpska') return 'RS';
+      return t;
+    };
+    const regionalCodes = new Set(['BA', 'HR', 'RS', 'ME', 'SI', 'MK']);
+    const sortedOm = omResults.slice().sort((a, b) => {
+      const aReg = regionalCodes.has(String((a && a.country_code) || '').toUpperCase()) ? 0 : 1;
+      const bReg = regionalCodes.has(String((b && b.country_code) || '').toUpperCase()) ? 0 : 1;
+      const aExact = norm(a && a.name) === qNorm ? 0 : 1;
+      const bExact = norm(b && b.name) === qNorm ? 0 : 1;
+      if (aExact !== bExact) return aExact - bExact;
+      if (aReg !== bReg) return aReg - bReg;
+      return (Number(b && b.population) || 0) - (Number(a && a.population) || 0);
+    });
+
+    for (let i = 0; i < sortedOm.length && out.length < 6; i++) {
+      const r = sortedOm[i];
+      if (!r || !r.name || !Number.isFinite(Number(r.latitude)) || !Number.isFinite(Number(r.longitude))) continue;
+      const lat = Number(r.latitude), lng = Number(r.longitude);
+      const name = String(r.name).trim();
+      if (isNearDup(lat, lng, name)) continue;
+      const ele = r.elevation != null && Number.isFinite(Number(r.elevation)) && Number(r.elevation) > -500
+        ? Math.round(Number(r.elevation))
+        : null;
+      const parts = [];
+      const adm = cleanAdmin(r.admin1);
+      if (adm && norm(adm) !== norm(name)) parts.push(adm);
+      if (r.country_code) parts.push(String(r.country_code).toUpperCase());
+      if (ele != null) parts.push(ele + ' m');
+      out.push({
+        name,
+        sub: parts.join(' · '),
+        lat,
+        lng,
+        ele,
+        badge: ele != null && ele >= 1100 ? '⛰' : '🌤'
+      });
+    }
+
+    // 3. Nominatim fallback results
+    for (let i = 0; i < nomResults.length && out.length < 6; i++) {
+      const n = nomResults[i];
+      if (!n || !Number.isFinite(Number(n.lat)) || !Number.isFinite(Number(n.lon))) continue;
+      const lat = Number(n.lat), lng = Number(n.lon);
+      const rawName = (n.name && String(n.name).trim()) || String(n.display_name || '').split(',')[0].trim();
+      if (!rawName || isNearDup(lat, lng, rawName)) continue;
+      const rest = String(n.display_name || '').split(',').slice(1, 3).map(s => s.trim()).filter(Boolean);
+      out.push({
+        name: rawName,
+        sub: rest.join(' · '),
+        lat,
+        lng,
+        ele: null,
+        badge: '🌤'
+      });
+    }
+
+    return out;
+  }
+
   return {
     ROUTE_PROFILES,
     getRouteProfile,
@@ -2583,9 +2693,11 @@
     rankRouteAlternatives,
     parseTravelPlace,
     shouldPollTravelPlace,
-    evaluateTravelPlaceChange
+    evaluateTravelPlaceChange,
+    formatWeatherSearchResults
   };
 });
+
 
 
 
