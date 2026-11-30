@@ -2627,6 +2627,33 @@
     return out;
   }
 
+  /**
+   * Computes updated waypoint array and segment replacement index when adding a route waypoint.
+   * When `insertBeforeLast` is true and there are at least 2 existing waypoints, inserts the new
+   * point immediately before the destination (e.g. [A, B] -> [A, via, B], [A, B, C] -> [A, B, via, C]).
+   * Otherwise appends the new point at the end ([A, B] -> [A, B, C]).
+   */
+  function insertRouteWaypoint(pts, newPt, insertBeforeLast) {
+    const list = Array.isArray(pts) ? pts.slice() : [];
+    if (insertBeforeLast && list.length >= 2) {
+      const insertedIdx = list.length - 1;
+      list.splice(insertedIdx, 0, newPt);
+      return {
+        pts: list,
+        insertedIdx,
+        replaceSegIdx: insertedIdx - 1,
+        mode: 'via'
+      };
+    }
+    list.push(newPt);
+    return {
+      pts: list,
+      insertedIdx: list.length - 1,
+      replaceSegIdx: -1,
+      mode: 'append'
+    };
+  }
+
   return {
     ROUTE_PROFILES,
     getRouteProfile,
@@ -2694,7 +2721,8 @@
     parseTravelPlace,
     shouldPollTravelPlace,
     evaluateTravelPlaceChange,
-    formatWeatherSearchResults
+    formatWeatherSearchResults,
+    insertRouteWaypoint
   };
 });
 

@@ -1271,8 +1271,36 @@ test('formatWeatherSearchResults merges markers, prioritizes BA/regional matches
   assert.equal(res[1].sub, 'FBiH · BA · 2062 m');
 });
 
+test('insertRouteWaypoint inserts via points before destination and appends sequential points after', () => {
+  const A = { lat: 44.20, lng: 17.90 };
+  const B = { lat: 44.23, lng: 17.66 };
+  const V1 = { lat: 44.21, lng: 17.78 };
+  const V2 = { lat: 44.22, lng: 17.72 };
+  const D = { lat: 44.25, lng: 17.60 };
 
+  // Insert first via point between A and destination B -> [A, V1, B]
+  const r1 = HikeMath.insertRouteWaypoint([A, B], V1, true);
+  assert.equal(r1.mode, 'via');
+  assert.equal(r1.insertedIdx, 1);
+  assert.equal(r1.replaceSegIdx, 0);
+  assert.deepEqual(r1.pts, [A, V1, B]);
 
+  // Insert second via point before destination B -> [A, V1, V2, B]
+  const r2 = HikeMath.insertRouteWaypoint(r1.pts, V2, true);
+  assert.equal(r2.mode, 'via');
+  assert.equal(r2.insertedIdx, 2);
+  assert.equal(r2.replaceSegIdx, 1);
+  assert.deepEqual(r2.pts, [A, V1, V2, B]);
 
+  // Append next point after backing out of dock -> [A, V1, V2, B, D]
+  const r3 = HikeMath.insertRouteWaypoint(r2.pts, D, false);
+  assert.equal(r3.mode, 'append');
+  assert.equal(r3.insertedIdx, 4);
+  assert.equal(r3.replaceSegIdx, -1);
+  assert.deepEqual(r3.pts, [A, V1, V2, B, D]);
 
-
+  // Via flag with <2 points safely falls back to append
+  const r0 = HikeMath.insertRouteWaypoint([A], B, true);
+  assert.equal(r0.mode, 'append');
+  assert.deepEqual(r0.pts, [A, B]);
+});

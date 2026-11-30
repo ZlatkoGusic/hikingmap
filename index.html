@@ -1418,13 +1418,21 @@ svg.leaflet-image-layer.leaflet-interactive path {
   }
   .rtAlts button.rtSel small { color: #f8c5ad; }
   .rtAlts button.gFocus { outline: 2px solid #e6eae7 !important; outline-offset: -1px; background: #4a3022 !important; color: #fff !important; }
-  .rtAct { display: grid; grid-template-columns: 1.25fr 0.92fr 0.72fr 1.12fr; gap: 4px; }
+  .rtActPrimary { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .rtActPrimary button {
+    margin: 0 !important; padding: 7px 6px !important;
+    border-radius: 0 !important; font: 700 11.5px/1 system-ui !important;
+    border: 1px solid #3c4245 !important; white-space: nowrap;
+  }
+  .rtActPrimary button.rtGo { background: #2d5a3c !important; border-color: #6ca97b !important; color: #fff !important; }
+  .rtActPrimary button.rtVia { background: #1f3344 !important; border-color: #4f8fc0 !important; color: #e6f2ff !important; }
+  .rtActPrimary button.gFocus { outline: 2px solid #fff !important; outline-offset: -1px; filter: brightness(1.18); }
+  .rtAct { display: grid; grid-template-columns: 1fr 0.78fr 1.15fr; gap: 4px; }
   .rtAct button {
-    margin: 0 !important; padding: 7px 4px !important;
+    margin: 0 !important; padding: 6px 4px !important;
     border-radius: 0 !important; font: 700 11px/1 system-ui !important;
     border: 1px solid #3c4245 !important; white-space: nowrap;
   }
-  .rtAct button.rtGo { background: #2d5a3c !important; border-color: #6ca97b !important; color: #fff !important; }
   .rtAct button.gray { background: #232729 !important; color: #dce2de !important; }
   .rtAct button.gFocus { outline: 2px solid #fff !important; outline-offset: -1px; filter: brightness(1.18); }
   .rtFoot { font: 500 9.5px/1.1 ui-monospace, Menlo, monospace; color: #828c87; display: flex; justify-content: space-between; gap: 6px; }
@@ -2299,7 +2307,7 @@ function setMode(m) {
   if (typeof syncWakeLock === 'function') syncWakeLock();
   info.textContent = mode ? ({ measure: 'Označi tačke za mjerenje putanje.', bearing: me ? 'Označi tačku – azimut od tvoje lokacije.' : 'Označi početnu tačku, pa odredište.', radius: 'Označi centar, pa drugu tačku.', elev: 'Označi tačku za nadmorsku visinu (treba internet).', route: 'Planiraj rutu: označi A, pa B (' + HikeMath.getRouteProfile(rtProfVal).label + ').' })[mode] : 'Alat isključen.';
 }
-function resetTools() { tools.clearLayers(); rPts = []; rSegs = []; mPts = []; mLine = rCenter = bStart = null; routeDestName = ''; if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null; if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null; if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false; prof.style.display = 'none'; token++; }
+function resetTools() { tools.clearLayers(); rPts = []; rSegs = []; mPts = []; mLine = rCenter = bStart = null; routeDestName = ''; routeViaMode = false; if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null; if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null; if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false; prof.style.display = 'none'; token++; }
 function clearDrawings() { resetTools(); trk.clearLayers(); curTrack = null; if (typeof gSnapTrk !== 'undefined') gSnapTrk = null; info.textContent = 'Obrisano.'; }
 map.on('click', async e => {
   if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
@@ -2322,7 +2330,17 @@ map.on('click', async e => {
         return;
       }
     }
-    await routeAdd(p);
+    let targetPt = p;
+    if (MK.length > 0 && e.containerPoint) {
+      const mkPts = MK.map(m => map.latLngToContainerPoint(L.latLng(m.lat, m.lng)));
+      const hitMk = HikeMath.findNearestPointIdx(e.containerPoint, mkPts, 26);
+      if (hitMk >= 0) {
+        targetPt = L.latLng(MK[hitMk].lat, MK[hitMk].lng);
+        if (typeof gBeep === 'function') gBeep(true);
+      }
+    }
+    if (routeViaMode) await routeInsertVia(targetPt);
+    else await routeAdd(targetPt);
   } else if (!mode && MK.length > 0 && e.containerPoint) {
     const mkPts = MK.map(m => map.latLngToContainerPoint(L.latLng(m.lat, m.lng)));
     const hitMk = HikeMath.findNearestPointIdx(e.containerPoint, mkPts, 26);
@@ -4095,7 +4113,7 @@ new MutationObserver(() => {
 }).observe(info, { childList: true, subtree: true, characterData: true });
 
 /* ---------- Planiraj rutu (2 tačke = do 3 opcije staza; 3+ tačaka = vlastita ruta + GPX) ---------- */
-let rtProfVal = 'trail', routeDestName = '', gRouteTapBlockUntil = 0;
+let rtProfVal = 'trail', routeDestName = '', routeViaMode = false, gRouteTapBlockUntil = 0;
 try { const sp = localStorage.getItem('hike_rtProf'); if (['trail', 'foot', 'car'].includes(sp)) rtProfVal = sp; } catch (e) {}
 function rtProfNext(recalc = false) {
   const list = HikeMath.ROUTE_PROFILES;
@@ -4287,6 +4305,7 @@ function routeDraw() { tools.clearLayers();
     L.polyline(selPts, { color: '#000', weight: 22, opacity: 0.001, interactive: true }).addTo(tools)
       .on('click', e => {
         if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
+        if (routeViaMode) return;
         L.DomEvent.stopPropagation(e);
         gRouteTapBlockUntil = Date.now() + 350;
         const dockOpen = $('ip').style.display === 'block' && $('ip').classList.contains('route-dock');
@@ -4319,7 +4338,9 @@ function routeDraw() { tools.clearLayers();
 }
 async function routeAdd(p) {
   if (busy) return;
+  routeViaMode = false;
   rPts.push(p);
+  if (rPts.length > 2) routeDestName = '';
   if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null;
   if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null;
   if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false;
@@ -4333,6 +4354,48 @@ async function routeAdd(p) {
   const alts = await routeSegAlts(rPts[rPts.length - 2], p, pf, wantAlts); busy = false;
   if (!alts || !alts.length) { rPts.pop(); routeDraw(); info.textContent = 'Ruta nije nađena.'; return; }
   rSegs.push({ pts: alts[0].pts, d: alts[0].d, durSec: alts[0].durSec, ms: alts[0].ms, prof: pf, direct: !!alts[0].direct, turns: alts[0].turns || [], via: alts[0].via || '', alts: wantAlts && alts.length > 1 ? alts : null, altIdx: 0 });
+  routeDraw(); routeInfo(); syncWakeLock();
+  setTimeout(routeFitMap, 60);
+}
+function routeStartVia() {
+  if (busy || rPts.length < 2) return;
+  routeViaMode = true;
+  if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null;
+  if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null;
+  if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false;
+  if (typeof gSnapCool !== 'undefined') gSnapCool = Date.now() + 350;
+  info.innerHTML = ''; prof.style.display = 'none';
+  $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
+  gUpdateCross(); gTickHud();
+}
+async function routeInsertVia(p) {
+  if (busy) return;
+  if (rPts.length < 2) { routeViaMode = false; return routeAdd(p); }
+  const insRes = HikeMath.insertRouteWaypoint(rPts, p, true);
+  const prevPts = rPts.slice(), prevSegs = rSegs.slice();
+  const ins = insRes.insertedIdx, segIdx = insRes.replaceSegIdx;
+  routeViaMode = false;
+  rPts = insRes.pts;
+  if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null;
+  if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null;
+  if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false;
+  if (typeof gSnapCool !== 'undefined') gSnapCool = Date.now() + 650;
+  rSegs.forEach(s => { s.alts = null; s.altIdx = 0; });
+  routeDraw();
+  const pf = rtProfVal, pi = HikeMath.getRouteProfile(pf);
+  busy = true; info.innerHTML = '<i>Ubacujem međutačku (' + pi.icon + ' ' + pi.short + ')…</i>';
+  const [alts1, alts2] = await Promise.all([
+    routeSegAlts(rPts[ins - 1], p, pf, false),
+    routeSegAlts(p, rPts[ins + 1], pf, false)
+  ]);
+  busy = false;
+  if (!alts1 || !alts1.length || !alts2 || !alts2.length) {
+    rPts = prevPts; rSegs = prevSegs; routeDraw(); routeInfo();
+    const fm = $('rtFootMsg'); if (fm) fm.textContent = 'Međutačka nije mogla biti povezana';
+    return;
+  }
+  const mkSeg = al => ({ pts: al.pts, d: al.d, durSec: al.durSec, ms: al.ms, prof: pf, direct: !!al.direct, turns: al.turns || [], via: al.via || '', alts: null, altIdx: 0 });
+  rSegs.splice(segIdx, 1, mkSeg(alts1[0]), mkSeg(alts2[0]));
   routeDraw(); routeInfo(); syncWakeLock();
   setTimeout(routeFitMap, 60);
 }
@@ -4395,11 +4458,13 @@ async function routeInfo() {
         const lbl = pf === 'car' ? (al.via ? esc(al.via) : 'Put ' + (i + 1)) : 'Staza ' + (i + 1);
         return '<button class="' + (i === selIdx ? 'rtSel' : '') + '" onclick="routePickAlt(' + i + ')"><span>' + (i === 0 ? '★ ' : '') + lbl + '</span><small>' + fmtD(al.d) + (pf === 'car' ? ' · ' + HikeMath.fmtDurationShort(al.ms) : al.up ? ' · +' + Math.round(al.up) + 'm' : '') + '</small></button>';
       }).join('') + '</div>' : '';
-  const actBtns = '<div class="rtAct"><button class="rtGo" onclick="navFollowRoute()">▶ Prati</button><button class="gray" id="bRtSave" onclick="routeSave()">Spremi</button><button class="gray" onclick="routeExportGpx()">GPX</button><button class="gray" onclick="rtProfNext(true)">' + pi.icon + ' ' + pi.short + ' ↻</button></div>';
+  const actBtns = '<div class="rtActPrimary"><button class="rtGo" onclick="navFollowRoute()">▶ Prati</button><button class="rtVia" onclick="routeStartVia()">＋ Međutačka</button></div>' +
+    '<div class="rtAct"><button class="gray" id="bRtSave" onclick="routeSave()">Spremi</button><button class="gray" onclick="routeExportGpx()">GPX</button><button class="gray" onclick="rtProfNext(true)">' + pi.icon + ' ' + pi.short + ' ↻</button></div>';
   const hasDirect = rSegs.some(s => s.direct);
-  const foot = '<div class="rtFoot"><span>' + (gTouchMode ? (alts ? 'Dodirni stazu na mapi · ili dodaj C' : 'NAZAD mapa · dodaj tačku ili Prati') : '◀▶ Izbor · OK Potvrdi') + '</span><span id="rtFootMsg">' + (rPts.length > 2 ? rPts.length + ' tačaka · NAZAD Mapa' : 'NAZAD Mapa / Plan') + '</span></div>';
+  const nextPtLbl = String.fromCharCode(65 + (rPts.length % 26));
+  const foot = '<div class="rtFoot"><span>' + (gTouchMode ? (alts ? 'Dodirni stazu · ili NAZAD → ' + nextPtLbl : 'NAZAD mapa → dodaj ' + nextPtLbl + ', ' + String.fromCharCode(65 + ((rPts.length + 1) % 26)) + '…') : '◀▶ Izbor · OK Potvrdi') + '</span><span id="rtFootMsg">' + (rPts.length > 2 ? rPts.length + ' tačaka · NAZAD → ' + nextPtLbl : 'NAZAD → ' + nextPtLbl) + '</span></div>';
   const lastPtLbl = String.fromCharCode(65 + ((rPts.length - 1) % 26));
-  const destTag = routeDestName ? '→ ' + esc(routeDestName) + ' · ' : (rPts.length > 2 ? 'A→' + lastPtLbl + ' · ' : '');
+  const destTag = routeDestName ? (rPts.length > 2 ? 'A→' + lastPtLbl + ' · ' : '') + '→ ' + esc(routeDestName) + ' · ' : (rPts.length > 2 ? 'A→' + lastPtLbl + ' · ' : '');
   const renderDock = (statsHtml) => '<div class="rtDock">' +
     '<div class="rtHd"><span class="rtDist">' + pi.icon + ' ' + fmtD(d) + '</span><span class="rtMeta">' + destTag + (hasDirect ? 'OFFLINE · ' : alts ? (selIdx + 1) + '/' + alts.length + ' · ' : '') + brg(bearing(a, b)) + '</span><button class="rtUndo" onclick="routePtDelAsk(' + (rPts.length - 1) + ')" title="Obriši tačku ' + lastPtLbl + '">↩ ' + lastPtLbl + '</button></div>' +
     '<div class="rtStats">' + statsHtml + '</div>' +
@@ -6457,7 +6522,7 @@ function gCheckSnap() {
   gSnapRtIdx = null;
   if (prevRt !== null) routeDraw();
   const dockOpen = $('ip').style.display === 'block' && $('ip').classList.contains('route-dock');
-  if (mode === 'route' && rSegs.length > 0 && !dockOpen) {
+  if (mode === 'route' && !routeViaMode && rSegs.length > 0 && !dockOpen) {
     const projPts = pts => {
       const step = Math.max(1, Math.floor(pts.length / 90)), out = [];
       for (let i = 0; i < pts.length; i += step) {
@@ -6768,13 +6833,13 @@ function gSubItems(id) {
     const subPt = me ? fmtD(dist(me, p)) + ' · ' + brg(bearing(me, p)) : fmtLL(p);
     return [
       { t: '📍 Dodaj marker ovdje', s: nearNm || subPt, cls: 'mkAct', fn: () => { gMenuClose(); markForm({ lat: p.lat, lng: p.lng, name: nearNm }); } },
-      { t: '⛰ Nadmorska visina', s: 'Visina tačke pod krstićem', fn: () => { gMenuClose(); locLock = false; setMode('elev'); elevAt(p); gUpdateCross(); gTickHud(); } },
       { t: '🥾 Planiraj rutu odavde (' + pi.short + ')', s: 'Postavlja tačku A · Po sjeveru', fn: () => { gMenuClose(); locLock = false; setMode('route'); routeAdd(p); gUpdateCross(); gTickHud(); } },
+      { t: '🎯 Vrati me do ove tačke', s: 'Navigacija strelicom', fn: () => { gMenuClose(); navTo(p, nearNm || 'Tačka s karte'); gUpdateCross(); gTickHud(); } },
+      { t: '⛰ Nadmorska visina', s: 'Visina tačke pod krstićem', fn: () => { gMenuClose(); locLock = false; setMode('elev'); elevAt(p); gUpdateCross(); gTickHud(); } },
+      { t: '📏 Mjeri udaljenost odavde', s: 'Početna tačka mjerenja', fn: () => { gMenuClose(); locLock = false; setMode('measure'); measureAdd(p); gUpdateCross(); gTickHud(); } },
       { t: '🧭 Azimut do ove tačke', s: subPt, fn: () => { gMenuClose(); locLock = false; setMode('bearing'); bearingTo(p); gUpdateCross(); gTickHud(); } },
       { t: '⭕ Radius (uglomjer) odavde', s: 'Krug sa stepenima i smjerom iz ove tačke', fn: () => { gMenuClose(true); gOpenRadius(p); } },
-      { t: '📏 Mjeri udaljenost odavde', s: 'Početna tačka mjerenja', fn: () => { gMenuClose(); locLock = false; setMode('measure'); measureAdd(p); gUpdateCross(); gTickHud(); } },
       { t: '🌤 Vrijeme za ovu tačku', s: nearNm || '5-dnevna prognoza · 3 modela', fn: () => { gMenuClose(true); gOpenWeather(p, nearNm); } },
-      { t: '🎯 Vrati me do ove tačke', s: 'Navigacija strelicom', fn: () => { gMenuClose(); navTo(p, nearNm || 'Tačka s karte'); gUpdateCross(); gTickHud(); } },
       { t: '🔎 Traži mjesto', s: gTouchMode ? 'Vrhovi, domovi, jezera / tastatura' : 'Vrhovi, domovi, jezera / D-pad', fn: () => { gMenuClose(); gOpenSearch(); } }
     ];
   }
@@ -7009,7 +7074,17 @@ async function gPickCenter() {
   else if (mode === 'bearing') await bearingTo(p);
   else if (mode === 'elev') await elevAt(p);
   else if (mode === 'radius') radiusClick(p);
-  else if (mode === 'route') await routeAdd(p);
+  else if (mode === 'route') {
+    let targetPt = p;
+    if (MK.length > 0) {
+      const cp = map.latLngToContainerPoint(p);
+      const mkPts = MK.map(m => map.latLngToContainerPoint(L.latLng(m.lat, m.lng)));
+      const hitMk = HikeMath.findNearestPointIdx(cp, mkPts, 24);
+      if (hitMk >= 0) targetPt = L.latLng(MK[hitMk].lat, MK[hitMk].lng);
+    }
+    if (routeViaMode) await routeInsertVia(targetPt);
+    else await routeAdd(targetPt);
+  }
 }
 function gKey(k, fast = false) {
   unlockTick();
@@ -7063,6 +7138,10 @@ function gKey(k, fast = false) {
       gSheetHighlight(0); gUpdateCross(); gTickHud(); return;
     }
     if (pickCb || gMarkMode) { pickCb = null; gMarkMode = false; gMarkDraftPaused = false; gUpdateCross(); gTickHud(); return; }
+    if (mode === 'route' && routeViaMode && rSegs.length > 0) {
+      routeViaMode = false;
+      routeInfo(); gUpdateCross(); gTickHud(); return;
+    }
     if (mode) { mode = null; gSnapRtIdx = null; resetTools(); info.innerHTML = ''; $('ip').classList.remove('route-dock'); gUpdateCross(); gTickHud(); return; }
     if (navT) {
       if (Date.now() < gNavExitUntil) {
@@ -7623,13 +7702,17 @@ function gTickHud() {
   } else if (gAimActive()) {
     const c = gCrossLatLng();
     const nextLbl = String.fromCharCode(65 + (rPts.length % 26));
-    const nextRt = 'RUTA → ' + nextLbl;
+    const nextRt = routeViaMode ? 'MEĐUTAČKA' : 'RUTA → ' + nextLbl;
     const tName = gObjPick ? 'OBJEKAT' : pickCb ? (gMarkMode ? 'MARKER' : 'TAČKA') : ({ measure: 'MJERI', bearing: 'AZIMUT', elev: 'VISINA', radius: rCenter ? 'RADIUS → RUB' : 'RADIUS → CENTAR', route: nextRt }[mode] || 'KRSTIĆ');
     st.classList.remove('rec'); tag.textContent = tName;
-    if (mode === 'route' && rSegs.length > 0) {
+    if (mode === 'route' && routeViaMode) {
+      txt.textContent = gTouchMode
+        ? 'Dodirni kartu ili marker (prije cilja) · NAZAD'
+        : 'Pomjeri krstić + OK (prije cilja) · NAZAD';
+    } else if (mode === 'route' && rSegs.length > 0) {
       const hasAlts = rSegs.length === 1 && rSegs[0].alts && rSegs[0].alts.length > 1;
       txt.textContent = gTouchMode
-        ? (hasAlts ? 'Dodirni stazu ili mapu · Opcije' : 'Dodirni za ' + nextLbl + ' · Opcije')
+        ? (hasAlts ? 'Dodirni kartu/marker za ' + nextLbl + ' · ili stazu' : 'Dodirni kartu/marker za ' + nextLbl + ' · staza Opcije')
         : (hasAlts ? 'Krstić na stazu · OK tačka ' + nextLbl : 'OK tačka ' + nextLbl + ' · Krstić na rutu');
     } else {
       txt.textContent = (me ? fmtD(dist(me, c)) + ' · ' + brg(bearing(me, c)) : c.lat.toFixed(4) + ', ' + c.lng.toFixed(4)) + (gTouchMode ? ' · Dodirni ili OK' : ' · OK / NAZAD');
