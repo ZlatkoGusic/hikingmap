@@ -3449,9 +3449,11 @@
     const fy = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
     const tx = Math.floor(fx);
     const ty = Math.floor(fy);
-    const px = Math.max(0, Math.min(255, Math.floor((fx - tx) * 256)));
-    const py = Math.max(0, Math.min(255, Math.floor((fy - ty) * 256)));
-    return { tx, ty, px, py };
+    const pxF = (fx - tx) * 256;
+    const pyF = (fy - ty) * 256;
+    const px = Math.max(0, Math.min(255, Math.floor(pxF)));
+    const py = Math.max(0, Math.min(255, Math.floor(pyF)));
+    return { tx, ty, px, py, pxF, pyF };
   }
 
   /**
@@ -3476,14 +3478,15 @@
     const eyeHeightM = Number.isFinite(Number(opts.eyeHeightM)) ? Number(opts.eyeHeightM) : 2;
     const baseElev = (Number(obsElevM) || 0) + eyeHeightM;
 
-    // Logarithmic distance steps across 4 visual depth bands (meters)
+    // Dense near-field + logarithmic distance steps across 4 visual depth bands (meters)
+    // Starting at 150m captures steep nearby valley walls accurately so hidden distant peaks never bleed through.
     const sampleDists = [];
     const sampleBands = [];
     const bandDefs = [
-      { band: 0, start: 350, end: 5000, count: 16 },
-      { band: 1, start: 5400, end: 15000, count: 16 },
-      { band: 2, start: 16000, end: 32000, count: 13 },
-      { band: 3, start: 34000, end: 65000, count: 11 }
+      { band: 0, start: 150, end: 5000, count: 24 },
+      { band: 1, start: 5350, end: 15000, count: 20 },
+      { band: 2, start: 15800, end: 32000, count: 16 },
+      { band: 3, start: 33500, end: 65000, count: 14 }
     ];
     for (let b = 0; b < bandDefs.length; b++) {
       const def = bandDefs[b];
@@ -3501,7 +3504,8 @@
       new Float32Array(numRays)
     ];
     const skyline = new Float32Array(numRays);
-    // Cumulative max elevation angle along each ray up to each sample step (for LoS occlusion)
+    const skylineDist = new Float32Array(numRays);
+    // Cumulative max elevation angle along each ray up to each sample step (for strict LoS occlusion)
     const cumMax = new Float32Array(numRays * stepCount);
 
     const cosLat = Math.max(0.05, Math.cos((obsLat * Math.PI) / 180));
@@ -3516,6 +3520,7 @@
       const cosA = Math.cos(azRad);
       let b0 = -25, b1 = -25, b2 = -25, b3 = -25;
       let runMax = -30;
+      let skyD = 4000;
       const baseOff = r * stepCount;
 
       for (let s = 0; s < stepCount; s++) {
@@ -3525,7 +3530,10 @@
         const el = typeof sampleElevFn === 'function' ? sampleElevFn(lat, lng) : null;
         if (el != null && Number.isFinite(el)) {
           const ang = calcHorizonElevationAngle(baseElev, el, d);
-          if (ang > runMax) runMax = ang;
+          if (ang > runMax) {
+            runMax = ang;
+            skyD = d;
+          }
           const bIdx = sampleBands[s];
           if (bIdx === 0 && ang > b0) b0 = ang;
           else if (bIdx === 1 && ang > b1) b1 = ang;
@@ -3541,6 +3549,7 @@
       bands[3][r] = b3;
       const sky = Math.max(b0, b1, b2, b3);
       skyline[r] = sky;
+      skylineDist[r] = skyD;
       if (sky > -20) {
         if (sky < minAngle) minAngle = sky;
         if (sky > maxAngle) maxAngle = sky;
@@ -3554,6 +3563,7 @@
       stepCount,
       bands,
       skyline,
+      skylineDist,
       cumMax,
       obsElevM: baseElev,
       minAngle,
@@ -3562,16 +3572,39 @@
   }
 
   /**
-   * Line-of-Sight check: returns true if a target at (azDeg, distM, targetAngleDeg)
-   * rises at or above the intervening terrain strictly before `0.93 * distM`.
+   * Linearly interpolates a horizon profile angle array (either a specific depth band
+   * 0..3 or `skyline` when depthBand < 0) at fractional azimuth `azDeg`.
+   */
+  function sampleHorizonRidgeAngle(profile, depthBand, azDeg) {
+    if (!profile || !profile.bands) return null;
+    const arr = depthBand >= 0 && depthBand < profile.bands.length ? profile.bands[depthBand] : profile.skyline;
+    if (!arr || !arr.length) return null;
+    const numRays = profile.numRays || arr.length;
+    const normAz = ((Number(azDeg) % 360) + 360) % 360;
+    const rf = (normAz * numRays) / 360;
+    const r0 = Math.floor(rf) % numRays;
+    const r1 = (r0 + 1) % numRays;
+    const frac = rf - Math.floor(rf);
+    const a0 = arr[r0], a1 = arr[r1];
+    if (a0 > -22 && a1 > -22) return a0 + (a1 - a0) * frac;
+    const mx = Math.max(a0, a1);
+    return mx > -22 ? mx : null;
+  }
+
+  /**
+   * Strict Line-of-Sight check: returns true ONLY if a target at (azDeg, distM, targetAngleDeg)
+   * genuinely clears the intervening terrain along the ray up to `0.95 * distM`.
    */
   function checkHorizonVisibility(profile, azDeg, distM, targetAngleDeg) {
     if (!profile || !profile.cumMax || !profile.sampleDists || !profile.stepCount) return true;
-    const dCheck = Math.max(0, Number(distM) * 0.93);
+    const dCheck = Math.max(0, Number(distM) * 0.95);
     if (dCheck < profile.sampleDists[0]) return true;
     const numRays = profile.numRays || 360;
     const normAz = ((Number(azDeg) % 360) + 360) % 360;
-    const r0 = Math.round((normAz * numRays) / 360) % numRays;
+    const rf = (normAz * numRays) / 360;
+    const r0 = Math.floor(rf) % numRays;
+    const r1 = (r0 + 1) % numRays;
+    const frac = rf - Math.floor(rf);
     // Find last sample step strictly before dCheck
     let sIdx = -1;
     for (let s = 0; s < profile.stepCount; s++) {
@@ -3579,10 +3612,12 @@
       else break;
     }
     if (sIdx < 0) return true;
-    const blockingAng = profile.cumMax[r0 * profile.stepCount + sIdx];
+    const b0 = profile.cumMax[r0 * profile.stepCount + sIdx];
+    const b1 = profile.cumMax[r1 * profile.stepCount + sIdx];
+    const blockingAng = (b0 > -24 && b1 > -24) ? (b0 + (b1 - b0) * frac) : Math.max(b0, b1);
     if (!Number.isFinite(blockingAng) || blockingAng <= -24) return true;
-    // Small 0.22 deg grazing tolerance compensates for 110 m DEM grid discretization
-    return Number(targetAngleDeg) >= blockingAng - 0.22;
+    // Strict physical visibility: tiny 0.03 deg rounding epsilon only (prevents hidden peaks bleeding over ridges)
+    return Number(targetAngleDeg) >= blockingAng - 0.03;
   }
 
   /**
@@ -3741,8 +3776,35 @@
       if (dup) continue;
 
       const azDeg = calcBearing(obs.lat, obs.lng, c.lat, c.lng);
-      const elevAngleDeg = calcHorizonElevationAngle(obsElev, eleM, distM);
-      const visible = checkHorizonVisibility(profile, azDeg, distM, elevAngleDeg);
+      const eyeElev = profile && Number.isFinite(profile.obsElevM) ? profile.obsElevM : (obsElev + 2);
+      const demAtTarget = sampleElevFn ? sampleElevFn(c.lat, c.lng) : null;
+      // Compare LoS against consistent DEM elevation (allowing small +25m sharp-summit prominence)
+      // so inflated OSM altitude tags cannot peek artificially over a solid blocking mountain ridge.
+      const losElevM = (demAtTarget != null && Number.isFinite(demAtTarget))
+        ? Math.min(eleM, demAtTarget + 25)
+        : eleM;
+      const elevAngleDeg = calcHorizonElevationAngle(eyeElev, eleM, distM);
+      const losAngleDeg = calcHorizonElevationAngle(eyeElev, losElevM, distM);
+      const visible = checkHorizonVisibility(profile, azDeg, distM, losAngleDeg);
+      const depthBand = depthBandFor(distM);
+
+      // Anchor visible summit diamond directly onto the drawn DEM ridge pixel (never floating in mid-air)
+      let anchorAngleDeg = elevAngleDeg;
+      if (profile && profile.bands) {
+        const bandAng = sampleHorizonRidgeAngle(profile, depthBand, azDeg);
+        let frontMax = -25;
+        for (let fb = 0; fb < depthBand; fb++) {
+          const fa = sampleHorizonRidgeAngle(profile, fb, azDeg);
+          if (fa != null && fa > frontMax) frontMax = fa;
+        }
+        if (bandAng != null && bandAng >= frontMax - 0.2) {
+          anchorAngleDeg = Math.max(bandAng, frontMax);
+        } else {
+          const skyAng = sampleHorizonRidgeAngle(profile, -1, azDeg);
+          if (skyAng != null) anchorAngleDeg = skyAng;
+        }
+      }
+
       let mountain = c.mountain || '';
       if (mode === 'peaks' && !mountain) {
         let bestM = null, bestMD = 9500;
@@ -3771,7 +3833,8 @@
         distM: Math.round(distM),
         azDeg: Math.round(azDeg * 10) / 10,
         elevAngleDeg: Math.round(elevAngleDeg * 100) / 100,
-        depthBand: depthBandFor(distM),
+        anchorAngleDeg: Math.round(anchorAngleDeg * 100) / 100,
+        depthBand,
         visible,
         score: Math.round(prominenceScore),
         _key: key
@@ -3781,6 +3844,88 @@
     out.sort((a, b) => (b.score - a.score) || (a.distM - b.distM));
     for (let i = 0; i < out.length; i++) delete out[i]._key;
     return out;
+  }
+
+  /**
+   * Computes natural, distortion-free vertical pitch bounds [pMin, pMax] proportional
+   * to the horizontal FOV so mountain silhouettes always match real eye proportions.
+   */
+  function calcHorizonPitchRange(profile, viewAzDeg, fovDeg, width, height) {
+    const W = Math.max(120, Number(width) || 360);
+    const H = Math.max(100, Number(height) || 220);
+    const fov = Math.max(35, Number(fovDeg) || 56);
+    const topPad = 30, botPad = 14;
+    const plotH = Math.max(40, H - topPad - botPad);
+
+    // Match vertical scale proportionally to horizontal scale (slight 1.15x natural alpine readability)
+    const pxPerDegX = W / fov;
+    const pxPerDegY = pxPerDegX * 1.15;
+    let pSpan = Math.max(14, Math.min(34, plotH / pxPerDegY));
+
+    // Find max skyline angle inside current FOV (plus slight global damping to prevent jumping while panning)
+    let localMax = 6;
+    let localMin = -2;
+    if (profile && profile.skyline && profile.skyline.length) {
+      const half = fov / 2;
+      let mx = -30, mn = 30;
+      for (let d = -half; d <= half; d += 2) {
+        const a = sampleHorizonRidgeAngle(profile, -1, viewAzDeg + d);
+        if (a != null) {
+          if (a > mx) mx = a;
+          if (a < mn) mn = a;
+        }
+      }
+      if (mx > -20) localMax = mx;
+      if (mn < 25) localMin = mn;
+    }
+    const globalMax = profile && Number.isFinite(profile.maxAngle) ? profile.maxAngle : localMax;
+    const refMax = Math.max(localMax, Math.min(globalMax, localMax + 4));
+    if (refMax - localMin + 8 > pSpan) pSpan = Math.min(38, refMax - localMin + 8);
+
+    // Reserve upper ~42% of plot height as clean sky above the highest ridge for labels
+    const skyHeadroom = Math.max(6.5, pSpan * 0.42);
+    const pMax = Math.max(9, refMax + skyHeadroom);
+    const pMin = pMax - pSpan;
+    return { pMin, pMax, pSpan };
+  }
+
+  /**
+   * Computes how far the observer's unobstructed line-of-sight reaches in the current
+   * viewing sector (meters), used to auto-zoom the bottom 2D topo map to the exact sight horizon.
+   */
+  function calcHorizonViewReachM(profile, targets, viewAzDeg, fovDeg) {
+    const fov = Math.max(30, Number(fovDeg) || 56);
+    const half = fov / 2;
+    const angDiff = (a, b) => (((a - b) % 360) + 540) % 360 - 180;
+
+    let maxVisTargetM = 0;
+    const list = Array.isArray(targets) ? targets : [];
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      if (!t || !t.visible) continue;
+      if (Math.abs(angDiff(t.azDeg, viewAzDeg)) <= half + 2) {
+        if (t.distM > maxVisTargetM) maxVisTargetM = t.distM;
+      }
+    }
+
+    let skyReachM = 0;
+    if (profile && profile.skylineDist && profile.skylineDist.length) {
+      const numRays = profile.numRays || profile.skylineDist.length;
+      const dists = [];
+      for (let d = -half; d <= half; d += 2) {
+        const az = (((viewAzDeg + d) % 360) + 360) % 360;
+        const r = Math.round((az * numRays) / 360) % numRays;
+        const sd = profile.skylineDist[r];
+        if (Number.isFinite(sd) && sd > 0) dists.push(sd);
+      }
+      if (dists.length) {
+        dists.sort((a, b) => a - b);
+        skyReachM = dists[Math.min(dists.length - 1, Math.floor(dists.length * 0.85))];
+      }
+    }
+
+    const raw = Math.max(maxVisTargetM * 1.12, skyReachM * 1.05);
+    return Math.round(Math.max(3500, Math.min(65000, raw || 12000)));
   }
 
   /**
@@ -3806,36 +3951,33 @@
 
     for (let i = 0; i < list.length; i++) {
       const t = list[i];
-      if (!t) continue;
+      if (!t || !t.visible) continue;
       const dAz = angDiff(t.azDeg, viewAzDeg);
-      if (Math.abs(dAz) > halfFov + 4) continue;
+      if (Math.abs(dAz) > halfFov + 3) continue;
       const x = W * 0.5 + (dAz / fov) * W;
-      const clampedAng = Math.max(pMin, Math.min(pMax, t.elevAngleDeg));
+      const rawAng = Number.isFinite(Number(t.anchorAngleDeg)) ? Number(t.anchorAngleDeg) : Number(t.elevAngleDeg);
+      const clampedAng = Math.max(pMin, Math.min(pMax, rawAng));
       const y = topPad + (1 - (clampedAng - pMin) / pSpan) * plotH;
       inView.push({ ...t, dAz, x, y });
     }
 
-    // Prefer strictly visible peaks/mountains; only fall back to up to 3 occluded
-    // landmarks behind the ridge when the current FOV has zero visible summits (e.g. steep close hillside).
-    const visCount = inView.filter(t => t.visible).length;
-    const filtered = visCount >= 1
-      ? inView.filter(t => t.visible)
-      : inView.slice(0, 3);
+    // Strict line-of-sight only: never display occluded peaks/mountains hidden behind closer ridges
+    const filtered = inView;
 
-    // Find center-reticle locked target (closest to 0 deg within +-14 deg, preferring visible)
+    // Find center-reticle locked target (closest to 0 deg within +-14 deg)
     let locked = null;
     let bestLockScore = Infinity;
     for (let i = 0; i < filtered.length; i++) {
       const t = filtered[i];
       if (Math.abs(t.dAz) > 14) continue;
-      const sc = Math.abs(t.dAz) + (t.visible ? 0 : 8);
+      const sc = Math.abs(t.dAz);
       if (sc < bestLockScore) {
         bestLockScore = sc;
         locked = t;
       }
     }
 
-    // Sort candidates: locked first, then by score (prominence + visibility)
+    // Sort candidates: locked first, then by score (prominence)
     const ordered = filtered.slice().sort((a, b) => {
       if (a === locked) return -1;
       if (b === locked) return 1;
@@ -3889,8 +4031,11 @@
     latLngToTilePx,
     calcHorizonElevationAngle,
     computeHorizonProfile,
+    sampleHorizonRidgeAngle,
     checkHorizonVisibility,
     projectHorizonTargets,
+    calcHorizonPitchRange,
+    calcHorizonViewReachM,
     layoutHorizonLabels,
     getRouteProfile,
     calcRouteEtaMs,

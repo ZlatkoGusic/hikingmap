@@ -1898,8 +1898,8 @@ test('2D Panoramic Horizon math: Terrarium DEM decoding, LOS occlusion, Vrhovi v
   const vlasic = mtns.find(t => t.name === 'Vlašić');
   assert.ok(vlasic && vlasic.azDeg > 280 && vlasic.azDeg < 310, `expected Vlašić NW az ~296, got ${JSON.stringify(vlasic)}`);
 
-  // 6) layoutHorizonLabels: centers locked target & guarantees zero label box collisions
-  const lay = HikeMath.layoutHorizonLabels(mtns, vlasic.azDeg, 84, 360, 260, -6, 22);
+  // 6) layoutHorizonLabels: centers locked target, NEVER shows occluded targets, & guarantees zero collisions
+  const lay = HikeMath.layoutHorizonLabels(mtns, vlasic.azDeg, 56, 360, 260, -6, 22);
   assert.ok(lay.locked && lay.locked.name === 'Vlašić', `expected locked Vlašić, got ${lay.locked && lay.locked.name}`);
   assert.ok(lay.placed.length >= 1);
   assert.equal(lay.placed[0].isLocked, true);
@@ -1911,6 +1911,26 @@ test('2D Panoramic Horizon math: Terrarium DEM decoding, LOS occlusion, Vrhovi v
       assert.equal(overlapX && overlapY, false, `labels collided: ${a.name} and ${b.name}`);
     }
   }
+
+  // 7) Strict LoS: occluded peak behind Lisac/ridge MUST NEVER leak into layout even if visCount === 0!
+  const occludedOnly = [{
+    name: 'Ozren', kind: 'mountain', lat: 44.59, lng: 18.27, eleM: 918, relElevM: 598,
+    distM: 51000, azDeg: 35, elevAngleDeg: 0.4, anchorAngleDeg: 0.4, depthBand: 3, visible: false, score: 500
+  }];
+  const layOcc = HikeMath.layoutHorizonLabels(occludedOnly, 35, 56, 360, 220, -4, 16);
+  assert.equal(layOcc.placed.length, 0, 'occluded peak must NEVER be displayed');
+  assert.equal(layOcc.locked, null);
+
+  // 8) Ridge anchoring, natural pitch framing, and sight-reach distance
+  const pr = HikeMath.calcHorizonPitchRange(prof, 0, 56, 360, 220);
+  assert.ok(pr.pSpan >= 14 && pr.pSpan <= 38, `expected natural pitch span, got ${pr.pSpan}`);
+  assert.ok(pr.pMax > prof.skyline[0] + 4, 'sky headroom above ridge must leave clean room for labels');
+  // Looking North into the 4 km ridge wall -> sight reach stays tight (~4-5 km, NOT 65 km!)
+  const reachNorth = HikeMath.calcHorizonViewReachM(prof, [], 0, 56);
+  assert.ok(reachNorth >= 3500 && reachNorth <= 6000, `expected short 4km ridge reach, got ${reachNorth}`);
+  // Looking West toward a visible 26 km mountain -> sight reach extends past 26 km so bottom map frames it!
+  const reachWest = HikeMath.calcHorizonViewReachM(prof, [{ azDeg: 283, distM: 26200, visible: true }], 283, 56);
+  assert.ok(reachWest >= 28000 && reachWest <= 35000, `expected ~29 km reach for Vlašić, got ${reachWest}`);
 });
 
 
