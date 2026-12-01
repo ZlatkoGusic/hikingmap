@@ -774,10 +774,89 @@
               : null);
         const lanes = normalizeTurnLanes(rawLanes);
         if (lanes) item.lanes = lanes;
+        item._stepRef = st;
         out.push(item);
       }
     }
-    return out;
+
+    // Second pass: capture genuinely useful straight-through lane-trap intersections
+    // (where at least one lane is turn-only / disallowed, e.g. left | *straight | *straight)
+    // so boulevard drivers know not to enter a mandatory turn lane without creating fake turns.
+    const turnedSteps = new Set();
+    for (let i = 0; i < out.length; i++) {
+      if (out[i]._stepRef) {
+        turnedSteps.add(out[i]._stepRef);
+        delete out[i]._stepRef;
+      }
+    }
+    const laneSig = (ls) => ls.map(l => (l.valid ? '1' : '0') + ':' + l.indications.join('+')).join('|');
+    const throughHints = [];
+    let hintCursor = 1;
+    for (let l = 0; l < legs.length; l++) {
+      const steps = legs[l] && Array.isArray(legs[l].steps) ? legs[l].steps : [];
+      for (let s = 0; s < steps.length; s++) {
+        const st = steps[s];
+        const ixs = st && Array.isArray(st.intersections) ? st.intersections : [];
+        const hasOwnTurn = turnedSteps.has(st);
+        const stName = typeof st.name === 'string' ? st.name.trim() : '';
+        for (let j = 0; j < ixs.length; j++) {
+          if (j === 0 && hasOwnTurn) continue;
+          const ix = ixs[j];
+          if (!ix || !Array.isArray(ix.location) || ix.location.length < 2) continue;
+          if (!Array.isArray(ix.lanes) || ix.lanes.length < 2) continue;
+          const lanes = normalizeTurnLanes(ix.lanes);
+          if (!lanes || !lanes.some(ln => !ln.valid)) continue;
+          const lng = Number(ix.location[0]), lat = Number(ix.location[1]);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+          const kx = Math.cos((lat * Math.PI) / 180);
+          let bestIdx = hintCursor;
+          let bestD2 = Infinity;
+          for (let i = hintCursor; i <= maxIdx; i++) {
+            const dx = (pts[i].lng - lng) * kx;
+            const dy = pts[i].lat - lat;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < bestD2) {
+              bestD2 = d2;
+              bestIdx = i;
+            }
+          }
+          hintCursor = Math.max(hintCursor, bestIdx);
+          // Skip if too close (< 50 m) to a real maneuver turn (the maneuver owns that approach)
+          let nearRealTurn = false;
+          for (let k = 0; k < out.length; k++) {
+            const tp = pts[out[k].ptIdx];
+            if (tp && haversineApproxM(pts[bestIdx].lat, pts[bestIdx].lng, tp.lat, tp.lng) < 50) {
+              nearRealTurn = true;
+              break;
+            }
+          }
+          if (nearRealTurn) continue;
+          const sig = laneSig(lanes);
+          const prev = throughHints.length ? throughHints[throughHints.length - 1] : null;
+          if (prev) {
+            if (prev.ptIdx === bestIdx) continue;
+            if (prev._sig === sig) {
+              const pp = pts[prev.ptIdx];
+              if (pp && haversineApproxM(pts[bestIdx].lat, pts[bestIdx].lng, pp.lat, pp.lng) < 140) continue;
+            }
+          }
+          throughHints.push({
+            ptIdx: bestIdx,
+            type: 'lane-hint',
+            label: '',
+            exitNo: 0,
+            name: stName,
+            lanes,
+            _sig: sig
+          });
+        }
+      }
+    }
+    if (!throughHints.length) return out;
+    for (let i = 0; i < throughHints.length; i++) delete throughHints[i]._sig;
+    const combined = out.concat(throughHints);
+    combined.sort((a, b) => (a.ptIdx - b.ptIdx) || ((a.type === 'lane-hint' ? 1 : 0) - (b.type === 'lane-hint' ? 1 : 0)));
+    return combined;
   }
 
   /**
@@ -995,7 +1074,7 @@
     if (Array.isArray(turns) && (Array.isArray(cumD) || ArrayBuffer.isView(cumD)) && cumD.length > 0) {
       for (let i = 0; i < turns.length; i++) {
         const t = turns[i];
-        if (!t || !Number.isInteger(t.ptIdx) || t.ptIdx < 0 || t.ptIdx >= cumD.length) continue;
+        if (!t || t.type === 'lane-hint' || !Number.isInteger(t.ptIdx) || t.ptIdx < 0 || t.ptIdx >= cumD.length) continue;
         const turnD = Number(cumD[t.ptIdx]);
         if (!Number.isFinite(turnD)) continue;
         if (turnD >= curD - 8) {
@@ -1039,6 +1118,74 @@
       preM,
       nowM: 25
     };
+  }
+
+  /**
+   * Selects active lane guidance for car navigation without spamming the driver:
+   * - Highway exits / forks (`keep-left`, `keep-right`): shows up to 1400 m ahead
+   *   so drivers at 100-130 km/h have ~40 s to move lanes calmly.
+   * - Regular city turns / roundabouts: shows up to 650 m ahead.
+   * - Straight-through boulevard lane traps (`type: 'lane-hint'`, where at least
+   *   one lane forces a turn): shows calmly up to 300 m ahead when no closer real
+   *   turn owns the guidance, without urgent imminent flashing.
+   */
+  function selectActiveLaneGuidance(opts) {
+    if (!opts || opts.navProfile !== 'car' || opts.atEnd) return null;
+    const nt = opts.nextTurn || null;
+    const hasTurnLanes = Boolean(
+      nt && nt.type !== 'finish' && Array.isArray(nt.lanes) && nt.lanes.length >= 2
+    );
+    if (hasTurnLanes) {
+      const isHighwaySplit = nt.type === 'keep-left' || nt.type === 'keep-right';
+      const maxDistM = isHighwaySplit ? 1400 : 650;
+      if (Number(nt.distM) <= maxDistM) {
+        return {
+          lanes: nt.lanes,
+          imminent: nt.urgency === 'imminent',
+          source: 'turn',
+          distM: Number(nt.distM) || 0
+        };
+      }
+    }
+
+    const turns = opts.turns;
+    const cumD = opts.cumD;
+    const curD = Math.max(0, Number(opts.doneD) || 0);
+    if (Array.isArray(turns) && (Array.isArray(cumD) || ArrayBuffer.isView(cumD)) && cumD.length > 0) {
+      const turnDistCap = nt && nt.type !== 'finish' && Number.isFinite(Number(nt.distM))
+        ? Number(nt.distM) - 25
+        : Infinity;
+      for (let i = 0; i < turns.length; i++) {
+        const t = turns[i];
+        if (!t || t.type !== 'lane-hint' || !Array.isArray(t.lanes) || t.lanes.length < 2) continue;
+        if (!Number.isInteger(t.ptIdx) || t.ptIdx < 0 || t.ptIdx >= cumD.length) continue;
+        const hintD = Number(cumD[t.ptIdx]);
+        if (!Number.isFinite(hintD) || hintD < curD - 6) continue;
+        const distM = Math.max(0, hintD - curD);
+        if (distM <= 300 && distM <= turnDistCap) {
+          return {
+            lanes: t.lanes,
+            imminent: false,
+            source: 'through',
+            distM
+          };
+        }
+        break;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Determines whether the bottom `#gStatus` strip should be hidden during active
+   * car navigation so it does not duplicate the top `#nav` card and bottom red
+   * Back button. Keeps the strip visible for transient alerts (SOS/compass mode),
+   * active map tools, track recording, or crosshair snaps.
+   */
+  function shouldHideCarNavStatusStrip(opts) {
+    if (!opts || !opts.navActive || opts.navProfile !== 'car') return false;
+    if (opts.hasTransientToast || opts.hasActiveTool || opts.isRecording || opts.hasSnap) return false;
+    return true;
   }
 
   /**
@@ -3244,6 +3391,8 @@
     parseBrouterTurns,
     parseOsrmTurns,
     normalizeTurnLanes,
+    selectActiveLaneGuidance,
+    shouldHideCarNavStatusStrip,
     extractFallbackTurns,
     mergeSegmentTurns,
     fmtTurnDist,

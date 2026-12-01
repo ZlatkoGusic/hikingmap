@@ -1691,5 +1691,152 @@ test('calcCarSpeedZoomTarget and stepCarAutoZoom scale smoothly by car speed, zo
   assert.equal(freeDrive.zoom, 16.2);
 });
 
+test('selectActiveLaneGuidance and parseOsrmTurns handle 1400m highway exits and calm boulevard through-lane traps without spam', () => {
+  // Multi-point straight boulevard -> highway off-ramp -> destination
+  const pts = [
+    { lat: 43.8560, lng: 18.4130 },
+    { lat: 43.8580, lng: 18.4130 }, // ~222m: lane-trap (left | *straight | *straight)
+    { lat: 43.8584, lng: 18.4130 }, // ~267m: duplicate identical trap 45m later -> deduped
+    { lat: 43.8610, lng: 18.4130 }, // ~556m: all-valid (*straight | *straight+right) -> ignored!
+    { lat: 43.8750, lng: 18.4130 }, // ~2112m: highway off-ramp (straight | straight | *right)
+    { lat: 43.8760, lng: 18.4150 }
+  ];
+  const cumD = [0, 222, 267, 556, 2112, 2310];
+  const legs = [{
+    steps: [
+      {
+        maneuver: { type: 'depart', location: [18.4130, 43.8560] },
+        name: 'Zmaja od Bosne',
+        intersections: [
+          { location: [18.4130, 43.8560] },
+          {
+            location: [18.4130, 43.8580],
+            lanes: [
+              { indications: ['left'], valid: false, active: false },
+              { indications: ['straight'], valid: true, active: true, valid_indication: 'straight' },
+              { indications: ['straight'], valid: true, active: true, valid_indication: 'straight' }
+            ]
+          },
+          {
+            // Duplicate same signature 45m later -> must be deduped
+            location: [18.4130, 43.8584],
+            lanes: [
+              { indications: ['left'], valid: false, active: false },
+              { indications: ['straight'], valid: true, active: true, valid_indication: 'straight' },
+              { indications: ['straight'], valid: true, active: true, valid_indication: 'straight' }
+            ]
+          },
+          {
+            // All lanes valid -> NOT a lane trap -> must be skipped
+            location: [18.4130, 43.8610],
+            lanes: [
+              { indications: ['straight'], valid: true, active: true, valid_indication: 'straight' },
+              { indications: ['straight', 'right'], valid: true, active: true, valid_indication: 'straight' }
+            ]
+          }
+        ]
+      },
+      {
+        maneuver: { type: 'off ramp', modifier: 'slight right', location: [18.4130, 43.8750] },
+        name: 'A1',
+        destinations: 'M-17: Zenica-jug',
+        intersections: [{
+          location: [18.4130, 43.8750],
+          lanes: [
+            { indications: ['straight'], valid: false, active: false },
+            { indications: ['straight'], valid: false, active: false },
+            { indications: ['right'], valid: true, active: true, valid_indication: 'right' }
+          ]
+        }]
+      },
+      { maneuver: { type: 'arrive', location: [18.4150, 43.8760] }, name: '', intersections: [] }
+    ]
+  }];
+
+  const turns = HikeMath.parseOsrmTurns(legs, pts);
+  // Expect 1 calm through lane-hint (deduped, all-valid ignored) + 1 real keep-right exit turn
+  assert.equal(turns.filter(t => t.type === 'lane-hint').length, 1);
+  assert.equal(turns.filter(t => t.type !== 'lane-hint').length, 1);
+
+  // getNextTurn NEVER returns a lane-hint as a maneuver turn!
+  const nt0 = HikeMath.getNextTurn(turns, cumD, 0, 2310, 'car');
+  assert.equal(nt0.type, 'keep-right');
+  assert.equal(nt0.distM, 2112);
+
+  // At doneD=0 (222m before boulevard lane-trap): calmly shows through-lane hint (imminent=false)
+  const lgBoulevard = HikeMath.selectActiveLaneGuidance({
+    navProfile: 'car', atEnd: false, nextTurn: nt0, turns, cumD, doneD: 0
+  });
+  assert.ok(lgBoulevard);
+  assert.equal(lgBoulevard.source, 'through');
+  assert.equal(lgBoulevard.imminent, false);
+  assert.equal(lgBoulevard.lanes.length, 3);
+  assert.equal(lgBoulevard.lanes[0].valid, false);
+
+  // At doneD=400 (passed boulevard hint, still 1712m from off-ramp): clean, no clutter
+  const ntMid = HikeMath.getNextTurn(turns, cumD, 400, 2310, 'car');
+  const lgFar = HikeMath.selectActiveLaneGuidance({
+    navProfile: 'car', atEnd: false, nextTurn: ntMid, turns, cumD, doneD: 400
+  });
+  assert.equal(lgFar, null);
+
+  // At doneD=862 (1250m before A1 off-ramp keep-right): activates early at <= 1400m!
+  const ntRamp = HikeMath.getNextTurn(turns, cumD, 862, 2310, 'car');
+  const lgRamp = HikeMath.selectActiveLaneGuidance({
+    navProfile: 'car', atEnd: false, nextTurn: ntRamp, turns, cumD, doneD: 862
+  });
+  assert.ok(lgRamp);
+  assert.equal(lgRamp.source, 'turn');
+  assert.equal(lgRamp.lanes[2].active, true);
+
+  // Regular city turn at 900m still waits until <= 650m
+  const cityTurnFar = { type: 'right', distM: 900, urgency: 'far', lanes: lgRamp.lanes };
+  assert.equal(HikeMath.selectActiveLaneGuidance({ navProfile: 'car', atEnd: false, nextTurn: cityTurnFar }), null);
+  const cityTurnNear = { type: 'right', distM: 500, urgency: 'far', lanes: lgRamp.lanes };
+  assert.equal(HikeMath.selectActiveLaneGuidance({ navProfile: 'car', atEnd: false, nextTurn: cityTurnNear }).source, 'turn');
+
+  // Never shows for hiking/foot profiles or at destination
+  assert.equal(HikeMath.selectActiveLaneGuidance({ navProfile: 'trail', atEnd: false, nextTurn: ntRamp, turns, cumD, doneD: 862 }), null);
+  assert.equal(HikeMath.selectActiveLaneGuidance({ navProfile: 'car', atEnd: true, nextTurn: ntRamp, turns, cumD, doneD: 862 }), null);
+});
+
+test('shouldHideCarNavStatusStrip hides redundant bottom bar in car navigation while preserving tools, alerts, and hiking mode', () => {
+  // Active idle car navigation -> hide redundant bottom RUTA bar
+  assert.equal(HikeMath.shouldHideCarNavStatusStrip({
+    navActive: true, navProfile: 'car',
+    hasTransientToast: false, hasActiveTool: false, isRecording: false, hasSnap: false
+  }), true);
+
+  // Preserve strip when transient alert, active tool, recording, or snap needs user attention
+  assert.equal(HikeMath.shouldHideCarNavStatusStrip({
+    navActive: true, navProfile: 'car',
+    hasTransientToast: true, hasActiveTool: false, isRecording: false, hasSnap: false
+  }), false);
+  assert.equal(HikeMath.shouldHideCarNavStatusStrip({
+    navActive: true, navProfile: 'car',
+    hasTransientToast: false, hasActiveTool: true, isRecording: false, hasSnap: false
+  }), false);
+  assert.equal(HikeMath.shouldHideCarNavStatusStrip({
+    navActive: true, navProfile: 'car',
+    hasTransientToast: false, hasActiveTool: false, isRecording: true, hasSnap: false
+  }), false);
+  assert.equal(HikeMath.shouldHideCarNavStatusStrip({
+    navActive: true, navProfile: 'car',
+    hasTransientToast: false, hasActiveTool: false, isRecording: false, hasSnap: true
+  }), false);
+
+  // Hiking / foot / inactive nav keep normal status strip behavior
+  assert.equal(HikeMath.shouldHideCarNavStatusStrip({
+    navActive: true, navProfile: 'trail',
+    hasTransientToast: false, hasActiveTool: false, isRecording: false, hasSnap: false
+  }), false);
+  assert.equal(HikeMath.shouldHideCarNavStatusStrip({
+    navActive: false, navProfile: 'car',
+    hasTransientToast: false, hasActiveTool: false, isRecording: false, hasSnap: false
+  }), false);
+});
+
+
+
 
 

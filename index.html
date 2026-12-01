@@ -1957,7 +1957,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
           <div class="navDistBox"><div class="big" id="navD">–</div><div class="navLbl" id="navDLbl">DO CILJA</div></div>
           <div class="navEtaBox"><div class="etaVal" id="navB">–</div><div class="etaSub" id="navEta"></div></div>
         </div>
-        <button class="x" onclick="navStop();gTickHud()" aria-label="Prekini">✕</button>
+        <button class="x" onclick="navAskStop()" aria-label="Prekini">✕</button>
       </div>
       <div class="navMid">
         <span class="navSlope hide" id="navSlope"></span>
@@ -4837,7 +4837,7 @@ dbGet('meta', 'marks').then(v => { MK = v || []; drawMarks(); });
 
 /* --- Vrati me do… (strelica, udaljenost, bearing uživo) --- */
 function navOpen() { const r = refPt(), a = MK.map(m => ({ m, d: dist(r, m) })).sort((x, y) => x.d - y.d);
-  sheet('<b>Vrati me do…</b>' + (navT ? '<div class="row"><button class="red" onclick="navStop()">Prekini navigaciju prema „' + esc(navT.name) + '“</button></div>' : '') +
+  sheet('<b>Vrati me do…</b>' + (navT ? '<div class="row"><button class="red" onclick="navAskStop()">Prekini navigaciju prema „' + esc(navT.name) + '“</button></div>' : '') +
     '<div class="item"><span>Tačka na mapi</span><button onclick="navPick()">Odaberi</button></div>' +
     (rec && rec.pts.length ? '<div class="item"><span>Početak snimane rute</span><button onclick="navTo(L.latLng(' + rec.pts[0].lat + ',' + rec.pts[0].lng + '),\'Početak rute\')">Idi</button></div>' : '') +
     a.map(({ m, d }) => '<div class="item"><span><b>' + mkIc(m.cat) + esc(m.name) + '</b><br><small>' + catOf(m.cat).n + ' · ' + fmtD(d) + '</small></span><button onclick="navMark(\'' + m.id + '\')">Idi</button></div>').join('') +
@@ -4937,6 +4937,7 @@ function navFollow(t) {
   navUpdate();
   if (typeof syncWakeLock === 'function') syncWakeLock();
   if (typeof gUpdateCross === 'function') gUpdateCross();
+  if (typeof gTickHud === 'function') gTickHud();
   if (pf === 'car') { gAutoZoomPauseUntil = 0; gAutoZoomState = null; }
   if (me) { locLock = true; markAutoZoom(650); centerOnMe(pf === 'car' ? Math.max(map.getZoom(), 16.5) : Math.max(map.getZoom(), 15), true); } else map.fitBounds(L.latLngBounds(ll), { padding: [40, 40] });
   if (pf !== 'car' && !rt.hasAlt && navigator.onLine) {
@@ -5053,6 +5054,28 @@ async function navTryReroute(curNav, pos, snap) {
     }
   }
 }
+function navAskStop() {
+  if (!navT) return;
+  const rem = navT.rt
+    ? (navT.lastSnap ? fmtD(navT.lastSnap.remD) : fmtD(navT.rt.totalD))
+    : (me && navT.ll ? fmtD(dist(me, navT.ll)) : '');
+  const nm = navT.name || 'Aktivna ruta';
+  sheet('<b>Izaći iz navigacije?</b><div class="kv">Želite li prekinuti navigaciju do <b>' + esc(nm) + '</b>' + (rem ? ' (preostalo <b>' + rem + '</b>)' : '') + '?</div>' +
+    '<div class="row"><button class="red" onclick="navConfirmStop()">Da, izađi</button>' +
+    '<button class="gray" onclick="navCancelStop()">Nastavi</button></div>');
+}
+function navConfirmStop() {
+  gReturnMenu = null; gNavExitUntil = 0; sheet(); navStop();
+  if (trk.getLayers().length) gTrkClearUntil = Date.now() + 3500;
+  gUpdateCross(); gTickHud();
+}
+function navCancelStop() {
+  gNavExitUntil = 0; sheet();
+  if (gReturnMenu) {
+    gStack = gReturnMenu.stack; gIdx = gReturnMenu.idx; gReturnMenu = null;
+    $('gMenu').classList.add('on'); gMenuRender(); gUpdateCross();
+  } else { gUpdateCross(); gTickHud(); }
+}
 function navStop() { if (navLineCasing) map.removeLayer(navLineCasing); if (navLine) map.removeLayer(navLine); if (navSnapDot && map.hasLayer(navSnapDot)) map.removeLayer(navSnapDot); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navLineCasing = navSnapDot = navDot = navTrk = navTrkCasing = navTrkSegs = null; $('nav').style.display = 'none'; $('nav').classList.remove('off-trail', 'rerouting'); if ($('navA')) $('navA').classList.remove('hide'); if ($('navTurn')) $('navTurn').classList.add('hide'); if ($('navLanes')) { $('navLanes').classList.add('hide'); $('navLanes').innerHTML = ''; } if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide'); if ($('navOledBtn')) $('navOledBtn').classList.add('hide'); document.body.classList.remove('nav-on', 'nav-car'); gResetTravelPlace(); if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false); if (!rec) gBgWarnPending = false; if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gUpdateCross === 'function') gUpdateCross(); }
 function navUpdate() { if (!navT) return;
   const setSlope = (sl) => {
@@ -5063,15 +5086,22 @@ function navUpdate() { if (!navT) return;
     if (cls) el.classList.add(cls);
     el.textContent = sl.arrow + ' ' + sl.label;
   };
-  const renderTurn = (nt, atEnd) => {
+  const renderTurn = (nt, atEnd, doneD = 0) => {
     const box = $('navTurn'), ico = $('navTurnIco'), dst = $('navTurnDist'), lBox = $('navLanes');
     if (!box || !ico || !dst) return;
     box.className = 'navTurn';
-    const showLanes = navT && navT.prof === 'car' && !atEnd && nt && nt.type !== 'finish' && Array.isArray(nt.lanes) && nt.lanes.length >= 2 && nt.distM <= 650;
+    const lg = HikeMath.selectActiveLaneGuidance({
+      navProfile: navT ? navT.prof : '',
+      atEnd,
+      nextTurn: nt,
+      turns: navT && navT.rt ? navT.rt.turns : null,
+      cumD: navT && navT.rt ? navT.rt.cumD : null,
+      doneD
+    });
     if (lBox) {
-      if (showLanes) {
-        lBox.className = 'navLanes' + (nt.urgency === 'imminent' ? ' lane-imminent' : '');
-        lBox.innerHTML = nt.lanes.map(l =>
+      if (lg && Array.isArray(lg.lanes) && lg.lanes.length >= 2) {
+        lBox.className = 'navLanes' + (lg.imminent ? ' lane-imminent' : '');
+        lBox.innerHTML = lg.lanes.map(l =>
           '<div class="laneCell ' + (l.active ? 'active' : (l.valid ? 'valid' : 'off')) + '">' + laneSvg(l) + '</div>'
         ).join('');
       } else {
@@ -5097,7 +5127,7 @@ function navUpdate() { if (!navT) return;
       $('nav').classList.remove('off-trail');
       const nt0 = HikeMath.getNextTurn(rt.turns, rt.cumD, 0, rt.totalD, pf);
       navT.lastTurn = nt0;
-      renderTurn(nt0, false);
+      renderTurn(nt0, false, 0);
       $('navD').textContent = fmtD(rt.totalD);
       if ($('navDLbl')) $('navDLbl').textContent = 'UKUPNO';
       $('navB').textContent = '⏱ ' + HikeMath.fmtDurationShort(estTotalMs);
@@ -5141,7 +5171,7 @@ function navUpdate() { if (!navT) return;
     const atEnd = s.remD < 30 && pct >= 85;
     const nt = HikeMath.getNextTurn(rt.turns, rt.cumD, s.doneD, rt.totalD, pf);
     navT.lastTurn = nt;
-    renderTurn(nt, atEnd);
+    renderTurn(nt, atEnd, s.doneD);
     $('navD').textContent = atEnd ? 'Stigao si!' : fmtD(s.remD);
     if ($('navDLbl')) $('navDLbl').textContent = atEnd ? 'CILJ' : 'DO CILJA';
     if (navT.startT == null) { navT.startT = nowMs; navT.startDone = s.doneD; navT.startRemUp = s.rUp; }
@@ -6872,7 +6902,7 @@ function gSyncTouchBar() {
   }
   const st = $('gStatus');
   if (st) {
-    st.classList.toggle('has-exit', gTouchMode && (hasTool || !!navT));
+    st.classList.toggle('has-exit', gTouchMode && hasTool);
     if (gOverlayBlocksStatus() && Date.now() >= gSosHintUntil && Date.now() >= gRotHintUntil) st.style.display = 'none';
   }
   const sc = $('gScaleBar');
@@ -7001,7 +7031,7 @@ function gMainItems() {
       } });
   }
   if (navT) {
-    list.push({ t: 'Prekini navigaciju', s: navT.name || 'Aktivna ruta', cls: 'toolExit', fn: () => { navStop(); gMenuClose(); gTickHud(); } });
+    list.push({ t: 'Prekini navigaciju', s: navT.name || 'Aktivna ruta', cls: 'toolExit', fn: () => { gReturnMenu = { stack: gStack.slice(), idx: gIdx }; gMenuClose(); navAskStop(); } });
     if (navT.rt) {
       list.push({ t: navSoundOn ? '🔊 Zvuk skretanja: UKLJUČEN' : '🔇 Zvuk skretanja: UTIŠAN', s: 'Samo ton bez glasa · OK promijeni', fn: () => { toggleNavSound(); gMenuRender(); } });
     }
@@ -7350,11 +7380,7 @@ function gKey(k, fast = false) {
     }
     if (mode) { mode = null; gSnapRtIdx = null; resetTools(); info.innerHTML = ''; $('ip').classList.remove('route-dock'); gUpdateCross(); gTickHud(); return; }
     if (navT) {
-      if (Date.now() < gNavExitUntil) {
-        gNavExitUntil = 0; navStop();
-        if (trk.getLayers().length) gTrkClearUntil = Date.now() + 3500;
-        gUpdateCross(); gTickHud();
-      } else { gNavExitUntil = Date.now() + 3500; gTickHud(); }
+      navAskStop();
       return;
     }
     if (trk.getLayers().length) {
@@ -7943,8 +7969,19 @@ function gTickHud() {
     st.classList.add('rec'); tag.textContent = rec.paused ? 'PAUZA' : 'SNIMA';
     txt.textContent = fmtD(stats(rec.pts).d) + ' · ' + fmtT(recElapsed()) + ' · MENU opcije';
   } else if (navT) {
-    st.classList.remove('rec'); tag.textContent = navT.rt ? 'RUTA' : 'MARKER';
-    txt.textContent = ($('navD').textContent || '—') + ' · ' + (navT.name || 'Cilj') + (gTouchMode ? '' : ' · 2×NAZAD izlaz');
+    if (HikeMath.shouldHideCarNavStatusStrip({
+      navActive: true,
+      navProfile: navT.prof || 'trail',
+      hasTransientToast: false,
+      hasActiveTool: false,
+      isRecording: false,
+      hasSnap: false
+    })) {
+      st.style.display = 'none';
+    } else {
+      st.classList.remove('rec'); tag.textContent = navT.rt ? 'RUTA' : 'MARKER';
+      txt.textContent = ($('navD').textContent || '—') + ' · ' + (navT.name || 'Cilj') + (gTouchMode ? '' : ' · NAZAD izlaz');
+    }
   } else if (!oriOn && window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) {
     st.style.display = 'flex'; st.classList.remove('rec'); tag.textContent = 'KOMPAS';
     txt.textContent = gTouchMode ? 'Dodirni ovdje za uključivanje kompasa' : 'Pritisni OK za uključivanje kompasa';
