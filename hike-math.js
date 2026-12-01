@@ -1391,6 +1391,163 @@
   ]);
 
   /**
+   * Computes ideal Leaflet map zoom level for car driving based on smoothed
+   * speed (km/h) and optional proximity to an upcoming turn/roundabout.
+   * Piecewise-linear curve (works smoothly with Leaflet zoomSnap: 0):
+   *   0..25 km/h  -> 17.2 (street / intersection detail)
+   *   50 km/h     -> 16.2 (city cruising)
+   *   80 km/h     -> 15.2 (magistrala / regional road)
+   *   110 km/h    -> 14.3 (fast road / highway)
+   *   130+ km/h   -> 13.6 (autoput overview)
+   * Within 260 m of an upcoming turn or roundabout, smoothly blends toward
+   * 17.2–17.4 so intersection geometry and lane splits stay crystal clear.
+   */
+  function calcCarSpeedZoomTarget(speedKmh, nextTurnDistM, nextTurnType) {
+    const v = Math.max(0, Number.isFinite(speedKmh) ? speedKmh : 0);
+    const knots = [
+      [0, 17.2],
+      [25, 17.2],
+      [50, 16.2],
+      [80, 15.2],
+      [110, 14.3],
+      [130, 13.6]
+    ];
+    let z = knots[knots.length - 1][1];
+    for (let i = 0; i < knots.length - 1; i++) {
+      const [v0, z0] = knots[i];
+      const [v1, z1] = knots[i + 1];
+      if (v <= v1) {
+        const t = v1 > v0 ? Math.max(0, Math.min(1, (v - v0) / (v1 - v0))) : 0;
+        z = z0 + (z1 - z0) * t;
+        break;
+      }
+    }
+
+    // Approach zoom-in near an upcoming maneuver during car navigation
+    if (Number.isFinite(nextTurnDistM) && nextTurnDistM >= 0 && nextTurnDistM <= 260) {
+      const isTight = nextTurnType === 'roundabout' || nextTurnType === 'uturn' || nextTurnType === 'sharp-left' || nextTurnType === 'sharp-right';
+      const closeZ = isTight ? 17.4 : 17.2;
+      const blend = nextTurnDistM <= 90 ? 1 : (260 - nextTurnDistM) / (260 - 90);
+      const turnZ = z + (closeZ - z) * Math.max(0, Math.min(1, blend));
+      if (turnZ > z) z = turnZ;
+    }
+
+    return Math.round(Math.max(13.5, Math.min(17.5, z)) * 100) / 100;
+  }
+
+  /**
+   * Stateful, anti-jitter speed auto-zoom step controller for car driving.
+   * - Active during car navigation (profile === 'car') OR free driving at >= 18 km/h
+   *   (with 20s stop grace so red lights keep car-zoom smoothly engaged).
+   * - Never interferes with hiking/foot routes, active recording, calibration, tools,
+   *   unlocked panning, or manual user pinch/button zoom (respects manualPauseUntil).
+   * - Smooths GPS speed via EMA, enforces deadband (0.35 zoom) and cooldown (2.2s / 1.2s),
+   *   and caps single-step jump to 0.8 zoom levels for calm, non-jarring transitions.
+   */
+  function stepCarAutoZoom(prevState, input) {
+    const st = Object.assign({
+      smoothKmh: null,
+      drivingActive: false,
+      lastDriveMs: 0,
+      lastZoomMs: 0,
+      prevLat: null,
+      prevLng: null,
+      prevMs: 0
+    }, prevState || {});
+
+    const inp = input || {};
+    const now = Number.isFinite(inp.nowMs) ? inp.nowMs : Date.now();
+    const curZ = Number.isFinite(inp.currentZoom) ? inp.currentZoom : 15;
+    const accM = Number.isFinite(inp.accuracyM) ? inp.accuracyM : 15;
+
+    // Estimate raw speed (km/h) from GPS speed or consecutive accurate points
+    let rawKmh = null;
+    if (Number.isFinite(inp.speedMps) && inp.speedMps >= 0 && accM <= 45) {
+      rawKmh = inp.speedMps * 3.6;
+    } else if (
+      Number.isFinite(inp.lat) && Number.isFinite(inp.lng) &&
+      Number.isFinite(st.prevLat) && Number.isFinite(st.prevLng) &&
+      st.prevMs > 0 && accM <= 25
+    ) {
+      const dtS = (now - st.prevMs) / 1000;
+      if (dtS >= 0.5 && dtS <= 5) {
+        const toRad = d => d * Math.PI / 180;
+        const dLat = toRad(inp.lat - st.prevLat);
+        const dLng = toRad(inp.lng - st.prevLng);
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(st.prevLat)) * Math.cos(toRad(inp.lat)) * Math.sin(dLng / 2) ** 2;
+        const dm = 2 * 6371008.8 * Math.asin(Math.sqrt(Math.min(1, a)));
+        rawKmh = (dm / dtS) * 3.6;
+      }
+    }
+
+    if (Number.isFinite(inp.lat) && Number.isFinite(inp.lng)) {
+      st.prevLat = inp.lat;
+      st.prevLng = inp.lng;
+      st.prevMs = now;
+    }
+
+    if (rawKmh != null && rawKmh <= 220) {
+      if (st.smoothKmh == null) {
+        st.smoothKmh = rawKmh;
+      } else {
+        // React slightly faster when braking than when accelerating
+        const alpha = rawKmh < st.smoothKmh ? 0.38 : 0.24;
+        st.smoothKmh = st.smoothKmh + alpha * (rawKmh - st.smoothKmh);
+      }
+    }
+
+    const speedKmh = st.smoothKmh != null ? st.smoothKmh : 0;
+    const isCarNav = !!inp.navActive && inp.navProfile === 'car';
+    const isNonCarNav = !!inp.navActive && inp.navProfile !== 'car';
+    const isHikingRec = !!inp.recActive && !isCarNav;
+
+    if (isCarNav) {
+      st.drivingActive = true;
+      st.lastDriveMs = now;
+    } else if (!isNonCarNav && !isHikingRec) {
+      if (speedKmh >= 18) {
+        st.drivingActive = true;
+        st.lastDriveMs = now;
+      } else if (st.drivingActive && (now - st.lastDriveMs) > 20000) {
+        st.drivingActive = false;
+      }
+    } else {
+      st.drivingActive = false;
+    }
+
+    const eligible = !!inp.enabled
+      && !!inp.locLock
+      && !inp.calOn
+      && !inp.toolActive
+      && st.drivingActive
+      && !(Number.isFinite(inp.manualPauseUntil) && now < inp.manualPauseUntil);
+
+    const turnDist = isCarNav && Number.isFinite(inp.nextTurnDistM) ? inp.nextTurnDistM : null;
+    const targetZoom = calcCarSpeedZoomTarget(speedKmh, turnDist, isCarNav ? inp.nextTurnType : null);
+
+    if (!eligible) {
+      return { nextState: st, zoom: null, targetZoom, speedKmh, active: false };
+    }
+
+    const diff = targetZoom - curZ;
+    const absDiff = Math.abs(diff);
+    const imminentZoomIn = turnDist != null && turnDist <= 160 && diff > 0;
+    const deadband = imminentZoomIn ? 0.25 : 0.35;
+    const cooldownMs = imminentZoomIn ? 1200 : 2200;
+
+    if (absDiff < deadband || (st.lastZoomMs > 0 && (now - st.lastZoomMs) < cooldownMs)) {
+      return { nextState: st, zoom: null, targetZoom, speedKmh, active: true };
+    }
+
+    const maxStep = 0.8;
+    const stepped = Math.abs(diff) > maxStep ? curZ + Math.sign(diff) * maxStep : targetZoom;
+    const nextZoom = Math.round(Math.max(13.5, Math.min(17.5, stepped)) * 100) / 100;
+    st.lastZoomMs = now;
+
+    return { nextState: st, zoom: nextZoom, targetZoom, speedKmh, active: true };
+  }
+
+  /**
    * Adaptive local-first search plan for OSM category queries.
    * Dense urban POIs (parking, fuel, pharmacy, food, lodging, shops) search a tight local ring
    * first so low-ID distant results never crowd out nearby city POIs.
@@ -3105,6 +3262,8 @@
     resolveFrozenMenuPoint,
     resolveQuickCatToggle,
     SEARCH_QUICK_CATS,
+    calcCarSpeedZoomTarget,
+    stepCarAutoZoom,
     getCategorySearchPlan,
     resolveSearchRefPoint,
     buildSearchDedupKey,

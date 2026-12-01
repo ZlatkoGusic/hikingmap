@@ -1621,4 +1621,75 @@ test('SEARCH_QUICK_CATS and getCategorySearchPlan cover hiking, car, emergency, 
   assert.equal(nav.zone, 'sr');
 });
 
+test('calcCarSpeedZoomTarget and stepCarAutoZoom scale smoothly by car speed, zoom in for turns, and respect manual zoom & hiking modes', () => {
+  // Speed curve: slow city -> magistrala -> highway
+  assert.equal(HikeMath.calcCarSpeedZoomTarget(15, null, null), 17.2);
+  assert.equal(HikeMath.calcCarSpeedZoomTarget(50, null, null), 16.2);
+  assert.equal(HikeMath.calcCarSpeedZoomTarget(80, null, null), 15.2);
+  assert.equal(HikeMath.calcCarSpeedZoomTarget(110, null, null), 14.3);
+  assert.equal(HikeMath.calcCarSpeedZoomTarget(135, null, null), 13.6);
+
+  // Approaching roundabout at 80 km/h smoothly zooms in
+  const nearRb = HikeMath.calcCarSpeedZoomTarget(80, 80, 'roundabout');
+  assert.equal(nearRb, 17.4);
+  const midTurn = HikeMath.calcCarSpeedZoomTarget(80, 175, 'right');
+  assert.ok(midTurn > 15.8 && midTurn < 17.2, `expected mid-approach blend, got ${midTurn}`);
+
+  // Step controller during car navigation at highway speed (108 km/h = 30 m/s)
+  const t0 = 1_700_000_000_000;
+  let res = HikeMath.stepCarAutoZoom(null, {
+    enabled: true, locLock: true, calOn: false, toolActive: false,
+    navActive: true, navProfile: 'car', recActive: false,
+    speedMps: 30, accuracyM: 8, currentZoom: 16.5, nowMs: t0
+  });
+  assert.equal(res.active, true);
+  // Step capped at 0.8 from 16.5 -> 15.7 (smooth, non-jarring)
+  assert.equal(res.zoom, 15.7);
+
+  // Within cooldown (1s later): does NOT thrash
+  res = HikeMath.stepCarAutoZoom(res.nextState, {
+    enabled: true, locLock: true, calOn: false, toolActive: false,
+    navActive: true, navProfile: 'car', recActive: false,
+    speedMps: 30, accuracyM: 8, currentZoom: 15.7, nowMs: t0 + 1000
+  });
+  assert.equal(res.zoom, null);
+
+  // After cooldown (2.5s later): steps smoothly closer to highway zoom 14.36
+  res = HikeMath.stepCarAutoZoom(res.nextState, {
+    enabled: true, locLock: true, calOn: false, toolActive: false,
+    navActive: true, navProfile: 'car', recActive: false,
+    speedMps: 30, accuracyM: 8, currentZoom: 15.7, nowMs: t0 + 2500
+  });
+  assert.ok(res.zoom != null && res.zoom < 15.7 && res.zoom >= 14.9);
+
+  // Manual pinch pause blocks auto-zoom until pause expires
+  const paused = HikeMath.stepCarAutoZoom(res.nextState, {
+    enabled: true, locLock: true, calOn: false, toolActive: false,
+    navActive: true, navProfile: 'car', recActive: false,
+    speedMps: 5, accuracyM: 8, currentZoom: 14.9,
+    manualPauseUntil: t0 + 20000, nowMs: t0 + 10000
+  });
+  assert.equal(paused.zoom, null);
+  assert.equal(paused.active, false);
+
+  // Hiking/trail navigation or walking speed (<18 km/h) never triggers car auto-zoom
+  const hikeRes = HikeMath.stepCarAutoZoom(null, {
+    enabled: true, locLock: true, calOn: false, toolActive: false,
+    navActive: true, navProfile: 'trail', recActive: false,
+    speedMps: 2, accuracyM: 6, currentZoom: 15, nowMs: t0
+  });
+  assert.equal(hikeRes.active, false);
+  assert.equal(hikeRes.zoom, null);
+
+  // Free driving without active route engages automatically at >= 18 km/h (e.g. 90 km/h = 25 m/s)
+  const freeDrive = HikeMath.stepCarAutoZoom(null, {
+    enabled: true, locLock: true, calOn: false, toolActive: false,
+    navActive: false, navProfile: '', recActive: false,
+    speedMps: 25, accuracyM: 8, currentZoom: 17, nowMs: t0
+  });
+  assert.equal(freeDrive.active, true);
+  assert.equal(freeDrive.zoom, 16.2);
+});
+
+
 
