@@ -3427,6 +3427,60 @@
     { name: 'Biokovo', peakName: 'Sveti Jure', lat: 43.3419, lng: 17.0531, ele: 1762 }
   ]);
 
+  const BALKAN_PEAKS = Object.freeze([
+    // Central Bosnia / Zenica / Travnik / Kakanj / Vareš / Zavidovići
+    { name: 'Liskovača', mountain: 'Lisac', lat: 44.2857, lng: 17.8293, ele: 1348, subKind: 'peak' },
+    { name: 'Jelina', mountain: 'Lisac', lat: 44.2742, lng: 17.8435, ele: 1331, subKind: 'peak' },
+    { name: 'Kica', mountain: '', lat: 44.2628, lng: 17.9162, ele: 1053, subKind: 'peak' },
+    { name: 'Nemilsko brdo', mountain: '', lat: 44.3168, lng: 17.9265, ele: 821, subKind: 'hill' },
+    { name: 'Cvijeće', mountain: '', lat: 44.2521, lng: 17.9408, ele: 943, subKind: 'peak' },
+    { name: 'Gavranići', mountain: '', lat: 44.2195, lng: 17.8612, ele: 768, subKind: 'hill' },
+    { name: 'Vepar', mountain: '', lat: 44.2368, lng: 17.8648, ele: 1030, subKind: 'peak' },
+    { name: 'Galica', mountain: 'Vlašić', lat: 44.2853, lng: 17.6105, ele: 1510, subKind: 'peak' },
+    { name: 'Debečak', mountain: 'Vlašić', lat: 44.3075, lng: 17.6692, ele: 1564, subKind: 'peak' },
+    { name: 'Pavo', mountain: 'Vlašić', lat: 44.3112, lng: 17.6194, ele: 1819, subKind: 'peak' },
+    { name: 'Ljuta greda', mountain: 'Vlašić', lat: 44.3018, lng: 17.5902, ele: 1740, subKind: 'peak' },
+    { name: 'Čolan', mountain: '', lat: 44.1972, lng: 17.9918, ele: 885, subKind: 'hill' },
+    { name: 'Gola kosa', mountain: 'Hum', lat: 44.1125, lng: 17.9710, ele: 1215, subKind: 'peak' },
+    { name: 'Tajan', mountain: 'Tajan', lat: 44.2812, lng: 18.2108, ele: 1297, subKind: 'peak' },
+    { name: 'Kamenica', mountain: 'Zvijezda', lat: 44.1875, lng: 18.3910, ele: 1315, subKind: 'peak' },
+    { name: 'Zec planina', mountain: 'Vranica', lat: 43.9139, lng: 17.8267, ele: 1845, subKind: 'peak' },
+    { name: 'Matorac', mountain: 'Vranica', lat: 43.9522, lng: 17.8136, ele: 1937, subKind: 'peak' },
+    { name: 'Ločika', mountain: 'Vranica', lat: 43.9519, lng: 17.7422, ele: 2107, subKind: 'peak' },
+    { name: 'Rosinj', mountain: 'Vranica', lat: 43.9631, lng: 17.6947, ele: 2059, subKind: 'peak' },
+    { name: 'Krstac', mountain: 'Vranica', lat: 43.9589, lng: 17.7356, ele: 2069, subKind: 'peak' },
+    { name: 'Šćit', mountain: 'Vranica', lat: 43.9914, lng: 17.7983, ele: 1781, subKind: 'peak' },
+    { name: 'Vitreuša', mountain: 'Vranica', lat: 43.8961, lng: 17.7931, ele: 1919, subKind: 'peak' },
+    // Sarajevo / Bjelašnica / Igman / Trebević / Jahorina / Treskavica / Visočica / Ozren
+    { name: 'Krvavac', mountain: 'Bjelašnica', lat: 43.6819, lng: 18.2044, ele: 2062, subKind: 'peak' },
+    { name: 'Hranisava', mountain: 'Bjelašnica', lat: 43.7336, lng: 18.1464, ele: 1964, subKind: 'peak' },
+    { name: 'Mala Vlahinja', mountain: 'Bjelašnica', lat: 43.7025, lng: 18.2156, ele: 2055, subKind: 'peak' },
+    { name: 'Obalj', mountain: 'Bjelašnica', lat: 43.6431, lng: 18.1494, ele: 1896, subKind: 'peak' },
+    { name: 'Vito', mountain: 'Visočica', lat: 43.5889, lng: 18.2211, ele: 1960, subKind: 'peak' },
+    { name: 'Subar', mountain: 'Visočica', lat: 43.5975, lng: 18.2342, ele: 1820, subKind: 'peak' },
+    { name: 'Đokin toranj', mountain: 'Treskavica', lat: 43.5961, lng: 18.3469, ele: 2086, subKind: 'peak' },
+    { name: 'Barice', mountain: 'Treskavica', lat: 43.6122, lng: 18.3686, ele: 2062, subKind: 'peak' },
+    { name: 'Pašina planina', mountain: 'Treskavica', lat: 43.5917, lng: 18.3742, ele: 2070, subKind: 'peak' },
+    { name: 'Crepoljsko', mountain: 'Ozren (Sarajevo)', lat: 43.9181, lng: 18.4728, ele: 1525, subKind: 'peak' },
+    { name: 'Čolina kapa', mountain: 'Trebević', lat: 43.8414, lng: 18.4369, ele: 1010, subKind: 'viewpoint' },
+    { name: 'Sjetlina', mountain: 'Jahorina', lat: 43.7433, lng: 18.5914, ele: 1879, subKind: 'peak' },
+    { name: 'Košuta', mountain: 'Jahorina', lat: 43.7294, lng: 18.5597, ele: 1907, subKind: 'peak' },
+    // Herzegovina / Prenj / Čvrsnica / Velež / Maglić / Zelengora
+    { name: 'Lupoglav', mountain: 'Prenj', lat: 43.5364, lng: 17.8542, ele: 2102, subKind: 'peak' },
+    { name: 'Otiš', mountain: 'Prenj', lat: 43.5519, lng: 17.9114, ele: 2097, subKind: 'peak' },
+    { name: 'Erać', mountain: 'Prenj', lat: 43.5625, lng: 17.8842, ele: 2082, subKind: 'peak' },
+    { name: 'Velika Kapa', mountain: 'Prenj', lat: 43.5758, lng: 17.9056, ele: 2004, subKind: 'peak' },
+    { name: 'Veliki Vilinac', mountain: 'Čvrsnica', lat: 43.6358, lng: 17.6194, ele: 2118, subKind: 'peak' },
+    { name: 'Hajdučka vrata', mountain: 'Čvrsnica', lat: 43.6478, lng: 17.6514, ele: 2000, subKind: 'viewpoint' },
+    { name: 'Drstva', mountain: 'Čvrsnica', lat: 43.6286, lng: 17.6483, ele: 1808, subKind: 'peak' },
+    { name: 'Brasina', mountain: 'Velež', lat: 43.3569, lng: 17.9597, ele: 1897, subKind: 'peak' },
+    { name: 'Veliki Vran', mountain: 'Vran', lat: 43.6661, lng: 17.5036, ele: 2074, subKind: 'peak' },
+    { name: 'Stog', mountain: 'Zelengora', lat: 43.3764, lng: 18.5672, ele: 1821, subKind: 'peak' },
+    { name: 'Orlovac', mountain: 'Zelengora', lat: 43.3811, lng: 18.5494, ele: 1962, subKind: 'peak' },
+    { name: 'Velika Klekovača', mountain: 'Klekovača', lat: 44.4342, lng: 16.5122, ele: 1962, subKind: 'peak' },
+    { name: 'Mala Klekovača', mountain: 'Klekovača', lat: 44.4556, lng: 16.4944, ele: 1761, subKind: 'peak' }
+  ]);
+
   /**
    * Decodes Mapzen / AWS Terrarium RGB pixel values into elevation in meters.
    */
@@ -3748,11 +3802,11 @@
         sectorMap.forEach(v => candidates.push(v));
       }
     } else {
-      // Peaks mode ('Vrhovi'): OSM peaks + offline/user peak markers + curated iconic summits
+      // Peaks mode ('Vrhovi'): OSM peaks/hills/viewpoints/saddles + markers + curated summits
       for (let i = 0; i < list.length; i++) {
         const t = list[i];
         if (!t || !t.name) continue;
-        if (t.kind !== 'peak' && t.kind !== 'marker') continue;
+        if (t.kind !== 'peak' && t.kind !== 'hill' && t.kind !== 'viewpoint' && t.kind !== 'saddle' && t.kind !== 'marker') continue;
         candidates.push({
           name: t.name,
           mountain: t.mountain || '',
@@ -3760,7 +3814,21 @@
           lng: Number(t.lng),
           ele: t.ele != null && Number.isFinite(Number(t.ele)) ? Number(t.ele) : null,
           kind: 'peak',
+          subKind: t.subKind || (t.kind === 'marker' ? 'peak' : t.kind),
           source: t.source || 'osm'
+        });
+      }
+      for (let i = 0; i < BALKAN_PEAKS.length; i++) {
+        const p = BALKAN_PEAKS[i];
+        candidates.push({
+          name: p.name,
+          mountain: p.mountain || '',
+          lat: p.lat,
+          lng: p.lng,
+          ele: p.ele,
+          kind: 'peak',
+          subKind: p.subKind || 'peak',
+          source: 'curated'
         });
       }
       for (let i = 0; i < BALKAN_MOUNTAINS.length; i++) {
@@ -3772,6 +3840,7 @@
           lng: m.lng,
           ele: m.ele,
           kind: 'peak',
+          subKind: 'peak',
           source: 'curated'
         });
       }
@@ -3846,11 +3915,16 @@
 
       let mountain = c.mountain || '';
       if (mode === 'peaks' && !mountain && c.source !== 'curated') {
-        let bestM = null, bestMD = 9500;
+        let bestM = null, bestMD = Infinity;
         for (let k = 0; k < mountainRefs.length; k++) {
           const mr = mountainRefs[k];
+          if (normKey(mr.name) === key) continue;
           const md = haversineApproxM(c.lat, c.lng, mr.lat, mr.lng);
-          if (md < bestMD && normKey(mr.name) !== key) {
+          // Only attach large massifs (ele >= 1450m or OSM mountain_range) up to 6.5km;
+          // local mountains/hills (<1450m like Smetovi/Lisac) only within 2.5km of their own ridge.
+          const isBigMassif = mr.kind === 'mountain_range' || (Number(mr.ele) || 0) >= 1450;
+          const maxR = isBigMassif ? 6500 : 2500;
+          if (md < maxR && md < bestMD) {
             bestMD = md;
             bestM = mr.name;
           }
@@ -3859,12 +3933,17 @@
       }
 
       const distKm = distM / 1000;
-      const prominenceScore = (eleM * 0.75 + Math.max(0, eleM - obsElev) * 0.55) / (1 + distKm / 26) + (visible ? 1200 : 0);
+      const subKind = mode === 'mountains'
+        ? (c.source === 'ridge' ? 'ridge' : 'mountain')
+        : (c.subKind || 'peak');
+      const kindBonus = subKind === 'peak' || subKind === 'mountain' ? 140 : (subKind === 'viewpoint' ? 90 : (subKind === 'hill' ? 40 : 0));
+      const prominenceScore = (eleM * 0.75 + Math.max(0, eleM - obsElev) * 0.55) / (1 + distKm / 26) + kindBonus + (visible ? 1200 : 0);
       out.push({
         name: c.name,
         peakName: c.peakName || '',
         mountain,
         kind: mode === 'mountains' ? 'mountain' : 'peak',
+        subKind,
         lat: c.lat,
         lng: c.lng,
         eleM: Math.round(eleM),
@@ -4024,11 +4103,16 @@
     });
 
     const placed = [];
+    const extraDots = [];
     const tiers = 5;
     const maxLabels = Math.min(11, Math.max(6, Math.floor(W / 34)));
-    for (let i = 0; i < ordered.length && placed.length < maxLabels; i++) {
+    for (let i = 0; i < ordered.length; i++) {
       const t = ordered[i];
-      if (t.x < 14 || t.x > W - 14) continue;
+      if (t.x < 12 || t.x > W - 12) continue;
+      if (placed.length >= maxLabels) {
+        extraDots.push({ ...t, isLocked: t === locked, unlabeled: true });
+        continue;
+      }
       const fullTxt = t.name + ' · ' + t.eleM + 'm';
       const dispLen = fullTxt.length > 20 ? 18 : fullTxt.length;
       const estW = Math.min(144, Math.max(66, dispLen * 6.5 + 16));
@@ -4050,7 +4134,10 @@
           break;
         }
       }
-      if (chosenY === null) continue;
+      if (chosenY === null) {
+        extraDots.push({ ...t, isLocked: t === locked, unlabeled: true });
+        continue;
+      }
       placed.push({
         ...t,
         lx,
@@ -4060,12 +4147,116 @@
       });
     }
 
-    return { placed, locked };
+    return { placed, extraDots, locked };
+  }
+
+  /**
+   * Formats complete, hiker-friendly metadata for any visible horizon target
+   * (type, elevation, relative climb, air distance, bearing, elevation angle,
+   * average grade, depth band label, rough Naismith hiking effort, and GPS coordinates).
+   */
+  function formatHorizonTargetDetails(target, obs) {
+    if (!target) return null;
+    const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+    const normAz = (((Number(target.azDeg) || 0) % 360) + 360) % 360;
+    const dirTxt = dirs[Math.round(normAz / 22.5) % 16];
+    const typeMap = {
+      mountain: 'Planina',
+      ridge: 'Greben',
+      peak: 'Vrh',
+      hill: 'Brdo',
+      viewpoint: 'Vidikovac',
+      saddle: 'Prevoj'
+    };
+    const subKey = target.subKind || target.kind || 'peak';
+    const typeLabel = typeMap[subKey] || 'Vrh';
+    const distM = Math.max(1, Math.round(Number(target.distM) || 0));
+    const distTxt = distM >= 1000 ? (distM / 1000).toFixed(1) + ' km' : distM + ' m';
+    const eleM = Math.round(Number(target.eleM) || 0);
+    const obsEle = obs && Number.isFinite(Number(obs.ele)) ? Number(obs.ele) : (eleM - (Number(target.relElevM) || 0));
+    const relElevM = Number.isFinite(Number(target.relElevM)) ? Math.round(Number(target.relElevM)) : Math.round(eleM - obsEle);
+    const gradePct = Math.round((relElevM / distM) * 1000) / 10;
+    const depthLabels = [
+      'Prvi plan · 0–3 km',
+      'Blizu · 3–8 km',
+      'Srednje · 8–16 km',
+      'Daleko · 16–30 km',
+      'Horizont · 30+ km'
+    ];
+    const bIdx = Math.max(0, Math.min(4, Number(target.depthBand) || 0));
+    const depthLabel = depthLabels[bIdx];
+
+    // Rough Naismith hiking effort estimate (assuming ~1.3x real trail winding factor) for reachable peaks <= 25 km
+    let estHikeMin = null;
+    let estHikeTxt = '';
+    if (distM <= 25000) {
+      const trailKm = (distM / 1000) * 1.3;
+      const climbM = Math.max(0, relElevM);
+      estHikeMin = Math.max(10, Math.round((trailKm / 4.2 + climbM / 550) * 60));
+      const h = Math.floor(estHikeMin / 60);
+      const m = estHikeMin % 60;
+      estHikeTxt = h > 0 ? ('~' + h + 'h ' + (m < 10 ? '0' : '') + m + 'm') : ('~' + m + ' min');
+    }
+
+    const lat = Number(target.lat) || 0;
+    const lng = Number(target.lng) || 0;
+    const coordsTxt = Math.abs(lat).toFixed(4) + '° ' + (lat >= 0 ? 'N' : 'S') + ', ' + Math.abs(lng).toFixed(4) + '° ' + (lng >= 0 ? 'E' : 'W');
+    return {
+      typeLabel,
+      eleM,
+      relElevM,
+      distM,
+      distTxt,
+      azDeg: Math.round(normAz),
+      dirTxt,
+      elevAngleDeg: Number.isFinite(Number(target.elevAngleDeg)) ? Number(target.elevAngleDeg) : 0,
+      gradePct,
+      estHikeMin,
+      estHikeTxt,
+      depthLabel,
+      coordsTxt
+    };
+  }
+
+  /**
+   * Builds the full list of strictly-visible horizon targets in 360 deg, tagging
+   * which ones sit inside the current camera FOV (`inView`) so the user can inspect
+   * EVERY visible peak/hill/mountain without missing anything.
+   */
+  function buildHorizonVisibleList(targets, viewAzDeg, fovDeg) {
+    const fov = Math.max(30, Number(fovDeg) || 56);
+    const half = fov / 2;
+    const angDiff = (a, b) => (((a - b) % 360) + 540) % 360 - 180;
+    const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+    const list = Array.isArray(targets) ? targets : [];
+    const allVisible = [];
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      if (!t || !t.visible) continue;
+      const dAz = angDiff(t.azDeg, viewAzDeg);
+      const normAz = (((Number(t.azDeg) || 0) % 360) + 360) % 360;
+      const inView = Math.abs(dAz) <= half + 1;
+      allVisible.push({
+        ...t,
+        dAz: Math.round(dAz * 10) / 10,
+        dirTxt: dirs[Math.round(normAz / 22.5) % 16],
+        inView
+      });
+    }
+    const inView = allVisible.filter(t => t.inView).sort((a, b) => a.dAz - b.dAz);
+    allVisible.sort((a, b) => (a.distM - b.distM) || (b.eleM - a.eleM));
+    return {
+      allVisible,
+      inView,
+      totalCount: allVisible.length,
+      inViewCount: inView.length
+    };
   }
 
   return {
     ROUTE_PROFILES,
     BALKAN_MOUNTAINS,
+    BALKAN_PEAKS,
     decodeTerrariumElev,
     latLngToTilePx,
     calcHorizonElevationAngle,
@@ -4076,6 +4267,8 @@
     calcHorizonPitchRange,
     calcHorizonViewReachM,
     layoutHorizonLabels,
+    formatHorizonTargetDetails,
+    buildHorizonVisibleList,
     getRouteProfile,
     calcRouteEtaMs,
     fmtDurationShort,

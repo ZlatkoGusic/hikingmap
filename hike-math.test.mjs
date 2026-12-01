@@ -1933,6 +1933,64 @@ test('2D Panoramic Horizon math: Terrarium DEM decoding, LOS occlusion, Vrhovi v
   assert.ok(reachWest >= 28000 && reachWest <= 35000, `expected ~29 km reach for Vlašić, got ${reachWest}`);
 });
 
+test('Horizon full-info helpers: BALKAN_PEAKS, subKind labels, extraDots for dense visible peaks, formatHorizonTargetDetails, and buildHorizonVisibleList', () => {
+  assert.ok(Array.isArray(HikeMath.BALKAN_PEAKS) && HikeMath.BALKAN_PEAKS.length >= 40);
+
+  // 1) formatHorizonTargetDetails produces Bosnian feature type, Naismith hike estimate, slope %, depth band, and coords
+  const detPeak = HikeMath.formatHorizonTargetDetails({
+    name: 'Lisac', subKind: 'peak', lat: 44.2673, lng: 17.8520,
+    eleM: 1303, relElevM: 978, distM: 8400, azDeg: 330.5, elevAngleDeg: 6.5, depthBand: 2
+  }, { ele: 325 });
+  assert.equal(detPeak.typeLabel, 'Vrh');
+  assert.equal(detPeak.dirTxt, 'NNW');
+  assert.equal(detPeak.distTxt, '8.4 km');
+  assert.ok(detPeak.gradePct > 10 && detPeak.gradePct < 13);
+  assert.ok(detPeak.estHikeMin > 120 && detPeak.estHikeTxt.startsWith('~'));
+  assert.ok(detPeak.coordsTxt.includes('44.2673° N'));
+
+  const detHill = HikeMath.formatHorizonTargetDetails({
+    name: 'Nemilsko brdo', subKind: 'hill', lat: 44.3168, lng: 17.9265,
+    eleM: 821, relElevM: 496, distM: 12800, azDeg: 8, elevAngleDeg: 2.1, depthBand: 2
+  }, { ele: 325 });
+  assert.equal(detHill.typeLabel, 'Brdo');
+
+  // Far horizon (>25 km) omits hiking time
+  const detFar = HikeMath.formatHorizonTargetDetails({
+    name: 'Vlašić', subKind: 'mountain', lat: 44.2926, lng: 17.6364,
+    eleM: 1933, relElevM: 1006, distM: 26500, azDeg: 284, elevAngleDeg: 2.1, depthBand: 3
+  }, { ele: 927 });
+  assert.equal(detFar.typeLabel, 'Planina');
+  assert.equal(detFar.estHikeMin, null);
+  assert.equal(detFar.estHikeTxt, '');
+
+  // 2) layoutHorizonLabels preserves EVERY visible in-view target via placed + extraDots when >10 peaks cluster
+  const dense = [];
+  for (let i = 0; i < 16; i++) {
+    dense.push({
+      name: 'Vrh ' + i, kind: 'peak', subKind: 'peak', lat: 44.2 + i * 0.002, lng: 17.9,
+      eleM: 1000 + i * 25, relElevM: 650 + i * 25, distM: 6000 + i * 200,
+      azDeg: 270 + i * 2.5, elevAngleDeg: 5, anchorAngleDeg: 5, depthBand: 1,
+      visible: true, score: 2000 - i * 10
+    });
+  }
+  const lay = HikeMath.layoutHorizonLabels(dense, 288, 56, 360, 220, -4, 16);
+  assert.ok(lay.placed.length >= 6 && lay.placed.length <= 10);
+  assert.ok(Array.isArray(lay.extraDots) && lay.extraDots.length >= 4, `expected extraDots for overflow peaks, got ${lay.extraDots && lay.extraDots.length}`);
+  assert.equal(lay.placed.length + lay.extraDots.length, dense.length);
+
+  // 3) buildHorizonVisibleList excludes occluded peaks and splits inView vs allVisible cleanly
+  const mix = [
+    { name: 'VisibleNear', azDeg: 48, distM: 5900, eleM: 1025, visible: true },
+    { name: 'VisibleBack', azDeg: 220, distM: 9000, eleM: 1200, visible: true },
+    { name: 'HiddenOzren', azDeg: 45, distM: 50000, eleM: 918, visible: false }
+  ];
+  const vl = HikeMath.buildHorizonVisibleList(mix, 49, 56);
+  assert.equal(vl.totalCount, 2);
+  assert.equal(vl.inViewCount, 1);
+  assert.equal(vl.inView[0].name, 'VisibleNear');
+  assert.ok(vl.allVisible.every(x => x.visible));
+});
+
 
 
 
