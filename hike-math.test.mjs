@@ -1836,6 +1836,84 @@ test('shouldHideCarNavStatusStrip hides redundant bottom bar in car navigation w
   }), false);
 });
 
+test('2D Panoramic Horizon math: Terrarium DEM decoding, LOS occlusion, Vrhovi vs Planine switch, and anti-collision layout', () => {
+  // 1) Terrarium RGB elevation decoding: (R*256 + G + B/256) - 32768
+  assert.equal(HikeMath.decodeTerrariumElev(128, 0, 0), 0); // sea level
+  assert.ok(Math.abs(HikeMath.decodeTerrariumElev(135, 141, 0) - 1933) < 0.01); // Vlašić Paljenik ~1933m
+  assert.ok(Math.abs(HikeMath.decodeTerrariumElev(127, 255, 0) - (-1)) < 0.01);
+
+  // 2) Web Mercator tile + pixel mapping at z=9
+  const tp = HikeMath.latLngToTilePx(44.2016, 17.9039, 9);
+  assert.ok(tp.tx >= 0 && tp.tx < 512 && tp.ty >= 0 && tp.ty < 512);
+  assert.ok(tp.px >= 0 && tp.px < 256 && tp.py >= 0 && tp.py < 256);
+
+  // 3) Apparent elevation angle accounts for Earth curvature drop at 50 km (~171 m drop -> slightly negative for same elev)
+  const flat50 = HikeMath.calcHorizonElevationAngle(1000, 1000, 50000);
+  assert.ok(flat50 < -0.15 && flat50 > -0.25, `expected curvature drop ~-0.196 deg, got ${flat50}`);
+  const highNear = HikeMath.calcHorizonElevationAngle(400, 1400, 10000);
+  assert.ok(highNear > 5.5 && highNear < 5.9, `expected ~5.67 deg, got ${highNear}`);
+
+  // 4) Synthetic terrain LOS occlusion: a 1200m ridge at 4 km due North (az ~0 deg)
+  //    must occlude a 1300m peak at 20 km due North, while a towering 2600m summit at 20 km stays visible!
+  const obsLat = 44.20, obsLng = 17.90, obsEle = 350;
+  const synthDem = (lat, lng) => {
+    const dLatM = (lat - obsLat) * 111320;
+    const dLngM = (lng - obsLng) * 111320 * Math.cos(obsLat * Math.PI / 180);
+    // Ridge wall running E-W at 4 km North (3.7..4.3 km), height 1200m
+    if (dLatM > 3700 && dLatM < 4300 && Math.abs(dLngM) < 3500) return 1200;
+    return 350;
+  };
+  const prof = HikeMath.computeHorizonProfile(obsLat, obsLng, obsEle, synthDem, { numRays: 360, eyeHeightM: 2 });
+  assert.equal(prof.bands.length, 4);
+  assert.equal(prof.skyline.length, 360);
+  // Band 0 (0.35-5km) due North should see the 1200m ridge at ~11.8 deg
+  assert.ok(prof.bands[0][0] > 10 && prof.bands[0][0] < 13.5, `expected near ridge ~11.8 deg, got ${prof.bands[0][0]}`);
+  // Low peak (1300m at 20km -> ~2.6 deg) behind 11.8 deg near ridge -> OCCLUDED
+  const angLow = HikeMath.calcHorizonElevationAngle(obsEle + 2, 1300, 20000);
+  assert.equal(HikeMath.checkHorizonVisibility(prof, 0, 20000, angLow), false);
+  // Towering peak (5000m at 20km -> ~13.0 deg) rises above 11.8 deg ridge -> VISIBLE
+  const angTower = HikeMath.calcHorizonElevationAngle(obsEle + 2, 5000, 20000);
+  assert.equal(HikeMath.checkHorizonVisibility(prof, 0, 20000, angTower), true);
+  // Peak due South (180 deg, flat 350m terrain) at 10km, 1100m -> VISIBLE
+  const angSouth = HikeMath.calcHorizonElevationAngle(obsEle + 2, 1100, 10000);
+  assert.equal(HikeMath.checkHorizonVisibility(prof, 180, 10000, angSouth), true);
+
+  // 5) projectHorizonTargets: 'peaks' (Vrhovi) vs 'mountains' (Planine) switch around Zenica
+  const obs = { lat: 44.2016, lng: 17.9039, ele: 320 };
+  const rawOsm = [
+    { name: 'Paljenik', lat: 44.2896, lng: 17.6484, ele: 1933, kind: 'peak', source: 'osm' },
+    { name: 'Lisac', lat: 44.2738, lng: 17.9167, ele: 1348, kind: 'peak', source: 'osm' },
+    { name: 'Vlašić', lat: 44.2896, lng: 17.6484, ele: 1933, kind: 'mountain', source: 'osm' }
+  ];
+  const peaks = HikeMath.projectHorizonTargets(obs, rawOsm, null, { mode: 'peaks', maxDistKm: 65 });
+  const mtns = HikeMath.projectHorizonTargets(obs, rawOsm, null, { mode: 'mountains', maxDistKm: 65 });
+  assert.ok(peaks.length >= 5, `expected curated+OSM peaks around Zenica, got ${peaks.length}`);
+  assert.ok(mtns.length >= 5, `expected curated+OSM mountains around Zenica, got ${mtns.length}`);
+  assert.ok(peaks.every(t => t.kind === 'peak'));
+  assert.ok(mtns.every(t => t.kind === 'mountain'));
+  // Paljenik in Vrhovi mode should carry parent mountain Vlašić
+  const palj = peaks.find(t => t.name === 'Paljenik');
+  assert.ok(palj && palj.mountain === 'Vlašić', `expected Paljenik -> Vlašić, got ${JSON.stringify(palj)}`);
+  // Vlašić in Planine mode should carry peakName Paljenik and NW azimuth (~295 deg)
+  const vlasic = mtns.find(t => t.name === 'Vlašić');
+  assert.ok(vlasic && vlasic.azDeg > 280 && vlasic.azDeg < 310, `expected Vlašić NW az ~296, got ${JSON.stringify(vlasic)}`);
+
+  // 6) layoutHorizonLabels: centers locked target & guarantees zero label box collisions
+  const lay = HikeMath.layoutHorizonLabels(mtns, vlasic.azDeg, 84, 360, 260, -6, 22);
+  assert.ok(lay.locked && lay.locked.name === 'Vlašić', `expected locked Vlašić, got ${lay.locked && lay.locked.name}`);
+  assert.ok(lay.placed.length >= 1);
+  assert.equal(lay.placed[0].isLocked, true);
+  for (let i = 0; i < lay.placed.length; i++) {
+    for (let j = i + 1; j < lay.placed.length; j++) {
+      const a = lay.placed[i], b = lay.placed[j];
+      const overlapX = Math.abs(a.lx - b.lx) < (a.halfW + b.halfW + 5);
+      const overlapY = Math.abs(a.ly - b.ly) < 19;
+      assert.equal(overlapX && overlapY, false, `labels collided: ${a.name} and ${b.name}`);
+    }
+  }
+});
+
+
 
 
 

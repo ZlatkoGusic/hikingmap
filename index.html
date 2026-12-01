@@ -1891,6 +1891,98 @@ svg.leaflet-image-layer.leaflet-interactive path {
     color: #fee2e2; font: 600 12.5px/1.4 system-ui, -apple-system, sans-serif;
   }
   .pwWarnBox small { display: block; margin-top: 5px; color: #cbd5d0; font-weight: 500; font-size: 11.5px; }
+
+  /* ---------- 2D Panoramski horizont (Vrhovi / Planine + 2D karta) ---------- */
+  #gHoriz {
+    display: none; position: absolute; top: 0; left: 0; right: 0; height: 56%;
+    z-index: 1090; flex-direction: column;
+    background: #0b1218; border-bottom: 2px solid #2c4036;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .58);
+    color: #ecf3ee; user-select: none; overflow: hidden;
+  }
+  #gHoriz.on { display: flex; }
+  body.horiz-on #gScreen #gTouchBar, body.horiz-on #gScreen #gScaleBar, body.horiz-on #gScreen #tZoomStack, body.horiz-on #gScreen #tZoomStack.show { display: none !important; }
+  #gHoriz .hzHd {
+    display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+    background: rgba(11, 18, 24, .96); border-bottom: 1px solid #22303a; flex-shrink: 0;
+  }
+  #gHoriz .hzTitle {
+    min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px;
+  }
+  #gHoriz .hzTitle b {
+    font: 700 11px/1.1 ui-monospace, Menlo, monospace; letter-spacing: .05em; color: #9ad67f;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #gHoriz .hzTitle span {
+    font: 600 10px/1.15 system-ui, -apple-system, sans-serif; color: #95a9b5;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #gHoriz .hzSwitch {
+    display: inline-flex; background: #142029; border: 1px solid #2c404e; border-radius: 7px;
+    padding: 2px; gap: 2px; flex-shrink: 0;
+  }
+  #gHoriz .hzSwBtn {
+    border: 0; background: transparent; color: #9eb3be; cursor: pointer;
+    font: 700 11px/1 system-ui, -apple-system, sans-serif; padding: 6px 9px; border-radius: 5px;
+    transition: background .15s, color .15s;
+  }
+  #gHoriz .hzSwBtn.on {
+    background: #2f5b38; color: #f2fff4; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14);
+  }
+  #gHoriz .hzBtn {
+    border: 1px solid #2c404e; background: #142029; color: #cbd9e0; border-radius: 7px;
+    min-width: 30px; height: 28px; padding: 0 7px; cursor: pointer; flex-shrink: 0;
+    font: 700 12px/1 system-ui, -apple-system, sans-serif;
+    display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  }
+  #gHoriz .hzBtn.comp-on { background: #1c3a25; border-color: #4f8c56; color: #9ad67f; }
+  #gHoriz .hzBtn.hzClose { background: #2c1b1d; border-color: #6b3035; color: #f5b4b4; }
+  #gHoriz .hzStage {
+    position: relative; flex: 1; min-height: 0; width: 100%; overflow: hidden;
+    touch-action: none; cursor: grab;
+  }
+  #gHoriz .hzStage:active { cursor: grabbing; }
+  #gHorizCvs { display: block; width: 100%; height: 100%; }
+  #gHoriz .hzLoad {
+    position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px;
+    background: rgba(11, 18, 24, .82); border: 1px solid rgba(154, 214, 127, .35);
+    color: #b7d7c2; font: 600 10.5px/1.2 ui-monospace, Menlo, monospace; pointer-events: none;
+    display: none;
+  }
+  #gHoriz .hzLoad.on { display: block; }
+  #gHoriz .hzFovPill {
+    position: absolute; right: 8px; bottom: 8px; display: inline-flex; gap: 3px; z-index: 2;
+  }
+  #gHoriz .hzFovPill button {
+    width: 26px; height: 24px; border-radius: 5px; border: 1px solid rgba(255,255,255,.16);
+    background: rgba(11, 18, 24, .76); color: #d7e4ec; font: 700 13px/1 ui-monospace, monospace;
+    cursor: pointer; padding: 0;
+  }
+  #gHoriz .hzFoot {
+    display: flex; flex-direction: column; gap: 4px; padding: 6px 8px;
+    background: #101921; border-top: 1px solid #243542; flex-shrink: 0;
+  }
+  #gHoriz .hzFootTop {
+    display: flex; align-items: center; gap: 6px; min-width: 0;
+  }
+  #gHoriz .hzTgtName {
+    flex: 1; min-width: 0;
+    font: 700 13px/1.15 system-ui, -apple-system, sans-serif; color: #f3f9f5;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #gHoriz .hzTgtName small { color: #9ad67f; font-weight: 600; margin-left: 4px; font-size: 11px; }
+  #gHoriz .hzTgtSub {
+    font: 600 10.5px/1.15 ui-monospace, Menlo, monospace; color: #a7bcc9;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #gHoriz .hzActs { display: flex; gap: 4px; flex-shrink: 0; }
+  #gHoriz .hzAct {
+    border: 1px solid #355040; background: #1d3626; color: #e9faed; border-radius: 6px;
+    padding: 5px 7px; font: 700 10.5px/1 system-ui, -apple-system, sans-serif; cursor: pointer;
+    white-space: nowrap;
+  }
+  #gHoriz .hzAct.sec { background: #182733; border-color: #2f4657; color: #d6e6f0; }
+  #gHoriz .hzAct:disabled { opacity: .35; cursor: default; }
 </style>
 
 
@@ -1982,6 +2074,39 @@ svg.leaflet-image-layer.leaflet-interactive path {
     <button class="tFab backBtn" id="tBackBtn" onclick="gKey('back')" aria-label="Nazad / Izađi iz alata"><svg style="width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round" viewBox="0 0 24 24"><path d="M9.5 14L5 9.5L9.5 5"/><path d="M5.5 9.5h9a4.5 4.5 0 0 1 0 9h-5"/></svg></button>
     <button class="tFab okBtn" id="tOkBtn" data-kind="pin" onclick="if(Date.now()<gOkSlideBlockUntil)return;gKey('ok')" aria-label="Akcije za tačku pod krstićem" title="Akcije za tačku pod krstićem"><svg class="okPin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8a6.7 6.7 0 0 0-6.7 6.7c0 4.8 6.7 11.7 6.7 11.7s6.7-6.9 6.7-11.7A6.7 6.7 0 0 0 12 2.8Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><circle cx="12" cy="9.4" r="2.3" fill="currentColor"/></svg><svg class="okPlus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/></svg><svg class="okCheck" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.8 12.6l4.7 4.7L19.4 7.2" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="tFab pri" id="tMenuBtn" onclick="gMenuToggle()" aria-label="Otvori glavni meni">MENU</button>
+  </div>
+</div>
+<div id="gHoriz" role="region" aria-label="Panoramski horizont">
+  <div class="hzHd">
+    <div class="hzTitle">
+      <b>⛰ HORIZONT</b>
+      <span id="hzObsTxt">Moja lokacija</span>
+    </div>
+    <div class="hzSwitch" role="tablist" aria-label="Prikaz vrhova ili planina">
+      <button id="hzModePeaks" class="hzSwBtn on" role="tab" aria-selected="true" onclick="gHorizSetMode('peaks')">Vrhovi</button>
+      <button id="hzModeMtn" class="hzSwBtn" role="tab" aria-selected="false" onclick="gHorizSetMode('mountains')">Planine</button>
+    </div>
+    <button id="hzCompBtn" class="hzBtn comp-on" onclick="gHorizToggleCompass()" aria-label="Kompas / Ručno" title="Prati kompas / Ručno okretanje">🧭</button>
+    <button class="hzBtn hzClose" onclick="gCloseHorizon()" aria-label="Zatvori horizont">✕</button>
+  </div>
+  <div class="hzStage" id="hzStage">
+    <canvas id="gHorizCvs"></canvas>
+    <div class="hzLoad" id="hzLoad">Učitavam reljef…</div>
+    <div class="hzFovPill" aria-label="Širina pogleda">
+      <button onclick="gHorizZoom(-1)" title="Uvećaj (uži ugao)">+</button>
+      <button onclick="gHorizZoom(1)" title="Umanji (širi ugao)">−</button>
+    </div>
+  </div>
+  <div class="hzFoot">
+    <div class="hzFootTop">
+      <div class="hzTgtName" id="hzTgtName">Tražim vrhove…</div>
+      <div class="hzActs">
+        <button class="hzAct" id="hzActRoute" onclick="gHorizAct('route')" disabled>🥾 Ruta</button>
+        <button class="hzAct sec" id="hzActNav" onclick="gHorizAct('nav')" disabled>🎯 Vodi</button>
+        <button class="hzAct sec" id="hzActMark" onclick="gHorizAct('mark')" disabled aria-label="Spremi marker">📍</button>
+      </div>
+    </div>
+    <div class="hzTgtSub" id="hzTgtSub">Okreni telefon ili klizi prstom po horizontu</div>
   </div>
 </div>
 <div id="gMenu" aria-label="Terenski meni">
@@ -3846,6 +3971,7 @@ function setHdg(h, snap = false) {
   if (Date.now() < dragHoldUntil) return;
   rawHdg = ((h % 360) + 360) % 360;
   applyHdg(snap);
+  if (typeof gHorizOnHeading === 'function') gHorizOnHeading(hdg);
 }
 const DIAL_STEP = 8;
 let dialSync = false, lastDialDeg = hdgOff, tickCtx = null;
@@ -6865,6 +6991,7 @@ function gClearMenuPin() {
 function gOverlayBlocksStatus() {
   const ip = $('ip');
   return $('gMenu').classList.contains('on')
+    || (typeof gHorizOn !== 'undefined' && gHorizOn)
     || $('sheet').style.display === 'block'
     || $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block'
     || calOn
@@ -6915,7 +7042,8 @@ function gUpdateCross() {
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
   const dockOpen = $('ip').style.display === 'block' && $('ip').classList.contains('route-dock');
   const navHidesCross = !!(typeof navT !== 'undefined' && navT && !gAimActive());
-  const show = !menuOpen && !shOpen && !sbOpen && !dockOpen && !navHidesCross && (!calOn || gObjPick);
+  const horizOpen = typeof gHorizOn !== 'undefined' && gHorizOn;
+  const show = !menuOpen && !shOpen && !sbOpen && !dockOpen && !navHidesCross && !horizOpen && (!calOn || gObjPick);
   const snapped = gSnapRtIdx !== null || gSnapAltIdx !== null || gSnapRouteOpen || (!gAimActive() && !!(gSnapMk || gSnapTrk));
   cr.classList.toggle('on', show);
   cr.classList.toggle('aim', gAimActive() && !snapped);
@@ -7044,6 +7172,7 @@ function gMainItems() {
     { t: 'Markeri', s: MK.length + ' tačaka', sub: 'marks' },
     { t: 'Rute i GPX', s: rec ? 'Snimanje aktivno' : 'Snimi / Uvezi', sub: 'routes' },
     { t: 'Kompas', s: (mapRot ? 'Po smjeru' : 'Po sjeveru') + (hdgOff ? ' · ' + fmtSign(hdgOff) : ''), sub: 'cal' },
+    { t: '⛰ Panoramski horizont', s: 'Vrhovi i planine oko tebe · 2D', fn: () => { gMenuClose(true); gOpenHorizon(); } },
     { t: '🌤 Vrijeme (5 dana)', s: 'Prosjek · ICON · ECMWF · ALADIN', fn: () => { gMenuClose(true); gOpenWeather(); } },
     { t: 'Alati i ekran', s: (gTouchMode ? 'Dodir' : 'Rukavice') + ' · ' + gLayers[gLayIdx].name, sub: 'tools' }
   );
@@ -7068,6 +7197,7 @@ function gSubItems(id) {
       { t: '📏 Mjeri udaljenost odavde', s: 'Početna tačka mjerenja', fn: () => { gMenuClose(); locLock = false; setMode('measure', true); measureAdd(p); gUpdateCross(); gTickHud(); } },
       { t: '🧭 Azimut do ove tačke', s: subPt, fn: () => { gMenuClose(); locLock = false; setMode('bearing', true); bearingTo(p); gUpdateCross(); gTickHud(); } },
       { t: '⭕ Radius (uglomjer) odavde', s: 'Krug sa stepenima i smjerom iz ove tačke', fn: () => { gMenuClose(true); gOpenRadius(p); } },
+      { t: '⛰ Pogled sa ove tačke', s: '360° horizont vrhova i planina', fn: () => { gMenuClose(true); gOpenHorizon(p, nearNm); } },
       { t: '🌤 Vrijeme za ovu tačku', s: nearNm || '5-dnevna prognoza · 3 modela', fn: () => { gMenuClose(true); gOpenWeather(p, nearNm); } },
       { t: '🔎 Traži mjesto', s: 'Vrhovi, domovi, benzinske, parking…', fn: () => { gMenuClose(); gOpenSearch(); } }
     ];
@@ -7328,8 +7458,18 @@ function gKey(k, fast = false) {
   const shItems = gSheetItems();
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
   const shOpen = $('sheet').style.display === 'block' || (!sbOpen && shItems.length > 0);
-  if (k === 'sos') { gHaptic('sos'); calTick(true); gMenuClose(); gObjPick = false; if (calOn) calToggle(false); sosOpen(); return; }
-  if (k === 'menu') { gBeep(true); gMenuToggle(); return; }
+  if (k === 'sos') { gHaptic('sos'); calTick(true); gMenuClose(); if (typeof gHorizOn !== 'undefined' && gHorizOn) gCloseHorizon(); gObjPick = false; if (calOn) calToggle(false); sosOpen(); return; }
+  if (k === 'menu') { gBeep(true); if (typeof gHorizOn !== 'undefined' && gHorizOn) gCloseHorizon(); gMenuToggle(); return; }
+  if (typeof gHorizOn !== 'undefined' && gHorizOn && !menuOpen && !shOpen && !sbOpen) {
+    if (k === 'back') { gBeep(false); gCloseHorizon(); return; }
+    if (k === 'left') { gBeep(false); gHorizNudge(-(fast ? 12 : 6)); return; }
+    if (k === 'right') { gBeep(false); gHorizNudge(fast ? 12 : 6); return; }
+    if (k === 'up' || k === 'down') { gBeep(true); gHorizSetMode(gHorizMode === 'peaks' ? 'mountains' : 'peaks'); return; }
+    if (k === 'zin') { gBeep(false); gHorizZoom(-1); return; }
+    if (k === 'zout') { gBeep(false); gHorizZoom(1); return; }
+    if (k === 'ok') { gBeep(true); if (gHorizLocked) gHorizAct('nav'); else gHorizToggleCompass(); return; }
+    return;
+  }
   if (k === 'zin') { gBeep(false); gAutoZoomUntil = 0; gAutoZoomPauseUntil = Date.now() + 18000; if (locLock && me) centerOnMe(Math.min(19, map.getZoom() + 1), true); else map.zoomIn(1); return; }
   if (k === 'zout') { gBeep(false); gAutoZoomUntil = 0; gAutoZoomPauseUntil = Date.now() + 18000; if (locLock && me) centerOnMe(Math.max(2, map.getZoom() - 1), true); else map.zoomOut(1); return; }
   if (k === 'back') {
@@ -8009,6 +8149,647 @@ function gStatusTap() {
   }
   gMenuToggle(true);
 }
+
+/* ---------- 2D Panoramski horizont (Terrarium DEM + Planine/Vrhovi + 2D Karta) ---------- */
+let gHorizOn = false, gHorizMode = 'peaks', gHorizFollowComp = true, gHorizAz = 0, gHorizFov = 84;
+let gHorizObs = null, gHorizProfile = null, gHorizRawTargets = [], gHorizTargets = [];
+let gHorizPlaced = [], gHorizLocked = null, gHorizReqSeq = 0, gHorizLayer = null;
+let gHorizMapSyncAt = 0, gHorizPrevMapRot = null, gHorizPrevLocLock = null;
+const gDemTileCache = new Map();
+const G_DEM_ZOOM = 9;
+
+function gSampleDemElev(lat, lng) {
+  const p = HikeMath.latLngToTilePx(lat, lng, G_DEM_ZOOM);
+  const key = G_DEM_ZOOM + '/' + p.tx + '/' + p.ty;
+  const buf = gDemTileCache.get(key);
+  if (!buf) return null;
+  const idx = (p.py * 256 + p.px) * 4;
+  return HikeMath.decodeTerrariumElev(buf[idx], buf[idx + 1], buf[idx + 2]);
+}
+
+function gLoadDemTile(z, tx, ty) {
+  const key = z + '/' + tx + '/' + ty;
+  if (gDemTileCache.has(key)) return Promise.resolve(true);
+  return new Promise(resolve => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const timer = setTimeout(() => resolve(false), 7500);
+    img.onload = () => {
+      clearTimeout(timer);
+      try {
+        const cv = document.createElement('canvas');
+        cv.width = 256; cv.height = 256;
+        const cx = cv.getContext('2d', { willReadFrequently: true });
+        cx.drawImage(img, 0, 0, 256, 256);
+        const data = cx.getImageData(0, 0, 256, 256).data;
+        if (gDemTileCache.size > 36) {
+          const firstKey = gDemTileCache.keys().next().value;
+          gDemTileCache.delete(firstKey);
+        }
+        gDemTileCache.set(key, data);
+        resolve(true);
+      } catch (e) { resolve(false); }
+    };
+    img.onerror = () => { clearTimeout(timer); resolve(false); };
+    img.src = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + z + '/' + tx + '/' + ty + '.png';
+  });
+}
+
+async function gLoadDemGrid(obsLat, obsLng) {
+  const c = HikeMath.latLngToTilePx(obsLat, obsLng, G_DEM_ZOOM);
+  const maxT = Math.pow(2, G_DEM_ZOOM) - 1;
+  const jobs = [];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const tx = ((c.tx + dx) % (maxT + 1) + (maxT + 1)) % (maxT + 1);
+      const ty = Math.max(0, Math.min(maxT, c.ty + dy));
+      jobs.push(gLoadDemTile(G_DEM_ZOOM, tx, ty));
+    }
+  }
+  const results = await Promise.all(jobs);
+  return results.some(Boolean);
+}
+
+function gCollectLocalHorizonTargets() {
+  const out = [];
+  if (Array.isArray(MK)) {
+    for (let i = 0; i < MK.length; i++) {
+      const m = MK[i];
+      if (!m || !m.name) continue;
+      if (m.cat === 'vrh' || m.cat === 'vidikovac' || m.cat === 'planina') {
+        out.push({ name: m.name, lat: m.lat, lng: m.lng, ele: m.ele || null, kind: 'peak', source: 'marker' });
+      }
+    }
+  }
+  if (typeof OF !== 'undefined' && Array.isArray(OF)) {
+    for (let i = 0; i < OF.length; i++) {
+      const p = OF[i];
+      if (!p || !p.n) continue;
+      if (p.t === 'peak' || p.t === 'vrh') {
+        out.push({ name: p.n, lat: p.la, lng: p.lo, ele: p.e || null, kind: 'peak', source: 'offline' });
+      }
+    }
+  }
+  return out;
+}
+
+async function gFetchHorizonOsmTargets(obsLat, obsLng) {
+  const dLat = 0.56;
+  const dLng = 0.56 / Math.max(0.25, Math.cos((obsLat * Math.PI) / 180));
+  const bb = (obsLat - dLat).toFixed(4) + ',' + (obsLng - dLng).toFixed(4) + ',' + (obsLat + dLat).toFixed(4) + ',' + (obsLng + dLng).toFixed(4);
+  const q = '[out:json][timeout:10];(node["natural"="peak"]["name"](' + bb + ');nwr["natural"="mountain_range"]["name"](' + bb + ');nwr["natural"="ridge"]["name"](' + bb + '););out center tags 350;';
+  const one = u => fj(u, {
+    method: 'POST',
+    body: 'data=' + encodeURIComponent(q),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' }
+  }, 9000).then(r => { if (!r.ok) throw 0; return r.json(); });
+  const j = await Promise.any([
+    'https://overpass-api.de/api/interpreter',
+    'https://lz4.overpass-api.de/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter'
+  ].map(one));
+  const out = [];
+  const els = (j && Array.isArray(j.elements)) ? j.elements : [];
+  for (let i = 0; i < els.length; i++) {
+    const e = els[i], t = e && e.tags ? e.tags : null;
+    const pt = e && (e.center || (e.lat != null ? e : null));
+    if (!t || !pt || pt.lat == null || pt.lon == null) continue;
+    const nm = tr(t.name || '');
+    if (!nm) continue;
+    const ele = t.ele != null && !isNaN(parseFloat(t.ele)) ? Math.round(parseFloat(t.ele)) : null;
+    const kind = t.natural === 'mountain_range' ? 'mountain' : (t.natural === 'ridge' ? 'ridge' : 'peak');
+    out.push({ name: nm, lat: Number(pt.lat), lng: Number(pt.lon), ele, kind, source: 'osm' });
+  }
+  return out;
+}
+
+function gHorizDirTxt(deg) {
+  const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+  const norm = ((deg % 360) + 360) % 360;
+  return dirs[Math.round(norm / 22.5) % 16];
+}
+
+function gHorizReproject() {
+  if (!gHorizObs) return;
+  gHorizTargets = HikeMath.projectHorizonTargets(gHorizObs, gHorizRawTargets, gHorizProfile, {
+    mode: gHorizMode,
+    maxDistKm: 65,
+    sampleElevFn: gSampleDemElev
+  });
+  gHorizDraw(true);
+}
+
+function gHorizSyncMap(force = false) {
+  if (!gHorizOn || !gHorizObs) return;
+  const now = Date.now();
+  if (!force && now - gHorizMapSyncAt < 75) return;
+  gHorizMapSyncAt = now;
+  if (!gHorizLayer) gHorizLayer = L.layerGroup().addTo(map);
+  gHorizLayer.clearLayers();
+
+  const obs = gHorizObs;
+  const coneDistM = gHorizLocked ? Math.max(12000, Math.min(55000, gHorizLocked.distM * 1.15)) : 24000;
+  const half = gHorizFov / 2;
+  const conePts = [[obs.lat, obs.lng]];
+  for (let a = -half; a <= half; a += half / 6) {
+    const pt = HikeMath.destinationPoint(obs.lat, obs.lng, coneDistM, gHorizAz + a);
+    conePts.push([pt.lat, pt.lng]);
+  }
+  conePts.push([obs.lat, obs.lng]);
+  L.polygon(conePts, {
+    color: '#0284c7', weight: 1.8, opacity: 0.82,
+    fillColor: '#0ea5e9', fillOpacity: 0.19, interactive: false
+  }).addTo(gHorizLayer);
+
+  // Center sighting ray
+  const rayEnd = HikeMath.destinationPoint(obs.lat, obs.lng, coneDistM, gHorizAz);
+  L.polyline([[obs.lat, obs.lng], [rayEnd.lat, rayEnd.lng]], {
+    color: '#fbbf24', weight: 1.5, opacity: 0.55, dashArray: '4 6', interactive: false
+  }).addTo(gHorizLayer);
+
+  // Subtle dots for top visible targets (click on map to look at that mountain/peak!)
+  const mapPins = gHorizTargets.filter(t => t.visible).slice(0, 18);
+  for (let i = 0; i < mapPins.length; i++) {
+    const t = mapPins[i];
+    const isL = gHorizLocked && t.name === gHorizLocked.name && Math.abs(t.azDeg - gHorizLocked.azDeg) < 0.5;
+    if (isL) continue;
+    const mk = L.circleMarker([t.lat, t.lng], {
+      radius: gHorizMode === 'mountains' ? 5 : 4,
+      color: '#0b1218', weight: 1.3,
+      fillColor: gHorizMode === 'mountains' ? '#f59e0b' : '#9ad67f',
+      fillOpacity: 0.82
+    }).addTo(gHorizLayer);
+    mk.on('click', () => {
+      gHorizFollowComp = false;
+      gHorizAz = t.azDeg;
+      gHorizSyncCompBtn();
+      gHorizDraw(true);
+    });
+  }
+
+  // Highlighted locked target + sightline
+  if (gHorizLocked) {
+    L.polyline([[obs.lat, obs.lng], [gHorizLocked.lat, gHorizLocked.lng]], {
+      color: '#fbbf24', weight: 2.6, opacity: 0.92, dashArray: '6 5', interactive: false
+    }).addTo(gHorizLayer);
+    L.circleMarker([gHorizLocked.lat, gHorizLocked.lng], {
+      radius: 7.5, color: '#0b1218', weight: 2,
+      fillColor: '#fbbf24', fillOpacity: 0.98, interactive: false
+    }).addTo(gHorizLayer);
+  }
+
+  // Observer point dot
+  L.circleMarker([obs.lat, obs.lng], {
+    radius: 6.5, color: '#ffffff', weight: 2.2,
+    fillColor: '#0ea5e9', fillOpacity: 1, interactive: false
+  }).addTo(gHorizLayer);
+}
+
+function gHorizFrameMap() {
+  if (!gHorizOn || !gHorizObs) return;
+  const h = map.getSize().y || 640;
+  // Position observer comfortably inside the bottom 44% map pane so both observer and 10-25km targets stay visible
+  const z = 9.9;
+  const p = map.project(L.latLng(gHorizObs.lat, gHorizObs.lng), z);
+  const shiftY = h * 0.29;
+  map.setView(map.unproject(L.point(p.x, p.y - shiftY), z), z, { animate: false });
+}
+
+function gHorizSyncCompBtn() {
+  const b = $('hzCompBtn');
+  if (!b) return;
+  b.classList.toggle('comp-on', gHorizFollowComp);
+  b.textContent = gHorizFollowComp ? '🧭' : '✋';
+}
+
+function gHorizUpdateFoot() {
+  const nmEl = $('hzTgtName'), subEl = $('hzTgtSub');
+  const bR = $('hzActRoute'), bN = $('hzActNav'), bM = $('hzActMark');
+  if (!nmEl || !subEl) return;
+  const t = gHorizLocked;
+  if (!t) {
+    nmEl.innerHTML = gHorizTargets.length ? 'Usmjeri ka vrhu ili planini' : 'Učitavam vrhove i reljef…';
+    subEl.textContent = 'Azimut ' + Math.round(((gHorizAz % 360) + 360) % 360) + '° ' + gHorizDirTxt(gHorizAz) + ' · Klizi prstom za 360°';
+    if (bR) bR.disabled = true;
+    if (bN) bN.disabled = true;
+    if (bM) bM.disabled = true;
+    return;
+  }
+  const extra = gHorizMode === 'peaks'
+    ? (t.mountain ? '<small>(' + esc(t.mountain) + ')</small>' : '')
+    : (t.peakName && t.peakName !== t.name ? '<small>vrh ' + esc(t.peakName) + '</small>' : '');
+  nmEl.innerHTML = esc(t.name) + extra;
+  const sign = t.relElevM >= 0 ? '+' : '−';
+  const dTxt = t.distM >= 1000 ? (t.distM / 1000).toFixed(1) + ' km' : t.distM + ' m';
+  subEl.textContent = t.eleM + ' m (' + sign + Math.abs(t.relElevM) + ' m) · ' + dTxt + ' · ' + Math.round(t.azDeg) + '° ' + gHorizDirTxt(t.azDeg) + (t.visible ? '' : ' · iza grebena');
+  if (bR) bR.disabled = false;
+  if (bN) bN.disabled = false;
+  if (bM) bM.disabled = false;
+}
+
+function gHzRoundRect(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+function gHorizDraw(forceMap = false) {
+  if (!gHorizOn) return;
+  const cvs = $('gHorizCvs'), stg = $('hzStage');
+  if (!cvs || !stg) return;
+  const W = stg.clientWidth || 360, H = stg.clientHeight || 220;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cvs.width !== Math.round(W * dpr) || cvs.height !== Math.round(H * dpr)) {
+    cvs.width = Math.round(W * dpr);
+    cvs.height = Math.round(H * dpr);
+  }
+  const ctx = cvs.getContext('2d');
+  ctx.save();
+  ctx.scale(dpr, dpr);
+
+  // Dynamic pitch range framed around actual surrounding terrain so silhouettes fill cleanly
+  const prof = gHorizProfile;
+  const rawMax = prof ? prof.maxAngle : 14;
+  const rawMin = prof ? prof.minAngle : -3;
+  const pMax = Math.max(10, Math.min(34, rawMax + 8.5));
+  const pMin = Math.min(-3.5, Math.max(-16, rawMin - 2.5));
+  const pSpan = Math.max(8, pMax - pMin);
+  const topPad = 30, botPad = 14, plotH = Math.max(40, H - topPad - botPad);
+  const angToY = (deg) => topPad + (1 - (deg - pMin) / pSpan) * plotH;
+
+  // 1) Alpine sky gradient
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#091119');
+  sky.addColorStop(0.52, '#132433');
+  sky.addColorStop(0.86, '#1f3645');
+  sky.addColorStop(1, '#101b22');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle 0-degree eye-level horizon reference line
+  const y0 = angToY(0);
+  if (y0 > topPad && y0 < H - botPad) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(154, 214, 127, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(W, y0); ctx.stroke();
+    ctx.restore();
+  }
+
+  // 2) Draw 4 atmospheric depth ridge silhouettes (farthest Band 3 -> nearest Band 0)
+  if (prof && prof.bands) {
+    const bandStyles = [
+      { fill: '#111c17', stroke: '#4c7c5a', lw: 1.6 }, // Band 0: 0.35-5 km (closest, sharp & dark)
+      { fill: '#18292b', stroke: '#4c7370', lw: 1.35 }, // Band 1: 5-15 km
+      { fill: '#223645', stroke: '#5c819b', lw: 1.15 }, // Band 2: 15-32 km
+      { fill: '#2c4459', stroke: '#769cb8', lw: 1.0 }   // Band 3: 32-65 km (distant hazy giants)
+    ];
+    const numRays = prof.numRays || 360;
+    const cols = Math.max(72, Math.min(220, Math.round(W / 2)));
+    const halfFov = gHorizFov / 2;
+
+    for (let b = 3; b >= 0; b--) {
+      const arr = prof.bands[b];
+      const sty = bandStyles[b];
+      ctx.beginPath();
+      let started = false;
+      for (let c = 0; c <= cols; c++) {
+        const x = (c / cols) * W;
+        const az = (((gHorizAz - halfFov + (c / cols) * gHorizFov) % 360) + 360) % 360;
+        const rf = (az * numRays) / 360;
+        const r0 = Math.floor(rf) % numRays;
+        const r1 = (r0 + 1) % numRays;
+        const frac = rf - Math.floor(rf);
+        const a0 = arr[r0], a1 = arr[r1];
+        const ang = (a0 > -22 && a1 > -22) ? (a0 + (a1 - a0) * frac) : Math.max(a0, a1);
+        const y = ang <= -22 ? H + 4 : Math.max(topPad, Math.min(H + 2, angToY(ang)));
+        if (!started) { ctx.moveTo(x, y); started = true; }
+        else ctx.lineTo(x, y);
+      }
+      ctx.lineTo(W, H + 4);
+      ctx.lineTo(0, H + 4);
+      ctx.closePath();
+      ctx.fillStyle = sty.fill;
+      ctx.fill();
+      ctx.strokeStyle = sty.stroke;
+      ctx.lineWidth = sty.lw;
+      ctx.stroke();
+    }
+  }
+
+  // 3) Top compass tape (N / NE / E / SE / S / SW / W / NW + 10 deg ticks)
+  ctx.fillStyle = 'rgba(9, 15, 21, 0.72)';
+  ctx.fillRect(0, 0, W, 24);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, 24); ctx.lineTo(W, 24); ctx.stroke();
+  const halfFov = gHorizFov / 2;
+  const startDeg = Math.floor((gHorizAz - halfFov) / 10) * 10;
+  const endDeg = Math.ceil((gHorizAz + halfFov) / 10) * 10;
+  const cardMap = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let d = startDeg; d <= endDeg; d += 5) {
+    const x = W * 0.5 + ((d - gHorizAz) / gHorizFov) * W;
+    if (x < -10 || x > W + 10) continue;
+    const normD = ((d % 360) + 360) % 360;
+    const card = cardMap[normD];
+    if (card) {
+      ctx.fillStyle = card === 'N' ? '#ff6b5e' : '#cfe3d6';
+      ctx.font = '700 11px ui-monospace, Menlo, monospace';
+      ctx.fillText(card, x, 11);
+      ctx.strokeStyle = card === 'N' ? '#ff6b5e' : 'rgba(207,227,214,0.5)';
+      ctx.beginPath(); ctx.moveTo(x, 19); ctx.lineTo(x, 24); ctx.stroke();
+    } else if (normD % 15 === 0) {
+      ctx.fillStyle = 'rgba(163, 185, 199, 0.65)';
+      ctx.font = '600 9.5px ui-monospace, Menlo, monospace';
+      ctx.fillText(normD + '°', x, 11);
+      ctx.strokeStyle = 'rgba(163, 185, 199, 0.35)';
+      ctx.beginPath(); ctx.moveTo(x, 20); ctx.lineTo(x, 24); ctx.stroke();
+    } else {
+      ctx.strokeStyle = 'rgba(163, 185, 199, 0.22)';
+      ctx.beginPath(); ctx.moveTo(x, 21); ctx.lineTo(x, 24); ctx.stroke();
+    }
+  }
+
+  // Center sighting crosshair line + live azimuth pill
+  ctx.save();
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.42)';
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([3, 4]);
+  ctx.beginPath(); ctx.moveTo(W * 0.5, 24); ctx.lineTo(W * 0.5, H); ctx.stroke();
+  ctx.restore();
+  const azBadge = Math.round(((gHorizAz % 360) + 360) % 360) + '° ' + gHorizDirTxt(gHorizAz);
+  ctx.fillStyle = '#1d2d23';
+  ctx.strokeStyle = '#6db36f';
+  ctx.lineWidth = 1;
+  gHzRoundRect(ctx, W * 0.5 - 32, 3, 64, 18, 5);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#eafce9';
+  ctx.font = '700 10.5px ui-monospace, Menlo, monospace';
+  ctx.fillText(azBadge, W * 0.5, 12.5);
+
+  // 4) Anti-collided mountain / peak labels + pins
+  const layout = HikeMath.layoutHorizonLabels(gHorizTargets, gHorizAz, gHorizFov, W, H, pMin, pMax);
+  gHorizPlaced = layout.placed;
+  gHorizLocked = layout.locked;
+
+  // Draw non-locked first, locked last on top
+  const drawOrder = gHorizPlaced.slice().sort((a, b) => (a.isLocked ? 1 : 0) - (b.isLocked ? 1 : 0));
+  for (let i = 0; i < drawOrder.length; i++) {
+    const it = drawOrder[i];
+    const isL = it.isLocked;
+    const isMtn = gHorizMode === 'mountains';
+    const depthAlpha = isL ? 1 : (it.visible ? (it.depthBand <= 1 ? 0.96 : 0.78) : 0.55);
+
+    ctx.save();
+    ctx.globalAlpha = depthAlpha;
+    // Vertical leader stem from label bottom to exact summit pixel
+    ctx.strokeStyle = isL ? '#fbbf24' : (isMtn ? 'rgba(245, 158, 11, 0.65)' : 'rgba(154, 214, 127, 0.65)');
+    ctx.lineWidth = isL ? 1.6 : 1;
+    if (!it.visible) ctx.setLineDash([2, 3]);
+    ctx.beginPath();
+    ctx.moveTo(it.lx, it.ly + 9);
+    ctx.lineTo(it.x, it.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Summit diamond marker right on the ridge peak
+    const r = isL ? 4.5 : (it.depthBand === 0 ? 3.5 : 2.8);
+    ctx.fillStyle = isL ? '#fbbf24' : (isMtn ? '#f59e0b' : '#9ad67f');
+    ctx.beginPath();
+    ctx.moveTo(it.x, it.y - r);
+    ctx.lineTo(it.x + r, it.y);
+    ctx.lineTo(it.x, it.y + r);
+    ctx.lineTo(it.x - r, it.y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Label pill
+    const txt = it.name + ' · ' + it.eleM + 'm';
+    const clipTxt = txt.length > 20 ? it.name.slice(0, 12) + '… ' + it.eleM + 'm' : txt;
+    ctx.font = (isL ? '700 11px' : '600 10px') + ' system-ui, -apple-system, sans-serif';
+    const tw = Math.min(142, ctx.measureText(clipTxt).width + 12);
+    const bx = Math.max(4, Math.min(W - tw - 4, it.lx - tw / 2));
+    const by = it.ly - 9;
+    ctx.fillStyle = isL ? 'rgba(34, 48, 28, 0.94)' : 'rgba(12, 20, 28, 0.84)';
+    ctx.strokeStyle = isL ? '#fbbf24' : (isMtn ? 'rgba(245, 158, 11, 0.45)' : 'rgba(154, 214, 127, 0.4)');
+    ctx.lineWidth = isL ? 1.4 : 1;
+    gHzRoundRect(ctx, bx, by, tw, 18, 5);
+    ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = isL ? '#fffbeb' : '#e4f0e8';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(clipTxt, bx + tw / 2, by + 9.5);
+    ctx.restore();
+  }
+  ctx.restore();
+
+  gHorizUpdateFoot();
+  gHorizSyncMap(forceMap);
+}
+
+function gHorizOnHeading(deg) {
+  if (!gHorizOn || !gHorizFollowComp || !Number.isFinite(deg)) return;
+  gHorizAz = ((deg % 360) + 360) % 360;
+  gHorizDraw(false);
+}
+
+function gHorizSetMode(m) {
+  gHorizMode = m === 'mountains' ? 'mountains' : 'peaks';
+  if ($('hzModePeaks')) {
+    $('hzModePeaks').classList.toggle('on', gHorizMode === 'peaks');
+    $('hzModePeaks').setAttribute('aria-selected', gHorizMode === 'peaks' ? 'true' : 'false');
+  }
+  if ($('hzModeMtn')) {
+    $('hzModeMtn').classList.toggle('on', gHorizMode === 'mountains');
+    $('hzModeMtn').setAttribute('aria-selected', gHorizMode === 'mountains' ? 'true' : 'false');
+  }
+  gHorizReproject();
+}
+
+function gHorizToggleCompass() {
+  gHorizFollowComp = !gHorizFollowComp;
+  if (gHorizFollowComp) {
+    compassListen();
+    if (Number.isFinite(hdg)) gHorizAz = ((hdg % 360) + 360) % 360;
+  }
+  gHorizSyncCompBtn();
+  gHorizDraw(true);
+}
+
+function gHorizNudge(deltaDeg) {
+  gHorizFollowComp = false;
+  gHorizAz = (((gHorizAz + deltaDeg) % 360) + 360) % 360;
+  gHorizSyncCompBtn();
+  gHorizDraw(true);
+}
+
+function gHorizZoom(dir) {
+  const steps = [54, 84, 114];
+  let idx = steps.indexOf(gHorizFov);
+  if (idx < 0) idx = 1;
+  idx = Math.max(0, Math.min(steps.length - 1, idx + dir));
+  gHorizFov = steps[idx];
+  gHorizDraw(true);
+}
+
+function gHorizAct(kind) {
+  const t = gHorizLocked;
+  if (!t) return;
+  const ll = L.latLng(t.lat, t.lng);
+  const fullName = gHorizMode === 'peaks' && t.mountain ? t.name + ' (' + t.mountain + ')' : t.name;
+  gCloseHorizon();
+  if (kind === 'route') {
+    routeToPoint(ll, fullName);
+  } else if (kind === 'nav') {
+    navTo(ll, fullName);
+    gUpdateCross(); gTickHud();
+  } else if (kind === 'mark') {
+    markForm({ lat: t.lat, lng: t.lng, name: fullName, cat: 'vrh' });
+  }
+}
+
+async function gOpenHorizon(customPt = null, customLabel = '') {
+  if (typeof gMenuClose === 'function') gMenuClose();
+  sheet(); closeSearch();
+  if (calOn) calToggle(false);
+  const pt = customPt || (me ? me : map.getCenter());
+  const isMe = !customPt && !!me;
+  const initEle = isMe && meAlt != null && isFinite(meAlt) ? Math.round(meAlt) : null;
+  gHorizObs = { lat: pt.lat, lng: pt.lng, ele: initEle, label: customLabel || (isMe ? 'Moja lokacija' : fmtLL(pt)) };
+  gHorizOn = true;
+  gHorizProfile = null;
+  gHorizRawTargets = gCollectLocalHorizonTargets();
+  gHorizTargets = [];
+  gHorizPlaced = [];
+  gHorizLocked = null;
+  gHorizPrevMapRot = mapRot;
+  gHorizPrevLocLock = locLock;
+  locLock = false;
+  if (mapRot) setMapRot(false);
+  document.body.classList.add('horiz-on');
+  $('gHoriz').classList.add('on');
+  gHorizFollowComp = !!(gotOri || gpsMode);
+  gHorizAz = Number.isFinite(hdg) && (gotOri || gpsMode) ? ((hdg % 360) + 360) % 360 : 295;
+  gHorizSyncCompBtn();
+  gHorizSetMode(gHorizMode);
+  if ($('hzObsTxt')) $('hzObsTxt').textContent = gHorizObs.label + (initEle != null ? ' · ' + initEle + ' m' : '');
+  if ($('hzLoad')) { $('hzLoad').textContent = 'Učitavam reljef…'; $('hzLoad').classList.add('on'); }
+  gUpdateCross(); gTickHud();
+  setTimeout(() => { map.invalidateSize(); gHorizFrameMap(); gHorizDraw(true); }, 40);
+  if (gotOri || window.DeviceOrientationEvent) { try { compassListen(); } catch (e) {} }
+
+  const seq = ++gHorizReqSeq;
+  // Project curated + local targets immediately so user sees landmarks even before DEM finishes
+  gHorizReproject();
+
+  // Load 3x3 Terrarium DEM grid & Overpass peaks/ranges in parallel
+  const demPromise = gLoadDemGrid(pt.lat, pt.lng).then(ok => {
+    if (seq !== gHorizReqSeq || !gHorizOn) return;
+    if (ok) {
+      const demObsEle = gSampleDemElev(pt.lat, pt.lng);
+      if (demObsEle != null && Number.isFinite(demObsEle)) {
+        gHorizObs.ele = Math.round(demObsEle);
+        if ($('hzObsTxt')) $('hzObsTxt').textContent = gHorizObs.label + ' · ' + gHorizObs.ele + ' m';
+      }
+      gHorizProfile = HikeMath.computeHorizonProfile(pt.lat, pt.lng, gHorizObs.ele || 350, gSampleDemElev, { numRays: 360, eyeHeightM: 2 });
+      gHorizReproject();
+      // Auto-aim to highest visible peak if compass isn't actively steering
+      if (!gHorizFollowComp && gHorizTargets.length) {
+        const bestVis = gHorizTargets.find(t => t.visible) || gHorizTargets[0];
+        if (bestVis) { gHorizAz = bestVis.azDeg; gHorizDraw(true); }
+      }
+    }
+  }).catch(() => {});
+
+  const osmPromise = gFetchHorizonOsmTargets(pt.lat, pt.lng).then(osmList => {
+    if (seq !== gHorizReqSeq || !gHorizOn) return;
+    if (Array.isArray(osmList) && osmList.length) {
+      gHorizRawTargets = gCollectLocalHorizonTargets().concat(osmList);
+      gHorizReproject();
+    }
+  }).catch(() => {});
+
+  await Promise.allSettled([demPromise, osmPromise]);
+  if (seq === gHorizReqSeq && gHorizOn && $('hzLoad')) {
+    $('hzLoad').classList.remove('on');
+  }
+}
+
+function gCloseHorizon() {
+  if (!gHorizOn) return;
+  gHorizOn = false;
+  gHorizReqSeq++;
+  document.body.classList.remove('horiz-on');
+  $('gHoriz').classList.remove('on');
+  if (gHorizLayer) { gHorizLayer.clearLayers(); map.removeLayer(gHorizLayer); gHorizLayer = null; }
+  if (gHorizPrevMapRot) setMapRot(true);
+  if (gHorizPrevLocLock && me) { locLock = true; markAutoZoom(650); centerOnMe(Math.max(map.getZoom(), 14), false); }
+  setTimeout(() => map.invalidateSize(), 40);
+  gUpdateCross(); gTickHud();
+}
+
+// Pointer drag & click-to-lock interaction on Horizon canvas
+(() => {
+  const stg = $('hzStage');
+  if (!stg) return;
+  let dragging = false, startX = 0, startAz = 0, moved = false;
+  stg.addEventListener('pointerdown', e => {
+    if (!gHorizOn || e.target.closest('button')) return;
+    dragging = true; moved = false;
+    startX = e.clientX; startAz = gHorizAz;
+    try { stg.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  stg.addEventListener('pointermove', e => {
+    if (!dragging || !gHorizOn) return;
+    const dx = e.clientX - startX;
+    if (Math.abs(dx) > 4) moved = true;
+    if (!moved) return;
+    gHorizFollowComp = false;
+    gHorizSyncCompBtn();
+    const W = stg.clientWidth || 360;
+    gHorizAz = (((startAz - (dx / W) * gHorizFov) % 360) + 360) % 360;
+    gHorizDraw(false);
+  });
+  const endDrag = e => {
+    if (!dragging) return;
+    dragging = false;
+    if (!moved && gHorizOn && gHorizPlaced.length) {
+      // Tap on a peak/mountain label or diamond -> snap center onto it!
+      const rect = stg.getBoundingClientRect();
+      const px = e.clientX - rect.left, py = e.clientY - rect.top;
+      let best = null, bestD = 42;
+      for (let i = 0; i < gHorizPlaced.length; i++) {
+        const it = gHorizPlaced[i];
+        const dLbl = Math.hypot(px - it.lx, py - it.ly);
+        const dDot = Math.hypot(px - it.x, py - it.y);
+        const d = Math.min(dLbl, dDot);
+        if (d < bestD) { bestD = d; best = it; }
+      }
+      if (best) {
+        gHorizFollowComp = false;
+        gHorizAz = best.azDeg;
+        gHorizSyncCompBtn();
+        gHorizDraw(true);
+      }
+    } else if (moved) {
+      gHorizSyncMap(true);
+    }
+  };
+  stg.addEventListener('pointerup', endDrag);
+  stg.addEventListener('pointercancel', endDrag);
+  addEventListener('resize', () => { if (gHorizOn) gHorizDraw(true); });
+})();
+
 setInterval(gTickHud, 1000); gTickHud();
 
 let gFsTried = false;

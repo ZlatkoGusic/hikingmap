@@ -3365,8 +3365,533 @@
     };
   }
 
+  /* ---------- 2D Panoramski horizont (DEM reljef + Planine / Vrhovi) ---------- */
+  const BALKAN_MOUNTAINS = Object.freeze([
+    { name: 'Smetovi', peakName: 'Smetovi', lat: 44.2361, lng: 17.9597, ele: 1025 },
+    { name: 'Lisac', peakName: 'Lisca', lat: 44.2797, lng: 17.8781, ele: 1303 },
+    { name: 'Tvrtkovac', peakName: 'Tvrtkovac', lat: 44.2944, lng: 18.0278, ele: 1305 },
+    { name: 'Vlašić', peakName: 'Paljenik', lat: 44.2892, lng: 17.6386, ele: 1933 },
+    { name: 'Hum', peakName: 'Hum', lat: 44.1322, lng: 17.9978, ele: 1280 },
+    { name: 'Ponijeri', peakName: 'Ponijeri', lat: 44.2225, lng: 18.1847, ele: 1145 },
+    { name: 'Perun', peakName: 'Perun', lat: 44.1422, lng: 18.3089, ele: 1470 },
+    { name: 'Zvijezda', peakName: 'Zvijezda', lat: 44.1703, lng: 18.4239, ele: 1349 },
+    { name: 'Ozren (Sarajevo)', peakName: 'Bukovik', lat: 43.9381, lng: 18.4589, ele: 1532 },
+    { name: 'Ozren (Doboj)', peakName: 'Ostravica', lat: 44.5858, lng: 18.2733, ele: 918 },
+    { name: 'Konjuh', peakName: 'Konjuh', lat: 44.3036, lng: 18.5453, ele: 1328 },
+    { name: 'Vranica', peakName: 'Nadkrstac', lat: 43.9569, lng: 17.7172, ele: 2110 },
+    { name: 'Bitovnja', peakName: 'Lisin', lat: 43.8211, lng: 17.9631, ele: 1700 },
+    { name: 'Pogorelica', peakName: 'Pogorelica', lat: 43.8617, lng: 17.8828, ele: 1437 },
+    { name: 'Ivan planina', peakName: 'Ivan', lat: 43.7603, lng: 18.0403, ele: 1534 },
+    { name: 'Bjelašnica', peakName: 'Opservatorij', lat: 43.7042, lng: 18.2567, ele: 2067 },
+    { name: 'Igman', peakName: 'Crni vrh', lat: 43.7519, lng: 18.2683, ele: 1502 },
+    { name: 'Trebević', peakName: 'Sofe', lat: 43.8219, lng: 18.4631, ele: 1629 },
+    { name: 'Jahorina', peakName: 'Ogorjelica', lat: 43.7222, lng: 18.5764, ele: 1916 },
+    { name: 'Romanija', peakName: 'Veliki Lupoglav', lat: 43.8906, lng: 18.6789, ele: 1652 },
+    { name: 'Treskavica', peakName: 'Mala Ćaba', lat: 43.5961, lng: 18.3469, ele: 2086 },
+    { name: 'Visočica', peakName: 'Džamija', lat: 43.5964, lng: 18.2108, ele: 1967 },
+    { name: 'Prenj', peakName: 'Zelena glava', lat: 43.5494, lng: 17.9044, ele: 2115 },
+    { name: 'Čvrsnica', peakName: 'Pločno', lat: 43.5994, lng: 17.5642, ele: 2228 },
+    { name: 'Čabulja', peakName: 'Velika Vlajina', lat: 43.5042, lng: 17.6486, ele: 1780 },
+    { name: 'Velež', peakName: 'Botin', lat: 43.3292, lng: 18.0056, ele: 1969 },
+    { name: 'Vran', peakName: 'Veliki Vran', lat: 43.6661, lng: 17.5036, ele: 2074 },
+    { name: 'Raduša', peakName: 'Idovac', lat: 43.8808, lng: 17.4606, ele: 1956 },
+    { name: 'Stožer', peakName: 'Stožer', lat: 43.9917, lng: 17.3408, ele: 1758 },
+    { name: 'Cincar', peakName: 'Cincar', lat: 43.9022, lng: 17.0631, ele: 2006 },
+    { name: 'Kamešnica', peakName: 'Konj', lat: 43.7278, lng: 16.8669, ele: 1855 },
+    { name: 'Dinara', peakName: 'Troglav', lat: 43.9417, lng: 16.5978, ele: 1913 },
+    { name: 'Šator', peakName: 'Veliki Šator', lat: 44.1628, lng: 16.6003, ele: 1873 },
+    { name: 'Klekovača', peakName: 'Velika Klekovača', lat: 44.4342, lng: 16.5122, ele: 1962 },
+    { name: 'Osječenica', peakName: 'Osječenica', lat: 44.4997, lng: 16.2650, ele: 1795 },
+    { name: 'Grmeč', peakName: 'Crni vrh', lat: 44.6186, lng: 16.5572, ele: 1605 },
+    { name: 'Kozara', peakName: 'Lisina', lat: 44.9728, lng: 16.9708, ele: 977 },
+    { name: 'Manjača', peakName: 'Velika Manjača', lat: 44.5764, lng: 17.0439, ele: 1239 },
+    { name: 'Čemernica', peakName: 'Goli vis', lat: 44.5136, lng: 17.2244, ele: 1338 },
+    { name: 'Uzlomac', peakName: 'Uzlomac', lat: 44.5964, lng: 17.5150, ele: 1002 },
+    { name: 'Borja', peakName: 'Velika Runjevica', lat: 44.5589, lng: 17.6478, ele: 1077 },
+    { name: 'Mahinja', peakName: 'Mahinja', lat: 44.4150, lng: 17.8017, ele: 1358 },
+    { name: 'Ranča', peakName: 'Ranča', lat: 44.3611, lng: 17.3456, ele: 1464 },
+    { name: 'Komar', peakName: 'Komar', lat: 44.1606, lng: 17.4608, ele: 1510 },
+    { name: 'Kalin', peakName: 'Kalin', lat: 44.0419, lng: 17.5608, ele: 1530 },
+    { name: 'Majevica', peakName: 'Stolice', lat: 44.5681, lng: 18.8806, ele: 916 },
+    { name: 'Trebava', peakName: 'Vis', lat: 44.8281, lng: 18.2342, ele: 692 },
+    { name: 'Motajica', peakName: 'Gradina', lat: 45.0706, lng: 17.6808, ele: 652 },
+    { name: 'Maglić', peakName: 'Maglić', lat: 43.2811, lng: 18.7331, ele: 2386 },
+    { name: 'Volujak', peakName: 'Velika Vlasulja', lat: 43.2325, lng: 18.7164, ele: 2336 },
+    { name: 'Zelengora', peakName: 'Bregoč', lat: 43.3622, lng: 18.5906, ele: 2014 },
+    { name: 'Lelija', peakName: 'Velika Lelija', lat: 43.4258, lng: 18.4878, ele: 2032 },
+    { name: 'Javor', peakName: 'Žep', lat: 44.0631, lng: 18.9219, ele: 1537 },
+    { name: 'Devetak', peakName: 'Devetak', lat: 43.9978, lng: 18.9692, ele: 1424 },
+    { name: 'Ravna planina', peakName: 'Ravna planina', lat: 43.7889, lng: 18.6108, ele: 1420 },
+    { name: 'Durmitor', peakName: 'Bobotov kuk', lat: 43.1281, lng: 19.0339, ele: 2523 },
+    { name: 'Orjen', peakName: 'Zubački kabao', lat: 42.5697, lng: 18.5453, ele: 1894 },
+    { name: 'Biokovo', peakName: 'Sveti Jure', lat: 43.3419, lng: 17.0531, ele: 1762 }
+  ]);
+
+  /**
+   * Decodes Mapzen / AWS Terrarium RGB pixel values into elevation in meters.
+   */
+  function decodeTerrariumElev(r, g, b) {
+    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return null;
+    const ele = (r * 256 + g + b / 256) - 32768;
+    if (!Number.isFinite(ele) || ele < -500 || ele > 9000) return null;
+    return ele;
+  }
+
+  /**
+   * Converts WGS84 (lat, lng) into Web Mercator tile index (tx, ty) and pixel (px, py)
+   * within a 256x256 tile at zoom `z`.
+   */
+  function latLngToTilePx(lat, lng, z) {
+    const n = Math.pow(2, z);
+    const latClamped = Math.max(-85.0511, Math.min(85.0511, Number(lat) || 0));
+    const latRad = (latClamped * Math.PI) / 180;
+    const fx = (((Number(lng) || 0) + 180) / 360) * n;
+    const fy = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+    const tx = Math.floor(fx);
+    const ty = Math.floor(fy);
+    const px = Math.max(0, Math.min(255, Math.floor((fx - tx) * 256)));
+    const py = Math.max(0, Math.min(255, Math.floor((fy - ty) * 256)));
+    return { tx, ty, px, py };
+  }
+
+  /**
+   * Computes apparent vertical elevation angle (degrees) from observer to a distant
+   * point, accounting for Earth curvature and standard atmospheric refraction (k=0.13).
+   */
+  function calcHorizonElevationAngle(obsElevM, targetElevM, distM) {
+    const d = Math.max(1, Number(distM) || 1);
+    const oE = Number(obsElevM) || 0;
+    const tE = Number(targetElevM) || 0;
+    const curvatureDropM = 0.87 * (d * d) / (2 * 6371000);
+    return (Math.atan2((tE - oE) - curvatureDropM, d) * 180) / Math.PI;
+  }
+
+  /**
+   * Casts 360 rays (1 deg step) across 4 atmospheric depth bands (0.35-5, 5-15,
+   * 15-32, 32-65 km) using `sampleElevFn(lat, lng)` to build layered 2D mountain
+   * ridge silhouettes plus distance-indexed occlusion envelopes for Line-of-Sight checks.
+   */
+  function computeHorizonProfile(obsLat, obsLng, obsElevM, sampleElevFn, opts = {}) {
+    const numRays = Number(opts.numRays) || 360;
+    const eyeHeightM = Number.isFinite(Number(opts.eyeHeightM)) ? Number(opts.eyeHeightM) : 2;
+    const baseElev = (Number(obsElevM) || 0) + eyeHeightM;
+
+    // Logarithmic distance steps across 4 visual depth bands (meters)
+    const sampleDists = [];
+    const sampleBands = [];
+    const bandDefs = [
+      { band: 0, start: 350, end: 5000, count: 16 },
+      { band: 1, start: 5400, end: 15000, count: 16 },
+      { band: 2, start: 16000, end: 32000, count: 13 },
+      { band: 3, start: 34000, end: 65000, count: 11 }
+    ];
+    for (let b = 0; b < bandDefs.length; b++) {
+      const def = bandDefs[b];
+      for (let i = 0; i < def.count; i++) {
+        const t = def.count > 1 ? i / (def.count - 1) : 0;
+        sampleDists.push(Math.round(def.start + t * (def.end - def.start)));
+        sampleBands.push(def.band);
+      }
+    }
+    const stepCount = sampleDists.length;
+    const bands = [
+      new Float32Array(numRays),
+      new Float32Array(numRays),
+      new Float32Array(numRays),
+      new Float32Array(numRays)
+    ];
+    const skyline = new Float32Array(numRays);
+    // Cumulative max elevation angle along each ray up to each sample step (for LoS occlusion)
+    const cumMax = new Float32Array(numRays * stepCount);
+
+    const cosLat = Math.max(0.05, Math.cos((obsLat * Math.PI) / 180));
+    const degPerM_Lat = 1 / 111320;
+    const degPerM_Lng = 1 / (111320 * cosLat);
+    let minAngle = 90, maxAngle = -90;
+
+    for (let r = 0; r < numRays; r++) {
+      const azDeg = (r * 360) / numRays;
+      const azRad = (azDeg * Math.PI) / 180;
+      const sinA = Math.sin(azRad);
+      const cosA = Math.cos(azRad);
+      let b0 = -25, b1 = -25, b2 = -25, b3 = -25;
+      let runMax = -30;
+      const baseOff = r * stepCount;
+
+      for (let s = 0; s < stepCount; s++) {
+        const d = sampleDists[s];
+        const lat = obsLat + cosA * d * degPerM_Lat;
+        const lng = obsLng + sinA * d * degPerM_Lng;
+        const el = typeof sampleElevFn === 'function' ? sampleElevFn(lat, lng) : null;
+        if (el != null && Number.isFinite(el)) {
+          const ang = calcHorizonElevationAngle(baseElev, el, d);
+          if (ang > runMax) runMax = ang;
+          const bIdx = sampleBands[s];
+          if (bIdx === 0 && ang > b0) b0 = ang;
+          else if (bIdx === 1 && ang > b1) b1 = ang;
+          else if (bIdx === 2 && ang > b2) b2 = ang;
+          else if (bIdx === 3 && ang > b3) b3 = ang;
+        }
+        cumMax[baseOff + s] = runMax;
+      }
+
+      bands[0][r] = b0;
+      bands[1][r] = b1;
+      bands[2][r] = b2;
+      bands[3][r] = b3;
+      const sky = Math.max(b0, b1, b2, b3);
+      skyline[r] = sky;
+      if (sky > -20) {
+        if (sky < minAngle) minAngle = sky;
+        if (sky > maxAngle) maxAngle = sky;
+      }
+    }
+
+    if (maxAngle < minAngle) { minAngle = -4; maxAngle = 14; }
+    return {
+      numRays,
+      sampleDists,
+      stepCount,
+      bands,
+      skyline,
+      cumMax,
+      obsElevM: baseElev,
+      minAngle,
+      maxAngle
+    };
+  }
+
+  /**
+   * Line-of-Sight check: returns true if a target at (azDeg, distM, targetAngleDeg)
+   * rises at or above the intervening terrain strictly before `0.93 * distM`.
+   */
+  function checkHorizonVisibility(profile, azDeg, distM, targetAngleDeg) {
+    if (!profile || !profile.cumMax || !profile.sampleDists || !profile.stepCount) return true;
+    const dCheck = Math.max(0, Number(distM) * 0.93);
+    if (dCheck < profile.sampleDists[0]) return true;
+    const numRays = profile.numRays || 360;
+    const normAz = ((Number(azDeg) % 360) + 360) % 360;
+    const r0 = Math.round((normAz * numRays) / 360) % numRays;
+    // Find last sample step strictly before dCheck
+    let sIdx = -1;
+    for (let s = 0; s < profile.stepCount; s++) {
+      if (profile.sampleDists[s] <= dCheck) sIdx = s;
+      else break;
+    }
+    if (sIdx < 0) return true;
+    const blockingAng = profile.cumMax[r0 * profile.stepCount + sIdx];
+    if (!Number.isFinite(blockingAng) || blockingAng <= -24) return true;
+    // Small 0.22 deg grazing tolerance compensates for 110 m DEM grid discretization
+    return Number(targetAngleDeg) >= blockingAng - 0.22;
+  }
+
+  /**
+   * Projects and filters peaks (`mode: 'peaks'`) or mountain massifs (`mode: 'mountains'`)
+   * around an observer into sorted horizon targets with exact azimuth, distance,
+   * curvature-adjusted elevation angle, atmospheric depth band (0..3), and LoS visibility.
+   */
+  function projectHorizonTargets(obs, rawTargets, profile, opts = {}) {
+    if (!obs || !Number.isFinite(Number(obs.lat)) || !Number.isFinite(Number(obs.lng))) return [];
+    const mode = opts.mode === 'mountains' ? 'mountains' : 'peaks';
+    const maxDistM = (Number(opts.maxDistKm) || 65) * 1000;
+    const minDistM = Number(opts.minDistM) || 250;
+    const sampleElevFn = typeof opts.sampleElevFn === 'function' ? opts.sampleElevFn : null;
+    const obsElev = Number.isFinite(Number(obs.ele)) ? Number(obs.ele) : (profile ? profile.obsElevM : 0);
+    const list = Array.isArray(rawTargets) ? rawTargets : [];
+
+    const normKey = (s) => String(s || '').toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, ' ').trim();
+
+    const calcBearing = (lat1, lng1, lat2, lng2) => {
+      const f1 = (lat1 * Math.PI) / 180, f2 = (lat2 * Math.PI) / 180;
+      const dl = ((lng2 - lng1) * Math.PI) / 180;
+      const y = Math.sin(dl) * Math.cos(f2);
+      const x = Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl);
+      return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+    };
+
+    const depthBandFor = (d) => (d <= 5000 ? 0 : d <= 15000 ? 1 : d <= 32000 ? 2 : 3);
+
+    // Build mountain reference list for enriching peaks with parent mountain/massif name
+    const mountainRefs = [];
+    for (let i = 0; i < BALKAN_MOUNTAINS.length; i++) {
+      const m = BALKAN_MOUNTAINS[i];
+      if (haversineApproxM(obs.lat, obs.lng, m.lat, m.lng) <= maxDistM + 15000) {
+        mountainRefs.push(m);
+      }
+    }
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      if (t && (t.kind === 'mountain' || t.kind === 'mountain_range') && t.name) {
+        mountainRefs.push(t);
+      }
+    }
+
+    const candidates = [];
+    if (mode === 'mountains') {
+      // Combine OSM mountain_range / ridge items + curated Balkan mountain massifs
+      for (let i = 0; i < mountainRefs.length; i++) {
+        const m = mountainRefs[i];
+        candidates.push({
+          name: m.name,
+          peakName: m.peakName || '',
+          lat: Number(m.lat),
+          lng: Number(m.lng),
+          ele: m.ele != null && Number.isFinite(Number(m.ele)) ? Number(m.ele) : null,
+          kind: 'mountain',
+          source: m.source || 'range'
+        });
+      }
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
+        if (!t || !t.name || t.kind !== 'ridge') continue;
+        candidates.push({
+          name: t.name,
+          peakName: '',
+          lat: Number(t.lat),
+          lng: Number(t.lng),
+          ele: t.ele != null && Number.isFinite(Number(t.ele)) ? Number(t.ele) : null,
+          kind: 'mountain',
+          source: 'ridge'
+        });
+      }
+      // Worldwide fallback: if fewer than 4 mountain ranges in radius, group prominent peaks into 10km sectors
+      const inRange = candidates.filter(c => {
+        const d = haversineApproxM(obs.lat, obs.lng, c.lat, c.lng);
+        return d >= minDistM && d <= maxDistM;
+      });
+      if (inRange.length < 4) {
+        const sectorMap = new Map();
+        for (let i = 0; i < list.length; i++) {
+          const p = list[i];
+          if (!p || !p.name || p.kind !== 'peak') continue;
+          const d = haversineApproxM(obs.lat, obs.lng, Number(p.lat), Number(p.lng));
+          if (d < minDistM || d > maxDistM) continue;
+          const cellKey = Math.round(Number(p.lat) * 10) + ',' + Math.round(Number(p.lng) * 10);
+          const el = Number(p.ele) || 0;
+          const prev = sectorMap.get(cellKey);
+          if (!prev || el > prev.ele) {
+            sectorMap.set(cellKey, { name: p.name, peakName: p.name, lat: Number(p.lat), lng: Number(p.lng), ele: p.ele, kind: 'mountain', source: 'cluster' });
+          }
+        }
+        sectorMap.forEach(v => candidates.push(v));
+      }
+    } else {
+      // Peaks mode ('Vrhovi'): OSM peaks + offline/user peak markers + curated iconic summits
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
+        if (!t || !t.name) continue;
+        if (t.kind !== 'peak' && t.kind !== 'marker') continue;
+        candidates.push({
+          name: t.name,
+          mountain: t.mountain || '',
+          lat: Number(t.lat),
+          lng: Number(t.lng),
+          ele: t.ele != null && Number.isFinite(Number(t.ele)) ? Number(t.ele) : null,
+          kind: 'peak',
+          source: t.source || 'osm'
+        });
+      }
+      for (let i = 0; i < BALKAN_MOUNTAINS.length; i++) {
+        const m = BALKAN_MOUNTAINS[i];
+        candidates.push({
+          name: m.peakName || m.name,
+          mountain: m.name !== m.peakName ? m.name : '',
+          lat: m.lat,
+          lng: m.lng,
+          ele: m.ele,
+          kind: 'peak',
+          source: 'curated'
+        });
+      }
+    }
+
+    const dedupRadiusM = mode === 'mountains' ? 4500 : 1100;
+    const out = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      if (!Number.isFinite(c.lat) || !Number.isFinite(c.lng) || !c.name) continue;
+      const distM = haversineApproxM(obs.lat, obs.lng, c.lat, c.lng);
+      if (distM < minDistM || distM > maxDistM) continue;
+      let eleM = c.ele;
+      if (eleM == null || !Number.isFinite(eleM)) {
+        const sampled = sampleElevFn ? sampleElevFn(c.lat, c.lng) : null;
+        if (sampled != null && Number.isFinite(sampled)) eleM = Math.round(sampled);
+      }
+      if (eleM == null || !Number.isFinite(eleM)) continue;
+
+      const key = normKey(c.name);
+      let dup = false;
+      for (let j = 0; j < out.length; j++) {
+        const ex = out[j];
+        const sameNm = ex._key === key;
+        const nearM = haversineApproxM(c.lat, c.lng, ex.lat, ex.lng);
+        if ((sameNm && nearM < dedupRadiusM * 3) || nearM < (mode === 'mountains' ? 3000 : 350)) {
+          // Prefer higher elevation / curated metadata if duplicate
+          if (eleM > ex.eleM || (!ex.mountain && c.mountain)) {
+            ex.eleM = Math.max(ex.eleM, eleM);
+            if (c.mountain && !ex.mountain) ex.mountain = c.mountain;
+            if (c.peakName && !ex.peakName) ex.peakName = c.peakName;
+          }
+          dup = true;
+          break;
+        }
+      }
+      if (dup) continue;
+
+      const azDeg = calcBearing(obs.lat, obs.lng, c.lat, c.lng);
+      const elevAngleDeg = calcHorizonElevationAngle(obsElev, eleM, distM);
+      const visible = checkHorizonVisibility(profile, azDeg, distM, elevAngleDeg);
+      let mountain = c.mountain || '';
+      if (mode === 'peaks' && !mountain) {
+        let bestM = null, bestMD = 9500;
+        for (let k = 0; k < mountainRefs.length; k++) {
+          const mr = mountainRefs[k];
+          const md = haversineApproxM(c.lat, c.lng, mr.lat, mr.lng);
+          if (md < bestMD && normKey(mr.name) !== key) {
+            bestMD = md;
+            bestM = mr.name;
+          }
+        }
+        if (bestM) mountain = bestM;
+      }
+
+      const distKm = distM / 1000;
+      const prominenceScore = (eleM * 0.75 + Math.max(0, eleM - obsElev) * 0.55) / (1 + distKm / 26) + (visible ? 1200 : 0);
+      out.push({
+        name: c.name,
+        peakName: c.peakName || '',
+        mountain,
+        kind: mode === 'mountains' ? 'mountain' : 'peak',
+        lat: c.lat,
+        lng: c.lng,
+        eleM: Math.round(eleM),
+        relElevM: Math.round(eleM - obsElev),
+        distM: Math.round(distM),
+        azDeg: Math.round(azDeg * 10) / 10,
+        elevAngleDeg: Math.round(elevAngleDeg * 100) / 100,
+        depthBand: depthBandFor(distM),
+        visible,
+        score: Math.round(prominenceScore),
+        _key: key
+      });
+    }
+
+    out.sort((a, b) => (b.score - a.score) || (a.distM - b.distM));
+    for (let i = 0; i < out.length; i++) delete out[i]._key;
+    return out;
+  }
+
+  /**
+   * Projects horizon targets into current FOV canvas coordinates, selects the
+   * center-reticle locked target, and performs multi-tier anti-collision layout
+   * so mountain/peak labels stay crisp and never overlap.
+   */
+  function layoutHorizonLabels(targets, viewAzDeg, fovDeg, width, height, pitchMinDeg, pitchMaxDeg) {
+    const W = Math.max(100, Number(width) || 360);
+    const H = Math.max(100, Number(height) || 240);
+    const fov = Math.max(30, Number(fovDeg) || 84);
+    const halfFov = fov / 2;
+    const pMin = Number.isFinite(Number(pitchMinDeg)) ? Number(pitchMinDeg) : -6;
+    const pMax = Number.isFinite(Number(pitchMaxDeg)) ? Number(pitchMaxDeg) : 22;
+    const pSpan = Math.max(6, pMax - pMin);
+    const topPad = 30;
+    const botPad = 14;
+    const plotH = Math.max(40, H - topPad - botPad);
+
+    const angDiff = (a, b) => (((a - b) % 360) + 540) % 360 - 180;
+    const list = Array.isArray(targets) ? targets : [];
+    const inView = [];
+
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      if (!t) continue;
+      const dAz = angDiff(t.azDeg, viewAzDeg);
+      if (Math.abs(dAz) > halfFov + 4) continue;
+      const x = W * 0.5 + (dAz / fov) * W;
+      const clampedAng = Math.max(pMin, Math.min(pMax, t.elevAngleDeg));
+      const y = topPad + (1 - (clampedAng - pMin) / pSpan) * plotH;
+      inView.push({ ...t, dAz, x, y });
+    }
+
+    // Prefer strictly visible peaks/mountains; only fall back to up to 3 occluded
+    // landmarks behind the ridge when the current FOV has zero visible summits (e.g. steep close hillside).
+    const visCount = inView.filter(t => t.visible).length;
+    const filtered = visCount >= 1
+      ? inView.filter(t => t.visible)
+      : inView.slice(0, 3);
+
+    // Find center-reticle locked target (closest to 0 deg within +-14 deg, preferring visible)
+    let locked = null;
+    let bestLockScore = Infinity;
+    for (let i = 0; i < filtered.length; i++) {
+      const t = filtered[i];
+      if (Math.abs(t.dAz) > 14) continue;
+      const sc = Math.abs(t.dAz) + (t.visible ? 0 : 8);
+      if (sc < bestLockScore) {
+        bestLockScore = sc;
+        locked = t;
+      }
+    }
+
+    // Sort candidates: locked first, then by score (prominence + visibility)
+    const ordered = filtered.slice().sort((a, b) => {
+      if (a === locked) return -1;
+      if (b === locked) return 1;
+      return b.score - a.score;
+    });
+
+    const placed = [];
+    const tiers = 5;
+    const maxLabels = Math.min(11, Math.max(6, Math.floor(W / 34)));
+    for (let i = 0; i < ordered.length && placed.length < maxLabels; i++) {
+      const t = ordered[i];
+      if (t.x < 14 || t.x > W - 14) continue;
+      const fullTxt = t.name + ' · ' + t.eleM + 'm';
+      const dispLen = fullTxt.length > 20 ? 18 : fullTxt.length;
+      const estW = Math.min(144, Math.max(66, dispLen * 6.5 + 16));
+      const halfW = estW / 2;
+      const lx = Math.max(halfW + 6, Math.min(W - halfW - 6, t.x));
+      let chosenY = null;
+      for (let tier = 0; tier < tiers; tier++) {
+        const candY = Math.max(topPad + 12, Math.min(t.y - 18 - tier * 23, H - botPad - 10));
+        let collides = false;
+        for (let j = 0; j < placed.length; j++) {
+          const p = placed[j];
+          if (Math.abs(p.lx - lx) < (p.halfW + halfW + 8) && Math.abs(p.ly - candY) < 21) {
+            collides = true;
+            break;
+          }
+        }
+        if (!collides) {
+          chosenY = candY;
+          break;
+        }
+      }
+      if (chosenY === null) continue;
+      placed.push({
+        ...t,
+        lx,
+        ly: chosenY,
+        halfW,
+        isLocked: t === locked
+      });
+    }
+
+    return { placed, locked };
+  }
+
   return {
     ROUTE_PROFILES,
+    BALKAN_MOUNTAINS,
+    decodeTerrariumElev,
+    latLngToTilePx,
+    calcHorizonElevationAngle,
+    computeHorizonProfile,
+    checkHorizonVisibility,
+    projectHorizonTargets,
+    layoutHorizonLabels,
     getRouteProfile,
     calcRouteEtaMs,
     fmtDurationShort,
