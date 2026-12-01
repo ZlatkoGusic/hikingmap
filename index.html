@@ -8483,7 +8483,7 @@ function gHorizUpdateFoot() {
     if (!gHorizProfile) {
       nmEl.textContent = 'Učitavam reljef i vrhove…';
     } else if (gHorizPlaced.length === 0) {
-      nmEl.textContent = gHorizMode === 'mountains' ? 'Nema vidljivih planina u ovom smjeru' : 'Nema vidljivih vrhova u ovom smjeru';
+      nmEl.textContent = gHorizMode === 'mountains' ? 'Nema vidljivih planina' : 'Nema vidljivih vrhova';
     } else {
       nmEl.textContent = gHorizMode === 'mountains' ? 'Usmjeri ka vidljivoj planini' : 'Usmjeri ka vidljivom vrhu';
     }
@@ -8557,26 +8557,54 @@ function gHorizDraw(forceMap = false) {
     ctx.restore();
   }
 
-  // 2) Draw 4 atmospheric depth ridge silhouettes (farthest Band 3 -> nearest Band 0)
+  // 2) Draw 5 silky-smooth atmospheric depth ridge silhouettes (farthest Band 4 -> nearest Band 0)
+  //    using quadratic Bezier midpoint splines, storing control arrays for exact 0-px summit anchoring.
+  const bandYs = [];
+  const cols = 112; // 0.5 deg step across 56 deg FOV -> ~3.2px per smooth spline segment
+  const evalSplineY = (ys, xPx) => {
+    if (!ys || !ys.length) return null;
+    const f = Math.max(0, Math.min(cols, (xPx / W) * cols));
+    const idx = Math.min(cols - 1, Math.floor(f));
+    const t = f - idx;
+    const ym1 = ys[Math.max(0, idx - 1)];
+    const y0 = ys[idx];
+    const y1 = ys[Math.min(cols, idx + 1)];
+    const y2 = ys[Math.min(cols, idx + 2)];
+    if (y0 > H + 1 && y1 > H + 1) return H + 4;
+    // Exact midpoint quadratic Bezier evaluation between P_idx and P_{idx+1}
+    if (t <= 0.5) {
+      // Segment centered at idx: from mid(idx-1, idx) through P_idx to mid(idx, idx+1), u in [0.5..1]
+      const u = t + 0.5;
+      const mL = 0.5 * (ym1 + y0);
+      const mR = 0.5 * (y0 + y1);
+      const omt = 1 - u;
+      return omt * omt * mL + 2 * omt * u * y0 + u * u * mR;
+    } else {
+      // Segment centered at idx+1: from mid(idx, idx+1) through P_{idx+1} to mid(idx+1, idx+2), u in [0..0.5]
+      const u = t - 0.5;
+      const mL = 0.5 * (y0 + y1);
+      const mR = 0.5 * (y1 + y2);
+      const omt = 1 - u;
+      return omt * omt * mL + 2 * omt * u * y1 + u * u * mR;
+    }
+  };
+
   if (prof && prof.bands) {
+    const bandCount = prof.bands.length;
     const bandStyles = [
-      { top: '#182b20', bot: '#0c1611', stroke: '#5a946a', lw: 1.7 }, // Band 0: 0.15-5 km (closest, crisp dark pine)
-      { top: '#1e3636', bot: '#111e20', stroke: '#598987', lw: 1.45 }, // Band 1: 5-15 km
-      { top: '#274152', bot: '#162531', stroke: '#6d97b5', lw: 1.25 }, // Band 2: 15-32 km
-      { top: '#314e66', bot: '#1c2f40', stroke: '#89b1ce', lw: 1.05 }  // Band 3: 32-65 km (distant hazy giants)
+      { top: '#16281e', bot: '#0a140f', stroke: '#5ea070', lw: 1.75 }, // Band 0: 0.15-3 km (closest dark pine)
+      { top: '#1b312d', bot: '#0f1c1a', stroke: '#5c938a', lw: 1.5 },  // Band 1: 3-8 km (near forest ridge)
+      { top: '#223a44', bot: '#13222a', stroke: '#6997a8', lw: 1.3 },  // Band 2: 8-16 km (mid massif)
+      { top: '#2a4457', bot: '#172736', stroke: '#7ca5c2', lw: 1.15 }, // Band 3: 16-30 km (alpine ridge)
+      { top: '#33526c', bot: '#1c3144', stroke: '#93b9d6', lw: 1.0 }   // Band 4: 30-65 km (hazy distant giants)
     ];
-    const numRays = prof.numRays || 360;
-    const cols = Math.max(96, Math.min(240, Math.round(W * 0.65)));
+    const numRays = prof.numRays || 720;
     const halfFov = gHorizFov / 2;
 
-    for (let b = 3; b >= 0; b--) {
+    for (let b = 0; b < bandCount; b++) {
       const arr = prof.bands[b];
-      const sty = bandStyles[b];
-      let minRidgeY = H;
-      ctx.beginPath();
-      let started = false;
+      const ys = new Float32Array(cols + 1);
       for (let c = 0; c <= cols; c++) {
-        const x = (c / cols) * W;
         const az = (((gHorizAz - halfFov + (c / cols) * gHorizFov) % 360) + 360) % 360;
         const rf = (az * numRays) / 360;
         const r0 = Math.floor(rf) % numRays;
@@ -8584,21 +8612,53 @@ function gHorizDraw(forceMap = false) {
         const frac = rf - Math.floor(rf);
         const a0 = arr[r0], a1 = arr[r1];
         const ang = (a0 > -22 && a1 > -22) ? (a0 + (a1 - a0) * frac) : Math.max(a0, a1);
-        const y = ang <= -22 ? H + 4 : Math.max(topPad, Math.min(H + 2, angToY(ang)));
-        if (y < minRidgeY) minRidgeY = y;
-        if (!started) { ctx.moveTo(x, y); started = true; }
-        else ctx.lineTo(x, y);
+        ys[c] = ang <= -22 ? H + 4 : Math.max(topPad, Math.min(H + 2, angToY(ang)));
       }
+      bandYs[b] = ys;
+    }
+
+    for (let b = bandCount - 1; b >= 0; b--) {
+      const ys = bandYs[b];
+      const sty = bandStyles[Math.min(b, bandStyles.length - 1)];
+      let minRidgeY = H;
+      for (let c = 0; c <= cols; c++) if (ys[c] < minRidgeY) minRidgeY = ys[c];
+      if (minRidgeY >= H + 2) continue;
+
+      ctx.beginPath();
+      ctx.moveTo(0, ys[0]);
+      for (let c = 1; c < cols; c++) {
+        const xc = (c / cols) * W;
+        const xn = ((c + 1) / cols) * W;
+        const midX = 0.5 * (xc + xn);
+        const midY = 0.5 * (ys[c] + ys[c + 1]);
+        ctx.quadraticCurveTo(xc, ys[c], midX, midY);
+      }
+      ctx.lineTo(W, ys[cols]);
       ctx.lineTo(W, H + 4);
       ctx.lineTo(0, H + 4);
       ctx.closePath();
+
       const grad = ctx.createLinearGradient(0, Math.max(topPad, minRidgeY), 0, H);
       grad.addColorStop(0, sty.top);
       grad.addColorStop(1, sty.bot);
       ctx.fillStyle = grad;
       ctx.fill();
+
+      // Stroke ONLY the top silhouette crest (never bottom/side canvas borders)
+      ctx.beginPath();
+      ctx.moveTo(0, ys[0]);
+      for (let c = 1; c < cols; c++) {
+        const xc = (c / cols) * W;
+        const xn = ((c + 1) / cols) * W;
+        const midX = 0.5 * (xc + xn);
+        const midY = 0.5 * (ys[c] + ys[c + 1]);
+        ctx.quadraticCurveTo(xc, ys[c], midX, midY);
+      }
+      ctx.lineTo(W, ys[cols]);
       ctx.strokeStyle = sty.stroke;
       ctx.lineWidth = sty.lw;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
       ctx.stroke();
     }
   }
@@ -8655,10 +8715,28 @@ function gHorizDraw(forceMap = false) {
   ctx.font = '700 10.5px ui-monospace, Menlo, monospace';
   ctx.fillText(azBadge, W * 0.5, 12.5);
 
-  // 4) Anti-collided strictly-visible mountain / peak labels anchored directly on ridge pixels
+  // 4) Anti-collided strictly-visible mountain / peak labels snapped 0.0px onto exact drawn Bezier ridge pixels
   const layout = HikeMath.layoutHorizonLabels(gHorizTargets, gHorizAz, gHorizFov, W, H, pMin, pMax);
-  gHorizPlaced = layout.placed;
-  gHorizLocked = layout.locked;
+  const snapped = [];
+  for (let i = 0; i < layout.placed.length; i++) {
+    const it = { ...layout.placed[i] };
+    if (bandYs.length) {
+      const bIdx = Math.max(0, Math.min(bandYs.length - 1, it.depthBand));
+      const yBand = evalSplineY(bandYs[bIdx], it.x);
+      let yFront = H + 10;
+      for (let fb = 0; fb < bIdx; fb++) {
+        const yf = evalSplineY(bandYs[fb], it.x);
+        if (yf != null && yf < yFront) yFront = yf;
+      }
+      // Guarantee ZERO buried peaks (under a closer ridge) and ZERO floating peaks (in the sky)
+      if (yBand == null || yBand >= H + 1 || yBand > yFront + 1.0) continue;
+      it.y = Math.min(yBand, yFront);
+      if (it.ly > it.y - 16) it.ly = Math.max(topPad + 12, it.y - 18);
+    }
+    snapped.push(it);
+  }
+  gHorizPlaced = snapped;
+  gHorizLocked = snapped.find(p => p.isLocked) || null;
 
   // Draw non-locked first, locked last on top
   const drawOrder = gHorizPlaced.slice().sort((a, b) => (a.isLocked ? 1 : 0) - (b.isLocked ? 1 : 0));
@@ -8666,11 +8744,11 @@ function gHorizDraw(forceMap = false) {
     const it = drawOrder[i];
     const isL = it.isLocked;
     const isMtn = gHorizMode === 'mountains';
-    const depthAlpha = isL ? 1 : (it.depthBand <= 1 ? 0.96 : 0.84);
+    const depthAlpha = isL ? 1 : (it.depthBand <= 2 ? 0.96 : 0.85);
 
     ctx.save();
     ctx.globalAlpha = depthAlpha;
-    // Crisp leader line directly from pill bottom to ridge-anchored summit marker
+    // Crisp leader line straight down from pill bottom to exact drawn ridge summit diamond
     ctx.strokeStyle = isL ? '#fbbf24' : (isMtn ? 'rgba(245, 158, 11, 0.72)' : 'rgba(154, 214, 127, 0.72)');
     ctx.lineWidth = isL ? 1.6 : 1.1;
     ctx.beginPath();
@@ -8678,8 +8756,8 @@ function gHorizDraw(forceMap = false) {
     ctx.lineTo(it.x, it.y);
     ctx.stroke();
 
-    // Ridge-anchored summit diamond with high-contrast dark halo
-    const r = isL ? 4.6 : (it.depthBand === 0 ? 3.8 : 3.2);
+    // Ridge-glued summit diamond with high-contrast dark halo
+    const r = isL ? 4.6 : (it.depthBand <= 1 ? 3.8 : 3.2);
     ctx.fillStyle = isL ? '#fbbf24' : (isMtn ? '#f59e0b' : '#9ad67f');
     ctx.strokeStyle = '#091118';
     ctx.lineWidth = 1.3;
@@ -8816,7 +8894,7 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
         gHorizObs.ele = Math.round(demObsEle);
         if ($('hzObsTxt')) $('hzObsTxt').textContent = gHorizObs.label + ' · ' + gHorizObs.ele + ' m';
       }
-      gHorizProfile = HikeMath.computeHorizonProfile(pt.lat, pt.lng, gHorizObs.ele || 350, gSampleDemElev, { numRays: 360, eyeHeightM: 2 });
+      gHorizProfile = HikeMath.computeHorizonProfile(pt.lat, pt.lng, gHorizObs.ele || 350, gSampleDemElev, { numRays: 720, eyeHeightM: 2 });
       gHorizReproject();
       // Auto-aim to highest strictly-visible peak if compass isn't actively steering
       if (!gHorizFollowComp && gHorizTargets.length) {

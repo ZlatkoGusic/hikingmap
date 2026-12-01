@@ -1863,11 +1863,11 @@ test('2D Panoramic Horizon math: Terrarium DEM decoding, LOS occlusion, Vrhovi v
     if (dLatM > 3700 && dLatM < 4300 && Math.abs(dLngM) < 3500) return 1200;
     return 350;
   };
-  const prof = HikeMath.computeHorizonProfile(obsLat, obsLng, obsEle, synthDem, { numRays: 360, eyeHeightM: 2 });
-  assert.equal(prof.bands.length, 4);
-  assert.equal(prof.skyline.length, 360);
-  // Band 0 (0.35-5km) due North should see the 1200m ridge at ~11.8 deg
-  assert.ok(prof.bands[0][0] > 10 && prof.bands[0][0] < 13.5, `expected near ridge ~11.8 deg, got ${prof.bands[0][0]}`);
+  const prof = HikeMath.computeHorizonProfile(obsLat, obsLng, obsEle, synthDem, { numRays: 720, eyeHeightM: 2 });
+  assert.equal(prof.bands.length, 5);
+  assert.equal(prof.skyline.length, 720);
+  // Band 1 (3.25-8km) due North should see the 1200m ridge at ~11.8 deg
+  assert.ok(prof.bands[1][0] > 10 && prof.bands[1][0] < 13.5, `expected near ridge ~11.8 deg, got ${prof.bands[1][0]}`);
   // Low peak (1300m at 20km -> ~2.6 deg) behind 11.8 deg near ridge -> OCCLUDED
   const angLow = HikeMath.calcHorizonElevationAngle(obsEle + 2, 1300, 20000);
   assert.equal(HikeMath.checkHorizonVisibility(prof, 0, 20000, angLow), false);

@@ -3368,10 +3368,10 @@
   /* ---------- 2D Panoramski horizont (DEM reljef + Planine / Vrhovi) ---------- */
   const BALKAN_MOUNTAINS = Object.freeze([
     { name: 'Smetovi', peakName: 'Smetovi', lat: 44.2361, lng: 17.9597, ele: 1025 },
-    { name: 'Lisac', peakName: 'Lisca', lat: 44.2797, lng: 17.8781, ele: 1303 },
-    { name: 'Tvrtkovac', peakName: 'Tvrtkovac', lat: 44.2944, lng: 18.0278, ele: 1305 },
-    { name: 'Vlašić', peakName: 'Paljenik', lat: 44.2892, lng: 17.6386, ele: 1933 },
-    { name: 'Hum', peakName: 'Hum', lat: 44.1322, lng: 17.9978, ele: 1280 },
+    { name: 'Lisac', peakName: 'Lisac', lat: 44.2673, lng: 17.8520, ele: 1303 },
+    { name: 'Tvrtkovac', peakName: 'Tvrtkovac', lat: 44.2903, lng: 18.0757, ele: 1305 },
+    { name: 'Vlašić', peakName: 'Paljenik', lat: 44.2926, lng: 17.6364, ele: 1933 },
+    { name: 'Hum', peakName: 'Hum', lat: 44.0981, lng: 17.9841, ele: 1280 },
     { name: 'Ponijeri', peakName: 'Ponijeri', lat: 44.2225, lng: 18.1847, ele: 1145 },
     { name: 'Perun', peakName: 'Perun', lat: 44.1422, lng: 18.3089, ele: 1470 },
     { name: 'Zvijezda', peakName: 'Zvijezda', lat: 44.1703, lng: 18.4239, ele: 1349 },
@@ -3469,24 +3469,51 @@
   }
 
   /**
-   * Casts 360 rays (1 deg step) across 4 atmospheric depth bands (0.35-5, 5-15,
-   * 15-32, 32-65 km) using `sampleElevFn(lat, lng)` to build layered 2D mountain
-   * ridge silhouettes plus distance-indexed occlusion envelopes for Line-of-Sight checks.
+   * Peak-preserving 3-tap circular smoothing for rendered ridge silhouettes so
+   * DEM elevation lines look silky-smooth and natural without flattening summits.
+   */
+  function smoothHorizonBand(arr, passes = 2) {
+    const n = arr.length;
+    let src = arr;
+    for (let p = 0; p < passes; p++) {
+      const dst = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const c = src[i];
+        if (c <= -22) { dst[i] = c; continue; }
+        const l = src[(i - 1 + n) % n];
+        const r = src[(i + 1) % n];
+        if (l > -22 && r > -22) {
+          // Slightly preserve sharp local summit peaks while smoothing slopes/stairs
+          const avg = 0.22 * l + 0.56 * c + 0.22 * r;
+          dst[i] = (c > l && c > r) ? (0.45 * c + 0.55 * avg) : avg;
+        } else {
+          dst[i] = c;
+        }
+      }
+      src = dst;
+    }
+    return src;
+  }
+
+  /**
+   * Casts high-resolution rays (default 720 = 0.5 deg step) across 5 atmospheric depth bands
+   * (0.15-3, 3-8, 8-16, 16-30, 30-65 km) using `sampleElevFn(lat, lng)` to build silky-smooth
+   * real mountain silhouettes plus raw unsmoothed distance-indexed LoS occlusion envelopes.
    */
   function computeHorizonProfile(obsLat, obsLng, obsElevM, sampleElevFn, opts = {}) {
-    const numRays = Number(opts.numRays) || 360;
+    const numRays = Number(opts.numRays) || 720;
     const eyeHeightM = Number.isFinite(Number(opts.eyeHeightM)) ? Number(opts.eyeHeightM) : 2;
     const baseElev = (Number(obsElevM) || 0) + eyeHeightM;
 
-    // Dense near-field + logarithmic distance steps across 4 visual depth bands (meters)
-    // Starting at 150m captures steep nearby valley walls accurately so hidden distant peaks never bleed through.
+    // 5 natural depth bands cleanly separate foreground hills, near ridges, mid massifs, and far giants
     const sampleDists = [];
     const sampleBands = [];
     const bandDefs = [
-      { band: 0, start: 150, end: 5000, count: 24 },
-      { band: 1, start: 5350, end: 15000, count: 20 },
-      { band: 2, start: 15800, end: 32000, count: 16 },
-      { band: 3, start: 33500, end: 65000, count: 14 }
+      { band: 0, start: 150, end: 3000, count: 18 },
+      { band: 1, start: 3250, end: 8000, count: 16 },
+      { band: 2, start: 8500, end: 16000, count: 16 },
+      { band: 3, start: 16800, end: 30000, count: 15 },
+      { band: 4, start: 31500, end: 65000, count: 15 }
     ];
     for (let b = 0; b < bandDefs.length; b++) {
       const def = bandDefs[b];
@@ -3497,7 +3524,8 @@
       }
     }
     const stepCount = sampleDists.length;
-    const bands = [
+    const rawBands = [
+      new Float32Array(numRays),
       new Float32Array(numRays),
       new Float32Array(numRays),
       new Float32Array(numRays),
@@ -3505,20 +3533,19 @@
     ];
     const skyline = new Float32Array(numRays);
     const skylineDist = new Float32Array(numRays);
-    // Cumulative max elevation angle along each ray up to each sample step (for strict LoS occlusion)
+    // Cumulative max elevation angle along each ray (unsmoothed raw DEM for strict LoS occlusion)
     const cumMax = new Float32Array(numRays * stepCount);
 
     const cosLat = Math.max(0.05, Math.cos((obsLat * Math.PI) / 180));
     const degPerM_Lat = 1 / 111320;
     const degPerM_Lng = 1 / (111320 * cosLat);
-    let minAngle = 90, maxAngle = -90;
 
     for (let r = 0; r < numRays; r++) {
       const azDeg = (r * 360) / numRays;
       const azRad = (azDeg * Math.PI) / 180;
       const sinA = Math.sin(azRad);
       const cosA = Math.cos(azRad);
-      let b0 = -25, b1 = -25, b2 = -25, b3 = -25;
+      let b0 = -25, b1 = -25, b2 = -25, b3 = -25, b4 = -25;
       let runMax = -30;
       let skyD = 4000;
       const baseOff = r * stepCount;
@@ -3539,17 +3566,25 @@
           else if (bIdx === 1 && ang > b1) b1 = ang;
           else if (bIdx === 2 && ang > b2) b2 = ang;
           else if (bIdx === 3 && ang > b3) b3 = ang;
+          else if (bIdx === 4 && ang > b4) b4 = ang;
         }
         cumMax[baseOff + s] = runMax;
       }
 
-      bands[0][r] = b0;
-      bands[1][r] = b1;
-      bands[2][r] = b2;
-      bands[3][r] = b3;
-      const sky = Math.max(b0, b1, b2, b3);
-      skyline[r] = sky;
+      rawBands[0][r] = b0;
+      rawBands[1][r] = b1;
+      rawBands[2][r] = b2;
+      rawBands[3][r] = b3;
+      rawBands[4][r] = b4;
       skylineDist[r] = skyD;
+    }
+
+    // Apply natural peak-preserving smoothing to rendered ridge curves
+    const bands = rawBands.map(arr => smoothHorizonBand(arr, 2));
+    let minAngle = 90, maxAngle = -90;
+    for (let r = 0; r < numRays; r++) {
+      const sky = Math.max(bands[0][r], bands[1][r], bands[2][r], bands[3][r], bands[4][r]);
+      skyline[r] = sky;
       if (sky > -20) {
         if (sky < minAngle) minAngle = sky;
         if (sky > maxAngle) maxAngle = sky;
@@ -3646,7 +3681,7 @@
       return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
     };
 
-    const depthBandFor = (d) => (d <= 5000 ? 0 : d <= 15000 ? 1 : d <= 32000 ? 2 : 3);
+    const depthBandFor = (d) => (d <= 3000 ? 0 : d <= 8000 ? 1 : d <= 16000 ? 2 : d <= 30000 ? 3 : 4);
 
     // Build mountain reference list for enriching peaks with parent mountain/massif name
     const mountainRefs = [];
@@ -3785,10 +3820,12 @@
         : eleM;
       const elevAngleDeg = calcHorizonElevationAngle(eyeElev, eleM, distM);
       const losAngleDeg = calcHorizonElevationAngle(eyeElev, losElevM, distM);
-      const visible = checkHorizonVisibility(profile, azDeg, distM, losAngleDeg);
+      let visible = checkHorizonVisibility(profile, azDeg, distM, losAngleDeg);
       const depthBand = depthBandFor(distM);
 
-      // Anchor visible summit diamond directly onto the drawn DEM ridge pixel (never floating in mid-air)
+      // Anchor visible summit diamond directly onto its own drawn DEM ridge layer.
+      // Reject any peak whose own band is covered by a closer layer (prevents buried/under-relief markers)
+      // or whose own angle is deeply below a taller ridge within the same band (prevents floating markers).
       let anchorAngleDeg = elevAngleDeg;
       if (profile && profile.bands) {
         const bandAng = sampleHorizonRidgeAngle(profile, depthBand, azDeg);
@@ -3797,16 +3834,18 @@
           const fa = sampleHorizonRidgeAngle(profile, fb, azDeg);
           if (fa != null && fa > frontMax) frontMax = fa;
         }
-        if (bandAng != null && bandAng >= frontMax - 0.2) {
-          anchorAngleDeg = Math.max(bandAng, frontMax);
+        if (bandAng == null || bandAng < frontMax - 0.12) {
+          visible = false;
+        } else if (bandAng - losAngleDeg > 1.25) {
+          // Swallowed visually behind a taller ridge in the same distance band
+          visible = false;
         } else {
-          const skyAng = sampleHorizonRidgeAngle(profile, -1, azDeg);
-          if (skyAng != null) anchorAngleDeg = skyAng;
+          anchorAngleDeg = Math.max(bandAng, frontMax);
         }
       }
 
       let mountain = c.mountain || '';
-      if (mode === 'peaks' && !mountain) {
+      if (mode === 'peaks' && !mountain && c.source !== 'curated') {
         let bestM = null, bestMD = 9500;
         for (let k = 0; k < mountainRefs.length; k++) {
           const mr = mountainRefs[k];
