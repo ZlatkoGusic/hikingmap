@@ -2153,3 +2153,107 @@ test('decodeMvtMountainPeaks parses binary OpenMapTiles protobuf mountain_peak l
   assert.equal(fuji.ele, 3776);
 });
 
+test('Global Offline Catalog, detectCountryAtPoint, planCountryOfflineDownload, and computeFrameSelectionBounds cover all continents and resolve concave borders accurately', () => {
+  // All 6 inhabited continents covered
+  assert.equal(HikeMath.WORLD_OFFLINE_CONTINENTS.length, 6);
+  for (const ct of HikeMath.WORLD_OFFLINE_CONTINENTS) {
+    assert.ok(HikeMath.WORLD_OFFLINE_CATALOG.some(c => c.cont === ct.id), `continent ${ct.id} must have entries`);
+  }
+
+  // Concave border disambiguation: Zenica/Sarajevo/Mostar -> BA, Split/Zagreb -> HR, Chamonix -> FR, Zurich -> CH, Tokyo -> JP
+  assert.equal(HikeMath.detectCountryAtPoint(44.2016, 17.9039).id, 'BA', 'Zenica must resolve to Bosnia and Herzegovina');
+  assert.equal(HikeMath.detectCountryAtPoint(43.8563, 18.4131).id, 'BA', 'Sarajevo must resolve to Bosnia and Herzegovina');
+  assert.equal(HikeMath.detectCountryAtPoint(43.5081, 16.4402).id, 'HR', 'Split must resolve to Croatia despite BA bbox overlap');
+  assert.equal(HikeMath.detectCountryAtPoint(45.8150, 15.9819).id, 'HR', 'Zagreb must resolve to Croatia');
+  assert.equal(HikeMath.detectCountryAtPoint(45.9237, 6.8694).id, 'FR', 'Chamonix must resolve to France');
+  assert.equal(HikeMath.detectCountryAtPoint(47.3769, 8.5417).id, 'CH', 'Zurich must resolve to Switzerland');
+  assert.equal(HikeMath.detectCountryAtPoint(35.6762, 139.6503).id, 'JP', 'Tokyo must resolve to Japan');
+
+  // Bosnia & Herzegovina download plan (vector z=6..12 + DEM z=10)
+  const ba = HikeMath.WORLD_OFFLINE_CATALOG.find(c => c.id === 'BA');
+  const plan = HikeMath.planCountryOfflineDownload(ba);
+  assert.equal(plan.vecMaxZ, 12);
+  assert.ok(plan.vecTilesCount > 2000 && plan.vecTilesCount < 3500, `unexpected BiH vector tile count ${plan.vecTilesCount}`);
+  assert.ok(plan.demTilesCount > 50 && plan.demTilesCount < 350, `unexpected BiH DEM tile count ${plan.demTilesCount}`);
+  assert.ok(plan.estMb >= 30 && plan.estMb <= 120, `unexpected BiH MB estimate ${plan.estMb}`);
+
+  // Tile enumerator matches plan counts exactly
+  const enumerated = HikeMath.enumerateBboxTiles(ba.bbox, plan.vecMinZ, plan.vecMaxZ);
+  assert.equal(enumerated.length, plan.vecTilesCount);
+
+  // Interactive on-screen framing bounds for OpenTopoMap hiking region
+  const frame = HikeMath.computeFrameSelectionBounds({ south: 44.10, west: 17.75, north: 44.30, east: 18.05 }, 0.12, 0.16);
+  assert.ok(frame.south > 44.10 && frame.north < 44.30);
+  assert.ok(frame.west > 17.75 && frame.east < 18.05);
+  assert.ok(frame.widthKm > 10 && frame.widthKm < 30);
+  assert.ok(frame.heightKm > 10 && frame.heightKm < 25);
+});
+
+test('decodeMvtVectorTile decodes OpenMapTiles polygons, roads/trails, places, and mountain peaks while skipping unneeded layers', () => {
+  const encVarint = (n) => {
+    const out = [];
+    let v = n >>> 0;
+    while (v >= 0x80) { out.push((v & 0x7f) | 0x80); v >>>= 7; }
+    out.push(v);
+    return out;
+  };
+  const encZZ = (n) => ((n << 1) ^ (n >> 31)) >>> 0;
+  const encBytes = (f, b) => [...encVarint((f << 3) | 2), ...encVarint(b.length), ...b];
+  const encStr = (f, s) => encBytes(f, [...new TextEncoder().encode(s)]);
+  const encPacked = (f, arr) => encBytes(f, arr.flatMap(encVarint));
+  const encVal = (v) => typeof v === 'string' ? encStr(1, v) : [...encVarint((4 << 3) | 0), ...encVarint(v)];
+  const encFeat = (tags, gtype, geom) => [
+    ...encPacked(2, tags),
+    ...encVarint((3 << 3) | 0), ...encVarint(gtype),
+    ...encPacked(4, geom)
+  ];
+
+  // Polygon in 'landcover' (wood)
+  const polyGeom = [(1 << 3) | 1, encZZ(0), encZZ(0), (3 << 3) | 2, encZZ(100), encZZ(0), encZZ(0), encZZ(100), encZZ(-100), encZZ(0), (1 << 3) | 7];
+  const lcLayer = [
+    ...encStr(1, 'landcover'),
+    ...encBytes(2, encFeat([0, 0], 3, polyGeom)),
+    ...encStr(3, 'class'),
+    ...encBytes(4, encVal('wood'))
+  ];
+  // LineString in 'transportation' (hiking path)
+  const lineGeom = [(1 << 3) | 1, encZZ(50), encZZ(50), (2 << 3) | 2, encZZ(100), encZZ(20), encZZ(80), encZZ(40)];
+  const trpLayer = [
+    ...encStr(1, 'transportation'),
+    ...encBytes(2, encFeat([0, 0], 2, lineGeom)),
+    ...encStr(3, 'class'),
+    ...encBytes(4, encVal('path'))
+  ];
+  // Unused 'poi' layer (must be skipped)
+  const poiLayer = [
+    ...encStr(1, 'poi'),
+    ...encBytes(2, encFeat([0, 0], 1, [(1 << 3) | 1, encZZ(10), encZZ(10)])),
+    ...encStr(3, 'name'),
+    ...encBytes(4, encVal('Shop'))
+  ];
+  // Point in 'place' (Zenica)
+  const placeLayer = [
+    ...encStr(1, 'place'),
+    ...encBytes(2, encFeat([0, 0, 1, 1], 1, [(1 << 3) | 1, encZZ(2048), encZZ(2048)])),
+    ...encStr(3, 'name'), ...encStr(3, 'class'),
+    ...encBytes(4, encVal('Zenica')), ...encBytes(4, encVal('city'))
+  ];
+
+  const mvt = new Uint8Array([
+    ...encBytes(3, lcLayer),
+    ...encBytes(3, trpLayer),
+    ...encBytes(3, poiLayer),
+    ...encBytes(3, placeLayer)
+  ]);
+
+  const layers = HikeMath.decodeMvtVectorTile(mvt);
+  assert.ok(layers.landcover && layers.landcover.features.length === 1);
+  assert.equal(layers.landcover.features[0].props.class, 'wood');
+  assert.equal(layers.landcover.features[0].rings[0].length, 8);
+  assert.ok(layers.transportation && layers.transportation.features[0].props.class === 'path');
+  assert.deepEqual(layers.transportation.features[0].rings[0], [50, 50, 150, 70, 230, 110]);
+  assert.equal(layers.poi, undefined, 'unwanted layers must be skipped');
+  assert.equal(layers.place.features[0].props._label, 'Zenica');
+});
+
+

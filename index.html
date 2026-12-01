@@ -2029,6 +2029,140 @@ svg.leaflet-image-layer.leaflet-interactive path {
   #gHoriz .hzListRowR { text-align: right; flex-shrink: 0; font: 700 11px/1.2 ui-monospace, Menlo, monospace; color: #9ad67f; }
   #gHoriz .hzListRowR span { display: block; font-size: 9.5px; color: #a7bcc9; font-weight: 600; margin-top: 2px; }
   #gHoriz .hzBadge { display: inline-block; padding: 2px 5px; border-radius: 4px; background: #1d3428; border: 1px solid #396245; color: #9ad67f; font: 700 9.5px/1 ui-monospace, Menlo, monospace; vertical-align: middle; margin-right: 5px; }
+
+  /* ---------- Global Offline Maps Hub (#gOffHub) & Interactive Region Frame (#gOffFrame) ---------- */
+  body.off-ui-on #gScreen #gTouchBar,
+  body.off-ui-on #gScreen #tZoomStack,
+  body.off-ui-on #gScreen #gStatus,
+  body.off-ui-on #gScreen #gCross,
+  body.off-ui-on #gScreen #gScaleBar,
+  body.off-ui-on #gScreen #gPlaceSign,
+  body.off-ui-on #gScreen #ip { display: none !important; }
+  #gOffHub {
+    position: absolute; inset: 0; z-index: 1140;
+    display: none; flex-direction: column;
+    background: #0b1117; color: #eef5f0;
+  }
+  #gOffHub.on { display: flex; }
+  #gOffHub .ohHd {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    background: #101922; border-bottom: 1px solid #223242; flex-shrink: 0;
+  }
+  #gOffHub .ohTitle { flex: 1; min-width: 0; font: 800 13px/1.15 system-ui, -apple-system, sans-serif; letter-spacing: .04em; color: #f2f8f4; }
+  #gOffHub .ohTitle small { display: block; font: 600 10px/1.2 ui-monospace, Menlo, monospace; color: #8da5b5; margin-top: 2px; letter-spacing: 0; }
+  #gOffHub .ohClose {
+    width: 32px; height: 32px; border-radius: 8px; border: 1px solid #6b3035;
+    background: #2c1b1d; color: #f5b4b4; font: 800 14px/1 sans-serif; cursor: pointer;
+  }
+  #gOffHub .ohTabs {
+    display: flex; gap: 6px; padding: 7px 10px; background: #0e161e; border-bottom: 1px solid #1d2b38; flex-shrink: 0;
+  }
+  #gOffHub .ohTab {
+    flex: 1; border: 1px solid #243646; background: #14202b; color: #9fb4c2;
+    border-radius: 8px; padding: 8px 6px; font: 700 11.5px/1.1 system-ui, -apple-system, sans-serif; cursor: pointer;
+  }
+  #gOffHub .ohTab.on { background: #1d3c27; border-color: #468a55; color: #dff7e4; }
+  #gOffHub .ohBody {
+    flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px;
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .ohNotice {
+    background: linear-gradient(180deg, #1f1b10 0%, #17140c 100%);
+    border: 1px solid #6b5320; border-radius: 10px; padding: 9px 10px;
+    font: 500 11.5px/1.38 system-ui, -apple-system, sans-serif; color: #f3e4bd;
+  }
+  .ohNotice b { color: #fcd34d; }
+  .ohNoticeBtn {
+    margin-top: 7px; width: 100%; border: 1px solid #8a6b28; background: #33270f; color: #fde68a;
+    border-radius: 7px; padding: 7px 10px; font: 700 11.5px/1.1 system-ui, -apple-system, sans-serif; cursor: pointer;
+  }
+  .ohCard {
+    background: #121c26; border: 1px solid #223445; border-radius: 10px; padding: 10px;
+  }
+  .ohCard.rec { border-color: #3a7a4a; background: linear-gradient(180deg, #12231a 0%, #0f1b15 100%); }
+  .ohSecTitle {
+    font: 700 10.5px/1.1 ui-monospace, Menlo, monospace; letter-spacing: .06em; text-transform: uppercase;
+    color: #849fb0; margin: 2px 2px 4px;
+  }
+  .ohRowTop { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+  .ohName { font: 800 13.5px/1.2 system-ui, -apple-system, sans-serif; color: #f4faf6; }
+  .ohMeta { font: 600 10.5px/1.3 ui-monospace, Menlo, monospace; color: #95adb9; margin-top: 2px; }
+  .ohBadge {
+    display: inline-block; padding: 2px 6px; border-radius: 5px;
+    font: 700 9.5px/1.1 ui-monospace, Menlo, monospace; vertical-align: middle; margin-left: 5px;
+  }
+  .ohBadge.ok { background: #193824; border: 1px solid #3c7d4d; color: #86efac; }
+  .ohBadge.upd { background: #3b2a0d; border: 1px solid #b47c18; color: #fcd34d; }
+  .ohActs { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .ohBtn {
+    border: 1px solid #366942; background: #1e472b; color: #e9faed;
+    border-radius: 7px; padding: 7px 10px; font: 700 11.5px/1 system-ui, -apple-system, sans-serif; cursor: pointer;
+  }
+  .ohBtn.sec { background: #182734; border-color: #2f4659; color: #d4e4f0; }
+  .ohBtn.upd { background: #3e2b0d; border-color: #b47c18; color: #fde68a; }
+  .ohBtn.red { background: #34191c; border-color: #7c3038; color: #fca5a5; }
+  .ohProg {
+    margin-top: 8px; background: #0c141c; border: 1px solid #223344; border-radius: 7px; padding: 7px 8px;
+  }
+  .ohBar { height: 6px; border-radius: 99px; background: #1a2937; overflow: hidden; margin-top: 5px; }
+  .ohBar > i { display: block; height: 100%; background: linear-gradient(90deg, #2ea043, #4ade80); width: 0%; transition: width .15s linear; }
+  .ohSearch {
+    width: 100%; box-sizing: border-box; background: #111b24; border: 1px solid #273a4c;
+    color: #eef5f0; border-radius: 8px; padding: 8px 10px; font: 600 12.5px/1.2 system-ui, -apple-system, sans-serif;
+  }
+  .ohList { display: flex; flex-direction: column; gap: 6px; }
+  .ohContBtn {
+    display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left;
+    background: #121d27; border: 1px solid #233444; color: #eef5f0;
+    border-radius: 9px; padding: 10px 11px; cursor: pointer;
+    font: 700 13px/1.2 system-ui, -apple-system, sans-serif;
+  }
+  .ohContBtn small { font: 600 10.5px/1 ui-monospace, Menlo, monospace; color: #8da6b8; }
+  .ohBackRow { display: flex; align-items: center; gap: 8px; }
+
+  /* Interactive on-screen framing overlay for OpenTopoMap hiking regions */
+  #gOffFrame {
+    position: absolute; inset: 0; z-index: 1140; display: none; pointer-events: none;
+  }
+  #gOffFrame.on { display: block; }
+  #gOffFrameTop {
+    position: absolute; top: 8px; left: 10px; right: 10px; z-index: 3; pointer-events: auto;
+    background: rgba(11, 17, 23, .95); border: 1px solid #3c734c; border-radius: 10px;
+    padding: 7px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    color: #edf6f0; backdrop-filter: blur(4px);
+  }
+  #gOffFrameTop b { display: block; font: 800 12px/1.15 system-ui, -apple-system, sans-serif; color: #9ad67f; }
+  #gOffFrameTop span { display: block; font: 600 10px/1.25 ui-monospace, Menlo, monospace; color: #c4d7e3; margin-top: 2px; }
+  #gOffFrameBox {
+    position: absolute; left: 10%; right: 10%; top: 72px; bottom: 162px; z-index: 1;
+    border: 2.5px dashed #4ade80; border-radius: 10px; pointer-events: none;
+    box-shadow: 0 0 0 9999px rgba(7, 11, 16, 0.56), inset 0 0 0 1px rgba(255, 255, 255, .25);
+  }
+  #gOffFrameTag {
+    position: absolute; top: -11px; left: 50%; transform: translateX(-50%);
+    background: #132c1c; border: 1px solid #4ade80; color: #d4fce0;
+    padding: 2px 8px; border-radius: 6px; white-space: nowrap;
+    font: 700 10px/1.1 ui-monospace, Menlo, monospace;
+  }
+  #gOffFrameDock {
+    position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 3; pointer-events: auto;
+    background: rgba(11, 17, 23, .96); border: 1px solid #2b4156; border-radius: 11px;
+    padding: 8px 9px; color: #eef5f0; display: flex; flex-direction: column; gap: 6px;
+  }
+  #gOffFrameDock .ofdRow { display: flex; gap: 5px; align-items: center; flex-wrap: nowrap; }
+  #gOffFrameDock .ofdChip {
+    flex: 1; min-width: 0; border: 1px solid #283c4f; background: #14212c; color: #d9e7f0;
+    border-radius: 7px; padding: 6px 5px; font: 700 10.5px/1.1 system-ui, -apple-system, sans-serif;
+    cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #gOffFrameDock .ofdZoom {
+    width: 32px; height: 29px; flex: 0 0 auto; border: 1px solid #2d4356; background: #162430;
+    color: #eef5f0; border-radius: 7px; font: 800 15px/1 sans-serif; cursor: pointer;
+  }
+  #gOffFrameEst { font: 600 10.5px/1.25 ui-monospace, Menlo, monospace; color: #b5cad7; }
+  #gOffFrameEst b { color: #f4faf6; }
+  #gOffFrameEst .warn { color: #fca5a5; }
+  #gOffFrameProg { font: 600 10.5px/1.25 ui-monospace, Menlo, monospace; color: #9ad67f; min-height: 13px; }
 </style>
 
 
@@ -2158,6 +2292,43 @@ svg.leaflet-image-layer.leaflet-interactive path {
   <button onclick="gHorizMapZoom(-1)" aria-label="Umanji donju kartu">−</button>
   <button id="hzMapFitBtn" class="hzFitBtn fit-on" onclick="gHorizMapZoom(0)" aria-label="Prilagodi kartu dokle seže pogled" title="Prilagodi kartu dokle seže pogled">⌖</button>
 </div>
+<div id="gOffHub" role="dialog" aria-label="Offline mape svijeta i regija">
+  <div class="ohHd">
+    <div class="ohTitle">🌍 OFFLINE MAPE<small id="ohHeadSub">Cijeli svijet (Vektor) + Topo regije</small></div>
+    <button class="ohClose" onclick="offHubClose()" aria-label="Zatvori offline mape">✕</button>
+  </div>
+  <div class="ohTabs" role="tablist">
+    <button id="ohTabWorld" class="ohTab on" role="tab" aria-selected="true" onclick="offHubSetTab('world')">🌍 Države (Vektor)</button>
+    <button id="ohTabFrame" class="ohTab" role="tab" aria-selected="false" onclick="offStartFrame()">⛶ Topo regija (Okvir)</button>
+  </div>
+  <div class="ohBody" id="ohBody"></div>
+</div>
+<div id="gOffFrame" aria-label="Okvir za preuzimanje OpenTopoMap regije">
+  <div id="gOffFrameTop">
+    <div>
+      <b>⛰ Uokviri planinarsku regiju (OpenTopoMap)</b>
+      <span>Pomjeri i zumiraj kartu da planina stane u okvir · sa izohipsama</span>
+    </div>
+    <button class="ohClose" style="width:30px;height:30px;border-radius:7px;border:1px solid #6b3035;background:#2c1b1d;color:#f5b4b4;font:800 13px/1 sans-serif;cursor:pointer" onclick="offCloseFrame(true)" aria-label="Zatvori okvir">✕</button>
+  </div>
+  <div id="gOffFrameBox"><span id="gOffFrameTag">OKVIR ZA PREUZIMANJE</span></div>
+  <div id="gOffFrameDock">
+    <div class="ofdRow">
+      <button class="ofdChip" onclick="offCycleLayer()" id="ofdLayBtn">Sloj: Topo ↻</button>
+      <button class="ofdChip" onclick="offCycleZoom()" id="ofdZoomBtn">Zoom 15 ↻</button>
+      <button class="ofdChip" onclick="offToggleNames()" id="ofdNameBtn">Imena: DA ✓</button>
+      <button class="ofdZoom" onclick="map.zoomIn(1)" aria-label="Uvećaj">+</button>
+      <button class="ofdZoom" onclick="map.zoomOut(1)" aria-label="Umanji">−</button>
+    </div>
+    <div id="gOffFrameEst">Uokviri područje…</div>
+    <div id="gOffFrameProg"></div>
+    <div class="ofdRow">
+      <button class="ohBtn" style="flex:1" id="ofdGoBtn" onclick="offGo()">⬇ Preuzmi uokvireno</button>
+      <button class="ohBtn sec" onclick="cancel=true;idxCancel=true">Prekini</button>
+      <button class="ohBtn red" onclick="offClearAsk()">Obriši Topo</button>
+    </div>
+  </div>
+</div>
 <div id="gMenu" aria-label="Terenski meni">
   <div id="gMenuHd"><span id="gMenuTitle">MENI</span><div style="display:flex;align-items:center;gap:8px"><span id="gMenuPos">1/7</span><button class="gMenuCloseBtn" id="gMenuBackBtn" onclick="gKey('back')">← Nazad</button><button class="gMenuCloseBtn" onclick="gMenuClose()">✕</button></div></div>
   <div id="gMenuList"></div>
@@ -2230,6 +2401,366 @@ const Cached = L.TileLayer.extend({
 const topo = new Cached(LAY.topo.url.replace('a.', '{s}.'), { id: 'topo', maxZoom: 19, maxNativeZoom: 17, subdomains: 'abc', attribution: LAY.topo.att });
 const street = new Cached(LAY.street.url, { id: 'street', maxZoom: 19, attribution: LAY.street.att });
 const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' });
+/* ---------- Zero-dependency Canvas 2D Offline Vector Map Layer (OpenFreeMap MVT) ---------- */
+const gVecDecodedCache = new Map();
+function gVecDrawTileCanvas(cvs, layers, scale, offX, offY, dispZ) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const S = 256;
+  cvs.width = S * dpr;
+  cvs.height = S * dpr;
+  const ctx = cvs.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // Outdoor topo-inspired warm parchment ground
+  ctx.fillStyle = '#eef1e9';
+  ctx.fillRect(0, 0, S, S);
+  if (!layers || !Object.keys(layers).length) return;
+
+  const toPx = (extent, v, off) => (v / extent) * S * scale - off;
+  const traceRings = (rings, extent, close) => {
+    ctx.beginPath();
+    for (let r = 0; r < rings.length; r++) {
+      const pts = rings[r];
+      if (!pts || pts.length < 4) continue;
+      ctx.moveTo(toPx(extent, pts[0], offX), toPx(extent, pts[1], offY));
+      for (let i = 2; i < pts.length; i += 2) {
+        ctx.lineTo(toPx(extent, pts[i], offX), toPx(extent, pts[i + 1], offY));
+      }
+      if (close) ctx.closePath();
+    }
+  };
+
+  // 1) Landcover (forests, meadows, farmland, wetland, rock, glaciers)
+  const lc = layers.landcover;
+  if (lc) {
+    const ext = lc.extent;
+    for (let i = 0; i < lc.features.length; i++) {
+      const f = lc.features[i];
+      if (f.type !== 3) continue;
+      const cls = f.props.class;
+      let col = '';
+      if (cls === 'wood') col = '#cbe2bc';
+      else if (cls === 'grass') col = '#dcebc8';
+      else if (cls === 'farmland') col = '#f1efda';
+      else if (cls === 'wetland') col = '#cde2dc';
+      else if (cls === 'rock' || cls === 'sand') col = '#dbd9d0';
+      else if (cls === 'ice') col = '#e5f3fa';
+      if (!col) continue;
+      traceRings(f.rings, ext, true);
+      ctx.fillStyle = col;
+      ctx.fill('evenodd');
+    }
+  }
+
+  // 2) Landuse (residential towns, parks, cemeteries, industrial)
+  const lu = layers.landuse;
+  if (lu) {
+    const ext = lu.extent;
+    for (let i = 0; i < lu.features.length; i++) {
+      const f = lu.features[i];
+      if (f.type !== 3) continue;
+      const cls = f.props.class;
+      let col = '';
+      if (cls === 'residential' || cls === 'suburb' || cls === 'neighbourhood') col = '#e2e0d7';
+      else if (cls === 'industrial' || cls === 'commercial' || cls === 'retail') col = '#dedae0';
+      else if (cls === 'park' || cls === 'cemetery' || cls === 'pitch') col = '#cde2c0';
+      if (!col) continue;
+      traceRings(f.rings, ext, true);
+      ctx.fillStyle = col;
+      ctx.fill('evenodd');
+    }
+  }
+
+  // 3) National parks & protected nature reserves
+  const pk = layers.park;
+  if (pk) {
+    const ext = pk.extent;
+    for (let i = 0; i < pk.features.length; i++) {
+      const f = pk.features[i];
+      if (f.type !== 3) continue;
+      traceRings(f.rings, ext, true);
+      ctx.fillStyle = 'rgba(116, 178, 114, 0.16)';
+      ctx.fill('evenodd');
+      ctx.strokeStyle = 'rgba(65, 132, 71, 0.55)';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // 4) Water bodies & rivers/streams
+  const wt = layers.water;
+  if (wt) {
+    const ext = wt.extent;
+    for (let i = 0; i < wt.features.length; i++) {
+      const f = wt.features[i];
+      if (f.type !== 3) continue;
+      traceRings(f.rings, ext, true);
+      ctx.fillStyle = '#8cc4e8';
+      ctx.fill('evenodd');
+      ctx.strokeStyle = '#6daed9';
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    }
+  }
+  const ww = layers.waterway;
+  if (ww) {
+    const ext = ww.extent;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let i = 0; i < ww.features.length; i++) {
+      const f = ww.features[i];
+      if (f.type !== 2) continue;
+      const cls = f.props.class;
+      traceRings(f.rings, ext, false);
+      ctx.strokeStyle = '#68add9';
+      ctx.lineWidth = cls === 'river' ? (dispZ >= 12 ? 2.4 : 1.5) : (dispZ >= 13 ? 1.2 : 0.8);
+      ctx.stroke();
+    }
+  }
+
+  // 5) Buildings at high zoom
+  const bld = layers.building;
+  if (bld && dispZ >= 13) {
+    const ext = bld.extent;
+    ctx.fillStyle = '#d4cfc6';
+    ctx.strokeStyle = '#bbb4a8';
+    ctx.lineWidth = 0.5;
+    for (let i = 0; i < bld.features.length; i++) {
+      const f = bld.features[i];
+      if (f.type !== 3) continue;
+      traceRings(f.rings, ext, true);
+      ctx.fill('evenodd');
+      if (dispZ >= 14) ctx.stroke();
+    }
+  }
+
+  // 6) Country & administrative borders
+  const bnd = layers.boundary;
+  if (bnd) {
+    const ext = bnd.extent;
+    for (let i = 0; i < bnd.features.length; i++) {
+      const f = bnd.features[i];
+      if (f.type !== 2 || f.props.maritime === 1) continue;
+      const lvl = Number(f.props.admin_level) || 4;
+      if (lvl > 4) continue;
+      traceRings(f.rings, ext, false);
+      ctx.strokeStyle = lvl <= 2 ? '#7b5c94' : 'rgba(123, 92, 148, 0.35)';
+      ctx.lineWidth = lvl <= 2 ? 1.8 : 0.9;
+      ctx.setLineDash(lvl <= 2 ? [6, 3] : [3, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // 7) Roads, forest tracks, hiking paths & railways (sorted from lowest to highest priority)
+  const trp = layers.transportation;
+  if (trp) {
+    const ext = trp.extent;
+    const zBoost = Math.max(0.75, Math.min(2.1, 0.75 + (dispZ - 9) * 0.2));
+    const buckets = { trail: [], track: [], rail: [], minor: [], tertiary: [], secondary: [], primary: [], motorway: [] };
+    for (let i = 0; i < trp.features.length; i++) {
+      const f = trp.features[i];
+      if (f.type !== 2) continue;
+      const cls = f.props.class;
+      if (cls === 'path') buckets.trail.push(f);
+      else if (cls === 'track') buckets.track.push(f);
+      else if (cls === 'rail' || cls === 'transit') buckets.rail.push(f);
+      else if (cls === 'minor' || cls === 'service') buckets.minor.push(f);
+      else if (cls === 'tertiary') buckets.tertiary.push(f);
+      else if (cls === 'secondary') buckets.secondary.push(f);
+      else if (cls === 'primary') buckets.primary.push(f);
+      else if (cls === 'motorway' || cls === 'trunk') buckets.motorway.push(f);
+    }
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const drawRoadBucket = (arr, color, width, casing, dash) => {
+      if (!arr.length) return;
+      if (casing) {
+        ctx.strokeStyle = casing;
+        ctx.lineWidth = width + 1.5;
+        ctx.setLineDash([]);
+        for (let i = 0; i < arr.length; i++) { traceRings(arr[i].rings, ext, false); ctx.stroke(); }
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.setLineDash(dash || []);
+      for (let i = 0; i < arr.length; i++) { traceRings(arr[i].rings, ext, false); ctx.stroke(); }
+      ctx.setLineDash([]);
+    };
+    drawRoadBucket(buckets.trail, '#a34a28', 1.25 * Math.min(1.4, zBoost), null, [3.5, 3]);
+    drawRoadBucket(buckets.track, '#8f6f42', 1.45 * Math.min(1.5, zBoost), null, [6, 3]);
+    drawRoadBucket(buckets.rail, '#666b70', 1.1, null, [5, 4]);
+    drawRoadBucket(buckets.minor, '#ffffff', 1.7 * zBoost, '#b8b4aa', null);
+    drawRoadBucket(buckets.tertiary, '#fff6c4', 2.2 * zBoost, '#c4b686', null);
+    drawRoadBucket(buckets.secondary, '#ffd873', 2.7 * zBoost, '#be8f35', null);
+    drawRoadBucket(buckets.primary, '#f5af60', 3.2 * zBoost, '#b56c22', null);
+    drawRoadBucket(buckets.motorway, '#e9794c', 3.8 * zBoost, '#9f411e', null);
+  }
+
+  // 8) Mountain peaks (triangles + name + elevation) & Place labels with clean per-tile collision box
+  const placed = [];
+  const fits = (x, y, w, h) => {
+    if (x < 3 || y < 10 || x + w > S - 3 || y + h > S - 3) return false;
+    for (let i = 0; i < placed.length; i++) {
+      const b = placed[i];
+      if (x < b[2] && x + w > b[0] && y < b[3] && y + h > b[1]) return false;
+    }
+    placed.push([x - 2, y - 2, x + w + 2, y + h + 2]);
+    return true;
+  };
+  const drawHaloText = (txt, x, y, font, fill, halo) => {
+    ctx.font = font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = halo || 'rgba(246, 248, 244, 0.92)';
+    ctx.strokeText(txt, x, y);
+    ctx.fillStyle = fill;
+    ctx.fillText(txt, x, y);
+  };
+
+  // Places (country, city, town, village, hamlet)
+  const pl = layers.place;
+  if (pl) {
+    const ext = pl.extent;
+    const prio = { country: 1, state: 2, city: 3, town: 4, village: 5, suburb: 6, hamlet: 7 };
+    const sorted = pl.features.slice().sort((a, b) => (prio[a.props.class] || 9) - (prio[b.props.class] || 9));
+    for (let i = 0; i < sorted.length; i++) {
+      const f = sorted[i];
+      if (f.type !== 1 || !f.props._label) continue;
+      const cls = f.props.class;
+      if (dispZ < 9 && cls !== 'country' && cls !== 'city' && cls !== 'town') continue;
+      if (dispZ >= 10 && cls === 'country') continue;
+      const pt = f.rings[0];
+      const x = toPx(ext, pt[0], offX);
+      const y = toPx(ext, pt[1], offY);
+      const lbl = typeof tr === 'function' ? tr(f.props._label) : f.props._label;
+      const isBig = cls === 'country' || cls === 'city';
+      const fnt = isBig ? '700 11.5px system-ui, -apple-system, sans-serif'
+        : (cls === 'town' ? '700 10.5px system-ui, -apple-system, sans-serif' : '600 9.5px system-ui, -apple-system, sans-serif');
+      ctx.font = fnt;
+      const tw = ctx.measureText(lbl).width;
+      if (!fits(x - tw / 2, y - 6, tw, 12)) continue;
+      drawHaloText(lbl, x, y, fnt, isBig ? '#18242e' : (cls === 'town' ? '#253542' : '#40505c'));
+    }
+  }
+
+  // Mountain peaks
+  const mp = layers.mountain_peak;
+  if (mp && dispZ >= 10) {
+    const ext = mp.extent;
+    const sorted = mp.features.slice().sort((a, b) => (Number(a.props.rank) || 99) - (Number(b.props.rank) || 99));
+    for (let i = 0; i < sorted.length; i++) {
+      const f = sorted[i];
+      if (f.type !== 1 || !f.props._label) continue;
+      const pt = f.rings[0];
+      const x = toPx(ext, pt[0], offX);
+      const y = toPx(ext, pt[1], offY);
+      if (x < 6 || x > S - 6 || y < 8 || y > S - 10) continue;
+      const nm = typeof tr === 'function' ? tr(f.props._label) : f.props._label;
+      const ele = f.props.ele != null && Number.isFinite(Number(f.props.ele)) ? ' ' + Math.round(Number(f.props.ele)) + 'm' : '';
+      const txt = nm + ele;
+      const fnt = '700 9.5px system-ui, -apple-system, sans-serif';
+      ctx.font = fnt;
+      const tw = ctx.measureText(txt).width;
+      if (!fits(x - tw / 2, y + 4, tw, 12)) continue;
+      // Summit triangle
+      ctx.beginPath();
+      ctx.moveTo(x, y - 4);
+      ctx.lineTo(x + 3.6, y + 2.4);
+      ctx.lineTo(x - 3.6, y + 2.4);
+      ctx.closePath();
+      ctx.fillStyle = '#7c4521';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      drawHaloText(txt, x, y + 10, fnt, '#5b3114');
+    }
+  }
+}
+
+async function gVecFetchDecodedTile(z, x, y, cacheOnly = false) {
+  const key = z + '/' + x + '/' + y;
+  if (gVecDecodedCache.has(key)) return gVecDecodedCache.get(key);
+  const tpl = await gGetOpenFreeMapTileTemplate();
+  const url = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+  let buf = null, cache = null;
+  try {
+    if ('caches' in window) {
+      cache = await caches.open(G_MVT_CACHE_NAME);
+      const hit = await cache.match(url);
+      if (hit && hit.ok) buf = await hit.arrayBuffer();
+      // Also match any previously downloaded snapshot version for the same z/x/y path offline!
+      if (!buf) {
+        const suffix = '/' + z + '/' + x + '/' + y + '.pbf';
+        const keys = await cache.keys();
+        for (let i = keys.length - 1; i >= 0; i--) {
+          if (keys[i].url.endsWith(suffix)) {
+            const altHit = await cache.match(keys[i]);
+            if (altHit && altHit.ok) { buf = await altHit.arrayBuffer(); break; }
+          }
+        }
+      }
+    }
+  } catch (e) {}
+  if (!buf && !cacheOnly && navigator.onLine !== false) {
+    try {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 7500);
+      const r = await fetch(url, { mode: 'cors', signal: ctrl.signal });
+      clearTimeout(tid);
+      if (r.ok) {
+        if (cache) cache.put(url, r.clone()).catch(() => {});
+        buf = await r.arrayBuffer();
+      }
+    } catch (e) {}
+  }
+  if (!buf) return null;
+  const decoded = HikeMath.decodeMvtVectorTile(new Uint8Array(buf));
+  if (gVecDecodedCache.size > 72) {
+    gVecDecodedCache.delete(gVecDecodedCache.keys().next().value);
+  }
+  gVecDecodedCache.set(key, decoded);
+  return decoded;
+}
+
+const OfflineVecLayer = L.GridLayer.extend({
+  createTile(coords, done) {
+    const cvs = document.createElement('canvas');
+    cvs.width = 256; cvs.height = 256;
+    cvs.style.width = '256px'; cvs.style.height = '256px';
+    (async () => {
+      try {
+        const z = coords.z;
+        // Max native vector zoom is 14 online; offline overzooms crisply from cached z=12/11/10!
+        const tryZ = Math.min(z, 14);
+        let srcZ = tryZ, srcX = coords.x >> (z - tryZ), srcY = coords.y >> (z - tryZ);
+        let decoded = await gVecFetchDecodedTile(srcZ, srcX, srcY, false);
+        // Walk up cached ancestor tiles if zoomed deeper than downloaded country zoom (e.g. z=15 over z=12)
+        if (!decoded && tryZ > 10) {
+          for (let az = Math.min(tryZ - 1, 12); az >= 10; az--) {
+            const ax = coords.x >> (z - az);
+            const ay = coords.y >> (z - az);
+            const hit = await gVecFetchDecodedTile(az, ax, ay, true);
+            if (hit) { decoded = hit; srcZ = az; srcX = ax; srcY = ay; break; }
+          }
+        }
+        const dz = z - srcZ;
+        const scale = Math.pow(2, dz);
+        const subX = coords.x - (srcX << dz);
+        const subY = coords.y - (srcY << dz);
+        gVecDrawTileCanvas(cvs, decoded, scale, subX * 256, subY * 256, z);
+      } catch (e) {}
+      done(null, cvs);
+    })();
+    return cvs;
+  }
+});
+const vec = new OfflineVecLayer({ maxZoom: 19, attribution: '© OpenFreeMap · © OpenStreetMap' });
 const trails = L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', { maxZoom: 19, maxNativeZoom: 18, opacity: 0.85, attribution: '© Waymarked Trails' });
 let trailsOn = false;
 try { trailsOn = localStorage.getItem('hike_trails') === '1'; } catch (e) {}
@@ -3775,18 +4306,448 @@ if ($('gOled')) {
   });
 }
 
-/* ---------- Offline regije (100% D-pad + OK upravljanje) ---------- */
+/* ---------- Globalne Offline Mape (Države / Vektor + OpenTopoMap Okvir) ---------- */
 const OFF_LAYERS = [{ id: 'topo', lbl: 'Topo' }, { id: 'street', lbl: 'Street' }, { id: 'both', lbl: 'Oba (Topo + Street)' }];
+const G_OFF_COUNTRIES_KEY = 'hike_off_countries_v1';
 let offB, offZ, cancel = false, offLayerIdx = 0, offMaxZ = 15, offSaveNames = true;
+let gOffHubOn = false, gOffFrameOn = false, gOffCont = null, gOffQuery = '';
+let gOffLatestVer = '', gOffLatestDateTxt = '', gOffActiveDl = null, gOffDlCancel = false;
+
 function t2x(lng, z) { return Math.floor((lng + 180) / 360 * 2 ** z); }
 function t2y(lat, z) { const r = rad(lat); return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); }
 function jobs(layers, z0, z1) { const J = []; for (const id of layers) for (let z = z0; z <= Math.min(z1, LAY[id].max); z++)
   for (let x = t2x(offB.getWest(), z); x <= t2x(offB.getEast(), z); x++) for (let y = t2y(offB.getNorth(), z); y <= t2y(offB.getSouth(), z); y++) J.push({ id, z, x, y }); return J; }
 function offZoomChoices() {
-  const minZ = Math.max(offZ || 10, 10), arr = [];
-  for (let z = minZ; z <= 17; z++) arr.push(z);
+  const minZ = Math.max(offZ || 10, 11), arr = [];
+  for (let z = minZ; z <= 16; z++) arr.push(z);
   return arr.length ? arr : [15];
 }
+function offLoadCountriesMeta() {
+  try { return JSON.parse(localStorage.getItem(G_OFF_COUNTRIES_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+function offSaveCountriesMeta(obj) {
+  try { localStorage.setItem(G_OFF_COUNTRIES_KEY, JSON.stringify(obj || {})); } catch (e) {}
+}
+function offExtractOfmVer(tpl) {
+  const m = String(tpl || '').match(/\/(\d{8}_\d{6}[^/]*)\//);
+  return m ? m[1] : '';
+}
+function offFormatVerDate(ver) {
+  const m = String(ver || '').match(/^(\d{4})(\d{2})(\d{2})/);
+  return m ? (m[3] + '.' + m[2] + '.' + m[1]) : (ver || '—');
+}
+function offDetectCurrentCountry() {
+  const p = me || map.getCenter();
+  if (!p) return null;
+  return HikeMath.detectCountryAtPoint(p.lat, p.lng);
+}
+function offMenuSubtitle() {
+  const saved = offLoadCountriesMeta();
+  const list = Object.values(saved).filter(x => x && x.id);
+  const cur = offDetectCurrentCountry();
+  if (list.length) {
+    const hasUpd = gOffLatestVer && list.some(x => x.version && x.version !== gOffLatestVer);
+    if (hasUpd) return '✓ ' + list.length + ' drž. · 🔄 Ažuriranje';
+    if (cur && saved[cur.id]) return '✓ ' + cur.name + ' (offline)';
+    return '✓ ' + list.length + (list.length === 1 ? ' država' : ' država') + ' offline';
+  }
+  if (cur) return 'Preporuka: ' + cur.name;
+  return 'Cijeli svijet + Topo okvir';
+}
+
+async function offCheckWorldUpdates() {
+  try {
+    const tpl = await gGetOpenFreeMapTileTemplate();
+    const ver = offExtractOfmVer(tpl);
+    if (ver) {
+      gOffLatestVer = ver;
+      gOffLatestDateTxt = offFormatVerDate(ver);
+      if (gOffHubOn) offHubRender();
+    }
+  } catch (e) {}
+}
+
+function offOpen() {
+  gOffHubOn = true;
+  if (gOffFrameOn) offCloseFrame(false);
+  document.body.classList.add('off-ui-on');
+  $('gOffHub').classList.add('on');
+  offHubRender();
+  offCheckWorldUpdates();
+}
+function offHubClose() {
+  gOffHubOn = false;
+  $('gOffHub').classList.remove('on');
+  if (!gOffFrameOn) document.body.classList.remove('off-ui-on');
+  gUpdateCross(); gTickHud();
+}
+function offHubSetTab(tab) {
+  if (tab === 'frame') { offStartFrame(); return; }
+  $('ohTabWorld').classList.add('on');
+  $('ohTabFrame').classList.remove('on');
+  offHubRender();
+}
+
+function offSwitchToVector(countryId) {
+  const c = countryId ? HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === countryId) : null;
+  const vIdx = gLayers.findIndex(x => x.layer === vec);
+  if (vIdx >= 0 && vIdx !== gLayIdx) {
+    map.removeLayer(gLayers[gLayIdx].layer);
+    gLayIdx = vIdx;
+    map.addLayer(gLayers[gLayIdx].layer);
+    try { localStorage.setItem('hike_lay_idx', String(gLayIdx)); } catch (e) {}
+    if (trailsOn) trails.bringToFront();
+  }
+  offHubClose();
+  if (c && Array.isArray(c.bbox)) {
+    locLock = false;
+    map.fitBounds([[c.bbox[0], c.bbox[1]], [c.bbox[2], c.bbox[3]]], { padding: [16, 16], maxZoom: 9 });
+  }
+  gUpdateCross(); gTickHud();
+}
+
+function offRenderCountryCard(c, saved, isRec) {
+  const plan = HikeMath.planCountryOfflineDownload(c);
+  const meta = saved[c.id];
+  const isActive = gOffActiveDl && gOffActiveDl.id === c.id;
+  const hasUpd = !!(meta && !meta.partial && gOffLatestVer && meta.version && meta.version !== gOffLatestVer);
+  const badge = meta
+    ? (meta.partial
+        ? '<span class="ohBadge upd">Djelimično</span>'
+        : (hasUpd ? '<span class="ohBadge upd">🔄 Novo ' + gOffLatestDateTxt + '</span>' : '<span class="ohBadge ok">✓ Offline</span>'))
+    : '';
+  const contObj = HikeMath.WORLD_OFFLINE_CONTINENTS.find(x => x.id === c.cont);
+  const sub = meta
+    ? ((contObj ? contObj.name + ' · ' : '') + '≈ ' + (meta.estMb || plan.estMb) + ' MB · Verzija ' + offFormatVerDate(meta.version) + ' · Vektor + 2.5D reljef')
+    : ((contObj ? contObj.name + ' · ' : '') + '≈ ' + plan.estMb + ' MB · Vektor z6–' + plan.vecMaxZ + ' + 2.5D Horizont');
+
+  let progHtml = '';
+  if (isActive) {
+    const pct = gOffActiveDl.total ? Math.round((gOffActiveDl.done / gOffActiveDl.total) * 100) : 0;
+    progHtml = '<div class="ohProg"><div class="ohMeta">' + esc(gOffActiveDl.msg) + ' (' + pct + '%)</div>' +
+      '<div class="ohBar"><i style="width:' + pct + '%"></i></div></div>';
+  }
+
+  let actsHtml = '';
+  if (isActive) {
+    actsHtml = '<button class="ohBtn red" onclick="offCancelCountryDl()">Prekini preuzimanje</button>';
+  } else if (meta && !meta.partial) {
+    actsHtml =
+      (hasUpd ? '<button class="ohBtn upd" onclick="offDownloadCountry(\'' + c.id + '\',true)">🔄 Ažuriraj (' + gOffLatestDateTxt + ')</button>' : '') +
+      '<button class="ohBtn" onclick="offSwitchToVector(\'' + c.id + '\')">🗺 Otvori Vektor</button>' +
+      '<button class="ohBtn sec" onclick="offDownloadCountry(\'' + c.id + '\',true)">↻ Osvježi</button>' +
+      '<button class="ohBtn red" onclick="offDeleteCountryAsk(\'' + c.id + '\')">🗑</button>';
+  } else {
+    actsHtml = '<button class="ohBtn" onclick="offDownloadCountry(\'' + c.id + '\',false)">⬇ ' + (meta && meta.partial ? 'Nastavi preuzimanje' : 'Preuzmi državu') + ' (~' + plan.estMb + ' MB)</button>' +
+      (meta ? '<button class="ohBtn red" onclick="offDeleteCountryAsk(\'' + c.id + '\')">🗑</button>' : '');
+  }
+
+  return '<div class="ohCard' + (isRec ? ' rec' : '') + '">' +
+    (isRec ? '<div class="ohSecTitle" style="color:#86efac;margin-bottom:4px">📍 Preporučeno za tvoju lokaciju</div>' : '') +
+    '<div class="ohRowTop"><div class="ohName">' + esc(c.name) + badge + '</div></div>' +
+    '<div class="ohMeta">' + sub + '</div>' +
+    progHtml +
+    '<div class="ohActs">' + actsHtml + '</div>' +
+  '</div>';
+}
+
+function offHubRender() {
+  const body = $('ohBody');
+  if (!body) return;
+  const saved = offLoadCountriesMeta();
+  const savedList = Object.values(saved).filter(x => x && x.id).map(m => HikeMath.WORLD_OFFLINE_CATALOG.find(c => c.id === m.id)).filter(Boolean);
+  const totalMb = Object.values(saved).reduce((a, x) => a + (Number(x.estMb) || 0), 0);
+  if ($('ohHeadSub')) {
+    $('ohHeadSub').textContent = savedList.length
+      ? (savedList.length + ' preuzeto (≈ ' + totalMb + ' MB)' + (gOffLatestDateTxt ? ' · Izvor ' + gOffLatestDateTxt : ''))
+      : ('Cijeli svijet (Vektor) + Topo okvir' + (gOffLatestDateTxt ? ' · ' + gOffLatestDateTxt : ''));
+  }
+
+  let html = '';
+  // Prominent hiker notice about OpenTopoMap contour lines + interactive screen frame
+  html += '<div class="ohNotice">' +
+    '<b>⛰ Važno za planinare (izohipse):</b> Vektorska karta pokriva <b>cijelu državu offline</b> (putevi, sela, šumski putevi, staze, vrhovi i 2.5D horizont), ali <b>nema izohipse</b>. ' +
+    'Prije polaska u planinu dodatno preuzmi <b>OpenTopoMap regiju</b> tako što je označiš okvirom na ekranu.' +
+    '<button class="ohNoticeBtn" onclick="offStartFrame()">⛶ Uokviri OpenTopoMap regiju na ekranu</button>' +
+  '</div>';
+
+  // GPS auto-recommended country card
+  const cur = offDetectCurrentCountry();
+  if (cur && !gOffQuery && !gOffCont) {
+    html += offRenderCountryCard(cur, saved, true);
+  }
+
+  // Downloaded countries list
+  if (savedList.length && !gOffQuery && !gOffCont) {
+    html += '<div class="ohSecTitle">Preuzeto na uređaju (' + savedList.length + ')</div>';
+    for (let i = 0; i < savedList.length; i++) {
+      if (cur && savedList[i].id === cur.id) continue;
+      html += offRenderCountryCard(savedList[i], saved, false);
+    }
+  }
+
+  // Search box for all countries worldwide
+  html += '<input class="ohSearch" id="ohSearchIn" type="search" placeholder="🔎 Traži državu u svijetu (npr. Bosna, Austrija, Japan…)" value="' + esc(gOffQuery) + '" oninput="offHubSearch(this.value)">';
+
+  const q = gOffQuery.trim().toLowerCase();
+  if (q) {
+    const matches = HikeMath.WORLD_OFFLINE_CATALOG.filter(c =>
+      c.name.toLowerCase().includes(q) || c.id.toLowerCase() === q
+    );
+    html += '<div class="ohSecTitle">Rezultati (' + matches.length + ')</div>';
+    html += matches.length
+      ? matches.map(c => offRenderCountryCard(c, saved, false)).join('')
+      : '<div class="ohCard"><div class="ohMeta">Nema rezultata za "' + esc(gOffQuery) + '".</div></div>';
+  } else if (gOffCont) {
+    const contObj = HikeMath.WORLD_OFFLINE_CONTINENTS.find(x => x.id === gOffCont);
+    const list = HikeMath.WORLD_OFFLINE_CATALOG.filter(c => c.cont === gOffCont);
+    html += '<div class="ohBackRow"><button class="ohBtn sec" onclick="gOffCont=null;offHubRender()">← Kontinenti</button>' +
+      '<div class="ohSecTitle" style="margin:0">' + esc(contObj ? contObj.name : gOffCont) + ' (' + list.length + ')</div></div>';
+    html += '<div class="ohList">' + list.map(c => offRenderCountryCard(c, saved, false)).join('') + '</div>';
+  } else {
+    html += '<div class="ohSecTitle">Cijeli svijet · Kontinenti</div><div class="ohList">';
+    for (let i = 0; i < HikeMath.WORLD_OFFLINE_CONTINENTS.length; i++) {
+      const ct = HikeMath.WORLD_OFFLINE_CONTINENTS[i];
+      const cnt = HikeMath.WORLD_OFFLINE_CATALOG.filter(c => c.cont === ct.id).length;
+      const dlCnt = savedList.filter(c => c.cont === ct.id).length;
+      html += '<button class="ohContBtn" onclick="gOffCont=\'' + ct.id + '\';offHubRender()">' +
+        '<span>' + esc(ct.name) + (dlCnt ? ' <span class="ohBadge ok">' + dlCnt + '</span>' : '') + '</span>' +
+        '<small>' + cnt + ' regija ›</small></button>';
+    }
+    html += '</div>';
+  }
+
+  body.innerHTML = html;
+  if (q && $('ohSearchIn')) {
+    const el = $('ohSearchIn');
+    el.focus();
+    try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
+  }
+}
+
+function offHubSearch(v) {
+  gOffQuery = String(v || '');
+  offHubRender();
+}
+
+function offCancelCountryDl() {
+  gOffDlCancel = true;
+}
+
+async function offDownloadCountry(id, forceUpdate = false) {
+  if (gOffActiveDl) return;
+  const c = HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === id);
+  if (!c) return;
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+  const plan = HikeMath.planCountryOfflineDownload(c);
+  const vecJobs = HikeMath.enumerateBboxTiles(c.bbox, plan.vecMinZ, plan.vecMaxZ);
+  const demJobs = HikeMath.enumerateBboxTiles(c.bbox, plan.demZ, plan.demZ);
+  const total = vecJobs.length + demJobs.length;
+  gOffDlCancel = false;
+  gOffActiveDl = { id: c.id, done: 0, fail: 0, total, msg: 'Pripremam ' + c.name + '…' };
+  offHubRender();
+
+  const tpl = await gGetOpenFreeMapTileTemplate();
+  const ver = offExtractOfmVer(tpl) || gOffLatestVer || 'live';
+  if (ver && ver !== 'live') { gOffLatestVer = ver; gOffLatestDateTxt = offFormatVerDate(ver); }
+
+  let mvtCache = null, demCache = null;
+  try {
+    if ('caches' in window) {
+      mvtCache = await caches.open(G_MVT_CACHE_NAME);
+      demCache = await caches.open(G_DEM_CACHE_NAME);
+    }
+  } catch (e) {}
+
+  let lastPaint = 0;
+  const bump = (msg) => {
+    gOffActiveDl.done++;
+    const now = Date.now();
+    if (now - lastPaint > 180 || gOffActiveDl.done >= total) {
+      lastPaint = now;
+      gOffActiveDl.msg = msg + ' ' + gOffActiveDl.done + '/' + total;
+      if (gOffHubOn) offHubRender();
+    }
+  };
+
+  // Phase 1: OpenFreeMap vector tiles (z=6..vecMaxZ) into Cache API 'hike-mvt-v1'
+  let vi = 0;
+  const vecWorker = async () => {
+    while (vi < vecJobs.length && !gOffDlCancel) {
+      const j = vecJobs[vi++];
+      const u = tpl.replace('{z}', j.z).replace('{x}', j.x).replace('{y}', j.y);
+      try {
+        const hit = (!forceUpdate && mvtCache) ? await mvtCache.match(u) : null;
+        if (!hit) {
+          const ctrl = new AbortController();
+          const tid = setTimeout(() => ctrl.abort(), 8000);
+          const r = await fetch(u, { mode: 'cors', signal: ctrl.signal });
+          clearTimeout(tid);
+          if (r.ok && mvtCache) await mvtCache.put(u, r.clone());
+          else if (r.status !== 204 && r.status !== 404) gOffActiveDl.fail++;
+        }
+      } catch (e) { gOffActiveDl.fail++; }
+      bump('Vektor karta');
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, vecWorker));
+
+  // Phase 2: AWS Terrarium DEM z=10 tiles into Cache API 'hike-dem-v1' (offline 2.5D Horizont!)
+  let di = 0;
+  const demWorker = async () => {
+    while (di < demJobs.length && !gOffDlCancel) {
+      const j = demJobs[di++];
+      const u = G_DEM_URL.replace('{z}', j.z).replace('{x}', j.x).replace('{y}', j.y);
+      try {
+        const hit = (!forceUpdate && demCache) ? await demCache.match(u) : null;
+        if (!hit) {
+          const ctrl = new AbortController();
+          const tid = setTimeout(() => ctrl.abort(), 8000);
+          const r = await fetch(u, { mode: 'cors', signal: ctrl.signal });
+          clearTimeout(tid);
+          if (r.ok && demCache) await demCache.put(u, r.clone());
+        }
+      } catch (e) {}
+      bump('2.5D reljef');
+    }
+  };
+  if (!gOffDlCancel) await Promise.all(Array.from({ length: 6 }, demWorker));
+
+  const saved = offLoadCountriesMeta();
+  const completed = !gOffDlCancel && gOffActiveDl.done >= total;
+  if (gOffActiveDl.done > 15) {
+    saved[c.id] = {
+      id: c.id,
+      name: c.name,
+      version: ver,
+      downloadedAt: Date.now(),
+      vecMaxZ: plan.vecMaxZ,
+      demZ: plan.demZ,
+      estMb: plan.estMb,
+      partial: !completed
+    };
+    offSaveCountriesMeta(saved);
+  }
+  gVecDecodedCache.clear();
+  gOffActiveDl = null;
+  if (gOffHubOn) offHubRender();
+  if (typeof gBeep === 'function') gBeep(completed);
+}
+
+function offDeleteCountryAsk(id) {
+  const c = HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === id);
+  if (!c) return;
+  sheet('<b>Obrisati offline mapu: ' + esc(c.name) + '?</b><div class="kv">Obrisat će se preuzete vektorske pločice za ovu državu (tvoji markeri, rute i ostale države ostaju sačuvani).</div>' +
+    '<div class="row"><button class="red" onclick="offDeleteCountryYes(\'' + id + '\')">Da, obriši</button><button class="gray" onclick="sheet()">Odustani</button></div>');
+}
+
+async function offDeleteCountryYes(id) {
+  sheet();
+  const c = HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === id);
+  const saved = offLoadCountriesMeta();
+  delete saved[id];
+  offSaveCountriesMeta(saved);
+  // Protect tiles still needed by any other downloaded country
+  const keepSuffix = new Set();
+  Object.keys(saved).forEach(oid => {
+    const oc = HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === oid);
+    if (!oc) return;
+    const op = HikeMath.planCountryOfflineDownload(oc);
+    HikeMath.enumerateBboxTiles(oc.bbox, op.vecMinZ, op.vecMaxZ).forEach(t => keepSuffix.add('/' + t.z + '/' + t.x + '/' + t.y + '.pbf'));
+  });
+  if (c && 'caches' in window) {
+    try {
+      const mvtCache = await caches.open(G_MVT_CACHE_NAME);
+      const plan = HikeMath.planCountryOfflineDownload(c);
+      const delSet = new Set();
+      HikeMath.enumerateBboxTiles(c.bbox, plan.vecMinZ, plan.vecMaxZ).forEach(t => {
+        const sfx = '/' + t.z + '/' + t.x + '/' + t.y + '.pbf';
+        if (!keepSuffix.has(sfx)) delSet.add(sfx);
+      });
+      const keys = await mvtCache.keys();
+      for (let i = 0; i < keys.length; i++) {
+        const u = keys[i].url;
+        const idx = u.indexOf('/planet/');
+        if (idx >= 0) {
+          const rest = u.slice(idx + 8);
+          const slash = rest.indexOf('/');
+          const sfx = slash >= 0 ? rest.slice(slash) : '';
+          if (delSet.has(sfx)) await mvtCache.delete(keys[i]);
+        }
+      }
+    } catch (e) {}
+  }
+  gVecDecodedCache.clear();
+  if (gOffHubOn) offHubRender();
+}
+
+/* ---------- Interactive On-Screen Framing Overlay for OpenTopoMap (Izohipse) ---------- */
+function offGetFrameBounds() {
+  const box = $('gOffFrameBox');
+  const mapEl = $('map');
+  if (box && mapEl && gOffFrameOn) {
+    const br = box.getBoundingClientRect();
+    const mr = mapEl.getBoundingClientRect();
+    if (br.width > 20 && br.height > 20 && mr.width > 20) {
+      const nw = map.containerPointToLatLng([br.left - mr.left, br.top - mr.top]);
+      const se = map.containerPointToLatLng([br.right - mr.left, br.bottom - mr.top]);
+      const sw = map.containerPointToLatLng([br.left - mr.left, br.bottom - mr.top]);
+      const ne = map.containerPointToLatLng([br.right - mr.left, br.top - mr.top]);
+      const south = Math.min(nw.lat, se.lat, sw.lat, ne.lat);
+      const north = Math.max(nw.lat, se.lat, sw.lat, ne.lat);
+      const west = Math.min(nw.lng, se.lng, sw.lng, ne.lng);
+      const east = Math.max(nw.lng, se.lng, sw.lng, ne.lng);
+      const midLat = (south + north) / 2;
+      return {
+        bounds: L.latLngBounds([south, west], [north, east]),
+        south, west, north, east,
+        widthKm: Math.round((dist({ lat: midLat, lng: west }, { lat: midLat, lng: east }) / 1000) * 10) / 10,
+        heightKm: Math.round((dist({ lat: south, lng: (west + east) / 2 }, { lat: north, lng: (west + east) / 2 }) / 1000) * 10) / 10
+      };
+    }
+  }
+  const mb = map.getBounds();
+  const fb = HikeMath.computeFrameSelectionBounds({ south: mb.getSouth(), west: mb.getWest(), north: mb.getNorth(), east: mb.getEast() });
+  return {
+    bounds: L.latLngBounds([fb.south, fb.west], [fb.north, fb.east]),
+    ...fb
+  };
+}
+
+function offFrameSync() {
+  if (!gOffFrameOn) return;
+  const f = offGetFrameBounds();
+  offB = f.bounds;
+  offZ = Math.round(map.getZoom());
+  const choices = offZoomChoices();
+  if (!choices.includes(offMaxZ)) offMaxZ = Math.min(16, Math.max(choices[0], offZ < 12 ? 15 : offZ + 2));
+  if ($('gOffFrameTag')) $('gOffFrameTag').textContent = 'OKVIR · ' + f.widthKm.toFixed(1) + ' × ' + f.heightKm.toFixed(1) + ' km';
+  offRefreshUi();
+}
+
+function offStartFrame() {
+  if (gOffHubOn) { gOffHubOn = false; $('gOffHub').classList.remove('on'); }
+  gOffFrameOn = true;
+  locLock = false;
+  document.body.classList.add('off-ui-on');
+  $('gOffFrame').classList.add('on');
+  map.on('move', offFrameSync);
+  map.on('zoom', offFrameSync);
+  if ($('gOffFrameProg')) $('gOffFrameProg').textContent = '';
+  offFrameSync();
+  gUpdateCross(); gTickHud();
+}
+
+function offCloseFrame(reopenHub = false) {
+  gOffFrameOn = false;
+  $('gOffFrame').classList.remove('on');
+  map.off('move', offFrameSync);
+  map.off('zoom', offFrameSync);
+  if (reopenHub) offOpen();
+  else { document.body.classList.remove('off-ui-on'); gUpdateCross(); gTickHud(); }
+}
+
 function offCycleLayer() { offLayerIdx = (offLayerIdx + 1) % OFF_LAYERS.length; offRefreshUi(); }
 function offCycleZoom() {
   const arr = offZoomChoices(), i = arr.indexOf(offMaxZ);
@@ -3795,54 +4756,47 @@ function offCycleZoom() {
 }
 function offToggleNames() { offSaveNames = !offSaveNames; offRefreshUi(); }
 function offRefreshUi() {
-  if ($('oLVal')) $('oLVal').textContent = OFF_LAYERS[offLayerIdx].lbl + ' ↻';
-  if ($('oZVal')) $('oZVal').textContent = 'Zoom ' + offMaxZ + ' ↻';
-  if ($('oNVal')) $('oNVal').textContent = offSaveNames ? 'DA ✓' : 'NE ✗';
+  if ($('ofdLayBtn')) $('ofdLayBtn').textContent = 'Sloj: ' + OFF_LAYERS[offLayerIdx].lbl + ' ↻';
+  if ($('ofdZoomBtn')) $('ofdZoomBtn').textContent = 'Zoom ' + offMaxZ + ' ↻';
+  if ($('ofdNameBtn')) $('ofdNameBtn').textContent = 'Imena: ' + (offSaveNames ? 'DA ✓' : 'NE ✗');
   offEst();
 }
-function offOpen() {
-  offB = map.getBounds(); offZ = Math.round(map.getZoom());
-  const choices = offZoomChoices();
-  const defZ = Math.min(17, Math.max(choices[0], offZ < 12 ? 15 : offZ + 2));
-  if (!choices.includes(offMaxZ)) offMaxZ = defZ;
-  sheet('<b>Preuzmi područje za offline</b><p style="margin:4px 0">Preuzima se trenutno vidljiva karta (zoom ' + Math.max(5, offZ - 2) + ' do izabranog). Pritisni <b>OK</b> za promjenu opcije.</p>' +
-    '<div class="optList">' +
-      '<button class="optBtn" onclick="offCycleLayer()"><span>Sloj karte</span><b id="oLVal">' + OFF_LAYERS[offLayerIdx].lbl + ' ↻</b></button>' +
-      '<button class="optBtn" onclick="offCycleZoom()"><span>Max zoom</span><b id="oZVal">Zoom ' + offMaxZ + ' ↻</b></button>' +
-      '<button class="optBtn" onclick="offToggleNames()"><span>Imena objekata (offline)</span><b id="oNVal">' + (offSaveNames ? 'DA ✓' : 'NE ✗') + '</b></button>' +
-    '</div>' +
-    '<div id="oE" style="margin:4px 0"></div>' +
-    '<div class="row"><button onclick="offGo()">⬇ Preuzmi</button><button class="gray" onclick="cancel=true;idxCancel=true">Prekini</button><button class="red" onclick="offClearAsk()">Obriši sve offline</button></div><div id="oP"></div>');
-  offEst();
-}
-const offJobs = () => { const l = OFF_LAYERS[offLayerIdx].id; return jobs(l === 'both' ? ['topo', 'street'] : [l], Math.max(5, offZ - 2), offMaxZ); };
+const offJobs = () => { const l = OFF_LAYERS[offLayerIdx].id; return jobs(l === 'both' ? ['topo', 'street'] : [l], Math.max(8, offZ - 1), offMaxZ); };
 function offEst() {
+  if (!offB) return;
   const l = OFF_LAYERS[offLayerIdx].id;
   const maxList = l === 'both' ? [LAY.topo.max, LAY.street.max] : [LAY[l].max];
-  const n = HikeMath.estimateTileCount({ south: offB.getSouth(), west: offB.getWest(), north: offB.getNorth(), east: offB.getEast() }, Math.max(5, offZ - 2), offMaxZ, maxList);
-  $('oE').innerHTML = 'Pločica: <b>' + nf(n) + '</b> · ≈ ' + (n * 0.02).toFixed(0) + ' MB' + (n > 3000 ? ' <span class="warn">– previše (max 3000), smanji Max zoom ili uvećaj kartu</span>' : '');
+  const n = HikeMath.estimateTileCount({ south: offB.getSouth(), west: offB.getWest(), north: offB.getNorth(), east: offB.getEast() }, Math.max(8, offZ - 1), offMaxZ, maxList);
+  const el = $('gOffFrameEst');
+  if (el) {
+    el.innerHTML = 'Pločica u okviru: <b>' + nf(n) + '</b> · ≈ <b>' + (n * 0.022).toFixed(1) + ' MB</b>' +
+      (n > 3000 ? ' <span class="warn">– previše (max 3000), zumiraj kartu (+) ili smanji Zoom</span>' : '');
+  }
 }
 async function offGo() {
+  offFrameSync();
   const J = offJobs();
+  const prog = $('gOffFrameProg');
   if (J.length > 3000) {
-    if ($('oP')) $('oP').innerHTML = '<span class="warn">Previše pločica (' + nf(J.length) + ' > 3000). Uvećaj kartu (+) ili smanji Max zoom.</span>';
+    if (prog) prog.innerHTML = '<span style="color:#fca5a5">Previše pločica (' + nf(J.length) + ' > 3000). Uvećaj kartu (+) ili smanji Zoom.</span>';
     if (typeof gBeep === 'function') gBeep(false);
     return;
   }
   cancel = false; let done = 0, fail = 0; if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
-  if ($('oP')) $('oP').textContent = 'Pokrećem preuzimanje (' + J.length + ' pločica)…';
+  if (prog) prog.textContent = 'Pokrećem preuzimanje (' + J.length + ' pločica)…';
+  const total = J.length;
   const worker = async () => { while (J.length && !cancel) { const j = J.pop(), key = j.id + '/' + j.z + '/' + j.x + '/' + j.y;
     if (!(await dbGet('tiles', key))) { try { const r = await fetch(L.Util.template(LAY[j.id].url, j)); if (!r.ok) throw 0; await dbSet('tiles', key, await r.blob()); await new Promise(r => setTimeout(r, 60)); } catch (e) { fail++; } }
-    if (++done % 10 === 0 && $('oP')) $('oP').textContent = 'Preuzeto ' + done + '/' + total + (fail ? ' (greške: ' + fail + ')' : ''); } };
-  const total = J.length; await Promise.all([worker(), worker(), worker()]);
-  if (offSaveNames && !cancel) { const ri = await indexBounds(offB, (d, t) => { if ($('oP')) $('oP').textContent = 'Spremam imena: polje ' + d + '/' + t; }); if (ri === null && $('oP')) $('oP').textContent = 'Imena se već spremaju u pozadini.'; }
-  if ($('oP')) $('oP').innerHTML = cancel ? 'Prekinuto.' : '<b>Gotovo</b> – ' + (total - fail) + ' pločica spremljeno' + (fail ? ', ' + fail + ' neuspjelo' : '') + '.';
+    if (++done % 8 === 0 && prog) prog.textContent = 'Preuzeto ' + done + '/' + total + ' (' + Math.round((done / total) * 100) + '%)' + (fail ? ' · greške: ' + fail : ''); } };
+  await Promise.all([worker(), worker(), worker()]);
+  if (offSaveNames && !cancel) { const ri = await indexBounds(offB, (d, t) => { if (prog) prog.textContent = 'Spremam imena: polje ' + d + '/' + t; }); if (ri === null && prog) prog.textContent = 'Imena se već spremaju u pozadini.'; }
+  if (prog) prog.innerHTML = cancel ? 'Prekinuto.' : '<b>✓ Gotovo</b> – ' + (total - fail) + ' Topo pločica spremljeno' + (fail ? ', ' + fail + ' neuspjelo' : '') + '.';
 }
 function offClearAsk() {
-  sheet('<b>Obrisati sve offline mape?</b><div class="kv">Sve preuzete offline pločice bit će trajno obrisane s uređaja.</div>' +
-    '<div class="row"><button class="red" onclick="offClearYes()">Da, obriši sve</button><button class="gray" onclick="offOpen()">Ne, nazad</button></div>');
+  sheet('<b>Obrisati sve Topo/Street offline regije?</b><div class="kv">Obrisat će se preuzete OpenTopoMap/Street pločice (vektorske države ostaju sačuvane).</div>' +
+    '<div class="row"><button class="red" onclick="offClearYes()">Da, obriši Topo</button><button class="gray" onclick="sheet()">Ne, nazad</button></div>');
 }
-async function offClearYes() { await idb('tiles', 'readwrite', o => o.clear()); offOpen(); if ($('oP')) $('oP').innerHTML = '<span class="okc">✓ Sve offline mape obrisane.</span>'; }
+async function offClearYes() { await idb('tiles', 'readwrite', o => o.clear()); sheet(); if ($('gOffFrameProg')) $('gOffFrameProg').innerHTML = '<span style="color:#86efac">✓ Sve Topo/Street offline regije obrisane.</span>'; }
 
 /* ---------- Kompas, strelica, ladica ---------- */
 let pickCb = null, routeEstMs = 0, MK = [], mkDraft = null, navT = null, navLine = null, navLineCasing = null, navSnapDot = null, navDot = null, navRot = 0, sunOff = 0, sosOn = false, lastFix = null, lastSave = 0;
@@ -6873,6 +7827,7 @@ function gKbdPress() {
 const gDispNames = ['Standard', 'Sunce (kontrast)', 'Noć (tamno)'];
 const gLayers = [
   { name: 'Topo', layer: topo },
+  { name: 'Vektor (Offline)', layer: vec },
   { name: 'Street', layer: street },
   { name: 'Satelit', layer: sat }
 ];
@@ -7223,6 +8178,7 @@ function gMainItems() {
     { t: 'Kompas', s: (mapRot ? 'Po smjeru' : 'Po sjeveru') + (hdgOff ? ' · ' + fmtSign(hdgOff) : ''), sub: 'cal' },
     { t: '⛰ Panoramski horizont', s: 'Vrhovi i planine oko tebe · 2D', fn: () => { gMenuClose(true); gOpenHorizon(); } },
     { t: '🌤 Vrijeme (5 dana)', s: 'Prosjek · ICON · ECMWF · ALADIN', fn: () => { gMenuClose(true); gOpenWeather(); } },
+    { t: '🌍 Offline mape', s: offMenuSubtitle(), fn: () => { gMenuClose(true); offOpen(); } },
     { t: 'Alati i ekran', s: (gTouchMode ? 'Dodir' : 'Rukavice') + ' · ' + gLayers[gLayIdx].name, sub: 'tools' }
   );
   if (gTouchMode) {
@@ -7342,7 +8298,7 @@ function gSubItems(id) {
           document.body.classList.toggle('g-night', gDispMode === 2);
           gMenuRender();
         } },
-      { t: 'Offline mape', s: 'Preuzmi zonu (tipke/OK)', fn: () => { gMenuClose(true); offOpen(); } },
+      { t: 'Offline mape', s: offMenuSubtitle(), fn: () => { gMenuClose(true); offOpen(); } },
       { t: 'Offline imena', s: (PL ? PL.length : 0) + ' spremljenih', fn: () => { gMenuClose(true); namesOpen(); } },
       { t: 'Zalazak sunca', s: 'Mrak / sumrak', fn: () => { gMenuClose(true); sunOpen(0); } },
       { t: 'Backup podataka', s: 'Izvoz / Uvoz JSON', fn: () => { gMenuClose(true); backupOpen(); } },
@@ -7507,8 +8463,12 @@ function gKey(k, fast = false) {
   const shItems = gSheetItems();
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
   const shOpen = $('sheet').style.display === 'block' || (!sbOpen && shItems.length > 0);
-  if (k === 'sos') { gHaptic('sos'); calTick(true); gMenuClose(); if (typeof gHorizOn !== 'undefined' && gHorizOn) gCloseHorizon(); gObjPick = false; if (calOn) calToggle(false); sosOpen(); return; }
-  if (k === 'menu') { gBeep(true); if (typeof gHorizOn !== 'undefined' && gHorizOn) gCloseHorizon(); gMenuToggle(); return; }
+  if (k === 'sos') { gHaptic('sos'); calTick(true); gMenuClose(); if (typeof gHorizOn !== 'undefined' && gHorizOn) gCloseHorizon(); if (typeof gOffFrameOn !== 'undefined' && gOffFrameOn) offCloseFrame(false); if (typeof gOffHubOn !== 'undefined' && gOffHubOn) offHubClose(); gObjPick = false; if (calOn) calToggle(false); sosOpen(); return; }
+  if (k === 'menu') { gBeep(true); if (typeof gHorizOn !== 'undefined' && gHorizOn) gCloseHorizon(); if (typeof gOffFrameOn !== 'undefined' && gOffFrameOn) offCloseFrame(false); if (typeof gOffHubOn !== 'undefined' && gOffHubOn) offHubClose(); gMenuToggle(); return; }
+  if (k === 'back' && !menuOpen && !shOpen && !sbOpen) {
+    if (typeof gOffFrameOn !== 'undefined' && gOffFrameOn) { gBeep(false); offCloseFrame(true); return; }
+    if (typeof gOffHubOn !== 'undefined' && gOffHubOn) { gBeep(false); offHubClose(); return; }
+  }
   if (typeof gHorizOn !== 'undefined' && gHorizOn && !menuOpen && !shOpen && !sbOpen) {
     if (k === 'back') { gBeep(false); if (gHorizDrawerMode) gHorizCloseDrawer(); else gCloseHorizon(); return; }
     if (k === 'left') { gBeep(false); gHorizNudge(-(fast ? 12 : 6)); return; }
