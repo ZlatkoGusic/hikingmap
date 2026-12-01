@@ -2056,3 +2056,100 @@ test('1:1 2.5D Terrain Relief & Global DB: visSpans ridge/skyline flags, aerial-
   const alpsMtns = HikeMath.projectHorizonTargets(alpsObs, globalRaw, null, { mode: 'mountains', maxDistKm: 80 });
   assert.ok(alpsMtns.some(m => m.name === 'Mont Blanc'), 'global massif clustering must surface Mont Blanc in Planine mode');
 });
+
+test('decodeMvtMountainPeaks parses binary OpenMapTiles protobuf mountain_peak layers, skips other layers, cleans bilingual/non-Latin names, and projects WGS84 coordinates', () => {
+  // Minimal protobuf encoder helpers for constructing a real MVT tile buffer
+  const encVarint = (n) => {
+    const out = [];
+    let v = n >>> 0;
+    while (v >= 0x80) { out.push((v & 0x7f) | 0x80); v >>>= 7; }
+    out.push(v);
+    return out;
+  };
+  const encZigZag = (n) => ((n << 1) ^ (n >> 31)) >>> 0;
+  const encBytes = (fieldNum, bytes) => [...encVarint((fieldNum << 3) | 2), ...encVarint(bytes.length), ...bytes];
+  const encStr = (fieldNum, s) => encBytes(fieldNum, [...new TextEncoder().encode(s)]);
+  const encPacked = (fieldNum, nums) => {
+    const body = [];
+    for (const n of nums) body.push(...encVarint(n));
+    return encBytes(fieldNum, body);
+  };
+  const encVal = (v) => {
+    if (typeof v === 'string') return encStr(1, v);
+    return [...encVarint((4 << 3) | 0), ...encVarint(v)];
+  };
+  const encPointFeat = (tagPairs, x, y) => {
+    const geom = [(1 << 3) | 1, encZigZag(x), encZigZag(y)];
+    return [
+      ...encPacked(2, tagPairs),
+      ...encVarint((3 << 3) | 0), ...encVarint(1), // POINT
+      ...encPacked(4, geom)
+    ];
+  };
+
+  // Layer 1: 'transportation' (must be skipped in O(1))
+  const roadLayer = [
+    ...encStr(1, 'transportation'),
+    ...encBytes(2, encPointFeat([0, 0], 100, 100)),
+    ...encStr(3, 'name'),
+    ...encBytes(4, encVal('M17'))
+  ];
+
+  // Tile z=12 containing Zenica / Debela Meda (44.1689304, 17.9179501)
+  const tp = HikeMath.latLngToTilePx(44.1689304, 17.9179501, 12);
+  const cx = Math.round((tp.pxF / 256) * 4096);
+  const cy = Math.round((tp.pyF / 256) * 4096);
+
+  // Layer 2: 'mountain_peak' with 5 features: Debela Meda, bilingual border peak, volcano, unnamed peak (ignored), out-of-tile buffer point (ignored)
+  const keys = ['name', 'name:en', 'ele', 'class', 'rank'];
+  const vals = [
+    'Debela Meda', 866, 'peak', 2,
+    'Mont Blanc / Monte Bianco', 'Mont Blanc', 4807, 1,
+    '富士山', 'Mount Fuji', 3776, 'volcano',
+    'saddle', 950
+  ];
+  const f1 = encPointFeat([0, 0, 2, 1, 3, 2, 4, 3], cx, cy); // Debela Meda, 866m, peak, rank 2
+  const f2 = encPointFeat([0, 4, 1, 5, 2, 6, 3, 2, 4, 7], 2048, 2048); // Mont Blanc / Monte Bianco -> Mont Blanc
+  const f3 = encPointFeat([0, 8, 1, 9, 2, 10, 3, 11], 1024, 1024); // Japanese volcano -> Mount Fuji
+  const f4 = encPointFeat([2, 13, 3, 12], 512, 512); // Unnamed saddle -> skipped
+  const f5 = encPointFeat([0, 0, 2, 1, 3, 2], -20, 100); // Tile buffer duplicate outside [0,4096) -> skipped
+
+  const peakLayer = [
+    ...encStr(1, 'mountain_peak'),
+    ...encBytes(2, f1),
+    ...encBytes(2, f2),
+    ...encBytes(2, f3),
+    ...encBytes(2, f4),
+    ...encBytes(2, f5),
+    ...keys.flatMap(k => encStr(3, k)),
+    ...vals.flatMap(v => encBytes(4, encVal(v))),
+    ...encVarint((5 << 3) | 0), ...encVarint(4096)
+  ];
+
+  const mvt = new Uint8Array([
+    ...encBytes(3, roadLayer),
+    ...encBytes(3, peakLayer)
+  ]);
+
+  const decoded = HikeMath.decodeMvtMountainPeaks(mvt, 12, tp.tx, tp.ty);
+  assert.equal(decoded.length, 3, `expected 3 valid named in-tile peaks, got ${decoded.length}`);
+
+  const dm = decoded.find(p => p.name === 'Debela Meda');
+  assert.ok(dm, 'must decode Debela Meda');
+  assert.equal(dm.ele, 866);
+  assert.equal(dm.kind, 'peak');
+  assert.equal(dm.famous, true);
+  assert.ok(Math.abs(dm.lat - 44.1689304) < 0.0005 && Math.abs(dm.lng - 17.9179501) < 0.0005, 'WGS84 round-trip must be accurate within ~30m');
+
+  const mb = decoded.find(p => p.name === 'Mont Blanc');
+  assert.ok(mb, 'must clean bilingual slash name to Mont Blanc');
+  assert.equal(mb.ele, 4807);
+  assert.equal(mb.famous, true);
+
+  const fuji = decoded.find(p => p.name === 'Mount Fuji');
+  assert.ok(fuji, 'must prefer Latin/English name for non-Latin script');
+  assert.equal(fuji.kind, 'volcano');
+  assert.equal(fuji.subKind, 'volcano');
+  assert.equal(fuji.ele, 3776);
+});
+

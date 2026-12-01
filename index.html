@@ -8489,32 +8489,174 @@ async function gFetchWikiGeoPeaksFallback(obsLat, obsLng) {
   } catch (e) { return []; }
 }
 
+const G_MVT_CACHE_NAME = 'hike-mvt-v1';
+const G_OFM_TPL_KEY = 'hike_ofm_tpl_v1';
+const G_OFM_DEFAULT_TPL = 'https://tiles.openfreemap.org/planet/20261122_124456_pt/{z}/{x}/{y}.pbf';
+const gMvtPeakTileCache = new Map();
+let gOfmTplPromise = null;
+
+async function gGetOpenFreeMapTileTemplate() {
+  let staleTpl = '';
+  try {
+    const raw = localStorage.getItem(G_OFM_TPL_KEY);
+    if (raw) {
+      const obj = JSON.parse(raw);
+      if (obj && typeof obj.tpl === 'string' && obj.tpl.indexOf('{z}') >= 0) {
+        staleTpl = obj.tpl;
+        if (Date.now() - (obj.ts || 0) < 12 * 3600 * 1000) return obj.tpl;
+      }
+    }
+  } catch (e) {}
+  if (!gOfmTplPromise) {
+    gOfmTplPromise = (async () => {
+      try {
+        const r = await fj('https://tiles.openfreemap.org/planet', {}, 5500);
+        if (r && r.ok) {
+          const j = await r.json();
+          const tpl = j && Array.isArray(j.tiles) && typeof j.tiles[0] === 'string' ? j.tiles[0] : '';
+          if (tpl && tpl.indexOf('{z}') >= 0) {
+            try { localStorage.setItem(G_OFM_TPL_KEY, JSON.stringify({ ts: Date.now(), tpl })); } catch (e) {}
+            return tpl;
+          }
+        }
+      } catch (e) {}
+      return staleTpl || G_OFM_DEFAULT_TPL;
+    })().finally(() => { gOfmTplPromise = null; });
+  }
+  return gOfmTplPromise;
+}
+
+async function gLoadMvtPeakTile(tpl, z, tx, ty) {
+  const key = z + '/' + tx + '/' + ty;
+  if (gMvtPeakTileCache.has(key)) return gMvtPeakTileCache.get(key);
+  const url = tpl.replace('{z}', z).replace('{x}', tx).replace('{y}', ty);
+  let buf = null;
+  let cache = null;
+  try {
+    if ('caches' in window) {
+      cache = await caches.open(G_MVT_CACHE_NAME);
+      const hit = await cache.match(url);
+      if (hit && hit.ok) buf = await hit.arrayBuffer();
+    }
+  } catch (e) {}
+  if (!buf) {
+    try {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 7500);
+      const res = await fetch(url, { mode: 'cors', signal: ctrl.signal });
+      clearTimeout(tid);
+      if (res.status === 204 || res.status === 404) {
+        gMvtPeakTileCache.set(key, []);
+        return [];
+      }
+      if (!res.ok) return [];
+      if (cache) cache.put(url, res.clone()).catch(() => {});
+      buf = await res.arrayBuffer();
+    } catch (e) {
+      return [];
+    }
+  }
+  let peaks = [];
+  try {
+    peaks = HikeMath.decodeMvtMountainPeaks(new Uint8Array(buf), z, tx, ty);
+    for (let i = 0; i < peaks.length; i++) {
+      peaks[i].name = tr(peaks[i].name);
+    }
+  } catch (e) {
+    peaks = [];
+  }
+  if (gMvtPeakTileCache.size > 180) {
+    const firstKey = gMvtPeakTileCache.keys().next().value;
+    gMvtPeakTileCache.delete(firstKey);
+  }
+  gMvtPeakTileCache.set(key, peaks);
+  return peaks;
+}
+
+async function gFetchOpenFreeMapPeaks(obsLat, obsLng, onBatch) {
+  const tpl = await gGetOpenFreeMapTileTemplate();
+  const zNear = 12, maxNear = Math.pow(2, zNear) - 1;
+  const zFar = 10, maxFar = Math.pow(2, zFar) - 1;
+  const cNear = HikeMath.latLngToTilePx(obsLat, obsLng, zNear);
+  const cFar = HikeMath.latLngToTilePx(obsLat, obsLng, zFar);
+
+  // Phase 1: z=12 3x3 near tiles (~12 km, ~1.7m precision + small local peaks) + z=10 3x3 inner tiles (~40 km)
+  const nearJobs = [];
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const tx = ((cNear.tx + dx) % (maxNear + 1) + (maxNear + 1)) % (maxNear + 1);
+      const ty = Math.max(0, Math.min(maxNear, cNear.ty + dy));
+      nearJobs.push(gLoadMvtPeakTile(tpl, zNear, tx, ty));
+    }
+  }
+  const innerFarJobs = [];
+  const outerFarJobs = [];
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      const tx = ((cFar.tx + dx) % (maxFar + 1) + (maxFar + 1)) % (maxFar + 1);
+      const ty = Math.max(0, Math.min(maxFar, cFar.ty + dy));
+      const isInner = Math.abs(dx) <= 1 && Math.abs(dy) <= 1;
+      if (isInner) innerFarJobs.push(gLoadMvtPeakTile(tpl, zFar, tx, ty));
+      else outerFarJobs.push(() => gLoadMvtPeakTile(tpl, zFar, tx, ty));
+    }
+  }
+
+  // Emit z=12 first, then z=10 inner, so high-precision z=12 coordinates win deduplication
+  const p1Arrays = await Promise.all(nearJobs.concat(innerFarJobs));
+  const p1 = [];
+  for (let i = 0; i < p1Arrays.length; i++) {
+    const a = p1Arrays[i];
+    if (a && a.length) for (let j = 0; j < a.length; j++) p1.push(a[j]);
+  }
+  if (p1.length && typeof onBatch === 'function') onBatch(p1);
+
+  // Phase 2: z=10 outer 16 tiles (~40-80 km distant alpine horizon)
+  const p2Arrays = await Promise.all(outerFarJobs.map(fn => fn()));
+  const p2 = [];
+  for (let i = 0; i < p2Arrays.length; i++) {
+    const a = p2Arrays[i];
+    if (a && a.length) for (let j = 0; j < a.length; j++) p2.push(a[j]);
+  }
+  if (p2.length && typeof onBatch === 'function') onBatch(p2);
+  return p1.concat(p2);
+}
+
 async function gFetchHorizonOsmTargets(obsLat, obsLng, onPartial) {
-  const cosL = Math.max(0.25, Math.cos((obsLat * Math.PI) / 180));
-  // Stage 1: fast local ~24 km ring (nodes-only = 10x faster on Overpass, zero 504 timeouts!)
-  const dLat1 = 0.22, dLng1 = 0.22 / cosL;
-  const bb1 = (obsLat - dLat1).toFixed(4) + ',' + (obsLng - dLng1).toFixed(4) + ',' + (obsLat + dLat1).toFixed(4) + ',' + (obsLng + dLng1).toFixed(4);
-  const q1 = '[out:json][timeout:9];(node["natural"~"^(peak|volcano|hill|saddle)$"]["name"](' + bb1 + ');node["tourism"="viewpoint"]["name"](' + bb1 + ');node["natural"="mountain_range"]["name"](' + bb1 + '););out tags 600;';
-
-  // Stage 2: wide global ~80 km ring (named peaks & volcanoes with elevation + mountain ranges)
-  const dLat2 = 0.72, dLng2 = 0.72 / cosL;
-  const bb2 = (obsLat - dLat2).toFixed(4) + ',' + (obsLng - dLng2).toFixed(4) + ',' + (obsLat + dLat2).toFixed(4) + ',' + (obsLng + dLng2).toFixed(4);
-  const q2 = '[out:json][timeout:11];(node["natural"~"^(peak|volcano)$"]["name"]["ele"](' + bb2 + ');node["natural"="mountain_range"]["name"](' + bb2 + '););out tags 900;';
-
   const acc = [];
+  const seen = new Set();
   const emitBatch = (items) => {
     if (!Array.isArray(items) || !items.length) return;
-    for (let i = 0; i < items.length; i++) acc.push(items[i]);
-    if (typeof onPartial === 'function') onPartial(acc.slice());
+    let added = 0;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it || !it.name || !Number.isFinite(it.lat) || !Number.isFinite(it.lng)) continue;
+      const k = String(it.name).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '') +
+        '|' + Math.round(it.lat * 250) + '|' + Math.round(it.lng * 250);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      acc.push(it);
+      added++;
+    }
+    if (added && typeof onPartial === 'function') onPartial(acc.slice());
   };
 
-  // Race all 4 global peak sources IN PARALLEL so peaks appear in <1s worldwide even if Overpass lags!
+  // Primary global sources: OpenFreeMap global vector tiles (22-78ms, zero rate limits, full OSM peaks) + Wikidata SPARQL
   await Promise.allSettled([
-    gQueryOverpassHoriz(q1, 8500).then(j => emitBatch(gParseOverpassHorizElements(j))).catch(() => {}),
-    gQueryOverpassHoriz(q2, 10500).then(j => emitBatch(gParseOverpassHorizElements(j))).catch(() => {}),
-    gFetchWikidataGlobalPeaks(obsLat, obsLng).then(emitBatch).catch(() => {}),
-    gFetchWikiGeoPeaksFallback(obsLat, obsLng).then(emitBatch).catch(() => {})
+    gFetchOpenFreeMapPeaks(obsLat, obsLng, emitBatch).catch(() => {}),
+    gFetchWikidataGlobalPeaks(obsLat, obsLng).then(emitBatch).catch(() => {})
   ]);
+
+  // Last-resort fallback ONLY if primary global sources yielded nothing
+  if (!acc.length) {
+    const cosL = Math.max(0.25, Math.cos((obsLat * Math.PI) / 180));
+    const dLat1 = 0.22, dLng1 = 0.22 / cosL;
+    const bb1 = (obsLat - dLat1).toFixed(4) + ',' + (obsLng - dLng1).toFixed(4) + ',' + (obsLat + dLat1).toFixed(4) + ',' + (obsLng + dLng1).toFixed(4);
+    const q1 = '[out:json][timeout:9];(node["natural"~"^(peak|volcano|hill|saddle)$"]["name"](' + bb1 + ');node["tourism"="viewpoint"]["name"](' + bb1 + ');node["natural"="mountain_range"]["name"](' + bb1 + '););out tags 600;';
+    await Promise.allSettled([
+      gFetchWikiGeoPeaksFallback(obsLat, obsLng).then(emitBatch).catch(() => {}),
+      gQueryOverpassHoriz(q1, 8500).then(j => emitBatch(gParseOverpassHorizElements(j))).catch(() => {})
+    ]);
+  }
 
   if (acc.length) gSaveHorizOsmCache(obsLat, obsLng, acc);
   return acc;
