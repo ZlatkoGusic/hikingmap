@@ -3550,34 +3550,88 @@
   }
 
   /**
-   * Casts high-resolution rays (default 720 = 0.5 deg step) across 5 atmospheric depth bands
-   * (0.15-3, 3-8, 8-16, 16-30, 30-65 km) using `sampleElevFn(lat, lng)` to build silky-smooth
-   * real mountain silhouettes plus raw unsmoothed distance-indexed LoS occlusion envelopes.
+   * Computes realistic alpine 2.5D RGB color for a visible terrain pixel given real
+   * distance (meters), 3D directional hillshade (0..1), and whether it is a ridge/skyline crest.
+   */
+  function shadeHorizonTerrainPixel(distM, shade, isSkyline, isRidge) {
+    const dKm = Math.max(0.1, Number(distM) || 0.1) / 1000;
+    const sRaw = Math.max(0.1, Math.min(1, Number(shade) || 0.5));
+    const s = Math.pow(sRaw, 1.15);
+    // Smooth logarithmic aerial-perspective haze factor (0 = immediate foreground, 1 = 80km far horizon)
+    const haze = Math.max(0, Math.min(1, Math.log(1 + dKm * 0.24) / Math.log(1 + 80 * 0.24)));
+
+    // Sculpted alpine forest & rock palette with rich sunlit/shaded face contrast fading into cool slate-blue mist
+    const nearR = 14 + s * 56;
+    const nearG = 30 + s * 76;
+    const nearB = 25 + s * 50;
+
+    const midR = 29 + s * 48;
+    const midG = 55 + s * 58;
+    const midB = 70 + s * 58;
+
+    const farR = 82 + s * 34;
+    const farG = 116 + s * 34;
+    const farB = 144 + s * 34;
+
+    let r, g, b;
+    if (haze < 0.48) {
+      const t = haze / 0.48;
+      r = nearR + (midR - nearR) * t;
+      g = nearG + (midG - nearG) * t;
+      b = nearB + (midB - nearB) * t;
+    } else {
+      const t = (haze - 0.48) / 0.52;
+      r = midR + (farR - midR) * t;
+      g = midG + (farG - midG) * t;
+      b = midB + (farB - midB) * t;
+    }
+
+    if (isSkyline) {
+      // Crisp luminous alpine skyline rim
+      const lift = 0.34 * (1 - haze * 0.25);
+      r = r + (205 - r) * lift;
+      g = g + (235 - g) * lift;
+      b = b + (242 - b) * lift;
+    } else if (isRidge) {
+      // Distinct PeakFinder-style ridge crest contour separating foreground mountain from background
+      const lift = 0.28 * (1 - haze * 0.3);
+      r = r + (182 - r) * lift;
+      g = g + (224 - g) * lift;
+      b = b + (216 - b) * lift;
+    }
+
+    return [
+      Math.max(0, Math.min(255, Math.round(r))),
+      Math.max(0, Math.min(255, Math.round(g))),
+      Math.max(0, Math.min(255, Math.round(b)))
+    ];
+  }
+
+  /**
+   * Casts high-resolution front-to-back 2.5D rays across logarithmic distance steps (0.12 -> 80 km)
+   * using `sampleElevFn(lat, lng)` to build:
+   *  - `visSpans`: exact visible terrain slices per ray with 3D hillshading & ridge-edge flags (for 60 FPS 2.5D panorama rendering),
+   *  - `cumMax`: exact unsmoothed distance-indexed LoS occlusion envelope,
+   *  - `skyline` / `skylineDist` / `bands`: continuous skyline + 5 depth band envelopes.
    */
   function computeHorizonProfile(obsLat, obsLng, obsElevM, sampleElevFn, opts = {}) {
     const numRays = Number(opts.numRays) || 720;
     const eyeHeightM = Number.isFinite(Number(opts.eyeHeightM)) ? Number(opts.eyeHeightM) : 2;
+    const maxDistM = Math.max(15000, Number(opts.maxDistM) || 80000);
+    const stepCount = Number(opts.stepCount) || 132;
     const baseElev = (Number(obsElevM) || 0) + eyeHeightM;
 
-    // 5 natural depth bands cleanly separate foreground hills, near ridges, mid massifs, and far giants
-    const sampleDists = [];
-    const sampleBands = [];
-    const bandDefs = [
-      { band: 0, start: 150, end: 3000, count: 18 },
-      { band: 1, start: 3250, end: 8000, count: 16 },
-      { band: 2, start: 8500, end: 16000, count: 16 },
-      { band: 3, start: 16800, end: 30000, count: 15 },
-      { band: 4, start: 31500, end: 65000, count: 15 }
-    ];
-    for (let b = 0; b < bandDefs.length; b++) {
-      const def = bandDefs[b];
-      for (let i = 0; i < def.count; i++) {
-        const t = def.count > 1 ? i / (def.count - 1) : 0;
-        sampleDists.push(Math.round(def.start + t * (def.end - def.start)));
-        sampleBands.push(def.band);
-      }
+    // Smooth logarithmic spacing: ~10-50m resolution up close (for z=12 near hills) stretching smoothly to 80km
+    const minD = 120;
+    const ratio = Math.pow(maxDistM / minD, 1 / Math.max(1, stepCount - 1));
+    const sampleDists = new Array(stepCount);
+    const sampleBands = new Uint8Array(stepCount);
+    for (let s = 0; s < stepCount; s++) {
+      const d = Math.round(minD * Math.pow(ratio, s));
+      sampleDists[s] = d;
+      sampleBands[s] = d <= 3000 ? 0 : d <= 8000 ? 1 : d <= 16000 ? 2 : d <= 30000 ? 3 : 4;
     }
-    const stepCount = sampleDists.length;
+
     const rawBands = [
       new Float32Array(numRays),
       new Float32Array(numRays),
@@ -3587,21 +3641,33 @@
     ];
     const skyline = new Float32Array(numRays);
     const skylineDist = new Float32Array(numRays);
-    // Cumulative max elevation angle along each ray (unsmoothed raw DEM for strict LoS occlusion)
     const cumMax = new Float32Array(numRays * stepCount);
+
+    // Compact per-ray visible 2.5D terrain spans for instant PeakFinder-style shaded panorama rendering
+    const rayOffsets = new Int32Array(numRays + 1);
+    const spanLo = [];
+    const spanHi = [];
+    const spanDist = [];
+    const spanShade = [];
+    const spanFlags = [];
 
     const cosLat = Math.max(0.05, Math.cos((obsLat * Math.PI) / 180));
     const degPerM_Lat = 1 / 111320;
     const degPerM_Lng = 1 / (111320 * cosLat);
+    // Crisp NW/W alpine directional sunlight vector (normalized)
+    const sunX = -0.62, sunY = 0.45, sunZ = 0.64;
 
     for (let r = 0; r < numRays; r++) {
+      rayOffsets[r] = spanLo.length;
       const azDeg = (r * 360) / numRays;
       const azRad = (azDeg * Math.PI) / 180;
       const sinA = Math.sin(azRad);
       const cosA = Math.cos(azRad);
       let b0 = -25, b1 = -25, b2 = -25, b3 = -25, b4 = -25;
-      let runMax = -30;
+      let runMax = -45;
       let skyD = 4000;
+      let prevVisDist = 0;
+      let firstValid = false;
       const baseOff = r * stepCount;
 
       for (let s = 0; s < stepCount; s++) {
@@ -3611,18 +3677,46 @@
         const el = typeof sampleElevFn === 'function' ? sampleElevFn(lat, lng) : null;
         if (el != null && Number.isFinite(el)) {
           const ang = calcHorizonElevationAngle(baseElev, el, d);
-          if (ang > runMax) {
-            runMax = ang;
-            skyD = d;
-          }
           const bIdx = sampleBands[s];
           if (bIdx === 0 && ang > b0) b0 = ang;
           else if (bIdx === 1 && ang > b1) b1 = ang;
           else if (bIdx === 2 && ang > b2) b2 = ang;
           else if (bIdx === 3 && ang > b3) b3 = ang;
           else if (bIdx === 4 && ang > b4) b4 = ang;
+
+          if (!firstValid || ang > runMax) {
+            // Compute local 3D surface normal & hillshade ONLY on genuinely visible terrain slices
+            const hStep = d < 8500 ? Math.max(30, d * 0.025) : Math.max(120, Math.min(350, d * 0.018));
+            const eEast = sampleElevFn(lat, lng + hStep * degPerM_Lng);
+            const eNorth = sampleElevFn(lat + hStep * degPerM_Lat, lng);
+            let shade = 0.56;
+            if (eEast != null && Number.isFinite(eEast) && eNorth != null && Number.isFinite(eNorth)) {
+              const dzdx = (eEast - el) / hStep;
+              const dzdy = (eNorth - el) / hStep;
+              const invLen = 1 / Math.sqrt(dzdx * dzdx + dzdy * dzdy + 1);
+              const nx = -dzdx * invLen, ny = -dzdy * invLen, nz = invLen;
+              const dot = nx * sunX + ny * sunY + nz * sunZ;
+              shade = Math.max(0.14, Math.min(1, 0.18 + Math.max(0, dot) * 0.88));
+            }
+            const loAng = firstValid ? runMax : -35;
+            const isRidge = firstValid && prevVisDist > 0 && ((d - prevVisDist) > Math.max(340, prevVisDist * 0.22));
+            spanLo.push(loAng);
+            spanHi.push(ang);
+            spanDist.push(d);
+            spanShade.push(shade);
+            spanFlags.push(isRidge ? 1 : 0);
+            runMax = ang;
+            skyD = d;
+            prevVisDist = d;
+            firstValid = true;
+          }
         }
         cumMax[baseOff + s] = runMax;
+      }
+
+      // Mark final visible slice on this ray as skyline crest
+      if (spanFlags.length > rayOffsets[r]) {
+        spanFlags[spanFlags.length - 1] |= 2;
       }
 
       rawBands[0][r] = b0;
@@ -3630,16 +3724,16 @@
       rawBands[2][r] = b2;
       rawBands[3][r] = b3;
       rawBands[4][r] = b4;
+      skyline[r] = runMax > -30 ? runMax : -25;
       skylineDist[r] = skyD;
     }
+    rayOffsets[numRays] = spanLo.length;
 
-    // Apply natural peak-preserving smoothing to rendered ridge curves
-    const bands = rawBands.map(arr => smoothHorizonBand(arr, 2));
+    const bands = rawBands.map(arr => smoothHorizonBand(arr, 1));
     let minAngle = 90, maxAngle = -90;
     for (let r = 0; r < numRays; r++) {
-      const sky = Math.max(bands[0][r], bands[1][r], bands[2][r], bands[3][r], bands[4][r]);
-      skyline[r] = sky;
-      if (sky > -20) {
+      const sky = skyline[r];
+      if (sky > -25) {
         if (sky < minAngle) minAngle = sky;
         if (sky > maxAngle) maxAngle = sky;
       }
@@ -3654,6 +3748,14 @@
       skyline,
       skylineDist,
       cumMax,
+      visSpans: {
+        rayOffsets,
+        angLo: Float32Array.from(spanLo),
+        angHi: Float32Array.from(spanHi),
+        distM: Float32Array.from(spanDist),
+        shade: Float32Array.from(spanShade),
+        flags: Uint8Array.from(spanFlags)
+      },
       obsElevM: baseElev,
       minAngle,
       maxAngle
@@ -3780,33 +3882,50 @@
           source: 'ridge'
         });
       }
-      // Worldwide fallback: if fewer than 4 mountain ranges in radius, group prominent peaks into 10km sectors
+      // Worldwide fallback: if fewer than 6 mountain ranges in radius, group prominent peaks into ~10km massif sectors
       const inRange = candidates.filter(c => {
         const d = haversineApproxM(obs.lat, obs.lng, c.lat, c.lng);
         return d >= minDistM && d <= maxDistM;
       });
-      if (inRange.length < 4) {
+      if (inRange.length < 6) {
         const sectorMap = new Map();
         for (let i = 0; i < list.length; i++) {
           const p = list[i];
-          if (!p || !p.name || p.kind !== 'peak') continue;
-          const d = haversineApproxM(obs.lat, obs.lng, Number(p.lat), Number(p.lng));
+          if (!p || !p.name || (p.kind !== 'peak' && p.kind !== 'volcano')) continue;
+          const pLat = Number(p.lat), pLng = Number(p.lng);
+          if (!Number.isFinite(pLat) || !Number.isFinite(pLng)) continue;
+          const d = haversineApproxM(obs.lat, obs.lng, pLat, pLng);
           if (d < minDistM || d > maxDistM) continue;
-          const cellKey = Math.round(Number(p.lat) * 10) + ',' + Math.round(Number(p.lng) * 10);
-          const el = Number(p.ele) || 0;
+          let el = p.ele != null && Number.isFinite(Number(p.ele)) ? Number(p.ele) : null;
+          if (el == null && sampleElevFn) {
+            const sEl = sampleElevFn(pLat, pLng);
+            if (sEl != null && Number.isFinite(sEl)) el = Math.round(sEl);
+          }
+          if (el == null) continue;
+          const eyeElev = profile && Number.isFinite(profile.obsElevM) ? profile.obsElevM : (obsElev + 2);
+          const az = calcBearing(obs.lat, obs.lng, pLat, pLng);
+          const demAt = sampleElevFn ? sampleElevFn(pLat, pLng) : null;
+          const losEl = (demAt != null && Number.isFinite(demAt)) ? Math.min(el, demAt + 25) : el;
+          const vis = checkHorizonVisibility(profile, az, d, calcHorizonElevationAngle(eyeElev, losEl, d));
+          const cellKey = Math.round(pLat * 14) + ',' + Math.round(pLng * 14);
           const prev = sectorMap.get(cellKey);
-          if (!prev || el > prev.ele) {
-            sectorMap.set(cellKey, { name: p.name, peakName: p.name, lat: Number(p.lat), lng: Number(p.lng), ele: p.ele, kind: 'mountain', source: 'cluster' });
+          const better = !prev || (vis && !prev._vis) || (vis === prev._vis && el > prev.ele);
+          if (better) {
+            sectorMap.set(cellKey, {
+              name: p.name, peakName: p.name, lat: pLat, lng: pLng,
+              ele: el, kind: 'mountain', source: 'cluster',
+              famous: !!p.famous, prominence: Number(p.prominence) || 0, _vis: vis
+            });
           }
         }
-        sectorMap.forEach(v => candidates.push(v));
+        sectorMap.forEach(v => { delete v._vis; candidates.push(v); });
       }
     } else {
-      // Peaks mode ('Vrhovi'): OSM peaks/hills/viewpoints/saddles + markers + curated summits
+      // Peaks mode ('Vrhovi'): global OSM peaks/volcanoes/hills/viewpoints/saddles + markers + offline regional supplement
       for (let i = 0; i < list.length; i++) {
         const t = list[i];
         if (!t || !t.name) continue;
-        if (t.kind !== 'peak' && t.kind !== 'hill' && t.kind !== 'viewpoint' && t.kind !== 'saddle' && t.kind !== 'marker') continue;
+        if (t.kind !== 'peak' && t.kind !== 'volcano' && t.kind !== 'hill' && t.kind !== 'viewpoint' && t.kind !== 'saddle' && t.kind !== 'marker') continue;
         candidates.push({
           name: t.name,
           mountain: t.mountain || '',
@@ -3815,7 +3934,9 @@
           ele: t.ele != null && Number.isFinite(Number(t.ele)) ? Number(t.ele) : null,
           kind: 'peak',
           subKind: t.subKind || (t.kind === 'marker' ? 'peak' : t.kind),
-          source: t.source || 'osm'
+          source: t.source || 'osm',
+          famous: !!t.famous,
+          prominence: Number(t.prominence) || 0
         });
       }
       for (let i = 0; i < BALKAN_PEAKS.length; i++) {
@@ -3892,24 +4013,34 @@
       let visible = checkHorizonVisibility(profile, azDeg, distM, losAngleDeg);
       const depthBand = depthBandFor(distM);
 
-      // Anchor visible summit diamond directly onto its own drawn DEM ridge layer.
-      // Reject any peak whose own band is covered by a closer layer (prevents buried/under-relief markers)
-      // or whose own angle is deeply below a taller ridge within the same band (prevents floating markers).
-      let anchorAngleDeg = elevAngleDeg;
-      if (profile && profile.bands) {
-        const bandAng = sampleHorizonRidgeAngle(profile, depthBand, azDeg);
-        let frontMax = -25;
-        for (let fb = 0; fb < depthBand; fb++) {
-          const fa = sampleHorizonRidgeAngle(profile, fb, azDeg);
-          if (fa != null && fa > frontMax) frontMax = fa;
+      // Anchor visible summit diamond directly onto the continuous 2.5D terrain surface at its exact optical angle
+      let anchorAngleDeg = losAngleDeg;
+      if (profile && profile.skyline && profile.cumMax) {
+        const skyAng = sampleHorizonRidgeAngle(profile, -1, azDeg);
+        // Find foreground blocking angle strictly up to 0.96*distM
+        const numRays = profile.numRays || 720;
+        const normAz = ((azDeg % 360) + 360) % 360;
+        const rf = (normAz * numRays) / 360;
+        const r0 = Math.floor(rf) % numRays;
+        const r1 = (r0 + 1) % numRays;
+        const frac = rf - Math.floor(rf);
+        const dCheck = distM * 0.96;
+        let sIdx = -1;
+        for (let s = 0; s < profile.stepCount; s++) {
+          if (profile.sampleDists[s] <= dCheck) sIdx = s;
+          else break;
         }
-        if (bandAng == null || bandAng < frontMax - 0.12) {
+        let frontBlocking = -30;
+        if (sIdx >= 0) {
+          const b0 = profile.cumMax[r0 * profile.stepCount + sIdx];
+          const b1 = profile.cumMax[r1 * profile.stepCount + sIdx];
+          frontBlocking = (b0 > -35 && b1 > -35) ? (b0 + (b1 - b0) * frac) : Math.max(b0, b1);
+        }
+        if (losAngleDeg < frontBlocking - 0.04) {
           visible = false;
-        } else if (bandAng - losAngleDeg > 1.25) {
-          // Swallowed visually behind a taller ridge in the same distance band
-          visible = false;
-        } else {
-          anchorAngleDeg = Math.max(bandAng, frontMax);
+        } else if (skyAng != null) {
+          // Clamp cleanly onto rendered terrain surface (never floating into the sky above skyline, never buried under foreground)
+          anchorAngleDeg = Math.min(skyAng, Math.max(losAngleDeg, frontBlocking));
         }
       }
 
@@ -3920,8 +4051,6 @@
           const mr = mountainRefs[k];
           if (normKey(mr.name) === key) continue;
           const md = haversineApproxM(c.lat, c.lng, mr.lat, mr.lng);
-          // Only attach large massifs (ele >= 1450m or OSM mountain_range) up to 6.5km;
-          // local mountains/hills (<1450m like Smetovi/Lisac) only within 2.5km of their own ridge.
           const isBigMassif = mr.kind === 'mountain_range' || (Number(mr.ele) || 0) >= 1450;
           const maxR = isBigMassif ? 6500 : 2500;
           if (md < maxR && md < bestMD) {
@@ -3936,8 +4065,9 @@
       const subKind = mode === 'mountains'
         ? (c.source === 'ridge' ? 'ridge' : 'mountain')
         : (c.subKind || 'peak');
-      const kindBonus = subKind === 'peak' || subKind === 'mountain' ? 140 : (subKind === 'viewpoint' ? 90 : (subKind === 'hill' ? 40 : 0));
-      const prominenceScore = (eleM * 0.75 + Math.max(0, eleM - obsElev) * 0.55) / (1 + distKm / 26) + kindBonus + (visible ? 1200 : 0);
+      const kindBonus = subKind === 'volcano' ? 180 : (subKind === 'peak' || subKind === 'mountain' ? 140 : (subKind === 'viewpoint' ? 90 : (subKind === 'hill' ? 40 : 0)));
+      const globalBonus = (c.famous ? 240 : 0) + Math.min(350, (Number(c.prominence) || 0) * 0.35);
+      const prominenceScore = (eleM * 0.72 + Math.max(0, eleM - obsElev) * 0.58) / (1 + distKm / 30) + kindBonus + globalBonus + (visible ? 1200 : 0);
       out.push({
         name: c.name,
         peakName: c.peakName || '',
@@ -3965,46 +4095,40 @@
   }
 
   /**
-   * Computes natural, distortion-free vertical pitch bounds [pMin, pMax] proportional
-   * to the horizontal FOV so mountain silhouettes always match real eye proportions.
+   * Computes STRICT 1:1 human-eye optical vertical pitch bounds [pMin, pMax] where
+   * vertical degrees per pixel === horizontal degrees per pixel (zero vertical stretching!),
+   * matching real eye & camera proportions anywhere on Earth.
    */
-  function calcHorizonPitchRange(profile, viewAzDeg, fovDeg, width, height) {
+  function calcHorizonPitchRange(profile, viewAzDeg, fovDeg, width, height, pitchOffDeg = 0) {
     const W = Math.max(120, Number(width) || 360);
     const H = Math.max(100, Number(height) || 220);
     const fov = Math.max(35, Number(fovDeg) || 56);
     const topPad = 30, botPad = 14;
     const plotH = Math.max(40, H - topPad - botPad);
 
-    // Match vertical scale proportionally to horizontal scale (slight 1.15x natural alpine readability)
-    const pxPerDegX = W / fov;
-    const pxPerDegY = pxPerDegX * 1.15;
-    let pSpan = Math.max(14, Math.min(34, plotH / pxPerDegY));
+    // STRICT 1:1 optical human-eye proportion (pxPerDegY === pxPerDegX — zero distortion!)
+    const pxPerDeg = W / fov;
+    const pSpan = plotH / pxPerDeg;
 
-    // Find max skyline angle inside current FOV (plus slight global damping to prevent jumping while panning)
-    let localMax = 6;
-    let localMin = -2;
+    let localMax = 5;
     if (profile && profile.skyline && profile.skyline.length) {
       const half = fov / 2;
-      let mx = -30, mn = 30;
+      let mx = -30;
       for (let d = -half; d <= half; d += 2) {
         const a = sampleHorizonRidgeAngle(profile, -1, viewAzDeg + d);
-        if (a != null) {
-          if (a > mx) mx = a;
-          if (a < mn) mn = a;
-        }
+        if (a != null && a > mx) mx = a;
       }
-      if (mx > -20) localMax = mx;
-      if (mn < 25) localMin = mn;
+      if (mx > -25) localMax = mx;
     }
     const globalMax = profile && Number.isFinite(profile.maxAngle) ? profile.maxAngle : localMax;
-    const refMax = Math.max(localMax, Math.min(globalMax, localMax + 4));
-    if (refMax - localMin + 8 > pSpan) pSpan = Math.min(38, refMax - localMin + 8);
+    const refMax = Math.max(localMax, Math.min(globalMax, localMax + 3.5));
 
-    // Reserve upper ~42% of plot height as clean sky above the highest ridge for labels
-    const skyHeadroom = Math.max(6.5, pSpan * 0.42);
-    const pMax = Math.max(9, refMax + skyHeadroom);
+    // Place highest local peak cleanly below ~42% sky headroom (natural eye framing + label room)
+    const skyHeadroom = pSpan * 0.44;
+    const clampedOff = Math.max(-18, Math.min(24, Number(pitchOffDeg) || 0));
+    const pMax = refMax + skyHeadroom + clampedOff;
     const pMin = pMax - pSpan;
-    return { pMin, pMax, pSpan };
+    return { pMin, pMax, pSpan, pxPerDeg };
   }
 
   /**
@@ -4043,7 +4167,7 @@
     }
 
     const raw = Math.max(maxVisTargetM * 1.12, skyReachM * 1.05);
-    return Math.round(Math.max(3500, Math.min(65000, raw || 12000)));
+    return Math.round(Math.max(3500, Math.min(80000, raw || 12000)));
   }
 
   /**
@@ -4128,6 +4252,11 @@
             collides = true;
             break;
           }
+          // Keep label pill cleanly clear of already-placed summit diamonds (zero pill-over-diamond overlap)
+          if (Math.abs(p.x - lx) < (halfW + 8) && Math.abs(p.y - candY) < 14) {
+            collides = true;
+            break;
+          }
         }
         if (!collides) {
           chosenY = candY;
@@ -4164,6 +4293,7 @@
       mountain: 'Planina',
       ridge: 'Greben',
       peak: 'Vrh',
+      volcano: 'Vulkan',
       hill: 'Brdo',
       viewpoint: 'Vidikovac',
       saddle: 'Prevoj'
@@ -4260,6 +4390,7 @@
     decodeTerrariumElev,
     latLngToTilePx,
     calcHorizonElevationAngle,
+    shadeHorizonTerrainPixel,
     computeHorizonProfile,
     sampleHorizonRidgeAngle,
     checkHorizonVisibility,

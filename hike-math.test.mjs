@@ -1991,8 +1991,68 @@ test('Horizon full-info helpers: BALKAN_PEAKS, subKind labels, extraDots for den
   assert.ok(vl.allVisible.every(x => x.visible));
 });
 
+test('1:1 2.5D Terrain Relief & Global DB: visSpans ridge/skyline flags, aerial-perspective hillshading, strict 1:1 pitch scale, and worldwide Alpine/Volcano projection', () => {
+  // 1) shadeHorizonTerrainPixel: near forest green -> far hazy blue, sunlit > shaded, ridge/skyline lift
+  const nearDark = HikeMath.shadeHorizonTerrainPixel(1200, 0.2, false, false);
+  const nearLit = HikeMath.shadeHorizonTerrainPixel(1200, 0.9, false, false);
+  const farHaze = HikeMath.shadeHorizonTerrainPixel(65000, 0.5, false, false);
+  const farSky = HikeMath.shadeHorizonTerrainPixel(65000, 0.5, true, false);
+  const nearRidge = HikeMath.shadeHorizonTerrainPixel(3000, 0.5, false, true);
+  assert.ok(nearLit[1] > nearDark[1] + 25, 'sunlit foreground must be clearly brighter than shaded slope');
+  assert.ok(farHaze[2] > farHaze[0] + 30 && farHaze[2] > nearLit[2], 'distant mountains must fade into cool aerial-perspective blue');
+  assert.ok(farSky[0] > farHaze[0] && farSky[1] > farHaze[1] && farSky[2] > farHaze[2], 'skyline rim must lift luminance');
+  assert.ok(nearRidge[1] > nearDark[1], 'ridge contour must highlight foreground ridge crest');
 
+  // 2) computeHorizonProfile visSpans with 2 overlapping synthetic ridges due North:
+  //    Ridge A at 3 km (1100m), taller Ridge B at 18 km (3600m) -> must emit isRidge (bit 1) + isSkyline (bit 2)
+  const obsLat = 45.9237, obsLng = 6.8694, obsEle = 1035; // Chamonix
+  const twoRidgeDem = (lat, lng) => {
+    const dLatM = (lat - obsLat) * 111320;
+    const dLngM = (lng - obsLng) * 111320 * Math.cos(obsLat * Math.PI / 180);
+    const slopeTilt = Math.max(-120, Math.min(120, dLngM * 0.04));
+    if (dLatM > 2600 && dLatM < 3400) return 1350 + slopeTilt;
+    if (dLatM > 16500 && dLatM < 19500) return 4600 + slopeTilt;
+    return obsEle;
+  };
+  const prof = HikeMath.computeHorizonProfile(obsLat, obsLng, obsEle, twoRidgeDem, { numRays: 180, eyeHeightM: 2, maxDistM: 80000 });
+  assert.ok(prof.visSpans && prof.visSpans.rayOffsets.length === 181);
+  const r0Start = prof.visSpans.rayOffsets[0];
+  const r0End = prof.visSpans.rayOffsets[1];
+  assert.ok(r0End - r0Start >= 2, `expected multiple visible 2.5D spans on ray 0, got ${r0End - r0Start}`);
+  let hasRidgeFlag = false, hasSkyFlag = false;
+  for (let i = r0Start; i < r0End; i++) {
+    if (prof.visSpans.flags[i] & 1) hasRidgeFlag = true;
+    if (prof.visSpans.flags[i] & 2) hasSkyFlag = true;
+    assert.ok(prof.visSpans.shade[i] >= 0.14 && prof.visSpans.shade[i] <= 1.0);
+  }
+  assert.equal(hasRidgeFlag, true, 'far ridge emerging behind near ridge must carry PeakFinder ridge flag (bit 1)');
+  assert.equal(hasSkyFlag, true, 'top slice on ray must carry skyline flag (bit 2)');
 
+  // 3) Strict 1:1 human-eye optical scale in calcHorizonPitchRange (pxPerDegY === pxPerDegX, zero stretching)
+  const W = 360, H = 220, fov = 56;
+  const plotH = H - 30 - 14;
+  const expectedPxPerDeg = W / fov;
+  const expectedPSpan = plotH / expectedPxPerDeg;
+  const pr0 = HikeMath.calcHorizonPitchRange(prof, 0, fov, W, H, 0);
+  assert.ok(Math.abs(pr0.pxPerDeg - expectedPxPerDeg) < 1e-6);
+  assert.ok(Math.abs(pr0.pSpan - expectedPSpan) < 1e-6, `expected exact 1:1 pSpan ${expectedPSpan}, got ${pr0.pSpan}`);
+  const prUp = HikeMath.calcHorizonPitchRange(prof, 0, fov, W, H, 8);
+  assert.ok(Math.abs((prUp.pMax - pr0.pMax) - 8) < 1e-6 && Math.abs(prUp.pSpan - pr0.pSpan) < 1e-6, 'vertical pitch offset must pan cleanly without altering 1:1 scale');
 
-
-
+  // 4) Global non-Balkan projection (Chamonix, France -> Mont Blanc + Aiguille du Midi + Volcano type)
+  const alpsObs = { lat: 45.9237, lng: 6.8694, ele: 1035 };
+  const globalRaw = [
+    { name: 'Mont Blanc', lat: 45.8326, lng: 6.8652, ele: 4808, kind: 'peak', subKind: 'peak', famous: true, prominence: 4695, source: 'osm' },
+    { name: 'Aiguille du Midi', lat: 45.8790, lng: 6.8875, ele: 3842, kind: 'peak', subKind: 'peak', famous: true, prominence: 310, source: 'osm' },
+    { name: 'Col du Midi', lat: 45.8700, lng: 6.8840, ele: 3532, kind: 'saddle', subKind: 'saddle', source: 'osm' },
+    { name: 'Puy de Dôme', lat: 45.9720, lng: 6.9500, ele: 1465, kind: 'volcano', subKind: 'volcano', famous: true, source: 'osm' }
+  ];
+  const alpsPeaks = HikeMath.projectHorizonTargets(alpsObs, globalRaw, null, { mode: 'peaks', maxDistKm: 80 });
+  assert.equal(alpsPeaks[0].name, 'Mont Blanc', 'famous high-prominence Mont Blanc must rank #1 globally');
+  assert.ok(alpsPeaks.every(p => p.name !== 'Vlašić' && p.name !== 'Lisac'), 'Balkan peaks must not appear in French Alps');
+  const volc = alpsPeaks.find(p => p.name === 'Puy de Dôme');
+  assert.equal(HikeMath.formatHorizonTargetDetails(volc, alpsObs).typeLabel, 'Vulkan');
+  // Automatic global massif clustering when no explicit mountain_range tags exist
+  const alpsMtns = HikeMath.projectHorizonTargets(alpsObs, globalRaw, null, { mode: 'mountains', maxDistKm: 80 });
+  assert.ok(alpsMtns.some(m => m.name === 'Mont Blanc'), 'global massif clustering must surface Mont Blanc in Planine mode');
+});
