@@ -2324,7 +2324,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     <div id="gOffFrameProg"></div>
     <div class="ofdRow">
       <button class="ohBtn" style="flex:1" id="ofdGoBtn" onclick="offGo()">⬇ Preuzmi uokvireno</button>
-      <button class="ohBtn sec" onclick="cancel=true;idxCancel=true">Prekini</button>
+      <button class="ohBtn sec" onclick="offCloseFrame(true)">← Mape</button>
       <button class="ohBtn red" onclick="offClearAsk()">Obriši Topo</button>
     </div>
   </div>
@@ -2394,8 +2394,13 @@ const LAY = { topo: { url: 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png', max
 const Cached = L.TileLayer.extend({
   createTile(c, done) {
     const img = document.createElement('img'); img.alt = '';
+    const url = this.getTileUrl(c);
     img.onload = () => { if (img._u) URL.revokeObjectURL(img._u); done(null, img); }; img.onerror = e => done(e, img);
-    dbGet('tiles', this.options.id + '/' + c.z + '/' + c.x + '/' + c.y).then(b => { if (b) img.src = img._u = URL.createObjectURL(b); else img.src = this.getTileUrl(c); });
+    dbGet('tiles', this.options.id + '/' + c.z + '/' + c.x + '/' + c.y).then(b => {
+      if (!this._map) { done(null, img); return; }
+      if (b) img.src = img._u = URL.createObjectURL(b);
+      else img.src = url;
+    });
     return img;
   } });
 const topo = new Cached(LAY.topo.url.replace('a.', '{s}.'), { id: 'topo', maxZoom: 19, maxNativeZoom: 17, subdomains: 'abc', attribution: LAY.topo.att });
@@ -2403,6 +2408,46 @@ const street = new Cached(LAY.street.url, { id: 'street', maxZoom: 19, attributi
 const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' });
 /* ---------- Zero-dependency Canvas 2D Offline Vector Map Layer (OpenFreeMap MVT) ---------- */
 const gVecDecodedCache = new Map();
+const gMvtSuffixUrlMap = new Map();
+let gMvtIdxReady = false, gMvtIdxPromise = null;
+function gMvtUrlSuffix(u) {
+  const m = String(u || '').match(/\/(\d+\/\d+\/\d+\.pbf)(?:\?|$)/);
+  return m ? ('/' + m[1]) : '';
+}
+async function gMvtEnsureIndex(cache) {
+  if (gMvtIdxReady || !cache) return;
+  if (!gMvtIdxPromise) {
+    gMvtIdxPromise = cache.keys().then(keys => {
+      for (let i = 0; i < keys.length; i++) {
+        const u = keys[i].url;
+        const sfx = gMvtUrlSuffix(u);
+        if (sfx) gMvtSuffixUrlMap.set(sfx, u);
+      }
+      gMvtIdxReady = true;
+    }).catch(() => { gMvtIdxReady = true; }).finally(() => { gMvtIdxPromise = null; });
+  }
+  await gMvtIdxPromise;
+}
+function gMvtTrackPut(url) {
+  const sfx = gMvtUrlSuffix(url);
+  if (sfx) gMvtSuffixUrlMap.set(sfx, url);
+}
+function gMvtTrackDelete(url) {
+  const sfx = gMvtUrlSuffix(url);
+  if (sfx && gMvtSuffixUrlMap.get(sfx) === url) gMvtSuffixUrlMap.delete(sfx);
+}
+async function gMvtMatchCached(cache, url, z, x, y) {
+  if (!cache) return null;
+  const hit = await cache.match(url);
+  if (hit && hit.ok) return hit;
+  await gMvtEnsureIndex(cache);
+  const altUrl = gMvtSuffixUrlMap.get('/' + z + '/' + x + '/' + y + '.pbf');
+  if (altUrl && altUrl !== url) {
+    const altHit = await cache.match(altUrl);
+    if (altHit && altHit.ok) return altHit;
+  }
+  return null;
+}
 function gVecDrawTileCanvas(cvs, layers, scale, offX, offY, dispZ) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const S = 256;
@@ -2683,7 +2728,7 @@ function gVecDrawTileCanvas(cvs, layers, scale, offX, offY, dispZ) {
   }
 }
 
-async function gVecFetchDecodedTile(z, x, y, cacheOnly = false) {
+async function gVecFetchDecodedTile(z, x, y, cacheOnly = false, timeoutMs = 7500) {
   const key = z + '/' + x + '/' + y;
   if (gVecDecodedCache.has(key)) return gVecDecodedCache.get(key);
   const tpl = await gGetOpenFreeMapTileTemplate();
@@ -2692,29 +2737,18 @@ async function gVecFetchDecodedTile(z, x, y, cacheOnly = false) {
   try {
     if ('caches' in window) {
       cache = await caches.open(G_MVT_CACHE_NAME);
-      const hit = await cache.match(url);
-      if (hit && hit.ok) buf = await hit.arrayBuffer();
-      // Also match any previously downloaded snapshot version for the same z/x/y path offline!
-      if (!buf) {
-        const suffix = '/' + z + '/' + x + '/' + y + '.pbf';
-        const keys = await cache.keys();
-        for (let i = keys.length - 1; i >= 0; i--) {
-          if (keys[i].url.endsWith(suffix)) {
-            const altHit = await cache.match(keys[i]);
-            if (altHit && altHit.ok) { buf = await altHit.arrayBuffer(); break; }
-          }
-        }
-      }
+      const hit = await gMvtMatchCached(cache, url, z, x, y);
+      if (hit) buf = await hit.arrayBuffer();
     }
   } catch (e) {}
   if (!buf && !cacheOnly && navigator.onLine !== false) {
     try {
       const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 7500);
+      const tid = setTimeout(() => ctrl.abort(), timeoutMs);
       const r = await fetch(url, { mode: 'cors', signal: ctrl.signal });
       clearTimeout(tid);
       if (r.ok) {
-        if (cache) cache.put(url, r.clone()).catch(() => {});
+        if (cache) cache.put(url, r.clone()).then(() => gMvtTrackPut(url)).catch(() => {});
         buf = await r.arrayBuffer();
       }
     } catch (e) {}
@@ -2739,7 +2773,16 @@ const OfflineVecLayer = L.GridLayer.extend({
         // Max native vector zoom is 14 online; offline overzooms crisply from cached z=12/11/10!
         const tryZ = Math.min(z, 14);
         let srcZ = tryZ, srcX = coords.x >> (z - tryZ), srcY = coords.y >> (z - tryZ);
-        let decoded = await gVecFetchDecodedTile(srcZ, srcX, srcY, false);
+        // On deep zoom (>12), check if an offline z=12/11/10 ancestor exists so weak mountain signal falls back quickly
+        let hasOfflineAnc = false;
+        if (tryZ > 12 && gMvtIdxReady) {
+          for (let az = 12; az >= 10; az--) {
+            if (gMvtSuffixUrlMap.has('/' + az + '/' + (coords.x >> (z - az)) + '/' + (coords.y >> (z - az)) + '.pbf')) {
+              hasOfflineAnc = true; break;
+            }
+          }
+        }
+        let decoded = await gVecFetchDecodedTile(srcZ, srcX, srcY, false, hasOfflineAnc ? 2400 : 7500);
         // Walk up cached ancestor tiles if zoomed deeper than downloaded country zoom (e.g. z=15 over z=12)
         if (!decoded && tryZ > 10) {
           for (let az = Math.min(tryZ - 1, 12); az >= 10; az--) {
@@ -4312,6 +4355,7 @@ const G_OFF_COUNTRIES_KEY = 'hike_off_countries_v1';
 let offB, offZ, cancel = false, offLayerIdx = 0, offMaxZ = 15, offSaveNames = true;
 let gOffHubOn = false, gOffFrameOn = false, gOffCont = null, gOffQuery = '';
 let gOffLatestVer = '', gOffLatestDateTxt = '', gOffActiveDl = null, gOffDlCancel = false;
+let gOffFramePrevLayIdx = -1, gOffFrameBusy = false, gOffFrameDidDl = false;
 
 function t2x(lng, z) { return Math.floor((lng + 180) / 360 * 2 ** z); }
 function t2y(lat, z) { const r = rad(lat); return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); }
@@ -4424,8 +4468,8 @@ function offRenderCountryCard(c, saved, isRec) {
   let progHtml = '';
   if (isActive) {
     const pct = gOffActiveDl.total ? Math.round((gOffActiveDl.done / gOffActiveDl.total) * 100) : 0;
-    progHtml = '<div class="ohProg"><div class="ohMeta">' + esc(gOffActiveDl.msg) + ' (' + pct + '%)</div>' +
-      '<div class="ohBar"><i style="width:' + pct + '%"></i></div></div>';
+    progHtml = '<div class="ohProg"><div class="ohMeta" id="ohDlMsg">' + esc(gOffActiveDl.msg) + ' (' + pct + '%)</div>' +
+      '<div class="ohBar"><i id="ohDlFill" style="width:' + pct + '%"></i></div></div>';
   }
 
   let actsHtml = '';
@@ -4567,7 +4611,16 @@ async function offDownloadCountry(id, forceUpdate = false) {
     if (now - lastPaint > 180 || gOffActiveDl.done >= total) {
       lastPaint = now;
       gOffActiveDl.msg = msg + ' ' + gOffActiveDl.done + '/' + total;
-      if (gOffHubOn) offHubRender();
+      if (gOffHubOn) {
+        const pct = total ? Math.round((gOffActiveDl.done / total) * 100) : 0;
+        const msgEl = $('ohDlMsg'), fillEl = $('ohDlFill');
+        if (msgEl && fillEl) {
+          msgEl.textContent = gOffActiveDl.msg + ' (' + pct + '%)';
+          fillEl.style.width = pct + '%';
+        } else {
+          offHubRender();
+        }
+      }
     }
   };
 
@@ -4584,7 +4637,7 @@ async function offDownloadCountry(id, forceUpdate = false) {
           const tid = setTimeout(() => ctrl.abort(), 8000);
           const r = await fetch(u, { mode: 'cors', signal: ctrl.signal });
           clearTimeout(tid);
-          if (r.ok && mvtCache) await mvtCache.put(u, r.clone());
+          if (r.ok && mvtCache) { await mvtCache.put(u, r.clone()); gMvtTrackPut(u); }
           else if (r.status !== 204 && r.status !== 404) gOffActiveDl.fail++;
         }
       } catch (e) { gOffActiveDl.fail++; }
@@ -4673,7 +4726,7 @@ async function offDeleteCountryYes(id) {
           const rest = u.slice(idx + 8);
           const slash = rest.indexOf('/');
           const sfx = slash >= 0 ? rest.slice(slash) : '';
-          if (delSet.has(sfx)) await mvtCache.delete(keys[i]);
+          if (delSet.has(sfx)) { await mvtCache.delete(keys[i]); gMvtTrackDelete(u); }
         }
       }
     } catch (e) {}
@@ -4729,7 +4782,19 @@ function offFrameSync() {
 function offStartFrame() {
   if (gOffHubOn) { gOffHubOn = false; $('gOffHub').classList.remove('on'); }
   gOffFrameOn = true;
+  gOffFrameDidDl = false;
   locLock = false;
+  // Auto-show OpenTopoMap while framing if currently on Vector or Satellite so contours are clearly visible
+  gOffFramePrevLayIdx = gLayIdx;
+  if (gLayers[gLayIdx] && gLayers[gLayIdx].layer !== topo && gLayers[gLayIdx].layer !== street) {
+    const tIdx = gLayers.findIndex(x => x.layer === topo);
+    if (tIdx >= 0 && tIdx !== gLayIdx) {
+      map.removeLayer(gLayers[gLayIdx].layer);
+      gLayIdx = tIdx;
+      map.addLayer(gLayers[gLayIdx].layer);
+      if (trailsOn) trails.bringToFront();
+    }
+  }
   document.body.classList.add('off-ui-on');
   $('gOffFrame').classList.add('on');
   map.on('move', offFrameSync);
@@ -4740,10 +4805,20 @@ function offStartFrame() {
 }
 
 function offCloseFrame(reopenHub = false) {
+  if (gOffFrameBusy) { cancel = true; idxCancel = true; }
   gOffFrameOn = false;
   $('gOffFrame').classList.remove('on');
   map.off('move', offFrameSync);
   map.off('zoom', offFrameSync);
+  if (!gOffFrameDidDl && gOffFramePrevLayIdx >= 0 && gOffFramePrevLayIdx < gLayers.length && gOffFramePrevLayIdx !== gLayIdx) {
+    map.removeLayer(gLayers[gLayIdx].layer);
+    gLayIdx = gOffFramePrevLayIdx;
+    map.addLayer(gLayers[gLayIdx].layer);
+    if (trailsOn) trails.bringToFront();
+  } else if (gOffFrameDidDl) {
+    try { localStorage.setItem('hike_lay_idx', String(gLayIdx)); } catch (e) {}
+  }
+  gOffFramePrevLayIdx = -1;
   if (reopenHub) offOpen();
   else { document.body.classList.remove('off-ui-on'); gUpdateCross(); gTickHud(); }
 }
@@ -4774,6 +4849,11 @@ function offEst() {
   }
 }
 async function offGo() {
+  if (gOffFrameBusy) {
+    cancel = true;
+    idxCancel = true;
+    return;
+  }
   offFrameSync();
   const J = offJobs();
   const prog = $('gOffFrameProg');
@@ -4782,15 +4862,24 @@ async function offGo() {
     if (typeof gBeep === 'function') gBeep(false);
     return;
   }
+  gOffFrameBusy = true;
+  const goBtn = $('ofdGoBtn');
+  if (goBtn) goBtn.textContent = '⏹ Prekini';
   cancel = false; let done = 0, fail = 0; if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   if (prog) prog.textContent = 'Pokrećem preuzimanje (' + J.length + ' pločica)…';
   const total = J.length;
-  const worker = async () => { while (J.length && !cancel) { const j = J.pop(), key = j.id + '/' + j.z + '/' + j.x + '/' + j.y;
-    if (!(await dbGet('tiles', key))) { try { const r = await fetch(L.Util.template(LAY[j.id].url, j)); if (!r.ok) throw 0; await dbSet('tiles', key, await r.blob()); await new Promise(r => setTimeout(r, 60)); } catch (e) { fail++; } }
-    if (++done % 8 === 0 && prog) prog.textContent = 'Preuzeto ' + done + '/' + total + ' (' + Math.round((done / total) * 100) + '%)' + (fail ? ' · greške: ' + fail : ''); } };
-  await Promise.all([worker(), worker(), worker()]);
-  if (offSaveNames && !cancel) { const ri = await indexBounds(offB, (d, t) => { if (prog) prog.textContent = 'Spremam imena: polje ' + d + '/' + t; }); if (ri === null && prog) prog.textContent = 'Imena se već spremaju u pozadini.'; }
-  if (prog) prog.innerHTML = cancel ? 'Prekinuto.' : '<b>✓ Gotovo</b> – ' + (total - fail) + ' Topo pločica spremljeno' + (fail ? ', ' + fail + ' neuspjelo' : '') + '.';
+  try {
+    const worker = async () => { while (J.length && !cancel) { const j = J.pop(), key = j.id + '/' + j.z + '/' + j.x + '/' + j.y;
+      if (!(await dbGet('tiles', key))) { try { const r = await fetch(L.Util.template(LAY[j.id].url, j)); if (!r.ok) throw 0; await dbSet('tiles', key, await r.blob()); await new Promise(r => setTimeout(r, 60)); } catch (e) { fail++; } }
+      if (++done % 8 === 0 && prog) prog.textContent = 'Preuzeto ' + done + '/' + total + ' (' + Math.round((done / total) * 100) + '%)' + (fail ? ' · greške: ' + fail : ''); } };
+    await Promise.all([worker(), worker(), worker()]);
+    if (offSaveNames && !cancel) { const ri = await indexBounds(offB, (d, t) => { if (prog) prog.textContent = 'Spremam imena: polje ' + d + '/' + t; }); if (ri === null && prog) prog.textContent = 'Imena se već spremaju u pozadini.'; }
+    if (!cancel && total - fail > 0) gOffFrameDidDl = true;
+    if (prog) prog.innerHTML = cancel ? 'Prekinuto.' : '<b>✓ Gotovo</b> – ' + (total - fail) + ' Topo pločica spremljeno' + (fail ? ', ' + fail + ' neuspjelo' : '') + '.';
+  } finally {
+    gOffFrameBusy = false;
+    if (goBtn) goBtn.textContent = '⬇ Preuzmi uokvireno';
+  }
 }
 function offClearAsk() {
   sheet('<b>Obrisati sve Topo/Street offline regije?</b><div class="kv">Obrisat će se preuzete OpenTopoMap/Street pločice (vektorske države ostaju sačuvane).</div>' +
@@ -7831,6 +7920,15 @@ const gLayers = [
   { name: 'Street', layer: street },
   { name: 'Satelit', layer: sat }
 ];
+try {
+  const savedLayIdx = parseInt(localStorage.getItem('hike_lay_idx'), 10);
+  if (Number.isFinite(savedLayIdx) && savedLayIdx >= 1 && savedLayIdx < gLayers.length) {
+    map.removeLayer(gLayers[0].layer);
+    gLayIdx = savedLayIdx;
+    map.addLayer(gLayers[gLayIdx].layer);
+    if (trailsOn) trails.bringToFront();
+  }
+} catch (e) {}
 function gHaptic(mode = 'tap') {
   try {
     if (navigator.vibrate) {
@@ -8279,6 +8377,7 @@ function gSubItems(id) {
           map.removeLayer(gLayers[gLayIdx].layer);
           gLayIdx = (gLayIdx + 1) % gLayers.length;
           map.addLayer(gLayers[gLayIdx].layer);
+          try { localStorage.setItem('hike_lay_idx', String(gLayIdx)); } catch (e) {}
           if (trailsOn) trails.bringToFront();
           gMenuRender();
         } },
@@ -8465,9 +8564,18 @@ function gKey(k, fast = false) {
   const shOpen = $('sheet').style.display === 'block' || (!sbOpen && shItems.length > 0);
   if (k === 'sos') { gHaptic('sos'); calTick(true); gMenuClose(); if (typeof gHorizOn !== 'undefined' && gHorizOn) gCloseHorizon(); if (typeof gOffFrameOn !== 'undefined' && gOffFrameOn) offCloseFrame(false); if (typeof gOffHubOn !== 'undefined' && gOffHubOn) offHubClose(); gObjPick = false; if (calOn) calToggle(false); sosOpen(); return; }
   if (k === 'menu') { gBeep(true); if (typeof gHorizOn !== 'undefined' && gHorizOn) gCloseHorizon(); if (typeof gOffFrameOn !== 'undefined' && gOffFrameOn) offCloseFrame(false); if (typeof gOffHubOn !== 'undefined' && gOffHubOn) offHubClose(); gMenuToggle(); return; }
-  if (k === 'back' && !menuOpen && !shOpen && !sbOpen) {
-    if (typeof gOffFrameOn !== 'undefined' && gOffFrameOn) { gBeep(false); offCloseFrame(true); return; }
-    if (typeof gOffHubOn !== 'undefined' && gOffHubOn) { gBeep(false); offHubClose(); return; }
+  if (typeof gOffFrameOn !== 'undefined' && gOffFrameOn && !menuOpen && !shOpen && !sbOpen) {
+    if (k === 'back') { gBeep(false); offCloseFrame(true); return; }
+    if (k === 'ok') { gBeep(true); offGo(); return; }
+  }
+  if (typeof gOffHubOn !== 'undefined' && gOffHubOn && !menuOpen && !shOpen && !sbOpen) {
+    if (k === 'back') {
+      gBeep(false);
+      if (gOffQuery) { gOffQuery = ''; offHubRender(); }
+      else if (gOffCont) { gOffCont = null; offHubRender(); }
+      else offHubClose();
+      return;
+    }
   }
   if (typeof gHorizOn !== 'undefined' && gHorizOn && !menuOpen && !shOpen && !sbOpen) {
     if (k === 'back') { gBeep(false); if (gHorizDrawerMode) gHorizCloseDrawer(); else gCloseHorizon(); return; }
@@ -9495,8 +9603,8 @@ async function gLoadMvtPeakTile(tpl, z, tx, ty) {
   try {
     if ('caches' in window) {
       cache = await caches.open(G_MVT_CACHE_NAME);
-      const hit = await cache.match(url);
-      if (hit && hit.ok) buf = await hit.arrayBuffer();
+      const hit = await gMvtMatchCached(cache, url, z, tx, ty);
+      if (hit) buf = await hit.arrayBuffer();
     }
   } catch (e) {}
   if (!buf) {
@@ -9510,7 +9618,7 @@ async function gLoadMvtPeakTile(tpl, z, tx, ty) {
         return [];
       }
       if (!res.ok) return [];
-      if (cache) cache.put(url, res.clone()).catch(() => {});
+      if (cache) cache.put(url, res.clone()).then(() => gMvtTrackPut(url)).catch(() => {});
       buf = await res.arrayBuffer();
     } catch (e) {
       return [];
