@@ -4065,7 +4065,7 @@
   ];
 
   const WORLD_OFFLINE_CATALOG = [
-    // Evropa (Balkan & region first, then rest of Europe)
+    // Evropa (Balkan & region prvo, zatim sve evropske države)
     { id: 'BA', cont: 'EU', name: 'Bosna i Hercegovina', bbox: [42.55, 15.72, 45.28, 19.62], vecMaxZ: 12, demZ: 10, pts: [[44.20, 17.90], [43.86, 18.41], [44.77, 17.19], [43.34, 17.81], [44.81, 15.87], [44.54, 18.67]] },
     { id: 'HR', cont: 'EU', name: 'Hrvatska', bbox: [42.38, 13.49, 46.55, 19.45], vecMaxZ: 12, demZ: 10, pts: [[45.81, 15.98], [45.33, 14.44], [43.51, 16.44], [42.65, 18.09], [45.55, 18.69], [44.12, 15.23]] },
     { id: 'ME', cont: 'EU', name: 'Crna Gora', bbox: [41.85, 18.43, 43.56, 20.36], vecMaxZ: 12, demZ: 10, pts: [[42.44, 19.26], [43.15, 19.12], [42.42, 18.77]] },
@@ -4080,25 +4080,40 @@
     { id: 'DE', cont: 'EU', name: 'Njemačka', bbox: [47.27, 5.87, 55.06, 15.04], vecMaxZ: 11, demZ: 10, pts: [[52.52, 13.40], [48.14, 11.58], [50.11, 8.68], [53.55, 9.99]] },
     { id: 'FR', cont: 'EU', name: 'Francuska', bbox: [42.33, -4.79, 51.09, 8.23], vecMaxZ: 11, demZ: 10, pts: [[48.86, 2.35], [45.92, 6.87], [45.76, 4.84], [43.30, 5.37], [43.60, 1.44]] },
     { id: 'ES', cont: 'EU', name: 'Španija', bbox: [36.00, -9.30, 43.79, 3.33], vecMaxZ: 11, demZ: 10, pts: [[40.42, -3.70], [41.39, 2.17], [37.18, -3.60]] },
-    { id: 'PT', cont: 'EU', name: 'Portugal', bbox: [36.96, -9.50, 42.15, -6.19], vecMaxZ: 12, demZ: 10 },
+    { id: 'PT', cont: 'EU', name: 'Portugal', bbox: [36.96, -9.50, 42.15, -6.19], vecMaxZ: 12, demZ: 10, pts: [[38.72, -9.14], [41.15, -8.61]] },
+    { id: 'AD', cont: 'EU', name: 'Andora', bbox: [42.42, 1.41, 42.66, 1.79], vecMaxZ: 13, demZ: 10, pts: [[42.51, 1.52]] },
+    { id: 'MC', cont: 'EU', name: 'Monako', bbox: [43.72, 7.40, 43.76, 7.45], vecMaxZ: 13, demZ: 10, pts: [[43.74, 7.42]] },
+    { id: 'SM', cont: 'EU', name: 'San Marino', bbox: [43.89, 12.40, 43.99, 12.52], vecMaxZ: 13, demZ: 10, pts: [[43.94, 12.45]] },
+    { id: 'VA', cont: 'EU', name: 'Vatikan', bbox: [41.898, 12.445, 41.908, 12.459], vecMaxZ: 13, demZ: 10, pts: [[41.903, 12.453]] },
+    { id: 'LI', cont: 'EU', name: 'Lihtenštajn', bbox: [47.04, 9.47, 47.27, 9.64], vecMaxZ: 13, demZ: 10, pts: [[47.14, 9.52]] },
+    { id: 'LU', cont: 'EU', name: 'Luksemburg', bbox: [49.44, 5.73, 50.18, 6.53], vecMaxZ: 12, demZ: 10, pts: [[49.61, 6.13]] },
+    { id: 'BE', cont: 'EU', name: 'Belgija', bbox: [49.50, 2.55, 51.51, 6.41], vecMaxZ: 12, demZ: 10, pts: [[50.85, 4.35], [51.22, 4.40]] },
+    { id: 'NL', cont: 'EU', name: 'Holandija', bbox: [50.75, 3.36, 53.51, 7.23], vecMaxZ: 12, demZ: 10, pts: [[52.37, 4.90], [51.92, 4.48]] },
+    { id: 'GB', cont: 'EU', name: 'Velika Britanija', bbox: [49.90, -8.17, 58.67, 1.76], vecMaxZ: 11, demZ: 10, pts: [[51.51, -0.13], [55.95, -3.19], [53.48, -2.24]] },
+    { id: 'IE', cont: 'EU', name: 'Irska', bbox: [51.42, -10.48, 55.38, -6.00], vecMaxZ: 12, demZ: 10, pts: [[53.35, -6.26], [51.90, -8.47]] },
+    { id: 'DK', cont: 'EU', name: 'Danska', bbox: [54.56, 8.07, 57.75, 15.19], vecMaxZ: 12, demZ: 10, pts: [[55.68, 12.57], [56.16, 10.20]] },
+    { id: 'NO', cont: 'EU', name: 'Norveška', bbox: [57.98, 4.65, 71.18, 31.17], vecMaxZ: 10, demZ: 10, pts: [[59.91, 10.75], [60.39, 5.32], [69.65, 18.96]] },
+    { id: 'SE', cont: 'EU', name: 'Švedska', bbox: [55.34, 10.96, 69.06, 24.17], vecMaxZ: 10, demZ: 10, pts: [[59.33, 18.07], [57.71, 11.97], [65.58, 22.15]] },
+    { id: 'FI', cont: 'EU', name: 'Finska', bbox: [59.81, 20.55, 70.09, 31.59], vecMaxZ: 10, demZ: 10, pts: [[60.17, 24.94], [65.01, 25.47]] },
+    { id: 'IS', cont: 'EU', name: 'Island', bbox: [63.39, -24.53, 66.54, -13.50], vecMaxZ: 11, demZ: 10, pts: [[64.15, -21.94]] },
+    { id: 'FO', cont: 'EU', name: 'Farska ostrva', bbox: [61.38, -7.69, 62.40, -6.25], vecMaxZ: 12, demZ: 10, pts: [[62.01, -6.77]] },
+    { id: 'PL', cont: 'EU', name: 'Poljska', bbox: [49.00, 14.12, 54.84, 24.15], vecMaxZ: 11, demZ: 10, pts: [[52.23, 21.01], [50.06, 19.94], [54.35, 18.65]] },
+    { id: 'CZ', cont: 'EU', name: 'Češka', bbox: [48.55, 12.09, 51.06, 18.86], vecMaxZ: 12, demZ: 10, pts: [[50.08, 14.44], [49.20, 16.61]] },
+    { id: 'SK', cont: 'EU', name: 'Slovačka', bbox: [47.73, 16.83, 49.61, 22.57], vecMaxZ: 12, demZ: 10, pts: [[48.15, 17.11], [49.15, 20.22]] },
+    { id: 'HU', cont: 'EU', name: 'Mađarska', bbox: [45.74, 16.11, 48.59, 22.90], vecMaxZ: 12, demZ: 10, pts: [[47.50, 19.04], [46.25, 20.15]] },
+    { id: 'RO', cont: 'EU', name: 'Rumunija', bbox: [43.62, 20.26, 48.27, 29.72], vecMaxZ: 11, demZ: 10, pts: [[44.43, 26.10], [46.77, 23.59], [45.65, 25.60]] },
+    { id: 'BG', cont: 'EU', name: 'Bugarska', bbox: [41.24, 22.36, 44.22, 28.61], vecMaxZ: 12, demZ: 10, pts: [[42.70, 23.32], [42.14, 24.75], [43.21, 27.91]] },
     { id: 'GR', cont: 'EU', name: 'Grčka', bbox: [34.80, 19.37, 41.75, 28.25], vecMaxZ: 11, demZ: 10, pts: [[37.98, 23.73], [40.64, 22.94], [40.08, 22.35]] },
-    { id: 'BG', cont: 'EU', name: 'Bugarska', bbox: [41.24, 22.36, 44.22, 28.61], vecMaxZ: 12, demZ: 10 },
-    { id: 'RO', cont: 'EU', name: 'Rumunija', bbox: [43.62, 20.26, 48.27, 29.72], vecMaxZ: 11, demZ: 10 },
-    { id: 'HU', cont: 'EU', name: 'Mađarska', bbox: [45.74, 16.11, 48.59, 22.90], vecMaxZ: 12, demZ: 10 },
-    { id: 'SK', cont: 'EU', name: 'Slovačka', bbox: [47.73, 16.83, 49.61, 22.57], vecMaxZ: 12, demZ: 10 },
-    { id: 'CZ', cont: 'EU', name: 'Češka', bbox: [48.55, 12.09, 51.06, 18.86], vecMaxZ: 12, demZ: 10 },
-    { id: 'PL', cont: 'EU', name: 'Poljska', bbox: [49.00, 14.12, 54.84, 24.15], vecMaxZ: 11, demZ: 10 },
-    { id: 'GB', cont: 'EU', name: 'Velika Britanija', bbox: [49.90, -8.17, 58.67, 1.76], vecMaxZ: 11, demZ: 10 },
-    { id: 'IE', cont: 'EU', name: 'Irska', bbox: [51.42, -10.48, 55.38, -6.00], vecMaxZ: 12, demZ: 10 },
-    { id: 'NL', cont: 'EU', name: 'Holandija', bbox: [50.75, 3.36, 53.51, 7.23], vecMaxZ: 12, demZ: 10 },
-    { id: 'BE', cont: 'EU', name: 'Belgija', bbox: [49.50, 2.55, 51.51, 6.41], vecMaxZ: 12, demZ: 10 },
-    { id: 'DK', cont: 'EU', name: 'Danska', bbox: [54.56, 8.07, 57.75, 15.19], vecMaxZ: 12, demZ: 10 },
-    { id: 'NO', cont: 'EU', name: 'Norveška', bbox: [57.98, 4.65, 71.18, 31.17], vecMaxZ: 10, demZ: 10 },
-    { id: 'SE', cont: 'EU', name: 'Švedska', bbox: [55.34, 10.96, 69.06, 24.17], vecMaxZ: 10, demZ: 10 },
-    { id: 'FI', cont: 'EU', name: 'Finska', bbox: [59.81, 20.55, 70.09, 31.59], vecMaxZ: 10, demZ: 10 },
-    { id: 'IS', cont: 'EU', name: 'Island', bbox: [63.39, -24.53, 66.54, -13.50], vecMaxZ: 11, demZ: 10 },
-    { id: 'TR', cont: 'EU', name: 'Turska', bbox: [35.81, 26.04, 42.11, 44.82], vecMaxZ: 10, demZ: 10 },
-    { id: 'UA', cont: 'EU', name: 'Ukrajina', bbox: [44.39, 22.14, 52.38, 40.23], vecMaxZ: 10, demZ: 10 },
+    { id: 'CY', cont: 'EU', name: 'Kipar', bbox: [34.56, 32.25, 35.72, 34.62], vecMaxZ: 12, demZ: 10, pts: [[35.19, 33.38], [34.68, 33.04]] },
+    { id: 'MT', cont: 'EU', name: 'Malta', bbox: [35.78, 14.16, 36.10, 14.60], vecMaxZ: 13, demZ: 10, pts: [[35.90, 14.51]] },
+    { id: 'MD', cont: 'EU', name: 'Moldavija', bbox: [45.46, 26.62, 48.49, 30.16], vecMaxZ: 12, demZ: 10, pts: [[47.01, 28.86]] },
+    { id: 'UA', cont: 'EU', name: 'Ukrajina', bbox: [44.39, 22.14, 52.38, 40.23], vecMaxZ: 10, demZ: 10, pts: [[50.45, 30.52], [49.84, 24.03], [46.48, 30.73]] },
+    { id: 'BY', cont: 'EU', name: 'Bjelorusija', bbox: [51.26, 23.18, 56.17, 32.78], vecMaxZ: 11, demZ: 10, pts: [[53.90, 27.57], [52.09, 23.73]] },
+    { id: 'EE', cont: 'EU', name: 'Estonija', bbox: [57.51, 21.76, 59.68, 28.21], vecMaxZ: 12, demZ: 10, pts: [[59.44, 24.75], [58.38, 26.72]] },
+    { id: 'LV', cont: 'EU', name: 'Latvija', bbox: [55.67, 20.97, 58.09, 28.24], vecMaxZ: 12, demZ: 10, pts: [[56.95, 24.11]] },
+    { id: 'LT', cont: 'EU', name: 'Litvanija', bbox: [53.90, 20.95, 56.45, 26.84], vecMaxZ: 12, demZ: 10, pts: [[54.69, 25.28], [54.90, 23.90]] },
+    { id: 'TR', cont: 'EU', name: 'Turska', bbox: [35.81, 26.04, 42.11, 44.82], vecMaxZ: 10, demZ: 10, pts: [[41.01, 28.98], [39.93, 32.86], [36.90, 30.71]] },
+    { id: 'RU-EU', cont: 'EU', name: 'Rusija — Evropski dio', bbox: [43.00, 28.00, 62.00, 48.00], vecMaxZ: 9, demZ: 9, pts: [[55.75, 37.62], [59.93, 30.33], [43.59, 39.72]] },
 
     // Azija
     { id: 'JP', cont: 'AS', name: 'Japan', bbox: [30.99, 129.50, 45.52, 145.82], vecMaxZ: 11, demZ: 10, pts: [[35.68, 139.69], [35.36, 138.73], [34.69, 135.50]] },
@@ -4260,6 +4275,80 @@
       totalTiles,
       estMb
     };
+  }
+
+  /**
+   * Enumerates exact IndexedDB tile keys (`"topo/z/x/y"`, `"street/z/x/y"`) for a saved
+   * OpenTopoMap / Street offline region record.
+   */
+  function computeTopoRegionTileKeys(region, layerMaxMap = { topo: 16, street: 19 }) {
+    if (!region || !Array.isArray(region.bounds) || region.bounds.length !== 4) return [];
+    const layers = region.layerId === 'both' ? ['topo', 'street'] : [region.layerId || 'topo'];
+    const minZ = Math.max(6, Math.floor(Number(region.minZ) || 8));
+    const maxZ = Math.max(minZ, Math.floor(Number(region.maxZ) || 15));
+    const out = [];
+    for (let li = 0; li < layers.length; li++) {
+      const lid = layers[li];
+      const cap = Number.isFinite(layerMaxMap && layerMaxMap[lid]) ? layerMaxMap[lid] : 16;
+      const hiZ = Math.min(maxZ, cap);
+      if (hiZ < minZ) continue;
+      const tiles = enumerateBboxTiles(region.bounds, minZ, hiZ);
+      for (let i = 0; i < tiles.length; i++) {
+        out.push(lid + '/' + tiles[i].z + '/' + tiles[i].x + '/' + tiles[i].y);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Returns only the IndexedDB tile keys from `targetRegion` that are NOT shared by any
+   * remaining region in `otherRegions`, enabling safe individual Topo region deletion.
+   */
+  function computeDeletableTopoTileKeys(targetRegion, otherRegions = [], layerMaxMap = { topo: 16, street: 19 }) {
+    const targetKeys = computeTopoRegionTileKeys(targetRegion, layerMaxMap);
+    if (!targetKeys.length) return [];
+    const keepSet = new Set();
+    if (Array.isArray(otherRegions)) {
+      for (let i = 0; i < otherRegions.length; i++) {
+        const reg = otherRegions[i];
+        if (!reg || (targetRegion && reg.id && reg.id === targetRegion.id)) continue;
+        const rk = computeTopoRegionTileKeys(reg, layerMaxMap);
+        for (let j = 0; j < rk.length; j++) keepSet.add(rk[j]);
+      }
+    }
+    const del = [];
+    for (let i = 0; i < targetKeys.length; i++) {
+      if (!keepSet.has(targetKeys[i])) del.push(targetKeys[i]);
+    }
+    return del;
+  }
+
+  /**
+   * Computes optical zoom horizontal field-of-view for the 2.5D Panoramski Horizont.
+   * Clamps optical zoom cleanly to [1.0x .. 4.0x] (84° down to 21°).
+   */
+  const HORIZON_ZOOM_STEPS = [1, 1.5, 2, 3, 4];
+  function calcHorizonZoomFov(baseFovDeg = 84, zoomFactor = 1) {
+    const base = Number.isFinite(Number(baseFovDeg)) && Number(baseFovDeg) > 10 ? Number(baseFovDeg) : 84;
+    const zRaw = Number.isFinite(Number(zoomFactor)) ? Number(zoomFactor) : 1;
+    const zoom = Math.round(Math.max(1, Math.min(4, zRaw)) * 100) / 100;
+    const fovDeg = Math.round((base / zoom) * 100) / 100;
+    return { zoom, fovDeg };
+  }
+
+  function stepHorizonZoom(currentZoom = 1, dir = 1) {
+    if (dir === 0) return 1;
+    const cur = Number.isFinite(Number(currentZoom)) ? Number(currentZoom) : 1;
+    if (dir > 0) {
+      for (let i = 0; i < HORIZON_ZOOM_STEPS.length; i++) {
+        if (HORIZON_ZOOM_STEPS[i] > cur + 0.05) return HORIZON_ZOOM_STEPS[i];
+      }
+      return HORIZON_ZOOM_STEPS[HORIZON_ZOOM_STEPS.length - 1];
+    }
+    for (let i = HORIZON_ZOOM_STEPS.length - 1; i >= 0; i--) {
+      if (HORIZON_ZOOM_STEPS[i] < cur - 0.05) return HORIZON_ZOOM_STEPS[i];
+    }
+    return HORIZON_ZOOM_STEPS[0];
   }
 
   /**
@@ -5180,6 +5269,10 @@
     detectCountryAtPoint,
     enumerateBboxTiles,
     planCountryOfflineDownload,
+    computeTopoRegionTileKeys,
+    computeDeletableTopoTileKeys,
+    calcHorizonZoomFov,
+    stepHorizonZoom,
     computeFrameSelectionBounds,
     calcHorizonElevationAngle,
     shadeHorizonTerrainPixel,

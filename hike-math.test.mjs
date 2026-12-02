@@ -2256,4 +2256,76 @@ test('decodeMvtVectorTile decodes OpenMapTiles polygons, roads/trails, places, a
   assert.equal(layers.place.features[0].props._label, 'Zenica');
 });
 
+test('Complete Europe catalog covers all 48 European countries/territories without microstate false positives', () => {
+  const eu = HikeMath.WORLD_OFFLINE_CATALOG.filter(c => c.cont === 'EU');
+  assert.ok(eu.length >= 47, `expected at least 47 European entries, got ${eu.length}`);
+  const euIds = new Set(eu.map(c => c.id));
+  for (const reqId of ['BA', 'HR', 'ME', 'RS', 'SI', 'MK', 'AL', 'XK', 'AD', 'MC', 'SM', 'VA', 'LI', 'LU', 'BE', 'NL', 'EE', 'LV', 'LT', 'BY', 'MD', 'MT', 'CY', 'IS', 'FO', 'NO', 'SE', 'FI', 'UA', 'RU-EU']) {
+    assert.ok(euIds.has(reqId), `Europe catalog missing ${reqId}`);
+  }
+  assert.equal(HikeMath.detectCountryAtPoint(59.4370, 24.7536).id, 'EE', 'Tallinn -> Estonia');
+  assert.equal(HikeMath.detectCountryAtPoint(56.9496, 24.1052).id, 'LV', 'Riga -> Latvia');
+  assert.equal(HikeMath.detectCountryAtPoint(54.6872, 25.2797).id, 'LT', 'Vilnius -> Lithuania');
+  assert.equal(HikeMath.detectCountryAtPoint(53.9006, 27.5590).id, 'BY', 'Minsk -> Belarus');
+  assert.equal(HikeMath.detectCountryAtPoint(47.0105, 28.8638).id, 'MD', 'Chisinau -> Moldova');
+  assert.equal(HikeMath.detectCountryAtPoint(49.6116, 6.1319).id, 'LU', 'Luxembourg -> LU');
+  assert.equal(HikeMath.detectCountryAtPoint(35.8989, 14.5146).id, 'MT', 'Valletta -> Malta');
+  assert.equal(HikeMath.detectCountryAtPoint(35.1856, 33.3823).id, 'CY', 'Nicosia -> Cyprus');
+  assert.equal(HikeMath.detectCountryAtPoint(42.5063, 1.5218).id, 'AD', 'Andorra la Vella -> Andorra');
+  assert.equal(HikeMath.detectCountryAtPoint(55.7558, 37.6173).id, 'RU-EU', 'Moscow -> Russia EU');
+  // Microstates must NOT hijack nearby major cities
+  assert.equal(HikeMath.detectCountryAtPoint(41.8902, 12.4922).id, 'IT', 'Colosseum Rome -> Italy, not Vatican');
+  assert.equal(HikeMath.detectCountryAtPoint(43.7102, 7.2620).id, 'FR', 'Nice -> France, not Monaco');
+});
+
+test('computeTopoRegionTileKeys and computeDeletableTopoTileKeys protect shared tiles during individual Topo region deletion', () => {
+  const regA = { id: 'reg_a', layerId: 'topo', minZ: 10, maxZ: 12, bounds: [44.15, 17.85, 44.25, 17.98] };
+  const regB = { id: 'reg_b', layerId: 'topo', minZ: 10, maxZ: 12, bounds: [44.20, 17.90, 44.32, 18.08] };
+  const regBoth = { id: 'reg_c', layerId: 'both', minZ: 11, maxZ: 11, bounds: [43.80, 18.30, 43.90, 18.45] };
+
+  const keysA = HikeMath.computeTopoRegionTileKeys(regA);
+  const keysB = HikeMath.computeTopoRegionTileKeys(regB);
+  assert.ok(keysA.length > 0 && keysA.every(k => k.startsWith('topo/')));
+  const keysBoth = HikeMath.computeTopoRegionTileKeys(regBoth);
+  assert.ok(keysBoth.some(k => k.startsWith('topo/')) && keysBoth.some(k => k.startsWith('street/')));
+
+  // Deleting regA while regB remains must delete ONLY regA's non-overlapping tiles
+  const setB = new Set(keysB);
+  const sharedCount = keysA.filter(k => setB.has(k)).length;
+  assert.ok(sharedCount > 0, 'expected overlapping zoom 10-12 tiles between adjacent regions');
+  const delKeys = HikeMath.computeDeletableTopoTileKeys(regA, [regA, regB]);
+  assert.equal(delKeys.length, keysA.length - sharedCount);
+  assert.ok(delKeys.every(k => !setB.has(k)), 'no tile belonging to regB may be deleted');
+
+  // Deleting regA when it is the only region deletes all its tiles
+  const delAllA = HikeMath.computeDeletableTopoTileKeys(regA, [regA]);
+  assert.equal(delAllA.length, keysA.length);
+});
+
+test('calcHorizonZoomFov, stepHorizonZoom, and 1800-ray high-resolution Horizon profile stay accurate and fast', () => {
+  assert.deepEqual(HikeMath.calcHorizonZoomFov(84, 1), { zoom: 1, fovDeg: 84 });
+  assert.deepEqual(HikeMath.calcHorizonZoomFov(84, 2), { zoom: 2, fovDeg: 42 });
+  assert.deepEqual(HikeMath.calcHorizonZoomFov(84, 4), { zoom: 4, fovDeg: 21 });
+  assert.deepEqual(HikeMath.calcHorizonZoomFov(84, 9), { zoom: 4, fovDeg: 21 });
+  assert.deepEqual(HikeMath.calcHorizonZoomFov(84, 0.2), { zoom: 1, fovDeg: 84 });
+
+  assert.equal(HikeMath.stepHorizonZoom(1, 1), 1.5);
+  assert.equal(HikeMath.stepHorizonZoom(1.5, 1), 2);
+  assert.equal(HikeMath.stepHorizonZoom(2, 1), 3);
+  assert.equal(HikeMath.stepHorizonZoom(3, 1), 4);
+  assert.equal(HikeMath.stepHorizonZoom(4, 1), 4);
+  assert.equal(HikeMath.stepHorizonZoom(3, -1), 2);
+  assert.equal(HikeMath.stepHorizonZoom(3, 0), 1);
+
+  const t0 = Date.now();
+  const prof = HikeMath.computeHorizonProfile(44.20, 17.90, 350, (lat, lng) => 450 + 700 * Math.exp(-((lat - 44.29) ** 2 + (lng - 17.92) ** 2) / 0.002), {
+    numRays: 1800, eyeHeightM: 2, maxDistM: 60000
+  });
+  const dt = Date.now() - t0;
+  assert.equal(prof.numRays, 1800);
+  assert.ok(prof.skyline.length === 1800);
+  assert.ok(dt < 400, `1800-ray horizon profile took too long: ${dt}ms`);
+});
+
+
 

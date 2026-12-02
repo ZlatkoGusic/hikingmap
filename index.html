@@ -2159,10 +2159,363 @@ svg.leaflet-image-layer.leaflet-interactive path {
     width: 32px; height: 29px; flex: 0 0 auto; border: 1px solid #2d4356; background: #162430;
     color: #eef5f0; border-radius: 7px; font: 800 15px/1 sans-serif; cursor: pointer;
   }
-  #gOffFrameEst { font: 600 10.5px/1.25 ui-monospace, Menlo, monospace; color: #b5cad7; }
-  #gOffFrameEst b { color: #f4faf6; }
+  #gOffFrameEst { font: 600 12.5px/1.35 ui-monospace, Menlo, monospace; color: #c4d7e3; }
+  #gOffFrameEst b { color: #f6fbf8; }
   #gOffFrameEst .warn { color: #fca5a5; }
-  #gOffFrameProg { font: 600 10.5px/1.25 ui-monospace, Menlo, monospace; color: #9ad67f; min-height: 13px; }
+  #gOffFrameProg { font: 600 12.5px/1.35 ui-monospace, Menlo, monospace; color: #86efac; min-height: 16px; }
+
+  /* ---------- Modern Outdoor UI Typography & Ergonomic Controls (Komoot / Wikiloc / Google Maps caliber) ---------- */
+  /* Strict single red Back/Exit button rule: in Touch Mode #tBackBtn is the sole red Back button; never duplicate #gStatExit */
+  body.g-touch #gStatus .stExit,
+  body.g-touch #gStatus.has-exit .stExit { display: none !important; }
+
+  /* Calm neutral close buttons (reserve crimson strictly for destructive actions & active Back) */
+  #gOffHub .ohClose,
+  #gOffFrameTop .ohClose,
+  #gHoriz .hzBtn.hzClose {
+    width: 36px; height: 36px; border-radius: 10px;
+    border: 1px solid #314454; background: #18242e; color: #dbe7ef;
+    font: 700 16px/1 system-ui, -apple-system, sans-serif;
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; flex-shrink: 0; transition: background .12s, transform .08s;
+  }
+  #gOffHub .ohClose:active,
+  #gOffFrameTop .ohClose:active,
+  #gHoriz .hzBtn.hzClose:active { background: #243645; transform: scale(.94); }
+
+  /* Top status bar: crisp outdoor legibility */
+  #gTop {
+    padding: calc(8px + var(--safe-t)) 14px 8px;
+    font: 700 13.5px/1.1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+    background: #14191d; border-bottom: 1px solid #26313a;
+  }
+  #gTop .mid { font-size: 14px; font-weight: 700; gap: 9px; color: #f4f9f6; }
+  #gTop .clkL { font: 700 13px/1 ui-monospace, Menlo, monospace; color: #b7c5be; }
+  #gTop .gpsR { font: 700 12.5px/1 ui-monospace, Menlo, monospace; color: #c7d5ce; gap: 6px; }
+
+  /* Modern floating Touch Bar & Zoom stack */
+  #gTouchBar { left: 10px; right: 10px; bottom: calc(12px + var(--safe-b)); gap: 8px; }
+  #gTouchBar .tbGrp { gap: 7px; }
+  .tFab {
+    height: 48px; padding: 0 14px; border-radius: 14px;
+    background: rgba(16, 22, 27, .94); color: #f2f7f4;
+    border: 1.5px solid #3b4b57; box-shadow: 0 6px 18px rgba(0, 0, 0, .48);
+    font: 700 14px/1 system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: .02em;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  .tFab.ico, .tFab.backBtn, .tFab.okBtn { width: 48px; padding: 0; }
+  .tFab.pri {
+    background: linear-gradient(180deg, #256c41 0%, #1c5432 100%);
+    border-color: #4ade80; color: #ffffff; padding: 0 18px; font-size: 14.5px;
+    box-shadow: 0 6px 18px rgba(20, 83, 45, .48);
+  }
+  .tFab.backBtn {
+    background: linear-gradient(180deg, #b91c1c 0%, #991b1b 100%);
+    border-color: #f87171; color: #fff;
+  }
+  #tZoomStack { right: 10px; bottom: calc(126px + var(--safe-b)); gap: 8px; }
+  #tZoomStack button {
+    width: 46px; height: 46px; border-radius: 14px;
+    background: rgba(16, 22, 27, .92); color: #f2f7f4; border: 1.5px solid #3b4b57;
+    box-shadow: 0 5px 14px rgba(0, 0, 0, .45); font: 600 24px/1 system-ui;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  @media (max-width: 390px) {
+    #gTouchBar { left: 8px; right: 8px; gap: 6px; }
+    #gTouchBar .tbGrp { gap: 5px; }
+    .tFab { height: 46px; padding: 0 12px; font-size: 13.5px; }
+    .tFab.ico, .tFab.backBtn, .tFab.okBtn { width: 46px; padding: 0; }
+    .tFab.pri { padding: 0 15px; font-size: 14px; }
+  }
+
+  /* Status strip */
+  #gStatus {
+    left: 10px; right: 10px; padding: 10px 14px; border-radius: 12px;
+    background: rgba(15, 21, 26, .94); border: 1px solid #32414d;
+    font: 600 13.5px/1.25 system-ui, -apple-system, 'Segoe UI', sans-serif;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  #gStatus .tag { font-size: 12px; font-weight: 800; letter-spacing: .04em; color: #86efac; }
+  body.g-touch #gStatus { bottom: calc(70px + var(--safe-b)) !important; }
+  #gScaleBar {
+    border-radius: 8px; padding: 5px 9px 6px;
+    font: 700 12px/1 ui-monospace, Menlo, monospace;
+    background: rgba(15, 21, 26, .86); border: 1px solid rgba(255,255,255,.18);
+  }
+
+  /* Main Menu (#gMenu) & Menu Items (.gItem): spacious, legible, Komoot/Wikiloc style */
+  #gMenu {
+    width: min(86%, 340px) !important; max-width: 340px !important;
+    border-radius: 16px 0 0 16px !important;
+    background: rgba(14, 20, 25, .97) !important;
+    border: 1px solid #2e3e4a !important; border-right: 0 !important;
+    box-shadow: -10px 8px 32px rgba(0, 0, 0, .65) !important;
+  }
+  body.g-touch #gMenu {
+    right: 10px !important; width: min(calc(100% - 20px), 360px) !important; max-width: 360px !important;
+    bottom: calc(70px + var(--safe-b)) !important;
+    max-height: calc(100% - 86px - var(--safe-b)) !important;
+    border-radius: 18px !important; border: 1px solid #324452 !important;
+  }
+  body.g-touch #gMenu.cross-menu {
+    bottom: calc(70px + var(--safe-b)) !important;
+    max-height: calc(100% - 110px) !important;
+    border-radius: 18px !important;
+  }
+  #gMenuHd {
+    padding: 12px 14px !important; background: rgba(255, 255, 255, .04);
+    border-bottom: 1px solid #263440 !important;
+    color: #e6f0ea !important; font: 800 14px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
+    letter-spacing: .04em !important;
+  }
+  .gMenuCloseBtn {
+    padding: 7px 12px !important; border-radius: 9px !important;
+    background: #1d2a34 !important; color: #e2edf3 !important;
+    border: 1px solid #364b5c !important;
+    font: 700 13px/1 system-ui, -apple-system, sans-serif !important;
+    min-height: 34px; display: inline-flex; align-items: center; justify-content: center;
+  }
+  #gMenuList { padding: 9px !important; gap: 7px !important; }
+  .gItem {
+    padding: 12px 14px !important; min-height: 54px; box-sizing: border-box;
+    border-radius: 12px !important; gap: 3px;
+    background: #18222a !important;
+    border: 1px solid #263541 !important;
+    color: #f3f8f5 !important;
+    font: 600 15.5px/1.25 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
+    transition: background .12s, border-color .12s, transform .08s;
+  }
+  .gItem:active { transform: scale(.985); background: #21303b !important; }
+  .gItem small {
+    font: 500 12.5px/1.25 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
+    color: #9cb3bf !important;
+  }
+  .gItem.sel {
+    background: #1c3927 !important;
+    border-color: #4ade80 !important; color: #ffffff !important;
+    box-shadow: inset 4px 0 0 #4ade80 !important;
+  }
+  .gItem.sel small { color: #bbf7d0 !important; }
+  #gMenuFt {
+    padding: 9px 14px !important;
+    font: 600 12px/1.2 system-ui, -apple-system, sans-serif !important;
+    color: #8da2ae !important; border-top: 1px solid #24313c !important;
+  }
+
+  /* Sheets, Search (#sb), Info panel (#ip), Route Dock & Markers */
+  #gScreen #sheet {
+    border-radius: 16px !important; padding: 14px 16px !important;
+    background: rgba(15, 21, 26, .97) !important; border: 1px solid #304250 !important;
+    font: 500 14.5px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, .65) !important;
+  }
+  body.g-touch #gScreen #sheet {
+    left: 10px !important; right: 10px !important; top: 10px !important;
+    max-width: 520px !important; margin: 0 auto !important;
+    border-radius: 18px !important; padding: 14px 16px !important;
+  }
+  #gScreen #sheet button,
+  #gScreen #ip button {
+    border-radius: 10px !important; padding: 10px 13px !important; min-height: 40px;
+    font: 700 13.5px/1.15 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
+  }
+  #gScreen #sheet .optBtn {
+    padding: 12px 14px !important; border-radius: 11px !important;
+    font: 600 14.5px/1.25 system-ui !important;
+  }
+  #gScreen #sheet .optBtn b { font-size: 13.5px; }
+  .mkRow { padding: 11px 0; gap: 8px; border-bottom: 1px solid #263440; }
+  .mkRow .mkName { font: 700 15px/1.25 system-ui; }
+  .mkRow .mkMeta { font: 500 12.5px/1.25 ui-monospace, Menlo, monospace; color: #9ab0bc; }
+  .mkRow .mkAct button, .trkRow .trkAct button, .trkRow .trkAct2 button {
+    border-radius: 9px !important; padding: 9px 6px !important; min-height: 38px;
+    font: 700 12.5px/1 system-ui !important;
+  }
+  #gScreen #sb {
+    border-radius: 16px !important; padding: 12px !important;
+    background: rgba(15, 21, 26, .97) !important; border: 1px solid #304250 !important;
+  }
+  body.g-touch #gScreen #sb {
+    left: 10px !important; right: 10px !important; top: 10px !important;
+    max-width: 520px !important; margin: 0 auto !important;
+    border-radius: 18px !important;
+  }
+  body.g-touch #gScreen #sb input {
+    font: 600 16px/1.3 system-ui, -apple-system, sans-serif !important;
+    padding: 11px 13px !important; border-radius: 11px !important;
+    background: #10171d !important; border: 1.5px solid #2e4150 !important;
+  }
+  body.g-touch #gQuickCats { gap: 7px; margin: 10px 0 8px; }
+  body.g-touch #gQuickCats button {
+    min-height: 38px; padding: 7px 9px !important; border-radius: 10px !important;
+    font: 600 12.5px/1.15 system-ui, -apple-system, sans-serif !important;
+    background: #18232c !important; border-color: #2d404f !important;
+  }
+  #gScreen #sr > div, #gScreen #sr .item {
+    padding: 10px 8px !important; font-size: 14.5px !important;
+  }
+  #sr .srMeta .srBrg { font-size: 11.5px; }
+  #gScreen #ip {
+    border-radius: 14px !important; padding: 12px 14px !important;
+    font: 500 13.5px/1.45 system-ui, -apple-system, sans-serif !important;
+    background: rgba(15, 21, 26, .96) !important; border: 1px solid #324452 !important;
+  }
+  #gScreen #ip.route-dock {
+    border-radius: 16px 16px 0 0 !important; padding: 10px 12px !important;
+    max-width: 600px !important; margin: 0 auto !important;
+  }
+  body.g-touch #gScreen #ip.route-dock {
+    bottom: calc(68px + var(--safe-b)) !important;
+    left: 10px !important; right: 10px !important;
+    border-radius: 16px !important; border: 1px solid #344755 !important;
+    border-top: 2.5px solid #f0622b !important;
+  }
+  .rtHd .rtDist { font-size: 16.5px; }
+  .rtHd .rtMeta { font-size: 12px; }
+  .rtStats { font-size: 12.5px; }
+  .rtAlts button {
+    border-radius: 10px !important; padding: 8px 6px !important;
+    font-size: 12.5px !important;
+  }
+  .rtAlts button small { font-size: 11px; }
+  .rtActPrimary button, .rtAct button {
+    border-radius: 10px !important; padding: 9px 8px !important; min-height: 40px;
+    font-size: 13px !important;
+  }
+
+  /* Offline Maps Hub (#gOffHub) & Topo Region Frame (#gOffFrame) — clear, scannable, mobile+PC friendly */
+  #gOffHub .ohHd { padding: 12px 14px; background: #101922; }
+  #gOffHub .ohTitle { font: 800 16px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: .02em; }
+  #gOffHub .ohTitle small { font: 600 12.5px/1.25 system-ui, -apple-system, sans-serif; color: #95b0c1; margin-top: 3px; }
+  #gOffHub .ohTabs { padding: 9px 14px; gap: 8px; }
+  #gOffHub .ohTab {
+    padding: 11px 10px; border-radius: 11px;
+    font: 700 13.5px/1.15 system-ui, -apple-system, sans-serif;
+  }
+  #gOffHub .ohBody { padding: 12px 14px 20px; gap: 11px; }
+  .ohNotice {
+    padding: 12px 13px; border-radius: 12px;
+    font: 500 13.5px/1.48 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  .ohNoticeBtn {
+    margin-top: 10px; padding: 11px 12px; border-radius: 10px;
+    font: 700 13.5px/1.2 system-ui, -apple-system, sans-serif;
+  }
+  .ohSecTitle {
+    font: 700 12px/1.2 system-ui, -apple-system, sans-serif; letter-spacing: .06em;
+    color: #95b0c0; margin: 4px 2px 4px;
+  }
+  .ohCard { border-radius: 13px; padding: 13px 14px; }
+  .ohName { font: 700 16px/1.25 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .ohMeta { font: 500 13px/1.38 system-ui, -apple-system, sans-serif; color: #9cb5c4; margin-top: 3px; }
+  .ohBadge { font: 700 11.5px/1.1 system-ui, sans-serif; padding: 3px 7px; border-radius: 6px; margin-left: 6px; }
+  .ohActs { gap: 8px; margin-top: 10px; }
+  .ohBtn {
+    padding: 10px 14px; min-height: 40px; border-radius: 10px;
+    font: 700 13.5px/1.15 system-ui, -apple-system, sans-serif;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  }
+  .ohProg { padding: 10px 11px; border-radius: 10px; }
+  .ohBar { height: 8px; margin-top: 7px; }
+  .ohSearch {
+    padding: 12px 14px; border-radius: 12px;
+    font: 600 15px/1.25 system-ui, -apple-system, sans-serif;
+  }
+  .ohContBtn {
+    padding: 14px 15px; border-radius: 12px;
+    font: 700 15.5px/1.2 system-ui, -apple-system, sans-serif;
+  }
+  .ohContBtn small { font: 600 13px/1 system-ui, sans-serif; color: #95b0c1; }
+  #gOffFrameTop {
+    padding: 10px 12px; border-radius: 13px;
+  }
+  #gOffFrameTop b { font-size: 14px; }
+  #gOffFrameTop span { font: 500 12px/1.3 system-ui, -apple-system, sans-serif; }
+  #gOffFrameBox { top: 82px; bottom: 206px; border-radius: 12px; }
+  #gOffFrameTag { font: 700 12px/1.1 ui-monospace, Menlo, monospace; padding: 4px 10px; top: -13px; border-radius: 7px; }
+  #gOffFrameDock {
+    padding: 11px 12px; border-radius: 14px; gap: 8px;
+  }
+  .ofdNameIn {
+    width: 100%; box-sizing: border-box;
+    background: #101922; border: 1px solid #2b4257; color: #f2f8f5;
+    border-radius: 9px; padding: 9px 11px;
+    font: 600 14px/1.2 system-ui, -apple-system, sans-serif;
+  }
+  .ofdNameIn::placeholder { color: #7e98a8; font-weight: 500; }
+  #gOffFrameDock .ofdChip {
+    padding: 9px 8px; min-height: 38px; border-radius: 9px;
+    font: 700 12.5px/1.15 system-ui, -apple-system, sans-serif;
+  }
+  #gOffFrameDock .ofdZoom {
+    width: 38px; height: 38px; border-radius: 9px; font-size: 19px;
+  }
+
+  /* 2.5D Horizon Typography & Optical Zoom Controls (#hzOptZoom) */
+  #gHoriz .hzHd { padding: 8px 10px; gap: 7px; }
+  #gHoriz .hzTitle b { font: 800 13.5px/1.15 system-ui, -apple-system, sans-serif; letter-spacing: .03em; }
+  #gHoriz .hzTitle span { font: 600 12px/1.2 system-ui, -apple-system, sans-serif; color: #a3bac7; }
+  #gHoriz .hzSwBtn { font: 700 13px/1 system-ui, -apple-system, sans-serif; padding: 7px 11px; border-radius: 7px; }
+  #gHoriz .hzBtn { min-width: 36px; height: 34px; padding: 0 9px; border-radius: 9px; font-size: 13.5px; }
+  #gHoriz .hzListBtn { font: 700 13px/1 ui-monospace, Menlo, monospace; padding: 0 10px; }
+  #gHoriz .hzFoot { padding: 8px 12px; gap: 5px; }
+  #gHoriz .hzTgtName { font: 700 15.5px/1.2 system-ui, -apple-system, sans-serif; }
+  #gHoriz .hzTgtName small { font-size: 13px; }
+  #gHoriz .hzTgtSub { font: 600 12.5px/1.25 system-ui, -apple-system, sans-serif; color: #b4c8d4; }
+  #gHoriz .hzAct { padding: 8px 11px; border-radius: 9px; font: 700 13px/1 system-ui, -apple-system, sans-serif; }
+  #gHoriz .hzDrHd b { font-size: 15px; }
+  #gHoriz .hzDrTab { font-size: 12.5px; padding: 7px 11px; }
+  #gHoriz .hzListRow { padding: 10px 12px; border-radius: 10px; margin-bottom: 6px; }
+  #gHoriz .hzListRowMain b { font-size: 14px; }
+  #gHoriz .hzListRowMain small { font-size: 12px; }
+  #gHoriz .hzListRowR { font-size: 13px; }
+  #gHoriz .hzListRowR span { font-size: 11px; }
+  #gHoriz .hzDrawer { top: 51px; }
+  #gHoriz .hzLoad { font-size: 12px; padding: 6px 10px; border-radius: 8px; }
+  #hzOptZoom {
+    position: absolute; right: 10px; top: 34px; z-index: 8;
+    display: flex; flex-direction: column; gap: 5px; align-items: center;
+  }
+  #hzOptZoom button {
+    width: 38px; height: 36px; padding: 0; border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, .22);
+    background: rgba(11, 18, 24, .84); color: #eef7f1;
+    font: 700 18px/1 system-ui, -apple-system, sans-serif;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, .42);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    touch-action: manipulation;
+  }
+  #hzOptZoom button:active { transform: scale(.93); background: #1e3340; }
+  #hzOptZoom button.hzZoomBadge {
+    height: 28px; font: 700 11.5px/1 ui-monospace, Menlo, monospace;
+    color: #b7d2c2; letter-spacing: -.01em;
+  }
+  #hzOptZoom button.hzZoomBadge.active {
+    background: rgba(25, 62, 39, .92); border-color: #4ade80; color: #bbf7d0;
+  }
+
+  /* Responsive Desktop / Tablet ergonomics (PC view) */
+  @media (min-width: 768px) {
+    #gOffHub .ohHd, #gOffHub .ohTabs, #gOffHub .ohBody {
+      max-width: 760px; width: 100%; margin: 0 auto; box-sizing: border-box;
+    }
+    #gOffFrameTop, #gOffFrameDock {
+      max-width: 680px; left: 50%; right: auto; width: calc(100% - 24px);
+      transform: translateX(-50%);
+    }
+    #gHoriz { height: 62%; }
+    #hzOptZoom button { width: 42px; height: 40px; font-size: 20px; }
+    #hzOptZoom button.hzZoomBadge { height: 30px; font-size: 12px; }
+    body.g-touch #gStatus {
+      max-width: 560px; left: 50%; right: auto; width: calc(100% - 24px);
+      transform: translateX(-50%);
+    }
+    body.g-touch #gScreen #nav {
+      max-width: 560px !important; left: 50% !important; right: auto !important;
+      width: calc(100% - 24px) !important; transform: translateX(-50%);
+    }
+  }
 </style>
 
 
@@ -2272,6 +2625,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
   </div>
   <div class="hzStage" id="hzStage">
     <canvas id="gHorizCvs"></canvas>
+    <div id="hzOptZoom" aria-label="Optički zum horizonta">
+      <button id="hzZoomIn" onclick="gHorizOptZoom(1)" aria-label="Uvećaj horizont" title="Uvećaj horizont (+)">+</button>
+      <button id="hzZoomVal" class="hzZoomBadge" onclick="gHorizOptZoom(0)" aria-label="Vrati zum horizonta na 1×" title="Resetuj zum (1.0×)">1.0×</button>
+      <button id="hzZoomOut" onclick="gHorizOptZoom(-1)" aria-label="Umanji horizont" title="Umanji horizont (−)">−</button>
+    </div>
     <div class="hzLoad" id="hzLoad">Učitavam reljef…</div>
   </div>
   <div class="hzFoot">
@@ -2309,10 +2667,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <b>⛰ Uokviri planinarsku regiju (OpenTopoMap)</b>
       <span>Pomjeri i zumiraj kartu da planina stane u okvir · sa izohipsama</span>
     </div>
-    <button class="ohClose" style="width:30px;height:30px;border-radius:7px;border:1px solid #6b3035;background:#2c1b1d;color:#f5b4b4;font:800 13px/1 sans-serif;cursor:pointer" onclick="offCloseFrame(true)" aria-label="Zatvori okvir">✕</button>
+    <button class="ohClose" onclick="offCloseFrame(true)" aria-label="Zatvori okvir">✕</button>
   </div>
   <div id="gOffFrameBox"><span id="gOffFrameTag">OKVIR ZA PREUZIMANJE</span></div>
   <div id="gOffFrameDock">
+    <input id="ofdNameIn" class="ofdNameIn" type="text" placeholder="Naziv Topo regije (opciono, npr. Vlašić, Bjelašnica…)" autocomplete="off">
     <div class="ofdRow">
       <button class="ofdChip" onclick="offCycleLayer()" id="ofdLayBtn">Sloj: Topo ↻</button>
       <button class="ofdChip" onclick="offCycleZoom()" id="ofdZoomBtn">Zoom 15 ↻</button>
@@ -2325,7 +2684,6 @@ svg.leaflet-image-layer.leaflet-interactive path {
     <div class="ofdRow">
       <button class="ohBtn" style="flex:1" id="ofdGoBtn" onclick="offGo()">⬇ Preuzmi uokvireno</button>
       <button class="ohBtn sec" onclick="offCloseFrame(true)">← Mape</button>
-      <button class="ohBtn red" onclick="offClearAsk()">Obriši Topo</button>
     </div>
   </div>
 </div>
@@ -4352,10 +4710,42 @@ if ($('gOled')) {
 /* ---------- Globalne Offline Mape (Države / Vektor + OpenTopoMap Okvir) ---------- */
 const OFF_LAYERS = [{ id: 'topo', lbl: 'Topo' }, { id: 'street', lbl: 'Street' }, { id: 'both', lbl: 'Oba (Topo + Street)' }];
 const G_OFF_COUNTRIES_KEY = 'hike_off_countries_v1';
+const G_OFF_TOPO_REGIONS_KEY = 'hike_off_topo_regions_v1';
+const G_DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 let offB, offZ, cancel = false, offLayerIdx = 0, offMaxZ = 15, offSaveNames = true;
 let gOffHubOn = false, gOffFrameOn = false, gOffCont = null, gOffQuery = '';
 let gOffLatestVer = '', gOffLatestDateTxt = '', gOffActiveDl = null, gOffDlCancel = false;
 let gOffFramePrevLayIdx = -1, gOffFrameBusy = false, gOffFrameDidDl = false;
+const gOffDlCtrls = new Set();
+const gOffFrameCtrls = new Set();
+
+function offAbortCtrls(set) {
+  set.forEach(ctrl => { try { ctrl.abort(); } catch (e) {} });
+  set.clear();
+}
+async function offFetchWithTimeout(url, mode = 'cors', asBlob = false, timeoutMs = 9000, ctrlSet = gOffDlCtrls) {
+  const ctrl = new AbortController();
+  ctrlSet.add(ctrl);
+  let tid = null, hardTid = null;
+  try {
+    const work = (async () => {
+      const r = await fetch(url, mode ? { mode, signal: ctrl.signal } : { signal: ctrl.signal });
+      if (!r.ok) return { ok: false, status: r.status, body: null, contentType: '' };
+      const ct = r.headers.get('content-type') || 'application/octet-stream';
+      const body = asBlob ? await r.blob() : await r.arrayBuffer();
+      return { ok: true, status: r.status, body, contentType: ct };
+    })();
+    const guard = new Promise((_, reject) => {
+      tid = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs);
+      hardTid = setTimeout(() => reject(new Error('timeout')), timeoutMs + 600);
+    });
+    return await Promise.race([work, guard]);
+  } finally {
+    if (tid) clearTimeout(tid);
+    if (hardTid) clearTimeout(hardTid);
+    ctrlSet.delete(ctrl);
+  }
+}
 
 function t2x(lng, z) { return Math.floor((lng + 180) / 360 * 2 ** z); }
 function t2y(lat, z) { const r = rad(lat); return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); }
@@ -4371,6 +4761,47 @@ function offLoadCountriesMeta() {
 }
 function offSaveCountriesMeta(obj) {
   try { localStorage.setItem(G_OFF_COUNTRIES_KEY, JSON.stringify(obj || {})); } catch (e) {}
+}
+function offLoadTopoRegions() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(G_OFF_TOPO_REGIONS_KEY) || '[]');
+    return Array.isArray(arr) ? arr.filter(r => r && r.id && Array.isArray(r.bounds) && r.bounds.length === 4) : [];
+  } catch (e) { return []; }
+}
+function offSaveTopoRegions(list) {
+  try { localStorage.setItem(G_OFF_TOPO_REGIONS_KEY, JSON.stringify(Array.isArray(list) ? list : [])); } catch (e) {}
+}
+function offFormatTs(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return '';
+  return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear();
+}
+function offAutoTopoRegionName(boundsArr, layerLbl, minZ, maxZ) {
+  const lat = (boundsArr[0] + boundsArr[2]) / 2;
+  const lng = (boundsArr[1] + boundsArr[3]) / 2;
+  let bestNm = '', bestD = 35000;
+  if (Array.isArray(MK)) {
+    for (let i = 0; i < MK.length; i++) {
+      const m = MK[i];
+      if (!m || !m.name) continue;
+      const d = dist({ lat, lng }, { lat: m.lat, lng: m.lng });
+      if (d < bestD) { bestD = d; bestNm = m.name; }
+    }
+  }
+  if (!bestNm && typeof HikeMath !== 'undefined' && Array.isArray(HikeMath.BALKAN_PEAKS)) {
+    for (let i = 0; i < HikeMath.BALKAN_PEAKS.length; i++) {
+      const pk = HikeMath.BALKAN_PEAKS[i];
+      const d = dist({ lat, lng }, { lat: pk.lat, lng: pk.lng });
+      if (d < bestD) { bestD = d; bestNm = pk.mtn || pk.name; }
+    }
+  }
+  if (!bestNm && typeof HikeMath !== 'undefined' && HikeMath.detectCountryAtPoint) {
+    const ct = HikeMath.detectCountryAtPoint(lat, lng);
+    if (ct) bestNm = ct.name;
+  }
+  const base = bestNm || (lat.toFixed(2) + ', ' + lng.toFixed(2));
+  return base + ' · ' + (layerLbl || 'Topo') + ' z' + minZ + '–' + maxZ;
 }
 function offExtractOfmVer(tpl) {
   const m = String(tpl || '').match(/\/(\d{8}_\d{6}[^/]*)\//);
@@ -4388,13 +4819,16 @@ function offDetectCurrentCountry() {
 function offMenuSubtitle() {
   const saved = offLoadCountriesMeta();
   const list = Object.values(saved).filter(x => x && x.id);
+  const topoRegs = offLoadTopoRegions();
   const cur = offDetectCurrentCountry();
   if (list.length) {
-    const hasUpd = gOffLatestVer && list.some(x => x.version && x.version !== gOffLatestVer);
+    const hasUpd = gOffLatestVer && list.some(x => !x.partial && x.version && x.version !== gOffLatestVer);
     if (hasUpd) return '✓ ' + list.length + ' drž. · 🔄 Ažuriranje';
-    if (cur && saved[cur.id]) return '✓ ' + cur.name + ' (offline)';
-    return '✓ ' + list.length + (list.length === 1 ? ' država' : ' država') + ' offline';
+    const topoTxt = topoRegs.length ? (' · ' + topoRegs.length + ' Topo') : '';
+    if (cur && saved[cur.id] && !saved[cur.id].partial) return '✓ ' + cur.name + topoTxt;
+    return '✓ ' + list.length + ' drž.' + topoTxt;
   }
+  if (topoRegs.length) return '✓ ' + topoRegs.length + (topoRegs.length === 1 ? ' Topo regija' : ' Topo regije');
   if (cur) return 'Preporuka: ' + cur.name;
   return 'Cijeli svijet + Topo okvir';
 }
@@ -4418,6 +4852,7 @@ function offOpen() {
   $('gOffHub').classList.add('on');
   offHubRender();
   offCheckWorldUpdates();
+  gSyncTouchBar();
 }
 function offHubClose() {
   gOffHubOn = false;
@@ -4450,16 +4885,78 @@ function offSwitchToVector(countryId) {
   gUpdateCross(); gTickHud();
 }
 
+function offShowTopoRegion(regId) {
+  const reg = offLoadTopoRegions().find(r => r.id === regId);
+  if (!reg) return;
+  const targetLayer = reg.layerId === 'street' ? street : topo;
+  const idx = gLayers.findIndex(x => x.layer === targetLayer);
+  if (idx >= 0 && idx !== gLayIdx) {
+    map.removeLayer(gLayers[gLayIdx].layer);
+    gLayIdx = idx;
+    map.addLayer(gLayers[gLayIdx].layer);
+    try { localStorage.setItem('hike_lay_idx', String(gLayIdx)); } catch (e) {}
+    if (trailsOn) trails.bringToFront();
+  }
+  offHubClose();
+  locLock = false;
+  map.fitBounds([[reg.bounds[0], reg.bounds[1]], [reg.bounds[2], reg.bounds[3]]], { padding: [18, 18], maxZoom: reg.maxZ || 15 });
+  gUpdateCross(); gTickHud();
+}
+
+function offDeleteTopoRegionAsk(regId) {
+  const reg = offLoadTopoRegions().find(r => r.id === regId);
+  if (!reg) return;
+  sheet('<b>Obrisati Topo regiju: ' + esc(reg.name) + '?</b><div class="kv">Brišu se samo pločice ove regije (≈ ' + reg.estMb + ' MB). Ostale preuzete Topo regije i države ostaju netaknute.</div>' +
+    '<div class="row"><button class="red" onclick="offDeleteTopoRegionYes(\'' + regId + '\')">Da, obriši</button><button class="gray" onclick="sheet()">Odustani</button></div>');
+}
+
+async function offDeleteTopoRegionYes(regId) {
+  sheet();
+  const regs = offLoadTopoRegions();
+  const target = regs.find(r => r.id === regId);
+  const remaining = regs.filter(r => r.id !== regId);
+  offSaveTopoRegions(remaining);
+  if (target && typeof HikeMath !== 'undefined' && HikeMath.computeDeletableTopoTileKeys) {
+    try {
+      const delKeys = HikeMath.computeDeletableTopoTileKeys(target, remaining, { topo: LAY.topo.max, street: LAY.street.max });
+      if (delKeys.length) {
+        await idb('tiles', 'readwrite', o => {
+          for (let i = 0; i < delKeys.length; i++) o.delete(delKeys[i]);
+        });
+      }
+    } catch (e) {}
+  }
+  if (gOffHubOn) offHubRender();
+}
+
+function offRenderTopoRegionCard(reg) {
+  const lbl = reg.layerId === 'both' ? 'Topo + Street' : (reg.layerId === 'street' ? 'Street' : 'OpenTopoMap');
+  const dims = (reg.widthKm && reg.heightKm) ? (reg.widthKm.toFixed(1) + ' × ' + reg.heightKm.toFixed(1) + ' km · ') : '';
+  const dt = offFormatTs(reg.createdAt);
+  const sub = dims + 'Zoom ' + reg.minZ + '–' + reg.maxZ + ' · ' + nf(reg.tileCount || 0) + ' pločica · ≈ ' + reg.estMb + ' MB' + (dt ? ' · ' + dt : '');
+  return '<div class="ohCard">' +
+    '<div class="ohRowTop"><div class="ohName">' + esc(reg.name) + '<span class="ohBadge ok">✓ ' + esc(lbl) + '</span></div></div>' +
+    '<div class="ohMeta">' + sub + '</div>' +
+    '<div class="ohActs">' +
+      '<button class="ohBtn" onclick="offShowTopoRegion(\'' + reg.id + '\')">🗺 Prikaži</button>' +
+      '<button class="ohBtn red" onclick="offDeleteTopoRegionAsk(\'' + reg.id + '\')">🗑 Obriši</button>' +
+    '</div>' +
+  '</div>';
+}
+
 function offRenderCountryCard(c, saved, isRec) {
   const plan = HikeMath.planCountryOfflineDownload(c);
   const meta = saved[c.id];
   const isActive = gOffActiveDl && gOffActiveDl.id === c.id;
   const hasUpd = !!(meta && !meta.partial && gOffLatestVer && meta.version && meta.version !== gOffLatestVer);
-  const badge = meta
-    ? (meta.partial
-        ? '<span class="ohBadge upd">Djelimično</span>'
-        : (hasUpd ? '<span class="ohBadge upd">🔄 Novo ' + gOffLatestDateTxt + '</span>' : '<span class="ohBadge ok">✓ Offline</span>'))
-    : '';
+  const partialPct = (meta && meta.partial && meta.total) ? Math.min(99, Math.round((meta.done / meta.total) * 100)) : 0;
+  const badge = isActive
+    ? '<span class="ohBadge upd">Preuzimanje…</span>'
+    : (meta
+      ? (meta.partial
+          ? '<span class="ohBadge upd">⏸ Pauzirano' + (partialPct ? ' (' + partialPct + '%)' : '') + '</span>'
+          : (hasUpd ? '<span class="ohBadge upd">🔄 Novo ' + gOffLatestDateTxt + '</span>' : '<span class="ohBadge ok">✓ Offline</span>'))
+      : '');
   const contObj = HikeMath.WORLD_OFFLINE_CONTINENTS.find(x => x.id === c.cont);
   const sub = meta
     ? ((contObj ? contObj.name + ' · ' : '') + '≈ ' + (meta.estMb || plan.estMb) + ' MB · Verzija ' + offFormatVerDate(meta.version) + ' · Vektor + 2.5D reljef')
@@ -4467,23 +4964,28 @@ function offRenderCountryCard(c, saved, isRec) {
 
   let progHtml = '';
   if (isActive) {
-    const pct = gOffActiveDl.total ? Math.round((gOffActiveDl.done / gOffActiveDl.total) * 100) : 0;
+    const pct = gOffActiveDl.total ? Math.min(100, Math.round((gOffActiveDl.done / gOffActiveDl.total) * 100)) : 0;
     progHtml = '<div class="ohProg"><div class="ohMeta" id="ohDlMsg">' + esc(gOffActiveDl.msg) + ' (' + pct + '%)</div>' +
       '<div class="ohBar"><i id="ohDlFill" style="width:' + pct + '%"></i></div></div>';
+  } else if (meta && meta.partial && partialPct > 0) {
+    progHtml = '<div class="ohProg"><div class="ohMeta">Sačuvano ' + nf(meta.done || 0) + '/' + nf(meta.total || plan.totalTiles) + ' pločica (' + partialPct + '%) — nastavlja odakle je stalo</div>' +
+      '<div class="ohBar"><i style="width:' + partialPct + '%;background:linear-gradient(90deg,#d97706,#fbbf24)"></i></div></div>';
   }
 
   let actsHtml = '';
   if (isActive) {
-    actsHtml = '<button class="ohBtn red" onclick="offCancelCountryDl()">Prekini preuzimanje</button>';
+    actsHtml = '<button class="ohBtn upd" onclick="offPauseCountryDl()">⏸ Pauziraj</button>';
   } else if (meta && !meta.partial) {
     actsHtml =
       (hasUpd ? '<button class="ohBtn upd" onclick="offDownloadCountry(\'' + c.id + '\',true)">🔄 Ažuriraj (' + gOffLatestDateTxt + ')</button>' : '') +
       '<button class="ohBtn" onclick="offSwitchToVector(\'' + c.id + '\')">🗺 Otvori Vektor</button>' +
       '<button class="ohBtn sec" onclick="offDownloadCountry(\'' + c.id + '\',true)">↻ Osvježi</button>' +
-      '<button class="ohBtn red" onclick="offDeleteCountryAsk(\'' + c.id + '\')">🗑</button>';
+      '<button class="ohBtn red" onclick="offDeleteCountryAsk(\'' + c.id + '\')">🗑 Obriši</button>';
+  } else if (meta && meta.partial) {
+    actsHtml = '<button class="ohBtn" onclick="offDownloadCountry(\'' + c.id + '\',false)">▶ Nastavi preuzimanje</button>' +
+      '<button class="ohBtn red" onclick="offDeleteCountryAsk(\'' + c.id + '\')">🗑 Obriši</button>';
   } else {
-    actsHtml = '<button class="ohBtn" onclick="offDownloadCountry(\'' + c.id + '\',false)">⬇ ' + (meta && meta.partial ? 'Nastavi preuzimanje' : 'Preuzmi državu') + ' (~' + plan.estMb + ' MB)</button>' +
-      (meta ? '<button class="ohBtn red" onclick="offDeleteCountryAsk(\'' + c.id + '\')">🗑</button>' : '');
+    actsHtml = '<button class="ohBtn" onclick="offDownloadCountry(\'' + c.id + '\',false)">⬇ Preuzmi državu (~' + plan.estMb + ' MB)</button>';
   }
 
   return '<div class="ohCard' + (isRec ? ' rec' : '') + '">' +
@@ -4500,10 +5002,15 @@ function offHubRender() {
   if (!body) return;
   const saved = offLoadCountriesMeta();
   const savedList = Object.values(saved).filter(x => x && x.id).map(m => HikeMath.WORLD_OFFLINE_CATALOG.find(c => c.id === m.id)).filter(Boolean);
-  const totalMb = Object.values(saved).reduce((a, x) => a + (Number(x.estMb) || 0), 0);
+  const topoRegs = offLoadTopoRegions();
+  const totalMb = Object.values(saved).reduce((a, x) => a + (Number(x.estMb) || 0), 0) +
+    Math.round(topoRegs.reduce((a, r) => a + (Number(r.estMb) || 0), 0) * 10) / 10;
   if ($('ohHeadSub')) {
-    $('ohHeadSub').textContent = savedList.length
-      ? (savedList.length + ' preuzeto (≈ ' + totalMb + ' MB)' + (gOffLatestDateTxt ? ' · Izvor ' + gOffLatestDateTxt : ''))
+    const parts = [];
+    if (savedList.length) parts.push(savedList.length + ' drž.');
+    if (topoRegs.length) parts.push(topoRegs.length + ' Topo');
+    $('ohHeadSub').textContent = parts.length
+      ? (parts.join(' · ') + ' (≈ ' + totalMb + ' MB)' + (gOffLatestDateTxt ? ' · Izvor ' + gOffLatestDateTxt : ''))
       : ('Cijeli svijet (Vektor) + Topo okvir' + (gOffLatestDateTxt ? ' · ' + gOffLatestDateTxt : ''));
   }
 
@@ -4512,8 +5019,18 @@ function offHubRender() {
   html += '<div class="ohNotice">' +
     '<b>⛰ Važno za planinare (izohipse):</b> Vektorska karta pokriva <b>cijelu državu offline</b> (putevi, sela, šumski putevi, staze, vrhovi i 2.5D horizont), ali <b>nema izohipse</b>. ' +
     'Prije polaska u planinu dodatno preuzmi <b>OpenTopoMap regiju</b> tako što je označiš okvirom na ekranu.' +
-    '<button class="ohNoticeBtn" onclick="offStartFrame()">⛶ Uokviri OpenTopoMap regiju na ekranu</button>' +
+    '<button class="ohNoticeBtn" onclick="offStartFrame()">⛶ Uokviri OpenTopoMap regiju</button>' +
   '</div>';
+
+  // Downloaded OpenTopoMap / Street regions list with individual Show & Delete
+  if (!gOffQuery && !gOffCont) {
+    html += '<div class="ohSecTitle">⛰ Preuzete Topo regije (sa izohipsama) (' + topoRegs.length + ')</div>';
+    if (topoRegs.length) {
+      html += '<div class="ohList" id="ohTopoList">' + topoRegs.map(offRenderTopoRegionCard).join('') + '</div>';
+    } else {
+      html += '<div class="ohCard"><div class="ohMeta">Još nemaš preuzetih OpenTopoMap regija. Klikni <b>Uokviri OpenTopoMap regiju</b> iznad da preuzmeš željenu planinu sa izohipsama.</div></div>';
+    }
+  }
 
   // GPS auto-recommended country card
   const cur = offDetectCurrentCountry();
@@ -4523,15 +5040,17 @@ function offHubRender() {
 
   // Downloaded countries list
   if (savedList.length && !gOffQuery && !gOffCont) {
-    html += '<div class="ohSecTitle">Preuzeto na uređaju (' + savedList.length + ')</div>';
-    for (let i = 0; i < savedList.length; i++) {
-      if (cur && savedList[i].id === cur.id) continue;
-      html += offRenderCountryCard(savedList[i], saved, false);
+    const others = savedList.filter(c => !cur || c.id !== cur.id);
+    if (others.length) {
+      html += '<div class="ohSecTitle">Preuzete države na uređaju (' + savedList.length + ')</div>';
+      for (let i = 0; i < others.length; i++) {
+        html += offRenderCountryCard(others[i], saved, false);
+      }
     }
   }
 
   // Search box for all countries worldwide
-  html += '<input class="ohSearch" id="ohSearchIn" type="search" placeholder="🔎 Traži državu u svijetu (npr. Bosna, Austrija, Japan…)" value="' + esc(gOffQuery) + '" oninput="offHubSearch(this.value)">';
+  html += '<input class="ohSearch" id="ohSearchIn" type="search" placeholder="🔎 Traži državu u svijetu (npr. Bosna, Austrija, Estonija…)" value="' + esc(gOffQuery) + '" oninput="offHubSearch(this.value)">';
 
   const q = gOffQuery.trim().toLowerCase();
   if (q) {
@@ -4556,7 +5075,7 @@ function offHubRender() {
       const dlCnt = savedList.filter(c => c.cont === ct.id).length;
       html += '<button class="ohContBtn" onclick="gOffCont=\'' + ct.id + '\';offHubRender()">' +
         '<span>' + esc(ct.name) + (dlCnt ? ' <span class="ohBadge ok">' + dlCnt + '</span>' : '') + '</span>' +
-        '<small>' + cnt + ' regija ›</small></button>';
+        '<small>' + cnt + ' država/regija ›</small></button>';
     }
     html += '</div>';
   }
@@ -4574,8 +5093,13 @@ function offHubSearch(v) {
   offHubRender();
 }
 
-function offCancelCountryDl() {
+function offPauseCountryDl() {
   gOffDlCancel = true;
+  offAbortCtrls(gOffDlCtrls);
+  if (gOffActiveDl && $('ohDlMsg')) $('ohDlMsg').textContent = 'Pauziram preuzimanje…';
+}
+function offCancelCountryDl() {
+  offPauseCountryDl();
 }
 
 async function offDownloadCountry(id, forceUpdate = false) {
@@ -4589,12 +5113,16 @@ async function offDownloadCountry(id, forceUpdate = false) {
   const demJobs = HikeMath.enumerateBboxTiles(c.bbox, plan.demZ, plan.demZ);
   const total = vecJobs.length + demJobs.length;
   gOffDlCancel = false;
+  offAbortCtrls(gOffDlCtrls);
   gOffActiveDl = { id: c.id, done: 0, fail: 0, total, msg: 'Pripremam ' + c.name + '…' };
   offHubRender();
 
-  const tpl = await gGetOpenFreeMapTileTemplate();
-  const ver = offExtractOfmVer(tpl) || gOffLatestVer || 'live';
-  if (ver && ver !== 'live') { gOffLatestVer = ver; gOffLatestDateTxt = offFormatVerDate(ver); }
+  let ver = gOffLatestVer || 'live';
+  let completed = false;
+  try {
+    const tpl = await gGetOpenFreeMapTileTemplate();
+    ver = offExtractOfmVer(tpl) || gOffLatestVer || 'live';
+    if (ver && ver !== 'live') { gOffLatestVer = ver; gOffLatestDateTxt = offFormatVerDate(ver); }
 
   let mvtCache = null, demCache = null;
   try {
@@ -4606,13 +5134,14 @@ async function offDownloadCountry(id, forceUpdate = false) {
 
   let lastPaint = 0;
   const bump = (msg) => {
+    if (!gOffActiveDl) return;
     gOffActiveDl.done++;
     const now = Date.now();
-    if (now - lastPaint > 180 || gOffActiveDl.done >= total) {
+    if (now - lastPaint > 160 || gOffActiveDl.done >= total) {
       lastPaint = now;
       gOffActiveDl.msg = msg + ' ' + gOffActiveDl.done + '/' + total;
       if (gOffHubOn) {
-        const pct = total ? Math.round((gOffActiveDl.done / total) * 100) : 0;
+        const pct = total ? Math.min(100, Math.round((gOffActiveDl.done / total) * 100)) : 100;
         const msgEl = $('ohDlMsg'), fillEl = $('ohDlFill');
         if (msgEl && fillEl) {
           msgEl.textContent = gOffActiveDl.msg + ' (' + pct + '%)';
@@ -4631,20 +5160,32 @@ async function offDownloadCountry(id, forceUpdate = false) {
       const j = vecJobs[vi++];
       const u = tpl.replace('{z}', j.z).replace('{x}', j.x).replace('{y}', j.y);
       try {
-        const hit = (!forceUpdate && mvtCache) ? await mvtCache.match(u) : null;
-        if (!hit) {
-          const ctrl = new AbortController();
-          const tid = setTimeout(() => ctrl.abort(), 8000);
-          const r = await fetch(u, { mode: 'cors', signal: ctrl.signal });
-          clearTimeout(tid);
-          if (r.ok && mvtCache) { await mvtCache.put(u, r.clone()); gMvtTrackPut(u); }
-          else if (r.status !== 204 && r.status !== 404) gOffActiveDl.fail++;
+        const hit = (!forceUpdate && mvtCache)
+          ? (typeof gMvtMatchCached === 'function' ? await gMvtMatchCached(mvtCache, u, j.z, j.x, j.y) : await mvtCache.match(u))
+          : null;
+        if (!hit && !gOffDlCancel) {
+          let res = null;
+          for (let attempt = 0; attempt < 2 && !gOffDlCancel; attempt++) {
+            try {
+              res = await offFetchWithTimeout(u, 'cors', false, 9000, gOffDlCtrls);
+              if (res.ok || res.status === 204 || res.status === 404) break;
+            } catch (err) {
+              res = null;
+            }
+            if (attempt === 0 && !gOffDlCancel) await new Promise(r => setTimeout(r, 180));
+          }
+          if (res && res.ok && res.body && mvtCache && !gOffDlCancel) {
+            await mvtCache.put(u, new Response(res.body, { status: 200, headers: { 'Content-Type': res.contentType || 'application/x-protobuf' } }));
+            if (typeof gMvtTrackPut === 'function') gMvtTrackPut(u);
+          } else if (!gOffDlCancel && (!res || (res.status !== 204 && res.status !== 404))) {
+            gOffActiveDl.fail++;
+          }
         }
-      } catch (e) { gOffActiveDl.fail++; }
-      bump('Vektor karta');
+      } catch (e) { if (!gOffDlCancel) gOffActiveDl.fail++; }
+      if (!gOffDlCancel) bump('Vektor karta');
     }
   };
-  await Promise.all(Array.from({ length: 8 }, vecWorker));
+  await Promise.all(Array.from({ length: 6 }, vecWorker));
 
   // Phase 2: AWS Terrarium DEM z=10 tiles into Cache API 'hike-dem-v1' (offline 2.5D Horizont!)
   let di = 0;
@@ -4654,44 +5195,58 @@ async function offDownloadCountry(id, forceUpdate = false) {
       const u = G_DEM_URL.replace('{z}', j.z).replace('{x}', j.x).replace('{y}', j.y);
       try {
         const hit = (!forceUpdate && demCache) ? await demCache.match(u) : null;
-        if (!hit) {
-          const ctrl = new AbortController();
-          const tid = setTimeout(() => ctrl.abort(), 8000);
-          const r = await fetch(u, { mode: 'cors', signal: ctrl.signal });
-          clearTimeout(tid);
-          if (r.ok && demCache) await demCache.put(u, r.clone());
+        if (!hit && !gOffDlCancel) {
+          let res = null;
+          for (let attempt = 0; attempt < 2 && !gOffDlCancel; attempt++) {
+            try {
+              res = await offFetchWithTimeout(u, 'cors', false, 8000, gOffDlCtrls);
+              if (res.ok || res.status === 404) break;
+            } catch (err) {
+              res = null;
+            }
+            if (attempt === 0 && !gOffDlCancel) await new Promise(r => setTimeout(r, 180));
+          }
+          if (res && res.ok && res.body && demCache && !gOffDlCancel) {
+            await demCache.put(u, new Response(res.body, { status: 200, headers: { 'Content-Type': res.contentType || 'image/png' } }));
+          }
         }
       } catch (e) {}
-      bump('2.5D reljef');
+      if (!gOffDlCancel) bump('2.5D reljef');
     }
   };
-  if (!gOffDlCancel) await Promise.all(Array.from({ length: 6 }, demWorker));
-
-  const saved = offLoadCountriesMeta();
-  const completed = !gOffDlCancel && gOffActiveDl.done >= total;
-  if (gOffActiveDl.done > 15) {
-    saved[c.id] = {
-      id: c.id,
-      name: c.name,
-      version: ver,
-      downloadedAt: Date.now(),
-      vecMaxZ: plan.vecMaxZ,
-      demZ: plan.demZ,
-      estMb: plan.estMb,
-      partial: !completed
-    };
-    offSaveCountriesMeta(saved);
+  if (!gOffDlCancel) await Promise.all(Array.from({ length: 4 }, demWorker));
+  } finally {
+    offAbortCtrls(gOffDlCtrls);
+    const saved = offLoadCountriesMeta();
+    const doneCount = gOffActiveDl ? gOffActiveDl.done : 0;
+    const failCount = gOffActiveDl ? gOffActiveDl.fail : 0;
+    completed = !gOffDlCancel && doneCount >= total && failCount < Math.max(20, Math.floor(total * 0.4));
+    if (doneCount >= 1) {
+      saved[c.id] = {
+        id: c.id,
+        name: c.name,
+        version: ver,
+        downloadedAt: Date.now(),
+        vecMaxZ: plan.vecMaxZ,
+        demZ: plan.demZ,
+        estMb: plan.estMb,
+        done: doneCount,
+        total,
+        partial: !completed
+      };
+      offSaveCountriesMeta(saved);
+    }
+    gVecDecodedCache.clear();
+    gOffActiveDl = null;
+    if (gOffHubOn) offHubRender();
+    if (typeof gBeep === 'function') gBeep(completed);
   }
-  gVecDecodedCache.clear();
-  gOffActiveDl = null;
-  if (gOffHubOn) offHubRender();
-  if (typeof gBeep === 'function') gBeep(completed);
 }
 
 function offDeleteCountryAsk(id) {
   const c = HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === id);
   if (!c) return;
-  sheet('<b>Obrisati offline mapu: ' + esc(c.name) + '?</b><div class="kv">Obrisat će se preuzete vektorske pločice za ovu državu (tvoji markeri, rute i ostale države ostaju sačuvani).</div>' +
+  sheet('<b>Obrisati offline mapu: ' + esc(c.name) + '?</b><div class="kv">Obrisat će se preuzete vektorske pločice za ovu državu (tvoji markeri, rute, Topo regije i ostale države ostaju sačuvani).</div>' +
     '<div class="row"><button class="red" onclick="offDeleteCountryYes(\'' + id + '\')">Da, obriši</button><button class="gray" onclick="sheet()">Odustani</button></div>');
 }
 
@@ -4776,6 +5331,10 @@ function offFrameSync() {
   const choices = offZoomChoices();
   if (!choices.includes(offMaxZ)) offMaxZ = Math.min(16, Math.max(choices[0], offZ < 12 ? 15 : offZ + 2));
   if ($('gOffFrameTag')) $('gOffFrameTag').textContent = 'OKVIR · ' + f.widthKm.toFixed(1) + ' × ' + f.heightKm.toFixed(1) + ' km';
+  if ($('ofdNameIn') && !$('ofdNameIn').value.trim()) {
+    const autoNm = offAutoTopoRegionName([f.south, f.west, f.north, f.east], OFF_LAYERS[offLayerIdx].lbl, Math.max(8, offZ - 1), offMaxZ);
+    $('ofdNameIn').placeholder = 'Naziv (auto: ' + autoNm + ')';
+  }
   offRefreshUi();
 }
 
@@ -4797,6 +5356,7 @@ function offStartFrame() {
   }
   document.body.classList.add('off-ui-on');
   $('gOffFrame').classList.add('on');
+  if ($('ofdNameIn')) $('ofdNameIn').value = '';
   map.on('move', offFrameSync);
   map.on('zoom', offFrameSync);
   if ($('gOffFrameProg')) $('gOffFrameProg').textContent = '';
@@ -4805,7 +5365,7 @@ function offStartFrame() {
 }
 
 function offCloseFrame(reopenHub = false) {
-  if (gOffFrameBusy) { cancel = true; idxCancel = true; }
+  if (gOffFrameBusy) { cancel = true; idxCancel = true; offAbortCtrls(gOffFrameCtrls); }
   gOffFrameOn = false;
   $('gOffFrame').classList.remove('on');
   map.off('move', offFrameSync);
@@ -4852,9 +5412,14 @@ async function offGo() {
   if (gOffFrameBusy) {
     cancel = true;
     idxCancel = true;
+    offAbortCtrls(gOffFrameCtrls);
     return;
   }
   offFrameSync();
+  const snap = offGetFrameBounds();
+  const minZ = Math.max(8, offZ - 1);
+  const maxZ = offMaxZ;
+  const layerObj = OFF_LAYERS[offLayerIdx];
   const J = offJobs();
   const prog = $('gOffFrameProg');
   if (J.length > 3000) {
@@ -4869,23 +5434,66 @@ async function offGo() {
   if (prog) prog.textContent = 'Pokrećem preuzimanje (' + J.length + ' pločica)…';
   const total = J.length;
   try {
-    const worker = async () => { while (J.length && !cancel) { const j = J.pop(), key = j.id + '/' + j.z + '/' + j.x + '/' + j.y;
-      if (!(await dbGet('tiles', key))) { try { const r = await fetch(L.Util.template(LAY[j.id].url, j)); if (!r.ok) throw 0; await dbSet('tiles', key, await r.blob()); await new Promise(r => setTimeout(r, 60)); } catch (e) { fail++; } }
-      if (++done % 8 === 0 && prog) prog.textContent = 'Preuzeto ' + done + '/' + total + ' (' + Math.round((done / total) * 100) + '%)' + (fail ? ' · greške: ' + fail : ''); } };
+    const worker = async () => {
+      while (J.length && !cancel) {
+        const j = J.pop(), key = j.id + '/' + j.z + '/' + j.x + '/' + j.y;
+        if (!(await dbGet('tiles', key))) {
+          try {
+            const res = await offFetchWithTimeout(L.Util.template(LAY[j.id].url, j), '', true, 9000, gOffFrameCtrls);
+            if (!res.ok || !res.body) throw 0;
+            await dbSet('tiles', key, res.body);
+            if (!cancel) await new Promise(r => setTimeout(r, 45));
+          } catch (e) { if (!cancel) fail++; }
+        }
+        if (!cancel) {
+          done++;
+          if ((done % 6 === 0 || done >= total) && prog) {
+            prog.textContent = 'Preuzeto ' + done + '/' + total + ' (' + Math.min(100, Math.round((done / total) * 100)) + '%)' + (fail ? ' · greške: ' + fail : '');
+          }
+        }
+      }
+    };
     await Promise.all([worker(), worker(), worker()]);
-    if (offSaveNames && !cancel) { const ri = await indexBounds(offB, (d, t) => { if (prog) prog.textContent = 'Spremam imena: polje ' + d + '/' + t; }); if (ri === null && prog) prog.textContent = 'Imena se već spremaju u pozadini.'; }
-    if (!cancel && total - fail > 0) gOffFrameDidDl = true;
-    if (prog) prog.innerHTML = cancel ? 'Prekinuto.' : '<b>✓ Gotovo</b> – ' + (total - fail) + ' Topo pločica spremljeno' + (fail ? ', ' + fail + ' neuspjelo' : '') + '.';
+    if (offSaveNames && !cancel) {
+      const ri = await indexBounds(offB, (d, t) => { if (prog) prog.textContent = 'Spremam imena: polje ' + d + '/' + t; });
+      if (ri === null && prog) prog.textContent = 'Imena se već spremaju u pozadini.';
+    }
+    const savedCount = Math.max(0, total - fail);
+    if (!cancel && savedCount > 0) {
+      gOffFrameDidDl = true;
+      const boundsArr = [snap.south, snap.west, snap.north, snap.east];
+      const typedName = ($('ofdNameIn') && $('ofdNameIn').value || '').trim();
+      const regName = typedName || offAutoTopoRegionName(boundsArr, layerObj.lbl, minZ, maxZ);
+      const regs = offLoadTopoRegions();
+      regs.unshift({
+        id: 'topo_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        name: regName,
+        layerId: layerObj.id,
+        layerLbl: layerObj.lbl,
+        minZ,
+        maxZ,
+        bounds: boundsArr,
+        widthKm: snap.widthKm,
+        heightKm: snap.heightKm,
+        tileCount: savedCount,
+        estMb: Math.max(0.1, Math.round(savedCount * 0.022 * 10) / 10),
+        createdAt: Date.now()
+      });
+      offSaveTopoRegions(regs);
+      if ($('ofdNameIn')) $('ofdNameIn').value = '';
+    }
+    if (prog) prog.innerHTML = cancel ? 'Prekinuto.' : '<b>✓ Gotovo</b> – ' + savedCount + ' Topo pločica spremljeno u listu' + (fail ? ', ' + fail + ' neuspjelo' : '') + '.';
   } finally {
+    offAbortCtrls(gOffFrameCtrls);
     gOffFrameBusy = false;
     if (goBtn) goBtn.textContent = '⬇ Preuzmi uokvireno';
   }
 }
 function offClearAsk() {
-  sheet('<b>Obrisati sve Topo/Street offline regije?</b><div class="kv">Obrisat će se preuzete OpenTopoMap/Street pločice (vektorske države ostaju sačuvane).</div>' +
-    '<div class="row"><button class="red" onclick="offClearYes()">Da, obriši Topo</button><button class="gray" onclick="sheet()">Ne, nazad</button></div>');
+  sheet('<b>Obrisati sve Topo/Street offline regije?</b><div class="kv">Obrisat će se sve preuzete OpenTopoMap/Street pločice (vektorske države ostaju sačuvane).</div>' +
+    '<div class="row"><button class="red" onclick="offClearYes()">Da, obriši sve</button><button class="gray" onclick="sheet()">Ne, nazad</button></div>');
 }
-async function offClearYes() { await idb('tiles', 'readwrite', o => o.clear()); sheet(); if ($('gOffFrameProg')) $('gOffFrameProg').innerHTML = '<span style="color:#86efac">✓ Sve Topo/Street offline regije obrisane.</span>'; }
+async function offClearYes() { await idb('tiles', 'readwrite', o => o.clear()); offSaveTopoRegions([]); sheet(); if ($('gOffFrameProg')) $('gOffFrameProg').innerHTML = '<span style="color:#86efac">✓ Sve Topo/Street offline regije obrisane.</span>'; if (gOffHubOn) offHubRender(); }
 
 /* ---------- Kompas, strelica, ladica ---------- */
 let pickCb = null, routeEstMs = 0, MK = [], mkDraft = null, navT = null, navLine = null, navLineCasing = null, navSnapDot = null, navDot = null, navRot = 0, sunOff = 0, sosOn = false, lastFix = null, lastSave = 0;
@@ -8105,9 +8713,13 @@ function gSyncTouchBar() {
   const shOpen = $('sheet').style.display === 'block';
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
   const ipOpen = $('ip').style.display === 'block';
+  const offOpenNow = (typeof gOffHubOn !== 'undefined' && gOffHubOn) || (typeof gOffFrameOn !== 'undefined' && gOffFrameOn);
+  const horizOpenNow = typeof gHorizOn !== 'undefined' && gHorizOn;
+  const modalOpen = !!(menuOpen || shOpen || sbOpen || calOn || offOpenNow || horizOpenNow);
   const hasInfo = !!info.textContent.trim();
   const hasTool = !!(mode || pickCb || gObjPick || calOn);
-  const canBack = !!(menuOpen || shOpen || sbOpen || hasInfo || hasTool || navT || tools.getLayers().length || trk.getLayers().length);
+  // Strict single red Back button rule: only show #tBackBtn for active map tools/drawings/nav when no modal overlay has its own header controls
+  const canBack = !modalOpen && !!(hasInfo || hasTool || navT || tools.getLayers().length || trk.getLayers().length);
   if (tb) tb.classList.toggle('has-back', canBack);
   const okBtn = $('tOkBtn');
   if (okBtn && typeof HikeMath !== 'undefined' && HikeMath.getTouchOkButtonState) {
@@ -8131,7 +8743,8 @@ function gSyncTouchBar() {
   }
   const st = $('gStatus');
   if (st) {
-    st.classList.toggle('has-exit', gTouchMode && hasTool);
+    // Never duplicate #gStatExit red button in Touch Mode — #tBackBtn handles Back cleanly
+    st.classList.remove('has-exit');
     if (gOverlayBlocksStatus() && Date.now() >= gSosHintUntil && Date.now() >= gRotHintUntil) st.style.display = 'none';
   }
   const sc = $('gScaleBar');
@@ -9269,7 +9882,7 @@ function gStatusTap() {
 
 /* ---------- 1:1 2.5D Reljefni horizont (Dual-res Terrarium DEM + Globalna baza + 2D Karta) ---------- */
 const G_HORIZ_FOV = 56;
-let gHorizOn = false, gHorizMode = 'peaks', gHorizFollowComp = true, gHorizAz = 0, gHorizFov = G_HORIZ_FOV;
+let gHorizOn = false, gHorizMode = 'peaks', gHorizFollowComp = true, gHorizAz = 0, gHorizZoom = 1, gHorizFov = G_HORIZ_FOV;
 let gHorizPitchOff = 0, gHorizPanoCvs = null, gHorizPanoMeta = null;
 let gHorizObs = null, gHorizProfile = null, gHorizRawTargets = [], gHorizTargets = [];
 let gHorizPlaced = [], gHorizExtraDots = [], gHorizLocked = null, gHorizReqSeq = 0, gHorizLayer = null;
@@ -9961,8 +10574,8 @@ function gHzRoundRect(ctx, x, y, w, h, r) {
 function gBuildHorizonPanoCanvas(profile) {
   if (!profile || !profile.visSpans) { gHorizPanoCvs = null; gHorizPanoMeta = null; return; }
   const vs = profile.visSpans;
-  const W = profile.numRays || 900;
-  const H = 440;
+  const W = profile.numRays || 1800;
+  const H = (typeof window !== 'undefined' && window.innerWidth >= 768) ? 1080 : 760;
   const pMin = Math.min(-26, Math.floor(Number(profile.minAngle) || -8) - 20);
   const pMax = Math.max(30, Math.ceil(Number(profile.maxAngle) || 14) + 12);
   const pSpan = Math.max(24, pMax - pMin);
@@ -10128,7 +10741,7 @@ function gHorizDraw(forceMap = false) {
 
     // Ultra-crisp retina anti-aliased alpine skyline contour line on top of the 2.5D relief
     if (prof && prof.skyline && prof.skyline.length) {
-      const cols = 140;
+      const cols = Math.min(480, Math.max(180, Math.round(W * 0.45)));
       const skyPts = [];
       for (let c = 0; c <= cols; c++) {
         const az = gHorizAz - halfFov + (c / cols) * gHorizFov;
@@ -10285,23 +10898,25 @@ function gHorizDraw(forceMap = false) {
     ctx.fill();
     ctx.stroke();
 
-    // Label pill
+    // Label pill (adaptive larger crisp type on PC/wide screens)
+    const wide = W >= 620;
     const txt = it.name + ' · ' + it.eleM + 'm';
-    const clipTxt = txt.length > 20 ? it.name.slice(0, 12) + '… ' + it.eleM + 'm' : txt;
-    ctx.font = (isL ? '700 11px' : '600 10px') + ' system-ui, -apple-system, sans-serif';
-    const tw = Math.min(142, ctx.measureText(clipTxt).width + 12);
+    const clipTxt = txt.length > (wide ? 26 : 20) ? it.name.slice(0, wide ? 17 : 12) + '… ' + it.eleM + 'm' : txt;
+    const pillH = wide ? 22 : 20;
+    ctx.font = (isL ? (wide ? '700 12.5px' : '700 11.5px') : (wide ? '600 11.5px' : '600 10.5px')) + ' system-ui, -apple-system, sans-serif';
+    const tw = Math.min(wide ? 196 : 152, ctx.measureText(clipTxt).width + 14);
     const bx = Math.max(4, Math.min(W - tw - 4, it.lx - tw / 2));
-    const by = it.ly - 9;
-    ctx.fillStyle = isL ? 'rgba(30, 44, 26, 0.95)' : 'rgba(10, 18, 26, 0.88)';
-    ctx.strokeStyle = isL ? '#fbbf24' : (isMtn ? 'rgba(245, 158, 11, 0.55)' : 'rgba(154, 214, 127, 0.5)');
-    ctx.lineWidth = isL ? 1.5 : 1;
-    gHzRoundRect(ctx, bx, by, tw, 18, 5);
+    const by = it.ly - pillH / 2;
+    ctx.fillStyle = isL ? 'rgba(26, 44, 24, 0.96)' : 'rgba(10, 18, 26, 0.9)';
+    ctx.strokeStyle = isL ? '#fbbf24' : (isMtn ? 'rgba(245, 158, 11, 0.62)' : 'rgba(154, 214, 127, 0.56)');
+    ctx.lineWidth = isL ? 1.6 : 1.1;
+    gHzRoundRect(ctx, bx, by, tw, pillH, 6);
     ctx.fill(); ctx.stroke();
 
-    ctx.fillStyle = isL ? '#fffbeb' : '#eaf4ee';
+    ctx.fillStyle = isL ? '#fffbeb' : '#eef7f1';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(clipTxt, bx + tw / 2, by + 9.5);
+    ctx.fillText(clipTxt, bx + tw / 2, by + pillH / 2 + 0.5);
     ctx.restore();
   }
   ctx.restore();
@@ -10481,7 +11096,9 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
   const initEle = isMe && meAlt != null && isFinite(meAlt) ? Math.round(meAlt) : null;
   gHorizObs = { lat: pt.lat, lng: pt.lng, ele: initEle, label: customLabel || (isMe ? 'Moja lokacija' : fmtLL(pt)) };
   gHorizOn = true;
+  gHorizZoom = 1;
   gHorizFov = G_HORIZ_FOV;
+  gHorizSyncZoomUi();
   gHorizPitchOff = 0;
   gHorizPanoCvs = null;
   gHorizPanoMeta = null;
@@ -10511,6 +11128,7 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
   if ($('hzObsTxt')) $('hzObsTxt').textContent = gHorizObs.label + (initEle != null ? ' · ' + initEle + ' m' : '');
   if ($('hzLoad')) { $('hzLoad').textContent = 'Učitavam 2.5D reljef…'; $('hzLoad').classList.add('on'); }
   gUpdateCross(); gTickHud();
+  if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
   setTimeout(() => { map.invalidateSize(); gHorizFrameMap(); gHorizDraw(true); }, 40);
   if (gotOri || window.DeviceOrientationEvent) { try { compassListen(); } catch (e) {} }
 
@@ -10523,8 +11141,9 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
       gHorizObs.ele = Math.round(demObsEle);
       if ($('hzObsTxt')) $('hzObsTxt').textContent = gHorizObs.label + ' · ' + gHorizObs.ele + ' m';
     }
+    const isPcWide = typeof window !== 'undefined' && window.innerWidth >= 768;
     gHorizProfile = HikeMath.computeHorizonProfile(pt.lat, pt.lng, gHorizObs.ele || 350, gSampleDemElev, {
-      numRays: 900, eyeHeightM: 2, maxDistM: 80000
+      numRays: isPcWide ? 2400 : 1800, eyeHeightM: 2, maxDistM: 80000
     });
     gBuildHorizonPanoCanvas(gHorizProfile);
     gHorizReproject();
@@ -10582,22 +11201,58 @@ function gCloseHorizon() {
   if (gHorizPrevLocLock && me) { locLock = true; markAutoZoom(650); centerOnMe(Math.max(map.getZoom(), 14), false); }
   setTimeout(() => map.invalidateSize(), 40);
   gUpdateCross(); gTickHud();
+  if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
 }
 
-// Pointer drag (1:1 horizontal 360° + vertical pitch look) & click-to-lock interaction on Horizon canvas
+function gHorizSyncZoomUi() {
+  const el = $('hzZoomVal');
+  if (!el) return;
+  el.textContent = gHorizZoom.toFixed(1) + '×';
+  el.classList.toggle('active', gHorizZoom > 1.05);
+}
+function gHorizSetZoom(z) {
+  const res = HikeMath.calcHorizonZoomFov(G_HORIZ_FOV, z);
+  gHorizZoom = res.zoom;
+  gHorizFov = res.fovDeg;
+  gHorizSyncZoomUi();
+  if (gHorizOn) gHorizDraw(true);
+}
+function gHorizOptZoom(dir) {
+  gHorizSetZoom(HikeMath.stepHorizonZoom(gHorizZoom, dir));
+}
+
+// Pointer drag (1:1 horizontal 360° + vertical pitch look), 2-finger pinch zoom, PC wheel zoom & click-to-lock on Horizon canvas
 (() => {
   const stg = $('hzStage');
   if (!stg) return;
   let dragging = false, startX = 0, startY = 0, startAz = 0, startPitch = 0, moved = false;
+  const activePtrs = new Map();
+  let pinchStartDist = 0, pinchStartZoom = 1;
   stg.addEventListener('pointerdown', e => {
     if (!gHorizOn || e.target.closest('button')) return;
+    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePtrs.size === 2) {
+      const pts = Array.from(activePtrs.values());
+      pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      pinchStartZoom = gHorizZoom;
+      dragging = false; moved = true;
+      return;
+    }
     dragging = true; moved = false;
     startX = e.clientX; startY = e.clientY;
     startAz = gHorizAz; startPitch = gHorizPitchOff;
     try { stg.setPointerCapture(e.pointerId); } catch (err) {}
   });
   stg.addEventListener('pointermove', e => {
-    if (!dragging || !gHorizOn) return;
+    if (!gHorizOn) return;
+    if (activePtrs.has(e.pointerId)) activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePtrs.size === 2 && pinchStartDist > 12) {
+      const pts = Array.from(activePtrs.values());
+      const curDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      gHorizSetZoom(pinchStartZoom * (curDist / pinchStartDist));
+      return;
+    }
+    if (!dragging) return;
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
     if (Math.hypot(dx, dy) > 4) moved = true;
@@ -10610,6 +11265,8 @@ function gCloseHorizon() {
     gHorizDraw(false);
   });
   const endDrag = e => {
+    activePtrs.delete(e.pointerId);
+    if (activePtrs.size < 2) pinchStartDist = 0;
     if (!dragging) return;
     dragging = false;
     const tapPool = gHorizPlaced.concat(gHorizExtraDots);
@@ -10642,7 +11299,17 @@ function gCloseHorizon() {
   };
   stg.addEventListener('pointerup', endDrag);
   stg.addEventListener('pointercancel', endDrag);
-  stg.addEventListener('dblclick', () => { if (gHorizOn && Math.abs(gHorizPitchOff) > 0.2) { gHorizPitchOff = 0; gHorizDraw(false); } });
+  stg.addEventListener('wheel', e => {
+    if (!gHorizOn) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.18 : (1 / 1.18);
+    gHorizSetZoom(gHorizZoom * factor);
+  }, { passive: false });
+  stg.addEventListener('dblclick', () => {
+    if (!gHorizOn) return;
+    if (gHorizZoom > 1.05) gHorizSetZoom(1);
+    else if (Math.abs(gHorizPitchOff) > 0.2) { gHorizPitchOff = 0; gHorizDraw(false); }
+  });
   addEventListener('resize', () => { if (gHorizOn) gHorizDraw(true); });
   map.on('zoomstart', () => { if (gHorizOn && !gHorizFramingMap) { gHorizMapManualZoom = true; gHorizSyncFitBtn(); } });
 })();
