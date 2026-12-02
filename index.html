@@ -75,7 +75,6 @@
           <div class="navDistBox"><div class="big" id="navD">–</div><div class="navLbl" id="navDLbl">DO CILJA</div></div>
           <div class="navEtaBox"><div class="etaVal" id="navB">–</div><div class="etaSub" id="navEta"></div></div>
         </div>
-        <button class="x" onclick="navAskStop()" aria-label="Prekini navigaciju" title="Prekini navigaciju"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="navMid">
         <span class="navSlope hide" id="navSlope"></span>
@@ -93,12 +92,12 @@
 <div id="gStatus" onclick="gStatusTap()"><span class="tag" id="gStatTag">SPREMNO</span><span id="gStatTxt">Pritisni MENU ili OK</span><button id="gStatOled" class="stOled" onclick="event.stopPropagation();gOledToggle(true,true)" aria-label="OLED štednja ekrana"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2A5.8 5.8 0 1 0 13.8 11a4.7 4.7 0 0 1-3-8.8Z" fill="currentColor"/></svg>OLED</button><button id="gStatExit" class="stExit" onclick="event.stopPropagation();gKey('back')" aria-label="Izađi iz alata">✕ Izađi</button></div>
 <div id="gTouchBar" aria-label="Dodirne kontrole">
   <div class="tbGrp">
-    <button class="tFab ico" id="tLocBtn" data-state="idle" onclick="gLocCycle()" aria-label="Moja lokacija / Po smjeru / Po sjeveru" title="Moja lokacija · Po smjeru · Po sjeveru"><svg viewBox="0 0 24 24" class="tLocSvg" aria-hidden="true"><g class="icoLoc"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g><g class="icoN"><circle cx="12" cy="12" r="9.2" fill="none" stroke="rgba(255,255,255,.32)" stroke-width="1.6"/><path d="M12 3.5L15.4 12H8.6Z" fill="#ff5447"/><path d="M12 20.5L15.4 12H8.6Z" fill="#cbd5e1"/><circle cx="12" cy="12" r="1.4" fill="#14191d"/></g><g class="icoH"><path d="M12 2.8L19.4 20.2L12 16L4.6 20.2Z" fill="#4ade80" stroke="#14191d" stroke-width="0.9" stroke-linejoin="round"/></g></svg></button>
+    <button class="tFab ico" id="tLocBtn" data-state="idle" onclick="gLocCycle()" aria-label="Moja lokacija / Po smjeru / Po sjeveru" title="Moja lokacija · Po smjeru · Po sjeveru"><svg viewBox="0 0 24 24" class="tLocSvg" aria-hidden="true"><g class="icoLoc"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></g><g class="icoN"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.8L15.4 12H8.6Z" fill="currentColor"/><path d="M12 20.2L15.4 12H8.6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></g><g class="icoH"><path d="M12 2.8L19.4 20.2L12 16L4.6 20.2Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></g></svg></button>
   </div>
   <div class="tbGrp">
     <button class="tFab backBtn" id="tBackBtn" data-state="hidden" onclick="gKey('back')" aria-label="Nazad / Zatvori" title="Nazad / Zatvori"><svg class="uiIco actBack" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 14 5 9.5 9.5 5"/><path d="M5.5 9.5h9a4.5 4.5 0 0 1 0 9h-5"/></svg></button>
     <button class="tFab okBtn" id="tOkBtn" data-kind="ruler" data-action="menu" onclick="gTouchToolTap()" aria-label="Alati za tačku pod krstićem" title="Alati za tačku pod krstićem"><svg class="uiIco toolRuler" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.3 8.7 15.3 2.7a1 1 0 0 0-1.4 0L2.7 13.9a1 1 0 0 0 0 1.4l6 6a1 1 0 0 0 1.4 0L21.3 10.1a1 1 0 0 0 0-1.4Z"/><path d="m7.5 10.5 2 2M10.5 7.5l2 2M13.5 4.5l2 2M4.5 13.5l2 2"/></svg><svg class="uiIco toolPlus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><svg class="uiIco toolCheck" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.8 12.6l4.7 4.7L19.4 7.2"/></svg></button>
-    <button class="tFab pri ico" id="tMenuBtn" onclick="gMenuToggle()" aria-label="Glavni meni" title="Glavni meni"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="6.5" x2="20" y2="6.5"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17.5" x2="20" y2="17.5"/></svg></button>
+    <button class="tFab ico" id="tMenuBtn" onclick="gMenuToggle()" aria-label="Glavni meni" title="Glavni meni"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="6.5" x2="20" y2="6.5"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17.5" x2="20" y2="17.5"/></svg></button>
   </div>
 </div>
 <div id="gHoriz" role="region" aria-label="Panoramski horizont">
@@ -159,14 +158,11 @@
   <div id="gOffFrameBox"><span id="gOffFrameTag">OKVIR ZA PREUZIMANJE</span></div>
   <div id="gOffFrameDock">
     <input id="ofdNameIn" class="ofdNameIn" type="text" placeholder="Naziv Topo regije (opciono, npr. Vlašić, Bjelašnica…)" autocomplete="off">
-    <div class="ofdRow">
-      <button class="ofdChip" onclick="offCycleLayer()" id="ofdLayBtn">Sloj: Topo</button>
-      <button class="ofdChip" onclick="offCycleZoom()" id="ofdZoomBtn">Zoom 15</button>
-      <button class="ofdChip" onclick="offToggleNames()" id="ofdNameBtn">Imena: DA</button>
+    <div class="ofdRow ofdZoomRow">
+      <div id="gOffFrameEst" style="flex:1;min-width:0">Uokviri područje…</div>
       <button class="ofdZoom" onclick="map.zoomIn(1)" aria-label="Uvećaj"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
       <button class="ofdZoom" onclick="map.zoomOut(1)" aria-label="Umanji"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
     </div>
-    <div id="gOffFrameEst">Uokviri područje…</div>
     <div id="gOffFrameProg"></div>
     <div class="ofdRow">
       <button class="ohBtn" style="flex:1" id="ofdGoBtn" onclick="offGo()"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Preuzmi uokvireno</button>

@@ -8,7 +8,7 @@ let offB, offZ, cancel = false, offLayerIdx = 0, offMaxZ = 15, offSaveNames = tr
 let gOffHubOn = false, gOffFrameOn = false, gOffCont = null, gOffQuery = '', gOffHubIdx = 0;
 let gOffLatestVer = '', gOffLatestDateTxt = '', gOffActiveDl = null, gOffDlCancel = false;
 let gOffFramePrevLayIdx = -1, gOffFrameBusy = false, gOffFrameDidDl = false;
-let gOffFrameFocus = 'map', gOffFrameDockIdx = 3;
+let gOffFrameFocus = 'map', gOffFrameDockIdx = 0;
 const gOffDlCtrls = new Set();
 const gOffFrameCtrls = new Set();
 
@@ -736,7 +736,7 @@ function offStartFrame() {
   gOffFrameOn = true;
   gOffFrameDidDl = false;
   gOffFrameFocus = 'map';
-  gOffFrameDockIdx = 3;
+  gOffFrameDockIdx = 0;
   locLock = false;
   // Auto-show OpenTopoMap while framing if currently on Vector or Satellite so contours are clearly visible
   gOffFramePrevLayIdx = gLayIdx;
@@ -811,7 +811,7 @@ function offEst() {
   const el = $('gOffFrameEst');
   if (el) {
     el.innerHTML = 'Pločica u okviru: <b>' + nf(n) + '</b> · ≈ <b>' + (n * 0.022).toFixed(1) + ' MB</b>' +
-      (n > 3000 ? ' <span class="warn">– previše (max 3000), zumiraj kartu (+) ili smanji Zoom</span>' : '');
+      (n > 3000 ? ' <span class="warn">– previše (max 3000), zumiraj kartu (+)</span>' : '');
   }
 }
 async function offGo() {

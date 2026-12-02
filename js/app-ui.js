@@ -1117,7 +1117,7 @@ function gOpenWeather(targetPt = null, presetName = '') {
           <input id="wxQ" class="wxSearchInput" type="search" placeholder="Traži mjesto, planinu, vrh…" autocomplete="off" autocapitalize="off" enterkeyhint="search" oninput="wxOnSearchInput(this.value)" onkeydown="wxOnSearchKey(event)">
           <button type="button" id="wxSearchClr" class="wxSearchClr" onclick="wxClearSearch()" aria-label="Obriši pretragu">✕</button>
         </div>
-        <button type="button" id="wxSearchMyBtn" class="wxSearchMyBtn" onclick="wxUseMyLoc()" aria-label="Moja lokacija" title="Moja lokacija">🎯</button>
+        <button type="button" id="wxSearchMyBtn" class="wxSearchMyBtn" onclick="wxUseMyLoc()" aria-label="Moja lokacija" title="Moja lokacija"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22"/></svg></button>
         <div id="wxRes" class="wxRes" role="listbox" aria-label="Rezultati pretrage"></div>
       </div>`
     : '';
@@ -1654,6 +1654,10 @@ function gSyncTouchBar() {
   }
   const menuBtn = $('tMenuBtn');
   if (menuBtn) menuBtn.classList.toggle('active', menuOpen && curMenuId !== 'cross' && curMenuId !== 'folder');
+  const searchBtn = $('tSearchBtn');
+  if (searchBtn) searchBtn.classList.toggle('active', sbOpen);
+  const folderBtn = $('tFolderBtn');
+  if (folderBtn) folderBtn.classList.toggle('active', (menuOpen && curMenuId === 'folder') || offOpenNow);
   const st = $('gStatus');
   if (st) {
     // Never duplicate #gStatExit red button in Touch Mode — #tBackBtn handles Back/Exit cleanly
@@ -2077,7 +2081,8 @@ function gMenuRender() {
   list.innerHTML = m.items.map((it, i) => {
     const icoHtml = it.ico ? '<span class="mIco tone-' + (it.tone || 'slate') + '">' + gIco(it.ico) + '</span>' : '';
     const arrHtml = it.sub ? '<span class="mArr">' + gIco('chevron', 'sm') + '</span>' : '';
-    return '<div class="gItem' + (it.cls ? ' ' + it.cls : '') + (i === gIdx ? ' sel' : '') + '" data-idx="' + i + '" onclick="gMenuTap(' + i + ')">' +
+    const isSel = !gTouchMode && i === gIdx;
+    return '<div class="gItem' + (it.cls ? ' ' + it.cls : '') + (isSel ? ' sel' : '') + '" data-idx="' + i + '" onclick="gMenuTap(' + i + ')">' +
       icoHtml +
       '<div class="gItemTxt"><span>' + it.t + '</span><small>' + (it.s || '') + '</small></div>' +
       arrHtml +
