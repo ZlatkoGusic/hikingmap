@@ -557,9 +557,11 @@ function drawProfile(el, totalDistM = null) {
   const g = prof.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+  const isDay = (document.body.dataset.theme || 'day') === 'day';
+
   // Background panel
   g.clearRect(0, 0, w, h);
-  g.fillStyle = 'rgba(255,255,255,.045)';
+  g.fillStyle = isDay ? '#f1f5f9' : 'rgba(255,255,255,.045)';
   g.fillRect(0, 0, w, h);
 
   // Dedicated left Y-axis gutter so elevation numbers NEVER overlap the curve
@@ -570,7 +572,7 @@ function drawProfile(el, totalDistM = null) {
 
   // Subtle horizontal reference gridlines (max, mid, min)
   g.save();
-  g.strokeStyle = 'rgba(255,255,255,.12)';
+  g.strokeStyle = isDay ? 'rgba(15,23,42,.13)' : 'rgba(255,255,255,.12)';
   g.lineWidth = 1;
   g.setLineDash([3, 3]);
   const gridYs = [padT, padT + ph / 2, padT + ph];
@@ -580,14 +582,14 @@ function drawProfile(el, totalDistM = null) {
   g.restore();
 
   // Left Y-axis crisp right-aligned labels
-  g.fillStyle = '#cfd8d3';
+  g.fillStyle = isDay ? '#1e293b' : '#cfd8d3';
   g.font = '600 10px ui-monospace, Menlo, system-ui';
   g.textAlign = 'right';
   g.textBaseline = 'middle';
   g.fillText(Math.round(model.yMax) + ' m', padL - 5, padT + 1);
-  g.fillStyle = '#8b9690';
+  g.fillStyle = isDay ? '#64748b' : '#8b9690';
   g.fillText(Math.round(model.yMid) + ' m', padL - 5, padT + ph / 2);
-  g.fillStyle = '#cfd8d3';
+  g.fillStyle = isDay ? '#1e293b' : '#cfd8d3';
   g.fillText(Math.round(model.yMin) + ' m', padL - 5, padT + ph - 1);
 
   // Elevation area fill with vertical gradient
@@ -596,8 +598,8 @@ function drawProfile(el, totalDistM = null) {
     y: padT + (1 - pt.yNorm) * ph
   }));
   const grad = g.createLinearGradient(0, padT, 0, padT + ph);
-  grad.addColorStop(0, 'rgba(240,98,43,.42)');
-  grad.addColorStop(1, 'rgba(240,98,43,.04)');
+  grad.addColorStop(0, isDay ? 'rgba(234,88,12,.36)' : 'rgba(240,98,43,.42)');
+  grad.addColorStop(1, isDay ? 'rgba(234,88,12,.04)' : 'rgba(240,98,43,.04)');
   g.beginPath();
   pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
   g.lineTo(pts[pts.length - 1].x, padT + ph);
@@ -609,7 +611,7 @@ function drawProfile(el, totalDistM = null) {
   // Crisp elevation curve
   g.beginPath();
   pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
-  g.strokeStyle = '#f0622b';
+  g.strokeStyle = isDay ? '#ea580c' : '#f0622b';
   g.lineWidth = 2.2;
   g.lineJoin = 'round';
   g.lineCap = 'round';
@@ -619,13 +621,13 @@ function drawProfile(el, totalDistM = null) {
   const pk = pts[model.maxIdx];
   if (pk) {
     g.beginPath(); g.arc(pk.x, pk.y, 3.2, 0, Math.PI * 2);
-    g.fillStyle = '#f0622b'; g.fill();
+    g.fillStyle = isDay ? '#ea580c' : '#f0622b'; g.fill();
     g.lineWidth = 1.4; g.strokeStyle = '#ffffff'; g.stroke();
   }
 
   // Bottom distance axis labels (0 ... total distance)
   if (hasDist) {
-    g.fillStyle = '#9aa6a0';
+    g.fillStyle = isDay ? '#475569' : '#9aa6a0';
     g.font = '600 9.5px ui-monospace, Menlo, system-ui';
     g.textBaseline = 'bottom';
     g.textAlign = 'left';

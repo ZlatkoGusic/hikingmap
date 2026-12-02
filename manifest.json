@@ -8,8 +8,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0d1c15",
-  "theme_color": "#12261c",
+  "background_color": "#f7fafc",
+  "theme_color": "#f7fafc",
   "categories": ["navigation", "travel", "sports"],
   "icons": [
     {

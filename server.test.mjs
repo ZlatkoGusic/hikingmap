@@ -36,7 +36,7 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /hike-v78/);
+    assert.match(body, /hike-v79/);
   });
 
   await t.test('GET /hike-math.js serves pure logic helper script', async () => {

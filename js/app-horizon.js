@@ -799,12 +799,21 @@ function gHorizDraw(forceMap = false) {
   const angToY = (deg) => topPad + (1 - (deg - pMin) / pSpan) * plotH;
   const yToAng = (y) => pMin + (1 - (y - topPad) / plotH) * pSpan;
 
-  // 1) Crisp alpine twilight sky gradient
+  const isDay = (document.body.dataset.theme || 'day') === 'day';
+
+  // 1) Alpine sky gradient (crisp daylight blue in Alpski Dan, twilight dark in Night mode)
   const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#07111c');
-  sky.addColorStop(0.46, '#102437');
-  sky.addColorStop(0.84, '#1e3a4f');
-  sky.addColorStop(1, '#0e1b24');
+  if (isDay) {
+    sky.addColorStop(0, '#4f96cd');
+    sky.addColorStop(0.46, '#8ac1e8');
+    sky.addColorStop(0.84, '#d3e9f8');
+    sky.addColorStop(1, '#c3d9e8');
+  } else {
+    sky.addColorStop(0, '#07111c');
+    sky.addColorStop(0.46, '#102437');
+    sky.addColorStop(0.84, '#1e3a4f');
+    sky.addColorStop(1, '#0e1b24');
+  }
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
 
@@ -812,7 +821,7 @@ function gHorizDraw(forceMap = false) {
   const y0 = angToY(0);
   if (y0 > topPad + 6 && y0 < H - botPad) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(154, 214, 127, 0.22)';
+    ctx.strokeStyle = isDay ? 'rgba(15, 23, 42, 0.24)' : 'rgba(154, 214, 127, 0.22)';
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 5]);
     ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(W, y0); ctx.stroke();
@@ -892,9 +901,9 @@ function gHorizDraw(forceMap = false) {
   }
 
   // 3) Top compass tape (N / NE / E / SE / S / SW / W / NW + 5 deg ticks)
-  ctx.fillStyle = 'rgba(8, 14, 20, 0.8)';
+  ctx.fillStyle = isDay ? 'rgba(248, 251, 255, 0.90)' : 'rgba(8, 14, 20, 0.8)';
   ctx.fillRect(0, 0, W, 24);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+  ctx.strokeStyle = isDay ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.12)';
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(0, 24); ctx.lineTo(W, 24); ctx.stroke();
   const startDeg = Math.floor((gHorizAz - halfFov) / 5) * 5;
@@ -908,37 +917,37 @@ function gHorizDraw(forceMap = false) {
     const normD = ((d % 360) + 360) % 360;
     const card = cardMap[normD];
     if (card) {
-      ctx.fillStyle = card === 'N' ? '#ff6b5e' : '#d8ece0';
+      ctx.fillStyle = card === 'N' ? (isDay ? '#dc2626' : '#ff6b5e') : (isDay ? '#0f172a' : '#d8ece0');
       ctx.font = '700 11px ui-monospace, Menlo, monospace';
       ctx.fillText(card, x, 11);
-      ctx.strokeStyle = card === 'N' ? '#ff6b5e' : 'rgba(216,236,224,0.5)';
+      ctx.strokeStyle = card === 'N' ? (isDay ? '#dc2626' : '#ff6b5e') : (isDay ? 'rgba(15,23,42,0.45)' : 'rgba(216,236,224,0.5)');
       ctx.beginPath(); ctx.moveTo(x, 19); ctx.lineTo(x, 24); ctx.stroke();
     } else if (normD % 15 === 0) {
-      ctx.fillStyle = 'rgba(163, 185, 199, 0.72)';
+      ctx.fillStyle = isDay ? '#475569' : 'rgba(163, 185, 199, 0.72)';
       ctx.font = '600 9.5px ui-monospace, Menlo, monospace';
       ctx.fillText(normD + '°', x, 11);
-      ctx.strokeStyle = 'rgba(163, 185, 199, 0.38)';
+      ctx.strokeStyle = isDay ? 'rgba(71, 85, 105, 0.42)' : 'rgba(163, 185, 199, 0.38)';
       ctx.beginPath(); ctx.moveTo(x, 20); ctx.lineTo(x, 24); ctx.stroke();
     } else {
-      ctx.strokeStyle = 'rgba(163, 185, 199, 0.24)';
+      ctx.strokeStyle = isDay ? 'rgba(71, 85, 105, 0.25)' : 'rgba(163, 185, 199, 0.24)';
       ctx.beginPath(); ctx.moveTo(x, 21); ctx.lineTo(x, 24); ctx.stroke();
     }
   }
 
   // Center sighting crosshair line + live azimuth badge
   ctx.save();
-  ctx.strokeStyle = 'rgba(251, 191, 36, 0.36)';
+  ctx.strokeStyle = isDay ? 'rgba(217, 119, 6, 0.55)' : 'rgba(251, 191, 36, 0.36)';
   ctx.lineWidth = 1.1;
   ctx.setLineDash([3, 4]);
   ctx.beginPath(); ctx.moveTo(W * 0.5, 24); ctx.lineTo(W * 0.5, H); ctx.stroke();
   ctx.restore();
   const azBadge = Math.round(((gHorizAz % 360) + 360) % 360) + '° ' + gHorizDirTxt(gHorizAz);
-  ctx.fillStyle = '#182b20';
-  ctx.strokeStyle = '#6db36f';
+  ctx.fillStyle = isDay ? '#15803d' : '#182b20';
+  ctx.strokeStyle = isDay ? '#14532d' : '#6db36f';
   ctx.lineWidth = 1.1;
   gHzRoundRect(ctx, W * 0.5 - 34, 3, 68, 18, 5);
   ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#eafce9';
+  ctx.fillStyle = isDay ? '#ffffff' : '#eafce9';
   ctx.font = '700 10.5px ui-monospace, Menlo, monospace';
   ctx.fillText(azBadge, W * 0.5, 12.5);
 
@@ -999,17 +1008,17 @@ function gHorizDraw(forceMap = false) {
     ctx.save();
     ctx.globalAlpha = depthAlpha;
     // Crisp leader line straight down from pill bottom to exact 2.5D summit diamond
-    ctx.strokeStyle = isL ? '#fbbf24' : (isMtn ? 'rgba(245, 158, 11, 0.72)' : 'rgba(154, 214, 127, 0.72)');
+    ctx.strokeStyle = isL ? (isDay ? '#d97706' : '#fbbf24') : (isMtn ? (isDay ? '#b45309' : 'rgba(245, 158, 11, 0.72)') : (isDay ? 'rgba(21, 128, 61, 0.85)' : 'rgba(154, 214, 127, 0.72)'));
     ctx.lineWidth = isL ? 1.6 : 1.1;
     ctx.beginPath();
     ctx.moveTo(it.lx, it.ly + 9);
     ctx.lineTo(it.x, it.y);
     ctx.stroke();
 
-    // Ridge-glued summit diamond with high-contrast dark halo
+    // Ridge-glued summit diamond with high-contrast halo
     const r = isL ? 4.6 : (it.depthBand <= 1 ? 3.8 : 3.2);
-    ctx.fillStyle = isL ? '#fbbf24' : (isMtn ? '#f59e0b' : '#9ad67f');
-    ctx.strokeStyle = '#091118';
+    ctx.fillStyle = isL ? '#f59e0b' : (isMtn ? '#d97706' : (isDay ? '#16a34a' : '#9ad67f'));
+    ctx.strokeStyle = isDay ? '#ffffff' : '#091118';
     ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(it.x, it.y - r);
@@ -1029,13 +1038,18 @@ function gHorizDraw(forceMap = false) {
     const tw = Math.min(wide ? 196 : 152, ctx.measureText(clipTxt).width + 14);
     const bx = Math.max(4, Math.min(W - tw - 4, it.lx - tw / 2));
     const by = it.ly - pillH / 2;
-    ctx.fillStyle = isL ? 'rgba(26, 44, 24, 0.96)' : 'rgba(10, 18, 26, 0.9)';
-    ctx.strokeStyle = isL ? '#fbbf24' : (isMtn ? 'rgba(245, 158, 11, 0.62)' : 'rgba(154, 214, 127, 0.56)');
+    if (isDay) {
+      ctx.fillStyle = isL ? 'rgba(254, 243, 199, 0.96)' : 'rgba(255, 255, 255, 0.93)';
+      ctx.strokeStyle = isL ? '#d97706' : (isMtn ? '#d97706' : '#16a34a');
+    } else {
+      ctx.fillStyle = isL ? 'rgba(26, 44, 24, 0.96)' : 'rgba(10, 18, 26, 0.9)';
+      ctx.strokeStyle = isL ? '#fbbf24' : (isMtn ? 'rgba(245, 158, 11, 0.62)' : 'rgba(154, 214, 127, 0.56)');
+    }
     ctx.lineWidth = isL ? 1.6 : 1.1;
     gHzRoundRect(ctx, bx, by, tw, pillH, 6);
     ctx.fill(); ctx.stroke();
 
-    ctx.fillStyle = isL ? '#fffbeb' : '#eef7f1';
+    ctx.fillStyle = isDay ? (isL ? '#78350f' : '#0f172a') : (isL ? '#fffbeb' : '#eef7f1');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(clipTxt, bx + tw / 2, by + pillH / 2 + 0.5);

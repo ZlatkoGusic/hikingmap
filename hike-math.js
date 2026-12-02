@@ -5309,25 +5309,18 @@
 
   const APP_THEMES = [
     {
-      id: 'pine',
-      name: 'Šumski Bor & Bakar',
-      desc: 'Duboka borovo-zelena podloga · topli bakarni akcenti',
-      themeColor: '#12261c',
-      tone: 'green'
-    },
-    {
       id: 'day',
       name: 'Alpski Dan',
       desc: 'Svijetla dnevna tema · maksimalna čitljivost na suncu',
-      themeColor: '#f4f7fa',
+      themeColor: '#f7fafc',
       tone: 'amber'
     },
     {
-      id: 'slate',
-      name: 'Alpski Škriljac',
-      desc: 'Duboki mineralni škriljac · smaragdni akcenti',
-      themeColor: '#131d27',
-      tone: 'sky'
+      id: 'night',
+      name: 'Noćni režim (Crna)',
+      desc: 'Prvobitna crna tema · ugodno za noćnu vožnju i hod',
+      themeColor: '#101315',
+      tone: 'slate'
     }
   ];
 

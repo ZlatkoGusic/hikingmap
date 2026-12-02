@@ -332,7 +332,18 @@ function wxRenderChart() {
     horiz.setAttribute('x1', '0'); horiz.setAttribute('y1', BASE_Y.toFixed(1));
     horiz.setAttribute('x2', TOT_W.toFixed(1)); horiz.setAttribute('y2', BASE_Y.toFixed(1));
   }
-  const colMain = '#ecf1ee', colSub = '#93a19b', colLine = '#2d373c', colNight = '#06080a';
+  const isDay = (document.body.dataset.theme || gThemeId || 'day') === 'day';
+  const colMain = isDay ? '#0f172a' : '#ecf1ee';
+  const colSub = isDay ? '#475569' : '#93a19b';
+  const colLine = isDay ? '#cbd5e1' : '#2d373c';
+  const colNight = isDay ? '#cbd5e1' : '#06080a';
+  const colNightOp = isDay ? '0.34' : '0.52';
+  const colWindBg = isDay ? '#f1f5f9' : '#161b1e';
+  const colHalo = isDay ? '#ffffff' : '#0e1214';
+  const colPress = isDay ? '#1d4ed8' : '#93c5fd';
+  const colTempStroke = isDay ? '#d97706' : '#fbbf24';
+  const colRainTxt = isDay ? '#1d4ed8' : '#60a5fa';
+  const colSnowTxt = isDay ? '#0284c7' : '#22d3ee';
   const startAll = wxParseTime(`${startDatum}T00:00`);
   const endAll = wxParseTime(`${wxShiftDate(startDatum, DAYS - 1)}T23:59`);
   const spanAll = Math.max(1, endAll - startAll);
@@ -378,7 +389,7 @@ function wxRenderChart() {
         const r = document.createElementNS(ns, 'rect');
         r.setAttribute('x', xOff.toFixed(1)); r.setAttribute('y', Y_HDR.toFixed(1));
         r.setAttribute('width', w.toFixed(1)); r.setAttribute('height', (BASE_Y - Y_HDR).toFixed(1));
-        r.setAttribute('fill', colNight); r.setAttribute('opacity', '0.52');
+        r.setAttribute('fill', colNight); r.setAttribute('opacity', colNightOp);
         bg.appendChild(r);
       }
       if (sInfo.sunset < d1) {
@@ -386,7 +397,7 @@ function wxRenderChart() {
         const r = document.createElementNS(ns, 'rect');
         r.setAttribute('x', xv.toFixed(1)); r.setAttribute('y', Y_HDR.toFixed(1));
         r.setAttribute('width', w.toFixed(1)); r.setAttribute('height', (BASE_Y - Y_HDR).toFixed(1));
-        r.setAttribute('fill', colNight); r.setAttribute('opacity', '0.52');
+        r.setAttribute('fill', colNight); r.setAttribute('opacity', colNightOp);
         bg.appendChild(r);
       }
     }
@@ -395,7 +406,7 @@ function wxRenderChart() {
   const wb = document.createElementNS(ns, 'rect');
   wb.setAttribute('x', '0'); wb.setAttribute('y', Y_BASE.toFixed(1));
   wb.setAttribute('width', TOT_W.toFixed(1)); wb.setAttribute('height', (Y_WIND_BOT - Y_BASE).toFixed(1));
-  wb.setAttribute('fill', '#161b1e'); wb.setAttribute('opacity', '0.94');
+  wb.setAttribute('fill', colWindBg); wb.setAttribute('opacity', '0.94');
   bg.appendChild(wb);
 
   // 2. Temperature gradient fill + curve
@@ -408,13 +419,13 @@ function wxRenderChart() {
     const poly = document.createElementNS(ns, 'polygon');
     poly.setAttribute('points', `${a.x.toFixed(1)},${Y_BASE.toFixed(1)} ${a.x.toFixed(1)},${a.yT.toFixed(1)} ${b.x.toFixed(1)},${b.yT.toFixed(1)} ${b.x.toFixed(1)},${Y_BASE.toFixed(1)}`);
     poly.setAttribute('fill', wxTempColor((a.temp + b.temp) / 2));
-    poly.setAttribute('opacity', '0.42');
+    poly.setAttribute('opacity', isDay ? '0.28' : '0.42');
     bg.appendChild(poly);
   }
   const tPath = document.createElementNS(ns, 'path');
   tPath.setAttribute('d', wxSmoothPath(samples.map(u => ({ x: u.x, y: u.yT }))));
-  tPath.setAttribute('fill', 'none'); tPath.setAttribute('stroke', '#fbbf24');
-  tPath.setAttribute('stroke-width', '2.2'); tPath.setAttribute('opacity', '0.88');
+  tPath.setAttribute('fill', 'none'); tPath.setAttribute('stroke', colTempStroke);
+  tPath.setAttribute('stroke-width', '2.2'); tPath.setAttribute('opacity', '0.92');
   bg.appendChild(tPath);
 
   // 3. Cloud altitude grid + cloud layers + pressure + precipitation
@@ -452,7 +463,7 @@ function wxRenderChart() {
 
   const pPath = document.createElementNS(ns, 'path');
   pPath.setAttribute('d', wxSmoothPath(samples.map(u => ({ x: u.x, y: yPress(u.pritisak) }))));
-  pPath.setAttribute('fill', 'none'); pPath.setAttribute('stroke', '#93c5fd');
+  pPath.setAttribute('fill', 'none'); pPath.setAttribute('stroke', colPress);
   pPath.setAttribute('stroke-width', '1.2'); pPath.setAttribute('opacity', '0.85');
   bg.appendChild(pPath);
 
@@ -483,8 +494,8 @@ function wxRenderChart() {
         const tx = document.createElementNS(ns, 'text');
         tx.setAttribute('x', u.x.toFixed(1)); tx.setAttribute('y', (BASE_Y - mh - 4).toFixed(1));
         tx.setAttribute('text-anchor', 'middle'); tx.setAttribute('font-size', '7.5'); tx.setAttribute('font-weight', '800');
-        tx.setAttribute('fill', wxIsSnow(u.code) ? '#22d3ee' : '#60a5fa');
-        tx.setAttribute('stroke', '#0e1214'); tx.setAttribute('stroke-width', '2.5'); tx.setAttribute('paint-order', 'stroke');
+        tx.setAttribute('fill', wxIsSnow(u.code) ? colSnowTxt : colRainTxt);
+        tx.setAttribute('stroke', colHalo); tx.setAttribute('stroke-width', '2.5'); tx.setAttribute('paint-order', 'stroke');
         tx.textContent = `${u.mm.toFixed(1)}mm`;
         bg.appendChild(tx);
         lastMmIdx = idx;
@@ -538,7 +549,7 @@ function wxRenderChart() {
       const pt = document.createElementNS(ns, 'text');
       pt.setAttribute('x', noon.x.toFixed(1)); pt.setAttribute('y', Math.max(Y_CLD_TOP + 11, yp).toFixed(1));
       pt.setAttribute('text-anchor', 'middle'); pt.setAttribute('font-size', '8'); pt.setAttribute('font-weight', '700');
-      pt.setAttribute('fill', '#93c5fd'); pt.setAttribute('stroke', '#0e1214'); pt.setAttribute('stroke-width', '2.5');
+      pt.setAttribute('fill', colPress); pt.setAttribute('stroke', colHalo); pt.setAttribute('stroke-width', '2.5');
       pt.setAttribute('paint-order', 'stroke');
       pt.textContent = `${Math.round(noon.pritisak)}hPa`;
       bg.appendChild(pt);
@@ -1316,7 +1327,7 @@ function gKbdPress() {
   tPh = setTimeout(() => runSearch(q.value, false), 220);
 }
 const gDispNames = ['Standard', 'Sunce (kontrast)', 'Noć (tamno)'];
-let gThemeId = 'pine';
+let gThemeId = 'day';
 try { gThemeId = HikeMath.resolveAppTheme(localStorage.getItem('hike_theme')).id; } catch (e) {}
 function gApplyTheme(id, save = true) {
   const th = HikeMath.resolveAppTheme(id);
@@ -1325,6 +1336,11 @@ function gApplyTheme(id, save = true) {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', th.themeColor);
   if (save) { try { localStorage.setItem('hike_theme', th.id); } catch (e) {} }
+  if (typeof gWxOn !== 'undefined' && gWxOn && gWxRaw && typeof wxRenderChart === 'function') wxRenderChart();
+  if (typeof lastProfData !== 'undefined' && lastProfData && prof && prof.style.display === 'block' && typeof drawProfile === 'function') {
+    drawProfile(lastProfData.el, lastProfData.totalDistM);
+  }
+  if (typeof gHorizOn !== 'undefined' && gHorizOn && typeof gHorizDraw === 'function') gHorizDraw(false);
   if ($('gMenu') && $('gMenu').classList.contains('on')) gMenuRender();
 }
 const gLayers = [
@@ -2004,7 +2020,10 @@ function gSubItems(id) {
           gMenuRender();
         } },
       { ico: 'compass', tone: 'sky', t: 'Kompas i orijentacija', s: (mapRot ? 'Po smjeru' : 'Po sjeveru') + (hdgOff ? ' · ' + fmtSign(hdgOff) : ''), sub: 'cal' },
-      { ico: 'palette', tone: 'amber', t: 'Tema: ' + curTheme.name, s: 'Alpski Škriljac · Alpski Dan · Bor & Bakar', sub: 'theme' },
+      { ico: curTheme.id === 'night' ? 'moon' : 'sun', tone: curTheme.tone, t: 'Tema: ' + curTheme.name, s: 'Alpski Dan (zadano) · Noćni režim (Crna)', fn: () => {
+          const nxt = HikeMath.nextAppTheme(gThemeId);
+          gApplyTheme(nxt.id, true);
+        } },
       { ico: 'hand', tone: 'green', t: 'Upravljanje: ' + (gTouchMode ? 'Slobodan dodir' : 'Rukavice (tipke)'), s: 'Cijeli ekran / tipke za rukavice', fn: () => { gSetTouchMode(!gTouchMode); } },
       { ico: 'sun', tone: 'amber', t: 'Ekran karte: ' + gDispNames[gDispMode], s: 'Standard / Sunce (kontrast) / Noć', fn: () => {
           gDispMode = (gDispMode + 1) % 3;
