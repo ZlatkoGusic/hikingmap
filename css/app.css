@@ -1833,15 +1833,187 @@
     color: #ffffff !important;
   }
 
+  /* ---------- Modern Lucide-Grade SVG Icon System & Pixel-Centered +/- Controls ---------- */
+  .uiIco {
+    width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2;
+    stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; display: inline-block; vertical-align: middle;
+  }
+  .uiIco.sm { width: 16px; height: 16px; }
+  .uiIco.xs { width: 14px; height: 14px; stroke-width: 2.1; }
+  .zIco {
+    width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.5;
+    stroke-linecap: round; stroke-linejoin: round; display: block; flex-shrink: 0;
+  }
+
+  /* Mathematical pixel-centering for ALL + / - buttons (Glove deck, Touch stack, Horizon map, Offline frame) */
+  .gZoom button,
+  #tZoomStack button,
+  #hzMapZoom button,
+  #gOffFrameDock .ofdZoom {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+    line-height: 1 !important;
+  }
+  .gZoom button .zIco { width: 19px; height: 19px; stroke-width: 2.6; }
+  #tZoomStack button .zIco { width: 22px; height: 22px; stroke-width: 2.5; }
+  #hzMapZoom button .zIco { width: 18px; height: 18px; stroke-width: 2.6; }
+  #gOffFrameDock .ofdZoom .zIco { width: 18px; height: 18px; stroke-width: 2.6; }
+
+  /* 3-in-1 Locator button (#tLocBtn): idle (locate) -> north (compass) -> rot (heading arrow) */
+  #tLocBtn .tLocSvg { width: 22px; height: 22px; display: block; flex-shrink: 0; }
+  #tLocBtn .icoLoc, #tLocBtn .icoN, #tLocBtn .icoH { display: none; }
+  #tLocBtn[data-state="idle"] .icoLoc,
+  #tLocBtn:not([data-state]) .icoLoc { display: block; }
+  #tLocBtn[data-state="north"] .icoN { display: block; }
+  #tLocBtn[data-state="rot"] .icoH { display: block; }
+  #tLocBtn[data-state="north"] {
+    border-color: #60a5fa;
+    background: rgba(20, 34, 48, .95);
+    color: #e0f2fe;
+  }
+  #tLocBtn[data-state="rot"] {
+    border-color: #4ade80;
+    background: rgba(20, 44, 30, .95);
+    color: #86efac;
+  }
+
+  /* Single Red Back button in Touch Mode: #tBackBtn handles Main Menu & submenus cleanly, hide duplicate header back button */
+  body.g-touch #gMenuHd #gMenuBackBtn { display: none !important; }
+  body.g-touch #gMenuHd .gMenuCloseBtn { padding: 0 !important; width: 34px; height: 34px; }
+
+  /* Modern Menu Rows (.gItem) with tinted rounded SVG badges (.mIco) & submenu chevron (.mArr) */
+  .gItem {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 11px !important;
+    padding: 10px 12px !important;
+  }
+  .gItemTxt {
+    flex: 1; min-width: 0;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .gItemTxt > span {
+    display: flex; align-items: center; gap: 6px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .gItemTxt > small {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .mIco {
+    width: 34px; height: 34px; border-radius: 10px; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(148, 163, 184, .14); border: 1px solid rgba(148, 163, 184, .24);
+    color: #cbd5e1;
+  }
+  .mIco .uiIco { width: 18px; height: 18px; }
+  .mIco.tone-green { background: rgba(74, 222, 128, .14); border-color: rgba(74, 222, 128, .30); color: #86efac; }
+  .mIco.tone-sky { background: rgba(56, 189, 248, .14); border-color: rgba(56, 189, 248, .30); color: #7dd3fc; }
+  .mIco.tone-amber { background: rgba(251, 191, 36, .15); border-color: rgba(251, 191, 36, .32); color: #fcd34d; }
+  .mIco.tone-red { background: rgba(248, 113, 113, .16); border-color: rgba(248, 113, 113, .34); color: #fca5a5; }
+  .mIco.tone-slate { background: rgba(148, 163, 184, .14); border-color: rgba(148, 163, 184, .26); color: #cbd5e1; }
+  .gItem.sel .mIco {
+    background: rgba(255, 255, 255, .14);
+    border-color: rgba(255, 255, 255, .34);
+    color: #ffffff;
+  }
+  .mArr {
+    flex: none; color: #7c93a3;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .gItem.sel .mArr { color: #d8f8e1; }
+
+  /* Inline-flex SVG icon alignment across Search, Horizon, Offline Hub & Frame */
+  #gQuickCats button,
+  #gHoriz .hzTitle b,
+  #gHoriz .hzAct,
+  #gHoriz .hzInfoActs button,
+  #gOffHub .ohHdRow,
+  #gOffHub .ohTab,
+  .ohNoticeBtn,
+  .ohSecIco,
+  .ohBadge,
+  #gOffFrameTop b {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+  }
+  #gHoriz .hzTitle b,
+  #gOffHub .ohHdRow,
+  .ohSecIco,
+  #gOffFrameTop b {
+    justify-content: flex-start;
+  }
+  .ohNoticeBtn { display: flex; width: 100%; }
+  #gQuickCats button .uiIco { width: 14px; height: 14px; color: #86efac; }
+  #tMenuBtn { gap: 7px; }
+  #tMenuBtn .uiIco { width: 18px; height: 18px; stroke-width: 2.3; }
+  #tSearchBtn .uiIco, #tFolderBtn .uiIco, #tBackBtn .uiIco { width: 20px; height: 20px; }
+
+  /* Glove Mode & Touch Mode zero-overlap Flexbox layout for Offline Topo Region Frame (#gOffFrame) */
+  #gOffFrame.on {
+    display: flex !important;
+    flex-direction: column;
+    padding: 8px 10px;
+    gap: 18px;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+  #gOffFrameTop,
+  #gOffFrameDock {
+    position: relative !important;
+    top: auto !important;
+    bottom: auto !important;
+    left: auto !important;
+    right: auto !important;
+    flex: 0 0 auto;
+    transform: none !important;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  #gOffFrameBox {
+    position: relative !important;
+    top: auto !important;
+    bottom: auto !important;
+    left: auto !important;
+    right: auto !important;
+    flex: 1 1 auto;
+    min-height: 92px;
+    width: 82%;
+    margin: 0 auto;
+    box-sizing: border-box;
+  }
+  body:not(.g-touch) #gOffFrame.on { padding: 6px 8px; gap: 16px; }
+  body:not(.g-touch) #gOffFrameTop { padding: 7px 10px; }
+  body:not(.g-touch) #gOffFrameTop b { font-size: 13px; }
+  body:not(.g-touch) #gOffFrameTop span { font-size: 11px; }
+  body:not(.g-touch) #gOffFrameDock { padding: 9px 10px; gap: 6px; }
+  body:not(.g-touch) #gOffFrameDock .ofdZoom { display: none !important; }
+  #gOffFrame .g-sel {
+    outline: 3px solid #facc15 !important;
+    outline-offset: 1px !important;
+    box-shadow: 0 0 0 4px rgba(250, 204, 21, .28), 0 4px 12px rgba(0, 0, 0, .5) !important;
+    border-color: #fde047 !important;
+    position: relative;
+    z-index: 4;
+  }
+  #gOffFrame .ofdChip.g-sel {
+    background: #1d3c2b !important;
+    color: #ffffff !important;
+  }
+
   /* Responsive Desktop / Tablet ergonomics (PC view) */
   @media (min-width: 768px) {
     #gOffHub .ohHd, #gOffHub .ohTabs, #gOffHub .ohBody {
       max-width: 760px; width: 100%; margin: 0 auto; box-sizing: border-box;
     }
     #gOffFrameTop, #gOffFrameDock {
-      max-width: 680px; left: 50%; right: auto; width: calc(100% - 24px);
-      transform: translateX(-50%);
+      max-width: 680px; margin: 0 auto;
     }
+    #gOffFrameBox { max-width: 580px; }
     #gHoriz { height: 62%; }
     body.g-touch #gStatus {
       max-width: 560px; left: 50%; right: auto; width: calc(100% - 24px);

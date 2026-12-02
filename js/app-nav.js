@@ -117,12 +117,17 @@ function updRotLabel() {
     mt.textContent = mapRot ? 'SMJER' : 'SJEVER';
     mb.setAttribute('aria-label', 'MENU · ' + (mapRot ? 'Po smjeru' : 'Po sjeveru') + ' (drži za promjenu)');
   }
-  const tb = $('tRotBtn');
-  if (tb) {
-    tb.classList.toggle('rot', mapRot);
-    const lbl = mapRot ? 'Po smjeru (klikni za Sjever)' : 'Po sjeveru (klikni za Smjer)';
-    tb.setAttribute('aria-label', lbl);
-    tb.setAttribute('title', lbl);
+  const lb = $('tLocBtn');
+  if (lb) {
+    const st = !locLock ? 'idle' : (mapRot ? 'rot' : 'north');
+    lb.dataset.state = st;
+    lb.classList.toggle('rot', st === 'rot');
+    lb.classList.toggle('loc-on', st === 'north');
+    const lbl = st === 'rot'
+      ? 'Po smjeru (dodirni za Sjever)'
+      : (st === 'north' ? 'Moja lokacija · Po sjeveru (dodirni za Smjer)' : 'Moja lokacija (dodirni za centriranje)');
+    lb.setAttribute('aria-label', lbl);
+    lb.setAttribute('title', lbl);
   }
   updCalPill(); updCalMeta();
 }
@@ -1661,14 +1666,32 @@ function sunTimes(date, lat, lng) {
     const w = Math.acos(c), a = J0 + (w + lw) / (2 * Math.PI) + n, Js = J2000 + a + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * Lg); return [fromJ(Jn - (Js - Jn)), fromJ(Js)]; };
   const [sr, ss] = at(-0.833), [dawn, dusk] = at(-6); return { sr, ss, dawn, dusk, noon: fromJ(Jn) }; }
 const hm = x => x ? x.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : '—', hmin = ms => Math.floor(ms / 36e5) + ' h ' + String(Math.round(ms % 36e5 / 6e4)).padStart(2, '0') + ' min';
-function sunOpen(off) { sunOff = off; const r = refPt(), d = new Date(); d.setDate(d.getDate() + off); const t = sunTimes(d, r.lat, r.lng), now = new Date();
+function sunOpen(off = 0) {
+  sunOff = Number.isFinite(off) ? off : 0;
+  const r = refPt() || map.getCenter();
+  const d = new Date();
+  d.setDate(d.getDate() + sunOff);
+  const t = sunTimes(d, r.lat, r.lng), now = new Date();
   let h = '<b>Dnevno svjetlo</b> <small>(' + d.toLocaleDateString() + ' · ' + (r === me ? 'tvoja lokacija' : 'centar mape') + ')</small>';
   if (!t.ss) h += '<p>Na ovoj lokaciji danas nema izlaska ili zalaska sunca.</p>';
-  else { if (!off) h += '<div class="kv"><span class="' + (now > t.dusk || now < t.dawn ? 'warn' : now > t.ss ? 'warn' : 'okc') + '" style="font-size:18px">' + (now < t.sr ? 'Sunce još nije izašlo' : now < t.ss ? 'Još ' + hmin(t.ss - now) + ' dnevnog svjetla' : now < t.dusk ? 'Sunce je zašlo · sumrak još ' + hmin(t.dusk - now) : 'Noć') + '</span></div>';
+  else {
+    if (!sunOff) {
+      h += '<div class="kv"><span class="' + (now > t.dusk || now < t.dawn ? 'warn' : now > t.ss ? 'warn' : 'okc') + '" style="font-size:18px">' +
+        (now < t.sr ? 'Sunce još nije izašlo' : now < t.ss ? 'Još ' + hmin(t.ss - now) + ' dnevnog svjetla' : now < t.dusk ? 'Sunce je zašlo · sumrak još ' + hmin(t.dusk - now) : 'Noć') +
+        '</span></div>';
+    }
     h += '<div class="kv">Izlazak <b>' + hm(t.sr) + '</b> · Zalazak <b>' + hm(t.ss) + '</b><small>Svjetlo (civilni zora/sumrak): ' + hm(t.dawn) + ' – ' + hm(t.dusk) + ' · dan traje ' + hmin(t.ss - t.sr) + '</small></div>';
-    if (routeEstMs) { const arr = new Date(Math.max(now, new Date(d.getFullYear(), d.getMonth(), d.getDate())).getTime() + (off ? 0 : routeEstMs)), lastGo = new Date(t.ss - routeEstMs);
-      h += '<div class="kv"><b>Zadnja planirana ruta</b> (≈ ' + HikeMath.fmtDurationShort(routeEstMs) + ')' + (off ? '' : '<br>Ako kreneš sad, stižeš oko <b class="' + (arr > t.ss ? 'warn' : 'okc') + '">' + hm(arr) + '</b>' + (arr > t.ss ? ' – nakon zalaska' : ' – ' + hmin(t.ss - arr) + ' prije zalaska')) + '<br>Kreni najkasnije u <b>' + hm(lastGo) + '</b> da stigneš prije zalaska</div>'; } }
-  sheet(h + '<div class="row"><button class="gray" onclick="sunOpen(' + (off - 1) + ')">‹ dan prije</button><button onclick="sunOpen(0)">danas</button><button class="gray" onclick="sunOpen(' + (off + 1) + ')">dan poslije ›</button></div>'); }
+    if (routeEstMs) {
+      const baseMs = Math.max(now.getTime(), new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime());
+      const arr = new Date(baseMs + (sunOff ? 0 : routeEstMs));
+      const lastGo = new Date(t.ss.getTime() - routeEstMs);
+      h += '<div class="kv"><b>Zadnja planirana ruta</b> (≈ ' + HikeMath.fmtDurationShort(routeEstMs) + ')' +
+        (sunOff ? '' : '<br>Ako kreneš sad, stižeš oko <b class="' + (arr > t.ss ? 'warn' : 'okc') + '">' + hm(arr) + '</b>' + (arr > t.ss ? ' – nakon zalaska' : ' – ' + hmin(t.ss - arr) + ' prije zalaska')) +
+        '<br>Kreni najkasnije u <b>' + hm(lastGo) + '</b> da stigneš prije zalaska</div>';
+    }
+  }
+  sheet(h + '<div class="row"><button class="gray" onclick="sunOpen(' + (sunOff - 1) + ')">‹ dan prije</button><button onclick="sunOpen(0)">danas</button><button class="gray" onclick="sunOpen(' + (sunOff + 1) + ')">dan poslije ›</button></div>');
+}
 
 /* --- Hitno: moja pozicija --- */
 function utm(lat, lng) { const a = 6378137, k0 = 0.9996, e2 = 0.00669438, ep2 = e2 / (1 - e2), zone = Math.floor((lng + 180) / 6) + 1, ph = rad(lat), la = rad(lng) - rad((zone - 1) * 6 - 180 + 3), N = a / Math.sqrt(1 - e2 * Math.sin(ph) ** 2),
@@ -1689,12 +1712,12 @@ function sosMsg(txt, warn = false) {
 async function sosOpen() { sosOn = true; startWatch(); if (!lastFix) lastFix = await dbGet('meta', 'last');
   sheet('<b class="warn">Hitno: moja pozicija</b><div id="sSt" class="kv"></div><div id="sMsg" class="kv" style="display:none"></div><div class="kv"><small>Koordinate (WGS84)</small><div class="mono" id="sDD">—</div><span id="sDMS"></span></div><div class="kv"><small>UTM</small><b id="sUTM">—</b></div><div class="kv" id="sMeta"></div><div class="kv" id="sNear"></div>' +
     '<div class="row"><button onclick="sosCopy()">Kopiraj</button><button onclick="sosShare()">Podijeli</button><button onclick="sosSms()">SMS</button><button class="red" onclick="location.href=\'tel:112\'">Pozovi 112</button></div><small>Ako nemaš signal, izađi na otvoren prostor i pokušaj SMS – on često prođe i kad poziv ne može.</small>'); sosDraw(); }
-function sosDraw() { if (!$('sDD')) { sosOn = false; return; } const f = lastFix; if (!f) { $('sSt').innerHTML = '<span class="warn">Nema GPS pozicije.</span> Izađi na otvoreno i sačekaj.'; $('sDD').textContent = '—'; $('sDMS').textContent = ''; $('sUTM').textContent = '—'; $('sMeta').textContent = ''; $('sNear').innerHTML = '<small>Spremi imena (MENU → Alati i ekran → Offline imena) da se ovdje ispisuje najbliže mjesto i bez interneta.</small>'; return; }
+function sosDraw() { if (!$('sDD')) { sosOn = false; return; } const f = lastFix; if (!f) { $('sSt').innerHTML = '<span class="warn">Nema GPS pozicije.</span> Izađi na otvoreno i sačekaj.'; $('sDD').textContent = '—'; $('sDMS').textContent = ''; $('sUTM').textContent = '—'; $('sMeta').textContent = ''; $('sNear').innerHTML = '<small>Preuzmi offline regiju (MENU → Offline mape) da se ovdje ispisuje najbliže mjesto i bez interneta.</small>'; return; }
   const age = (Date.now() - f.t) / 6e4; $('sSt').innerHTML = age > 2 ? '<span class="warn">Zadnja poznata pozicija – prije ' + Math.round(age) + ' min</span>' : '<span class="okc">Pozicija uživo</span>';
   $('sDD').textContent = f.lat.toFixed(5) + ', ' + f.lng.toFixed(5); $('sDMS').textContent = dms(f.lat, 'N', 'S') + '  ' + dms(f.lng, 'E', 'W'); $('sUTM').textContent = utm(f.lat, f.lng);
   $('sMeta').innerHTML = 'Visina (GPS): <b>' + (f.alt != null ? Math.round(f.alt) + ' m' : '—') + '</b> · Tačnost: <b>±' + Math.round(f.acc) + ' m</b>';
   const k = Math.cos(rad(f.lat)) * 111.3, best = []; (PL || []).forEach(p => { const dy = (p.a - f.lat) * 111.3, dx = (p.o - f.lng) * k, q = dx * dx + dy * dy; if (best.length < 3 || q < best[best.length - 1].q) { best.push({ p, q }); best.sort((x, y) => x.q - y.q); if (best.length > 3) best.pop(); } });
-  $('sNear').innerHTML = best.length ? '<small>Najbliže poznato</small>' + best.map(({ p }) => esc(p.n) + ' <small style="display:inline">(' + (KIND[p.k] || p.k) + ') · ' + fmtD(dist(f, { lat: p.a, lng: p.o })) + ' ' + CARD[Math.round(bearing(f, { lat: p.a, lng: p.o }) / 22.5) % 16] + '</small>').join('<br>') : '<small>Spremi imena (MENU → Alati i ekran → Offline imena) da se ovdje ispisuje najbliže mjesto i bez interneta.</small>'; }
+  $('sNear').innerHTML = best.length ? '<small>Najbliže poznato</small>' + best.map(({ p }) => esc(p.n) + ' <small style="display:inline">(' + (KIND[p.k] || p.k) + ') · ' + fmtD(dist(f, { lat: p.a, lng: p.o })) + ' ' + CARD[Math.round(bearing(f, { lat: p.a, lng: p.o }) / 22.5) % 16] + '</small>').join('<br>') : '<small>Preuzmi offline regiju (MENU → Offline mape) da se ovdje ispisuje najbliže mjesto i bez interneta.</small>'; }
 const sosCopy = () => {
   const t = sosText(lastFix);
   if (!t) { sosMsg('Nema GPS signala – izađi na otvoreno i sačekaj lokaciju.', true); gBeep(false); return; }

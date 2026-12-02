@@ -8,6 +8,7 @@ let offB, offZ, cancel = false, offLayerIdx = 0, offMaxZ = 15, offSaveNames = tr
 let gOffHubOn = false, gOffFrameOn = false, gOffCont = null, gOffQuery = '', gOffHubIdx = 0;
 let gOffLatestVer = '', gOffLatestDateTxt = '', gOffActiveDl = null, gOffDlCancel = false;
 let gOffFramePrevLayIdx = -1, gOffFrameBusy = false, gOffFrameDidDl = false;
+let gOffFrameFocus = 'map', gOffFrameDockIdx = 3;
 const gOffDlCtrls = new Set();
 const gOffFrameCtrls = new Set();
 
@@ -259,11 +260,11 @@ function offRenderTopoRegionCard(reg) {
   const dt = offFormatTs(reg.createdAt);
   const sub = dims + 'Zoom ' + reg.minZ + '–' + reg.maxZ + ' · ' + nf(reg.tileCount || 0) + ' pločica · ≈ ' + reg.estMb + ' MB' + (dt ? ' · ' + dt : '');
   return '<div class="ohCard">' +
-    '<div class="ohRowTop"><div class="ohName">' + esc(reg.name) + '<span class="ohBadge ok">✓ ' + esc(lbl) + '</span></div></div>' +
+    '<div class="ohRowTop"><div class="ohName">' + esc(reg.name) + '<span class="ohBadge ok">' + gIco('check', 'xs') + ' ' + esc(lbl) + '</span></div></div>' +
     '<div class="ohMeta">' + sub + '</div>' +
     '<div class="ohActs">' +
-      '<button class="ohBtn" onclick="offShowTopoRegion(\'' + reg.id + '\')">🗺 Prikaži</button>' +
-      '<button class="ohBtn red" onclick="offDeleteTopoRegionAsk(\'' + reg.id + '\')">🗑 Obriši</button>' +
+      '<button class="ohBtn" onclick="offShowTopoRegion(\'' + reg.id + '\')">' + gIco('map', 'xs') + ' Prikaži</button>' +
+      '<button class="ohBtn red" onclick="offDeleteTopoRegionAsk(\'' + reg.id + '\')">' + gIco('trash', 'xs') + ' Obriši</button>' +
     '</div>' +
   '</div>';
 }
@@ -278,8 +279,8 @@ function offRenderCountryCard(c, saved, isRec) {
     ? '<span class="ohBadge upd">Preuzimanje…</span>'
     : (meta
       ? (meta.partial
-          ? '<span class="ohBadge upd">⏸ Pauzirano' + (partialPct ? ' (' + partialPct + '%)' : '') + '</span>'
-          : (hasUpd ? '<span class="ohBadge upd">🔄 Novo ' + gOffLatestDateTxt + '</span>' : '<span class="ohBadge ok">✓ Offline</span>'))
+          ? '<span class="ohBadge upd">' + gIco('pause', 'xs') + ' Pauzirano' + (partialPct ? ' (' + partialPct + '%)' : '') + '</span>'
+          : (hasUpd ? '<span class="ohBadge upd">' + gIco('refresh', 'xs') + ' Novo ' + gOffLatestDateTxt + '</span>' : '<span class="ohBadge ok">' + gIco('check', 'xs') + ' Offline</span>'))
       : '');
   const contObj = HikeMath.WORLD_OFFLINE_CONTINENTS.find(x => x.id === c.cont);
   const sub = meta
@@ -298,22 +299,22 @@ function offRenderCountryCard(c, saved, isRec) {
 
   let actsHtml = '';
   if (isActive) {
-    actsHtml = '<button class="ohBtn upd" onclick="offPauseCountryDl()">⏸ Pauziraj</button>';
+    actsHtml = '<button class="ohBtn upd" onclick="offPauseCountryDl()">' + gIco('pause', 'xs') + ' Pauziraj</button>';
   } else if (meta && !meta.partial) {
     actsHtml =
-      (hasUpd ? '<button class="ohBtn upd" onclick="offDownloadCountry(\'' + c.id + '\',true)">🔄 Ažuriraj (' + gOffLatestDateTxt + ')</button>' : '') +
-      '<button class="ohBtn" onclick="offSwitchToVector(\'' + c.id + '\')">🗺 Otvori Vektor</button>' +
-      '<button class="ohBtn sec" onclick="offDownloadCountry(\'' + c.id + '\',true)">↻ Osvježi</button>' +
-      '<button class="ohBtn red" onclick="offDeleteCountryAsk(\'' + c.id + '\')">🗑 Obriši</button>';
+      (hasUpd ? '<button class="ohBtn upd" onclick="offDownloadCountry(\'' + c.id + '\',true)">' + gIco('refresh', 'xs') + ' Ažuriraj (' + gOffLatestDateTxt + ')</button>' : '') +
+      '<button class="ohBtn" onclick="offSwitchToVector(\'' + c.id + '\')">' + gIco('map', 'xs') + ' Otvori Vektor</button>' +
+      '<button class="ohBtn sec" onclick="offDownloadCountry(\'' + c.id + '\',true)">' + gIco('refresh', 'xs') + ' Osvježi</button>' +
+      '<button class="ohBtn red" onclick="offDeleteCountryAsk(\'' + c.id + '\')">' + gIco('trash', 'xs') + ' Obriši</button>';
   } else if (meta && meta.partial) {
-    actsHtml = '<button class="ohBtn" onclick="offDownloadCountry(\'' + c.id + '\',false)">▶ Nastavi preuzimanje</button>' +
-      '<button class="ohBtn red" onclick="offDeleteCountryAsk(\'' + c.id + '\')">🗑 Obriši</button>';
+    actsHtml = '<button class="ohBtn" onclick="offDownloadCountry(\'' + c.id + '\',false)">' + gIco('play', 'xs') + ' Nastavi preuzimanje</button>' +
+      '<button class="ohBtn red" onclick="offDeleteCountryAsk(\'' + c.id + '\')">' + gIco('trash', 'xs') + ' Obriši</button>';
   } else {
-    actsHtml = '<button class="ohBtn" onclick="offDownloadCountry(\'' + c.id + '\',false)">⬇ Preuzmi državu (~' + plan.estMb + ' MB)</button>';
+    actsHtml = '<button class="ohBtn" onclick="offDownloadCountry(\'' + c.id + '\',false)">' + gIco('download', 'xs') + ' Preuzmi državu (~' + plan.estMb + ' MB)</button>';
   }
 
   return '<div class="ohCard' + (isRec ? ' rec' : '') + '">' +
-    (isRec ? '<div class="ohSecTitle" style="color:#86efac;margin-bottom:4px">📍 Preporučeno za tvoju lokaciju</div>' : '') +
+    (isRec ? '<div class="ohSecTitle ohSecIco" style="color:#86efac;margin-bottom:4px">' + gIco('pin', 'xs') + ' Preporučeno za tvoju lokaciju</div>' : '') +
     '<div class="ohRowTop"><div class="ohName">' + esc(c.name) + badge + '</div></div>' +
     '<div class="ohMeta">' + sub + '</div>' +
     progHtml +
@@ -341,14 +342,14 @@ function offHubRender() {
   let html = '';
   // Prominent hiker notice about OpenTopoMap contour lines + interactive screen frame
   html += '<div class="ohNotice">' +
-    '<b>⛰ Važno za planinare (izohipse):</b> Vektorska karta pokriva <b>cijelu državu offline</b> (putevi, sela, šumski putevi, staze, vrhovi i 2.5D horizont), ali <b>nema izohipse</b>. ' +
+    '<b class="ohSecIco">' + gIco('mountain', 'xs') + ' Važno za planinare (izohipse):</b> Vektorska karta pokriva <b>cijelu državu offline</b> (putevi, sela, šumski putevi, staze, vrhovi i 2.5D horizont), ali <b>nema izohipse</b>. ' +
     'Prije polaska u planinu dodatno preuzmi <b>OpenTopoMap regiju</b> tako što je označiš okvirom na ekranu.' +
-    '<button class="ohNoticeBtn" onclick="offStartFrame()">⛶ Uokviri OpenTopoMap regiju</button>' +
+    '<button class="ohNoticeBtn" onclick="offStartFrame()">' + gIco('frame', 'xs') + ' Uokviri OpenTopoMap regiju</button>' +
   '</div>';
 
   // Downloaded OpenTopoMap / Street regions list with individual Show & Delete
   if (!gOffQuery && !gOffCont) {
-    html += '<div class="ohSecTitle">⛰ Preuzete Topo regije (sa izohipsama) (' + topoRegs.length + ')</div>';
+    html += '<div class="ohSecTitle ohSecIco">' + gIco('mountain', 'xs') + ' Preuzete Topo regije (sa izohipsama) (' + topoRegs.length + ')</div>';
     if (topoRegs.length) {
       html += '<div class="ohList" id="ohTopoList">' + topoRegs.map(offRenderTopoRegionCard).join('') + '</div>';
     } else {
@@ -374,7 +375,7 @@ function offHubRender() {
   }
 
   // Search box for all countries worldwide
-  html += '<input class="ohSearch" id="ohSearchIn" type="search" placeholder="🔎 Traži državu u svijetu (npr. Bosna, Austrija, Estonija…)" value="' + esc(gOffQuery) + '" oninput="offHubSearch(this.value)">';
+  html += '<input class="ohSearch" id="ohSearchIn" type="search" placeholder="Traži državu u svijetu (npr. Bosna, Austrija, Estonija…)" value="' + esc(gOffQuery) + '" oninput="offHubSearch(this.value)">';
 
   const q = gOffQuery.trim().toLowerCase();
   if (q) {
@@ -665,10 +666,77 @@ function offFrameSync() {
   offRefreshUi();
 }
 
+function offFrameDockItems() {
+  return [$('ofdLayBtn'), $('ofdZoomBtn'), $('ofdNameBtn'), $('ofdGoBtn'), $('ofdBackBtn')]
+    .filter(el => el && el.offsetParent !== null);
+}
+function offFrameHighlight(delta = 0, explicitIdx = null) {
+  document.querySelectorAll('#gOffFrame .g-sel').forEach(el => el.classList.remove('g-sel'));
+  if ((typeof gTouchMode !== 'undefined' && gTouchMode) || !gOffFrameOn || gOffFrameFocus !== 'dock') return;
+  const items = offFrameDockItems();
+  if (!items.length) { gOffFrameDockIdx = 0; return; }
+  if (explicitIdx != null) gOffFrameDockIdx = ((explicitIdx % items.length) + items.length) % items.length;
+  else gOffFrameDockIdx = ((gOffFrameDockIdx + delta) % items.length + items.length) % items.length;
+  const el = items[gOffFrameDockIdx];
+  if (el) {
+    el.classList.add('g-sel');
+    try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+  }
+}
+function offFrameKey(k, fast = false) {
+  if (!gOffFrameOn) return;
+  if (k === 'zin') {
+    gBeep(false);
+    map.zoomIn(1);
+    setTimeout(() => { if (typeof offFrameSync === 'function') offFrameSync(); }, 180);
+    return;
+  }
+  if (k === 'zout') {
+    gBeep(false);
+    map.zoomOut(1);
+    setTimeout(() => { if (typeof offFrameSync === 'function') offFrameSync(); }, 180);
+    return;
+  }
+  if (gOffFrameFocus === 'dock') {
+    if (k === 'back') {
+      gBeep(false);
+      gOffFrameFocus = 'map';
+      offFrameHighlight();
+      return;
+    }
+    if (k === 'left' || k === 'up') { gBeep(false); offFrameHighlight(-1); return; }
+    if (k === 'right' || k === 'down') { gBeep(false); offFrameHighlight(1); return; }
+    if (k === 'ok') {
+      const items = offFrameDockItems();
+      const el = items[gOffFrameDockIdx];
+      gBeep(true);
+      if (el) el.click();
+      return;
+    }
+    return;
+  }
+  if (k === 'back') { gBeep(false); offCloseFrame(true); return; }
+  if (k === 'up' || k === 'down' || k === 'left' || k === 'right') {
+    gBeep(false);
+    gPanDir(k === 'left' ? -1 : k === 'right' ? 1 : 0, k === 'up' ? -1 : k === 'down' ? 1 : 0, fast);
+    setTimeout(() => { if (typeof offFrameSync === 'function') offFrameSync(); }, 160);
+    return;
+  }
+  if (k === 'ok') {
+    gBeep(true);
+    gOffFrameFocus = 'dock';
+    const items = offFrameDockItems();
+    const goIdx = items.indexOf($('ofdGoBtn'));
+    offFrameHighlight(0, goIdx >= 0 ? goIdx : 0);
+  }
+}
+
 function offStartFrame() {
   if (gOffHubOn) { gOffHubOn = false; $('gOffHub').classList.remove('on'); }
   gOffFrameOn = true;
   gOffFrameDidDl = false;
+  gOffFrameFocus = 'map';
+  gOffFrameDockIdx = 3;
   locLock = false;
   // Auto-show OpenTopoMap while framing if currently on Vector or Satellite so contours are clearly visible
   gOffFramePrevLayIdx = gLayIdx;
@@ -683,17 +751,25 @@ function offStartFrame() {
   }
   document.body.classList.add('off-ui-on');
   $('gOffFrame').classList.add('on');
+  if ($('gOffFrameSub')) {
+    $('gOffFrameSub').textContent = (typeof gTouchMode === 'undefined' || gTouchMode)
+      ? 'Pomjeri i zumiraj kartu da planina stane u okvir · sa izohipsama'
+      : '▲▼◄► pomjeri · +/− zum · OK opcije/preuzmi · NAZAD nazad';
+  }
   if ($('ofdNameIn')) $('ofdNameIn').value = '';
   map.on('move', offFrameSync);
   map.on('zoom', offFrameSync);
   if ($('gOffFrameProg')) $('gOffFrameProg').textContent = '';
   offFrameSync();
+  offFrameHighlight();
   gUpdateCross(); gTickHud();
 }
 
 function offCloseFrame(reopenHub = false) {
   if (gOffFrameBusy) { cancel = true; idxCancel = true; offAbortCtrls(gOffFrameCtrls); }
   gOffFrameOn = false;
+  gOffFrameFocus = 'map';
+  document.querySelectorAll('#gOffFrame .g-sel').forEach(el => el.classList.remove('g-sel'));
   $('gOffFrame').classList.remove('on');
   map.off('move', offFrameSync);
   map.off('zoom', offFrameSync);
@@ -722,6 +798,9 @@ function offRefreshUi() {
   if ($('ofdZoomBtn')) $('ofdZoomBtn').textContent = 'Zoom ' + offMaxZ + ' ↻';
   if ($('ofdNameBtn')) $('ofdNameBtn').textContent = 'Imena: ' + (offSaveNames ? 'DA ✓' : 'NE ✗');
   offEst();
+  if (typeof gTouchMode !== 'undefined' && !gTouchMode && gOffFrameOn && gOffFrameFocus === 'dock') {
+    offFrameHighlight(0, gOffFrameDockIdx);
+  }
 }
 const offJobs = () => { const l = OFF_LAYERS[offLayerIdx].id; return jobs(l === 'both' ? ['topo', 'street'] : [l], Math.max(8, offZ - 1), offMaxZ); };
 function offEst() {
@@ -756,7 +835,7 @@ async function offGo() {
   }
   gOffFrameBusy = true;
   const goBtn = $('ofdGoBtn');
-  if (goBtn) goBtn.textContent = '⏹ Prekini';
+  if (goBtn) goBtn.innerHTML = gIco('stop', 'xs') + ' Prekini';
   cancel = false; let done = 0, fail = 0; if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   if (prog) prog.textContent = 'Pokrećem preuzimanje (' + J.length + ' pločica)…';
   const total = J.length;
@@ -813,7 +892,7 @@ async function offGo() {
   } finally {
     offAbortCtrls(gOffFrameCtrls);
     gOffFrameBusy = false;
-    if (goBtn) goBtn.textContent = '⬇ Preuzmi uokvireno';
+    if (goBtn) goBtn.innerHTML = gIco('download', 'xs') + ' Preuzmi uokvireno';
   }
 }
 function offClearAsk() {

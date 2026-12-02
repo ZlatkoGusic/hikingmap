@@ -647,7 +647,7 @@ function gHorizSyncCompBtn() {
   const b = $('hzCompBtn');
   if (!b) return;
   b.classList.toggle('comp-on', gHorizFollowComp);
-  b.textContent = gHorizFollowComp ? '🧭' : '✋';
+  b.innerHTML = gHorizFollowComp ? gIco('compass', 'sm') : gIco('hand', 'sm');
 }
 
 function gHorizUpdateFoot() {
@@ -1265,10 +1265,10 @@ function gHorizRenderDrawer() {
         '</div>' +
         '<div class="hzInfoSub">GPS: ' + esc(det.coordsTxt) + '</div>' +
         '<div class="hzInfoActs">' +
-          '<button onclick="gHorizAct(\'route\', gHorizDetailTgt)">🥾 Ruta do vrha</button>' +
-          '<button class="sec" onclick="gHorizAct(\'nav\', gHorizDetailTgt)">🎯 Vodi pravcem</button>' +
-          '<button class="sec" onclick="gHorizAct(\'wx\', gHorizDetailTgt)">🌤 Vrijeme gore</button>' +
-          '<button class="sec" onclick="gHorizAct(\'mark\', gHorizDetailTgt)">📍 Spremi marker</button>' +
+          '<button onclick="gHorizAct(\'route\', gHorizDetailTgt)">' + gIco('route', 'xs') + ' Ruta do vrha</button>' +
+          '<button class="sec" onclick="gHorizAct(\'nav\', gHorizDetailTgt)">' + gIco('nav', 'xs') + ' Vodi pravcem</button>' +
+          '<button class="sec" onclick="gHorizAct(\'wx\', gHorizDetailTgt)">' + gIco('cloudSun', 'xs') + ' Vrijeme gore</button>' +
+          '<button class="sec" onclick="gHorizAct(\'mark\', gHorizDetailTgt)">' + gIco('pin', 'xs') + ' Spremi marker</button>' +
         '</div>' +
       '</div>';
   } else {
