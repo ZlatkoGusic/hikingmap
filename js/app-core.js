@@ -1,0 +1,993 @@
+// Hiking mapa — Core: IndexedDB, Map, Offline Vector MVT Engine, Geo, GPS & Tools
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- IndexedDB (tile + rute) ---------- */
+const dbp = new Promise((res, rej) => { const r = indexedDB.open('hike', 2);
+  r.onupgradeneeded = () => { for (const n of ['tiles', 'tracks', 'places', 'meta']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); };
+  r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); }; r.onerror = () => rej(r.error); });
+const idb = (s, m, fn) => dbp.then(d => new Promise((res, rej) => { const t = d.transaction(s, m), q = fn(t.objectStore(s));
+  t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
+const dbGet = (s, k) => idb(s, 'readonly', o => o.get(k)).catch(() => null);
+const dbSet = (s, k, v) => idb(s, 'readwrite', o => o.put(v, k)).catch(() => null);
+const dbDel = (s, k) => idb(s, 'readwrite', o => o.delete(k)).catch(() => null);
+
+/* ---------- Mapa + offline tile slojevi ---------- */
+const LAY = { topo: { url: 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png', max: 17, att: '© OpenStreetMap, SRTM | © OpenTopoMap' },
+              street: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, att: '© OpenStreetMap' } };
+const Cached = L.TileLayer.extend({
+  createTile(c, done) {
+    const img = document.createElement('img'); img.alt = '';
+    const url = this.getTileUrl(c);
+    img.onload = () => { if (img._u) URL.revokeObjectURL(img._u); done(null, img); }; img.onerror = e => done(e, img);
+    dbGet('tiles', this.options.id + '/' + c.z + '/' + c.x + '/' + c.y).then(b => {
+      if (!this._map) { done(null, img); return; }
+      if (b) img.src = img._u = URL.createObjectURL(b);
+      else img.src = url;
+    });
+    return img;
+  } });
+const topo = new Cached(LAY.topo.url.replace('a.', '{s}.'), { id: 'topo', maxZoom: 19, maxNativeZoom: 17, subdomains: 'abc', attribution: LAY.topo.att });
+const street = new Cached(LAY.street.url, { id: 'street', maxZoom: 19, attribution: LAY.street.att });
+const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' });
+/* ---------- Zero-dependency Canvas 2D Offline Vector Map Layer (OpenFreeMap MVT) ---------- */
+const gVecDecodedCache = new Map();
+const gMvtSuffixUrlMap = new Map();
+let gMvtIdxReady = false, gMvtIdxPromise = null;
+function gMvtUrlSuffix(u) {
+  const m = String(u || '').match(/\/(\d+\/\d+\/\d+\.pbf)(?:\?|$)/);
+  return m ? ('/' + m[1]) : '';
+}
+async function gMvtEnsureIndex(cache) {
+  if (gMvtIdxReady || !cache) return;
+  if (!gMvtIdxPromise) {
+    gMvtIdxPromise = cache.keys().then(keys => {
+      for (let i = 0; i < keys.length; i++) {
+        const u = keys[i].url;
+        const sfx = gMvtUrlSuffix(u);
+        if (sfx) gMvtSuffixUrlMap.set(sfx, u);
+      }
+      gMvtIdxReady = true;
+    }).catch(() => { gMvtIdxReady = true; }).finally(() => { gMvtIdxPromise = null; });
+  }
+  await gMvtIdxPromise;
+}
+function gMvtTrackPut(url) {
+  const sfx = gMvtUrlSuffix(url);
+  if (sfx) gMvtSuffixUrlMap.set(sfx, url);
+}
+function gMvtTrackDelete(url) {
+  const sfx = gMvtUrlSuffix(url);
+  if (sfx && gMvtSuffixUrlMap.get(sfx) === url) gMvtSuffixUrlMap.delete(sfx);
+}
+async function gMvtMatchCached(cache, url, z, x, y) {
+  if (!cache) return null;
+  const hit = await cache.match(url);
+  if (hit && hit.ok) return hit;
+  await gMvtEnsureIndex(cache);
+  const altUrl = gMvtSuffixUrlMap.get('/' + z + '/' + x + '/' + y + '.pbf');
+  if (altUrl && altUrl !== url) {
+    const altHit = await cache.match(altUrl);
+    if (altHit && altHit.ok) return altHit;
+  }
+  return null;
+}
+function gVecDrawTileCanvas(cvs, layers, scale, offX, offY, dispZ) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const S = 256;
+  cvs.width = S * dpr;
+  cvs.height = S * dpr;
+  const ctx = cvs.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // Outdoor topo-inspired warm parchment ground
+  ctx.fillStyle = '#eef1e9';
+  ctx.fillRect(0, 0, S, S);
+  if (!layers || !Object.keys(layers).length) return;
+
+  const toPx = (extent, v, off) => (v / extent) * S * scale - off;
+  const traceRings = (rings, extent, close) => {
+    ctx.beginPath();
+    for (let r = 0; r < rings.length; r++) {
+      const pts = rings[r];
+      if (!pts || pts.length < 4) continue;
+      ctx.moveTo(toPx(extent, pts[0], offX), toPx(extent, pts[1], offY));
+      for (let i = 2; i < pts.length; i += 2) {
+        ctx.lineTo(toPx(extent, pts[i], offX), toPx(extent, pts[i + 1], offY));
+      }
+      if (close) ctx.closePath();
+    }
+  };
+
+  // 1) Landcover (forests, meadows, farmland, wetland, rock, glaciers)
+  const lc = layers.landcover;
+  if (lc) {
+    const ext = lc.extent;
+    for (let i = 0; i < lc.features.length; i++) {
+      const f = lc.features[i];
+      if (f.type !== 3) continue;
+      const cls = f.props.class;
+      let col = '';
+      if (cls === 'wood') col = '#cbe2bc';
+      else if (cls === 'grass') col = '#dcebc8';
+      else if (cls === 'farmland') col = '#f1efda';
+      else if (cls === 'wetland') col = '#cde2dc';
+      else if (cls === 'rock' || cls === 'sand') col = '#dbd9d0';
+      else if (cls === 'ice') col = '#e5f3fa';
+      if (!col) continue;
+      traceRings(f.rings, ext, true);
+      ctx.fillStyle = col;
+      ctx.fill('evenodd');
+    }
+  }
+
+  // 2) Landuse (residential towns, parks, cemeteries, industrial)
+  const lu = layers.landuse;
+  if (lu) {
+    const ext = lu.extent;
+    for (let i = 0; i < lu.features.length; i++) {
+      const f = lu.features[i];
+      if (f.type !== 3) continue;
+      const cls = f.props.class;
+      let col = '';
+      if (cls === 'residential' || cls === 'suburb' || cls === 'neighbourhood') col = '#e2e0d7';
+      else if (cls === 'industrial' || cls === 'commercial' || cls === 'retail') col = '#dedae0';
+      else if (cls === 'park' || cls === 'cemetery' || cls === 'pitch') col = '#cde2c0';
+      if (!col) continue;
+      traceRings(f.rings, ext, true);
+      ctx.fillStyle = col;
+      ctx.fill('evenodd');
+    }
+  }
+
+  // 3) National parks & protected nature reserves
+  const pk = layers.park;
+  if (pk) {
+    const ext = pk.extent;
+    for (let i = 0; i < pk.features.length; i++) {
+      const f = pk.features[i];
+      if (f.type !== 3) continue;
+      traceRings(f.rings, ext, true);
+      ctx.fillStyle = 'rgba(116, 178, 114, 0.16)';
+      ctx.fill('evenodd');
+      ctx.strokeStyle = 'rgba(65, 132, 71, 0.55)';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // 4) Water bodies & rivers/streams
+  const wt = layers.water;
+  if (wt) {
+    const ext = wt.extent;
+    for (let i = 0; i < wt.features.length; i++) {
+      const f = wt.features[i];
+      if (f.type !== 3) continue;
+      traceRings(f.rings, ext, true);
+      ctx.fillStyle = '#8cc4e8';
+      ctx.fill('evenodd');
+      ctx.strokeStyle = '#6daed9';
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    }
+  }
+  const ww = layers.waterway;
+  if (ww) {
+    const ext = ww.extent;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let i = 0; i < ww.features.length; i++) {
+      const f = ww.features[i];
+      if (f.type !== 2) continue;
+      const cls = f.props.class;
+      traceRings(f.rings, ext, false);
+      ctx.strokeStyle = '#68add9';
+      ctx.lineWidth = cls === 'river' ? (dispZ >= 12 ? 2.4 : 1.5) : (dispZ >= 13 ? 1.2 : 0.8);
+      ctx.stroke();
+    }
+  }
+
+  // 5) Buildings at high zoom
+  const bld = layers.building;
+  if (bld && dispZ >= 13) {
+    const ext = bld.extent;
+    ctx.fillStyle = '#d4cfc6';
+    ctx.strokeStyle = '#bbb4a8';
+    ctx.lineWidth = 0.5;
+    for (let i = 0; i < bld.features.length; i++) {
+      const f = bld.features[i];
+      if (f.type !== 3) continue;
+      traceRings(f.rings, ext, true);
+      ctx.fill('evenodd');
+      if (dispZ >= 14) ctx.stroke();
+    }
+  }
+
+  // 6) Country & administrative borders
+  const bnd = layers.boundary;
+  if (bnd) {
+    const ext = bnd.extent;
+    for (let i = 0; i < bnd.features.length; i++) {
+      const f = bnd.features[i];
+      if (f.type !== 2 || f.props.maritime === 1) continue;
+      const lvl = Number(f.props.admin_level) || 4;
+      if (lvl > 4) continue;
+      traceRings(f.rings, ext, false);
+      ctx.strokeStyle = lvl <= 2 ? '#7b5c94' : 'rgba(123, 92, 148, 0.35)';
+      ctx.lineWidth = lvl <= 2 ? 1.8 : 0.9;
+      ctx.setLineDash(lvl <= 2 ? [6, 3] : [3, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // 7) Roads, forest tracks, hiking paths & railways (sorted from lowest to highest priority)
+  const trp = layers.transportation;
+  if (trp) {
+    const ext = trp.extent;
+    const zBoost = Math.max(0.75, Math.min(2.1, 0.75 + (dispZ - 9) * 0.2));
+    const buckets = { trail: [], track: [], rail: [], minor: [], tertiary: [], secondary: [], primary: [], motorway: [] };
+    for (let i = 0; i < trp.features.length; i++) {
+      const f = trp.features[i];
+      if (f.type !== 2) continue;
+      const cls = f.props.class;
+      if (cls === 'path') buckets.trail.push(f);
+      else if (cls === 'track') buckets.track.push(f);
+      else if (cls === 'rail' || cls === 'transit') buckets.rail.push(f);
+      else if (cls === 'minor' || cls === 'service') buckets.minor.push(f);
+      else if (cls === 'tertiary') buckets.tertiary.push(f);
+      else if (cls === 'secondary') buckets.secondary.push(f);
+      else if (cls === 'primary') buckets.primary.push(f);
+      else if (cls === 'motorway' || cls === 'trunk') buckets.motorway.push(f);
+    }
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const drawRoadBucket = (arr, color, width, casing, dash) => {
+      if (!arr.length) return;
+      if (casing) {
+        ctx.strokeStyle = casing;
+        ctx.lineWidth = width + 1.5;
+        ctx.setLineDash([]);
+        for (let i = 0; i < arr.length; i++) { traceRings(arr[i].rings, ext, false); ctx.stroke(); }
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.setLineDash(dash || []);
+      for (let i = 0; i < arr.length; i++) { traceRings(arr[i].rings, ext, false); ctx.stroke(); }
+      ctx.setLineDash([]);
+    };
+    drawRoadBucket(buckets.trail, '#a34a28', 1.25 * Math.min(1.4, zBoost), null, [3.5, 3]);
+    drawRoadBucket(buckets.track, '#8f6f42', 1.45 * Math.min(1.5, zBoost), null, [6, 3]);
+    drawRoadBucket(buckets.rail, '#666b70', 1.1, null, [5, 4]);
+    drawRoadBucket(buckets.minor, '#ffffff', 1.7 * zBoost, '#b8b4aa', null);
+    drawRoadBucket(buckets.tertiary, '#fff6c4', 2.2 * zBoost, '#c4b686', null);
+    drawRoadBucket(buckets.secondary, '#ffd873', 2.7 * zBoost, '#be8f35', null);
+    drawRoadBucket(buckets.primary, '#f5af60', 3.2 * zBoost, '#b56c22', null);
+    drawRoadBucket(buckets.motorway, '#e9794c', 3.8 * zBoost, '#9f411e', null);
+  }
+
+  // 8) Mountain peaks (triangles + name + elevation) & Place labels with clean per-tile collision box
+  const placed = [];
+  const fits = (x, y, w, h) => {
+    if (x < 3 || y < 10 || x + w > S - 3 || y + h > S - 3) return false;
+    for (let i = 0; i < placed.length; i++) {
+      const b = placed[i];
+      if (x < b[2] && x + w > b[0] && y < b[3] && y + h > b[1]) return false;
+    }
+    placed.push([x - 2, y - 2, x + w + 2, y + h + 2]);
+    return true;
+  };
+  const drawHaloText = (txt, x, y, font, fill, halo) => {
+    ctx.font = font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = halo || 'rgba(246, 248, 244, 0.92)';
+    ctx.strokeText(txt, x, y);
+    ctx.fillStyle = fill;
+    ctx.fillText(txt, x, y);
+  };
+
+  // Places (country, city, town, village, hamlet)
+  const pl = layers.place;
+  if (pl) {
+    const ext = pl.extent;
+    const prio = { country: 1, state: 2, city: 3, town: 4, village: 5, suburb: 6, hamlet: 7 };
+    const sorted = pl.features.slice().sort((a, b) => (prio[a.props.class] || 9) - (prio[b.props.class] || 9));
+    for (let i = 0; i < sorted.length; i++) {
+      const f = sorted[i];
+      if (f.type !== 1 || !f.props._label) continue;
+      const cls = f.props.class;
+      if (dispZ < 9 && cls !== 'country' && cls !== 'city' && cls !== 'town') continue;
+      if (dispZ >= 10 && cls === 'country') continue;
+      const pt = f.rings[0];
+      const x = toPx(ext, pt[0], offX);
+      const y = toPx(ext, pt[1], offY);
+      const lbl = typeof tr === 'function' ? tr(f.props._label) : f.props._label;
+      const isBig = cls === 'country' || cls === 'city';
+      const fnt = isBig ? '700 11.5px system-ui, -apple-system, sans-serif'
+        : (cls === 'town' ? '700 10.5px system-ui, -apple-system, sans-serif' : '600 9.5px system-ui, -apple-system, sans-serif');
+      ctx.font = fnt;
+      const tw = ctx.measureText(lbl).width;
+      if (!fits(x - tw / 2, y - 6, tw, 12)) continue;
+      drawHaloText(lbl, x, y, fnt, isBig ? '#18242e' : (cls === 'town' ? '#253542' : '#40505c'));
+    }
+  }
+
+  // Mountain peaks
+  const mp = layers.mountain_peak;
+  if (mp && dispZ >= 10) {
+    const ext = mp.extent;
+    const sorted = mp.features.slice().sort((a, b) => (Number(a.props.rank) || 99) - (Number(b.props.rank) || 99));
+    for (let i = 0; i < sorted.length; i++) {
+      const f = sorted[i];
+      if (f.type !== 1 || !f.props._label) continue;
+      const pt = f.rings[0];
+      const x = toPx(ext, pt[0], offX);
+      const y = toPx(ext, pt[1], offY);
+      if (x < 6 || x > S - 6 || y < 8 || y > S - 10) continue;
+      const nm = typeof tr === 'function' ? tr(f.props._label) : f.props._label;
+      const ele = f.props.ele != null && Number.isFinite(Number(f.props.ele)) ? ' ' + Math.round(Number(f.props.ele)) + 'm' : '';
+      const txt = nm + ele;
+      const fnt = '700 9.5px system-ui, -apple-system, sans-serif';
+      ctx.font = fnt;
+      const tw = ctx.measureText(txt).width;
+      if (!fits(x - tw / 2, y + 4, tw, 12)) continue;
+      // Summit triangle
+      ctx.beginPath();
+      ctx.moveTo(x, y - 4);
+      ctx.lineTo(x + 3.6, y + 2.4);
+      ctx.lineTo(x - 3.6, y + 2.4);
+      ctx.closePath();
+      ctx.fillStyle = '#7c4521';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      drawHaloText(txt, x, y + 10, fnt, '#5b3114');
+    }
+  }
+}
+
+async function gVecFetchDecodedTile(z, x, y, cacheOnly = false, timeoutMs = 7500) {
+  const key = z + '/' + x + '/' + y;
+  if (gVecDecodedCache.has(key)) return gVecDecodedCache.get(key);
+  const tpl = await gGetOpenFreeMapTileTemplate();
+  const url = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+  let buf = null, cache = null;
+  try {
+    if ('caches' in window) {
+      cache = await caches.open(G_MVT_CACHE_NAME);
+      const hit = await gMvtMatchCached(cache, url, z, x, y);
+      if (hit) buf = await hit.arrayBuffer();
+    }
+  } catch (e) {}
+  if (!buf && !cacheOnly && navigator.onLine !== false) {
+    try {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+      const r = await fetch(url, { mode: 'cors', signal: ctrl.signal });
+      clearTimeout(tid);
+      if (r.ok) {
+        if (cache) cache.put(url, r.clone()).then(() => gMvtTrackPut(url)).catch(() => {});
+        buf = await r.arrayBuffer();
+      }
+    } catch (e) {}
+  }
+  if (!buf) return null;
+  const decoded = HikeMath.decodeMvtVectorTile(new Uint8Array(buf));
+  if (gVecDecodedCache.size > 72) {
+    gVecDecodedCache.delete(gVecDecodedCache.keys().next().value);
+  }
+  gVecDecodedCache.set(key, decoded);
+  return decoded;
+}
+
+const OfflineVecLayer = L.GridLayer.extend({
+  createTile(coords, done) {
+    const cvs = document.createElement('canvas');
+    cvs.width = 256; cvs.height = 256;
+    cvs.style.width = '256px'; cvs.style.height = '256px';
+    (async () => {
+      try {
+        const z = coords.z;
+        // Max native vector zoom is 14 online; offline overzooms crisply from cached z=12/11/10!
+        const tryZ = Math.min(z, 14);
+        let srcZ = tryZ, srcX = coords.x >> (z - tryZ), srcY = coords.y >> (z - tryZ);
+        // On deep zoom (>12), check if an offline z=12/11/10 ancestor exists so weak mountain signal falls back quickly
+        let hasOfflineAnc = false;
+        if (tryZ > 12 && gMvtIdxReady) {
+          for (let az = 12; az >= 10; az--) {
+            if (gMvtSuffixUrlMap.has('/' + az + '/' + (coords.x >> (z - az)) + '/' + (coords.y >> (z - az)) + '.pbf')) {
+              hasOfflineAnc = true; break;
+            }
+          }
+        }
+        let decoded = await gVecFetchDecodedTile(srcZ, srcX, srcY, false, hasOfflineAnc ? 2400 : 7500);
+        // Walk up cached ancestor tiles if zoomed deeper than downloaded country zoom (e.g. z=15 over z=12)
+        if (!decoded && tryZ > 10) {
+          for (let az = Math.min(tryZ - 1, 12); az >= 10; az--) {
+            const ax = coords.x >> (z - az);
+            const ay = coords.y >> (z - az);
+            const hit = await gVecFetchDecodedTile(az, ax, ay, true);
+            if (hit) { decoded = hit; srcZ = az; srcX = ax; srcY = ay; break; }
+          }
+        }
+        const dz = z - srcZ;
+        const scale = Math.pow(2, dz);
+        const subX = coords.x - (srcX << dz);
+        const subY = coords.y - (srcY << dz);
+        gVecDrawTileCanvas(cvs, decoded, scale, subX * 256, subY * 256, z);
+      } catch (e) {}
+      done(null, cvs);
+    })();
+    return cvs;
+  }
+});
+const vec = new OfflineVecLayer({ maxZoom: 19, attribution: '© OpenFreeMap · © OpenStreetMap' });
+const trails = L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', { maxZoom: 19, maxNativeZoom: 18, opacity: 0.85, attribution: '© Waymarked Trails' });
+let trailsOn = false;
+try { trailsOn = localStorage.getItem('hike_trails') === '1'; } catch (e) {}
+const map = L.map('map', { layers: trailsOn ? [topo, trails] : [topo], zoomControl: false, zoomSnap: 0, zoomDelta: 1, wheelPxPerZoomLevel: 100, bounceAtZoomLimits: false }).setView([44.2, 17.9], 8);
+const rotPane = L.DomUtil.create('div', '', map._container); rotPane.id = 'rotPane';
+map._container.insertBefore(rotPane, map._controlContainer); rotPane.appendChild(map._mapPane);
+let mapRot = false, mapAng = 0, mapRotDeg = 0, rotSnapT = 0, rotOrigY = 0.5, locLock = false;
+function setRotOrig(y) { if (rotOrigY === y) return; rotOrigY = y; rotPane.style.transformOrigin = '50% ' + Math.round(y * 100) + '%'; }
+const _origTPB = L.GridLayer.prototype._getTiledPixelBounds;
+L.GridLayer.prototype._getTiledPixelBounds = function(center) {
+  if (!mapRot) return _origTPB.call(this, center);
+  const m = this._map, z = m._animatingZoom ? Math.max(m._animateToZoom, m.getZoom()) : m.getZoom(),
+        sc = m.getZoomScale(z, this._tileZoom), c = m.project(center, this._tileZoom).floor(),
+        sz = m.getSize(), r = Math.ceil(Math.hypot(sz.x * 0.52, sz.y * 0.72) / sc);
+  return new L.Bounds(c.subtract([r, r]), c.add([r, r]));
+};
+const _origME2CP = map.mouseEventToContainerPoint.bind(map);
+map.mouseEventToContainerPoint = function(e) {
+  const pt = _origME2CP(e); if (!mapAng) return pt;
+  const sz = this.getSize(), c = L.point(sz.x / 2, sz.y * rotOrigY), dx = pt.x - c.x, dy = pt.y - c.y, ca = Math.cos(-mapAng), sa = Math.sin(-mapAng);
+  return L.point(c.x + dx * ca - dy * sa, c.y + dx * sa + dy * ca);
+};
+map.on('dragstart', () => { locLock = false; });
+const _drg = map.dragging && map.dragging._draggable;
+if (_drg) _drg.on('predrag', e => {
+  if (!mapAng) return;
+  const ev = e.originalEvent, pt = ev && ev.touches && ev.touches.length === 1 ? ev.touches[0] : ev;
+  if (!pt || pt.clientX == null) return;
+  const dx = pt.clientX - _drg._startPoint.x, dy = pt.clientY - _drg._startPoint.y, ca = Math.cos(-mapAng), sa = Math.sin(-mapAng);
+  _drg._newPos = _drg._startPos.add([dx * ca - dy * sa, dx * sa + dy * ca]);
+});
+const tools = L.layerGroup().addTo(map), trk = L.layerGroup().addTo(map), info = $('info'), prof = $('prof');
+
+/* ---------- Geo pomoćne ---------- */
+const R = 6371008.8, rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+function dist(a, b) { const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
+function bearing(a, b) { const y = Math.sin(rad(b.lng - a.lng)) * Math.cos(rad(b.lat)), x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lng - a.lng)); return (deg(Math.atan2(y, x)) + 360) % 360; }
+const CARD = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const brg = b => Math.round(b) % 360 + '° ' + CARD[Math.round(b / 22.5) % 16];
+const fmtD = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(2) + ' km';
+const fmtLL = p => p.lat.toFixed(5) + ', ' + p.lng.toFixed(5);
+const fmtT = ms => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 3600) + ':' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+function asc(el) { let up = 0, dn = 0, ref = null; for (const e of el) { if (e == null) continue; if (ref == null) ref = e; if (Math.abs(e - ref) >= 3) { e > ref ? up += e - ref : dn += ref - e; ref = e; } } return [up, dn]; }
+function stats(pts) { let d = 0; for (let i = 1; i < pts.length; i++) d += dist(pts[i-1], pts[i]);
+  const el = pts.map(p => p.alt).filter(v => v != null), [up, dn] = asc(el), a = pts[0], b = pts[pts.length - 1];
+  return { d, up, dn, el, ms: a && b && a.t && b.t ? b.t - a.t : null }; }
+
+async function getElev(pts) { const out = [];
+  for (let i = 0; i < pts.length; i += 100) { const c = pts.slice(i, i + 100);
+    const r = await fetch('https://api.open-meteo.com/v1/elevation?latitude=' + c.map(p => p.lat.toFixed(5)).join(',') + '&longitude=' + c.map(p => p.lng.toFixed(5)).join(','));
+    if (!r.ok) throw 0; out.push(...(await r.json()).elevation); } return out; }
+const safeElev = p => getElev(p).catch(() => null);
+
+let lastProfData = null;
+function drawProfile(el, totalDistM = null) {
+  const model = HikeMath.computeElevationProfile(el);
+  if (!model) { lastProfData = null; prof.style.display = 'none'; return; }
+  lastProfData = { el: model.values, totalDistM: totalDistM != null && isFinite(totalDistM) && totalDistM > 0 ? totalDistM : null };
+  $('ip').style.display = 'block';
+  $('ip').classList.toggle('route-dock', !!info.querySelector('.rtDock'));
+  prof.style.display = 'block';
+  const rect = prof.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const w = Math.max(160, Math.round(rect.width || prof.clientWidth || 240));
+  const h = Math.max(72, Math.round(rect.height || prof.clientHeight || 82));
+  prof.width = Math.round(w * dpr);
+  prof.height = Math.round(h * dpr);
+  const g = prof.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // Background panel
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = 'rgba(255,255,255,.045)';
+  g.fillRect(0, 0, w, h);
+
+  // Dedicated left Y-axis gutter so elevation numbers NEVER overlap the curve
+  const hasDist = lastProfData.totalDistM != null;
+  const padL = 48, padR = 8, padT = 10, padB = hasDist ? 18 : 10;
+  const pw = Math.max(40, w - padL - padR);
+  const ph = Math.max(24, h - padT - padB);
+
+  // Subtle horizontal reference gridlines (max, mid, min)
+  g.save();
+  g.strokeStyle = 'rgba(255,255,255,.12)';
+  g.lineWidth = 1;
+  g.setLineDash([3, 3]);
+  const gridYs = [padT, padT + ph / 2, padT + ph];
+  for (const gy of gridYs) {
+    g.beginPath(); g.moveTo(padL, Math.round(gy) + 0.5); g.lineTo(padL + pw, Math.round(gy) + 0.5); g.stroke();
+  }
+  g.restore();
+
+  // Left Y-axis crisp right-aligned labels
+  g.fillStyle = '#cfd8d3';
+  g.font = '600 10px ui-monospace, Menlo, system-ui';
+  g.textAlign = 'right';
+  g.textBaseline = 'middle';
+  g.fillText(Math.round(model.yMax) + ' m', padL - 5, padT + 1);
+  g.fillStyle = '#8b9690';
+  g.fillText(Math.round(model.yMid) + ' m', padL - 5, padT + ph / 2);
+  g.fillStyle = '#cfd8d3';
+  g.fillText(Math.round(model.yMin) + ' m', padL - 5, padT + ph - 1);
+
+  // Elevation area fill with vertical gradient
+  const pts = model.points.map(pt => ({
+    x: padL + pt.xNorm * pw,
+    y: padT + (1 - pt.yNorm) * ph
+  }));
+  const grad = g.createLinearGradient(0, padT, 0, padT + ph);
+  grad.addColorStop(0, 'rgba(240,98,43,.42)');
+  grad.addColorStop(1, 'rgba(240,98,43,.04)');
+  g.beginPath();
+  pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+  g.lineTo(pts[pts.length - 1].x, padT + ph);
+  g.lineTo(pts[0].x, padT + ph);
+  g.closePath();
+  g.fillStyle = grad;
+  g.fill();
+
+  // Crisp elevation curve
+  g.beginPath();
+  pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+  g.strokeStyle = '#f0622b';
+  g.lineWidth = 2.2;
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  g.stroke();
+
+  // Peak highlight dot
+  const pk = pts[model.maxIdx];
+  if (pk) {
+    g.beginPath(); g.arc(pk.x, pk.y, 3.2, 0, Math.PI * 2);
+    g.fillStyle = '#f0622b'; g.fill();
+    g.lineWidth = 1.4; g.strokeStyle = '#ffffff'; g.stroke();
+  }
+
+  // Bottom distance axis labels (0 ... total distance)
+  if (hasDist) {
+    g.fillStyle = '#9aa6a0';
+    g.font = '600 9.5px ui-monospace, Menlo, system-ui';
+    g.textBaseline = 'bottom';
+    g.textAlign = 'left';
+    g.fillText('0', padL, h - 2);
+    g.textAlign = 'right';
+    g.fillText(fmtD(lastProfData.totalDistM), padL + pw, h - 2);
+  }
+}
+
+const dot = (ll, col, g) => L.circleMarker(ll, { radius: 6, color: '#fff', weight: 2, fillColor: col || '#e8710a', fillOpacity: 1 }).addTo(g || tools);
+const label = (ll, html) => L.tooltip({ permanent: true, direction: 'center', className: 'lbl', opacity: 1 }).setLatLng(ll).setContent('<span class="cr">' + html + '</span>').addTo(tools);
+const sheet = h => {
+  if (typeof gWxOn !== 'undefined') gWxOn = false;
+  if (typeof gWxUnbindWin === 'function') { gWxUnbindWin(); gWxUnbindWin = null; }
+  if (typeof gWxSearchTimer !== 'undefined' && gWxSearchTimer) { clearTimeout(gWxSearchTimer); gWxSearchTimer = null; }
+  $('sheet').classList.remove('wx-sheet');
+  $('sheet').innerHTML = (h ? '<div class="row" style="justify-content:flex-end"><button class="gray" onclick="gKey(\'back\')">✕ Zatvori</button></div>' + h : '');
+  $('sheet').style.display = h ? 'block' : 'none';
+  if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
+};
+
+/* ---------- Lokacija ---------- */
+let me = null, meMarker = null, meCircle = null, watchId = null, follow = false, firstFix = true, mode = null, meCourse = null, meCourseAt = 0;
+let gAutoZoom = true, gAutoZoomState = null, gAutoZoomUntil = 0, gAutoZoomPauseUntil = 0;
+function markAutoZoom(ms = 650) { gAutoZoomUntil = Math.max(gAutoZoomUntil, Date.now() + ms); }
+try { gAutoZoom = localStorage.getItem('hike_autoZoom') !== '0'; } catch (e) {}
+function toggleAutoZoom() {
+  gAutoZoom = !gAutoZoom;
+  try { localStorage.setItem('hike_autoZoom', gAutoZoom ? '1' : '0'); } catch (e) {}
+  gAutoZoomPauseUntil = 0;
+}
+function computeCarAutoZoom(pos) {
+  const curZ = map.getZoom();
+  if (!gAutoZoom || typeof HikeMath === 'undefined' || !HikeMath.stepCarAutoZoom) return curZ;
+  const c = pos && pos.coords ? pos.coords : {};
+  const isNav = typeof navT !== 'undefined' && !!navT;
+  const nt = isNav && navT.lastTurn && navT.lastTurn.idx >= 0 ? navT.lastTurn : null;
+  const res = HikeMath.stepCarAutoZoom(gAutoZoomState, {
+    enabled: gAutoZoom,
+    locLock: !!(locLock || follow),
+    calOn: typeof calOn !== 'undefined' && !!calOn,
+    toolActive: !!mode,
+    navActive: isNav,
+    navProfile: isNav ? (navT.prof || 'trail') : '',
+    recActive: typeof rec !== 'undefined' && !!rec,
+    speedMps: c.speed,
+    accuracyM: c.accuracy,
+    lat: c.latitude,
+    lng: c.longitude,
+    currentZoom: curZ,
+    nextTurnDistM: nt ? nt.distM : null,
+    nextTurnType: nt ? nt.type : null,
+    manualPauseUntil: gAutoZoomPauseUntil,
+    nowMs: Date.now()
+  });
+  gAutoZoomState = res.nextState;
+  return res.zoom != null ? res.zoom : curZ;
+}
+function centerOnMe(z, anim = false) {
+  if (!me) return;
+  if (mapRot && !calOn) setRotOrig(0.68);
+  const tz = z != null ? z : map.getZoom(), h = map.getSize().y;
+  if (calOn) { map.setView(me, tz, { animate: anim }); return; }
+  const off = (0.68 - rotOrigY) * h, ux = off * Math.sin(mapAng), uy = (rotOrigY - 0.5) * h + off * Math.cos(mapAng);
+  const p = map.project(me, tz);
+  map.setView(map.unproject(L.point(p.x - ux, p.y - uy), tz), tz, { animate: anim });
+}
+function onPos(pos) {
+  const c = pos.coords; me = L.latLng(c.latitude, c.longitude); meAlt = c.altitude; meAcc = c.accuracy;
+  if (info.textContent === 'Tražim lokaciju…') info.textContent = '';
+  updDecl();
+  if (c.heading != null && !isNaN(c.heading) && c.heading >= 0 && c.speed != null && c.speed >= 1.5 && (c.accuracy == null || c.accuracy <= 25)) {
+    meCourse = c.heading; meCourseAt = Date.now();
+    if (!gotOri) { gpsMode = true; setHdg(c.heading); }
+    else if (Math.abs(lastBeta) < 70) checkGpsDrift(c.heading);
+  }
+  if (walk) walkSample(c);
+  if (!meMarker) { meCircle = L.circle(me, { radius: c.accuracy, weight: 1, color: '#d93025' }).addTo(map); meMarker = L.marker(me, { icon: ARROW, zIndexOffset: 1000 }).addTo(map); applyHdg(true); }
+  else { meMarker.setLatLng(me); meCircle.setLatLng(me).setRadius(c.accuracy); }
+  if (firstFix) { locLock = true; markAutoZoom(650); centerOnMe(15, false); firstFix = false; }
+  else if (locLock || follow) {
+    const curZ = map.getZoom(), tz = computeCarAutoZoom(pos);
+    if (Math.abs(tz - curZ) > 0.001) markAutoZoom(650);
+    centerOnMe(tz, true);
+  }
+  recPoint(pos); navUpdate(); sosTick(pos); travelPlaceTick(pos);
+}
+
+/* ---------- Obavijest o ulasku u mjesto / naselje / selo / regiju (10s sa strane) ---------- */
+let gTpLastPos = null, gTpLastPollMs = 0, gTpInFlight = false, gTpPrevKey = '', gTpRecent = {}, gTpTimer = null, gTpReqSeq = 0;
+function gHideTravelPlace() {
+  if (gTpTimer) { clearTimeout(gTpTimer); gTpTimer = null; }
+  const el = $('gPlaceSign');
+  if (!el) return;
+  el.classList.remove('on', 'run');
+}
+function gResetTravelPlace() {
+  gTpLastPos = null; gTpLastPollMs = 0; gTpPrevKey = ''; gTpRecent = {}; gTpReqSeq++;
+  gHideTravelPlace();
+}
+function gShowTravelPlace(place) {
+  const el = $('gPlaceSign');
+  if (!el || !place || !place.primary) return;
+  if (gTpTimer) { clearTimeout(gTpTimer); gTpTimer = null; }
+  $('gPlaceKind').textContent = 'ULAZITE U · ' + (place.kind || 'MJESTO');
+  $('gPlaceMain').textContent = place.primary;
+  const subEl = $('gPlaceSub');
+  subEl.textContent = place.secondary || '';
+  subEl.style.display = place.secondary ? '' : 'none';
+  el.className = 'k-' + (place.kindCode || 'naselje');
+  // Restart 10s countdown bar animation cleanly
+  void el.offsetWidth;
+  el.classList.add('on', 'run');
+  gTpTimer = setTimeout(() => { gHideTravelPlace(); }, 10000);
+}
+async function travelPlaceTick(pos) {
+  if (!pos || !pos.coords) return;
+  const c = pos.coords;
+  const now = Date.now();
+  const curLL = { lat: c.latitude, lng: c.longitude };
+  const movedM = gTpLastPos ? dist(gTpLastPos, curLL) : 99999;
+  const pf = (navT && navT.prof) || (rec ? 'trail' : '');
+  const ok = HikeMath.shouldPollTravelPlace({
+    online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
+    inFlight: gTpInFlight,
+    navActive: !!navT,
+    recActive: !!rec,
+    speedMps: c.speed || 0,
+    profile: pf,
+    lastPollPos: gTpLastPos,
+    lastPollMs: gTpLastPollMs,
+    nowMs: now,
+    movedM
+  });
+  if (!ok) return;
+  gTpInFlight = true;
+  gTpLastPos = curLL;
+  gTpLastPollMs = now;
+  const seq = ++gTpReqSeq;
+  const fetchT = (url, ms) => {
+    const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), ms || 5000);
+    return fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } }).finally(() => clearTimeout(t));
+  };
+  try {
+    let place = null;
+    try {
+      const r = await fetchT(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${curLL.lat.toFixed(5)}&lon=${curLL.lng.toFixed(5)}&zoom=16&addressdetails=1&accept-language=bs,hr,sr-Latn,en`, 5000);
+      if (r && r.ok) {
+        const j = await r.json();
+        place = HikeMath.parseTravelPlace(j && j.address, null);
+      }
+    } catch (e) {}
+    if (!place) {
+      try {
+        const r2 = await fetchT(`https://photon.komoot.io/reverse?lat=${curLL.lat.toFixed(5)}&lon=${curLL.lng.toFixed(5)}&lang=default`, 4000);
+        if (r2 && r2.ok) {
+          const j2 = await r2.json();
+          const props = j2 && j2.features && j2.features[0] && j2.features[0].properties;
+          place = HikeMath.parseTravelPlace(null, props);
+        }
+      } catch (e) {}
+    }
+    if (seq !== gTpReqSeq || !place) return;
+    const ev = HikeMath.evaluateTravelPlaceChange(gTpPrevKey, gTpRecent, place, Date.now());
+    gTpPrevKey = ev.nextKey;
+    if (ev.announce) {
+      gTpRecent[place.key] = Date.now();
+      gShowTravelPlace(place);
+    }
+  } finally {
+    gTpInFlight = false;
+  }
+}
+function onErr(e) { if ($('gMenu') && $('gMenu').classList.contains('on')) return; info.textContent = ({1:'Pristup lokaciji odbijen.',2:'Lokacija nedostupna – uključi GPS.',3:'Isteklo vrijeme.'})[e.code] || e.message; if (!isSecureContext) info.textContent += ' (Potreban je HTTPS.)'; }
+function startWatch() { if (!navigator.geolocation) { info.textContent = 'Geolokacija nije podržana.'; return; }
+  if (watchId !== null) { if (me) centerOnMe(Math.max(map.getZoom(), 15), true); return; }
+  info.textContent = 'Tražim lokaciju…'; watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 }); }
+function locGo() {
+  locLock = true; markAutoZoom(650); startWatch(); gAutoZoomPauseUntil = 0;
+  if (me) info.innerHTML = '<b>Ti si ovdje:</b> ' + fmtLL(me) + ' (±' + Math.round(meAcc) + ' m)' + (meAlt != null ? '<br>GPS visina: <b>' + Math.round(meAlt) + ' m</b>' : '') + '<br>Smjer: ' + brg(hdg);
+  if (typeof gUpdateCross === 'function') gUpdateCross();
+  if (typeof gTickHud === 'function') gTickHud();
+}
+
+/* ---------- Alati: mjerenje, bearing, radius, visina ---------- */
+let mPts = [], mLine = null, rCenter = null, bStart = null, token = 0;
+function setMode(m, force = false) {
+  mode = (!force && mode === m) ? null : m;
+  resetTools();
+  if (mode === 'route' && typeof mapRot !== 'undefined' && mapRot) setMapRot(false);
+  if (typeof syncWakeLock === 'function') syncWakeLock();
+  info.textContent = mode ? ({ measure: 'Označi tačke za mjerenje putanje.', bearing: me ? 'Označi tačku – azimut od tvoje lokacije.' : 'Označi početnu tačku, pa odredište.', radius: 'Označi centar, pa drugu tačku.', elev: 'Označi tačku za nadmorsku visinu (treba internet).', route: 'Planiraj rutu: označi A, pa B (' + HikeMath.getRouteProfile(rtProfVal).label + ').' })[mode] : 'Alat isključen.';
+}
+function resetTools() { tools.clearLayers(); rPts = []; rSegs = []; mPts = []; mLine = rCenter = bStart = null; routeDestName = ''; routeViaMode = false; if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null; if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null; if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false; prof.style.display = 'none'; token++; }
+function clearDrawings() { resetTools(); trk.clearLayers(); curTrack = null; if (typeof gSnapTrk !== 'undefined') gSnapTrk = null; info.textContent = 'Obrisano.'; }
+map.on('click', async e => {
+  if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
+  if (typeof gRouteTapBlockUntil !== 'undefined' && Date.now() < gRouteTapBlockUntil) return;
+  const p = e.latlng;
+  if (pickCb) { const f = pickCb; pickCb = null; info.innerHTML = ''; f(p); gUpdateCross(); gTickHud(); return; }
+  sheet();
+  if (calOn) { calAlignTo(p); return; }
+  if (mode === 'measure') measureAdd(p);
+  else if (mode === 'bearing') await bearingTo(p);
+  else if (mode === 'radius') radiusClick(p);
+  else if (mode === 'elev') await elevAt(p);
+  else if (mode === 'route') {
+    if (rPts.length > 0 && e.containerPoint) {
+      const screenPts = rPts.map(pt => map.latLngToContainerPoint(L.latLng(pt.lat, pt.lng)));
+      const hitIdx = HikeMath.findNearestPointIdx(e.containerPoint, screenPts, 28);
+      if (hitIdx >= 0) {
+        if (typeof gBeep === 'function') gBeep(true);
+        routePtDelAsk(hitIdx);
+        return;
+      }
+    }
+    let targetPt = p;
+    if (MK.length > 0 && e.containerPoint) {
+      const freeMks = MK.filter(m => !rPts.some(rp => dist(rp, m) < 15));
+      if (freeMks.length > 0) {
+        const mkPts = freeMks.map(m => map.latLngToContainerPoint(L.latLng(m.lat, m.lng)));
+        const hitMk = HikeMath.findNearestPointIdx(e.containerPoint, mkPts, 26);
+        if (hitMk >= 0) {
+          targetPt = L.latLng(freeMks[hitMk].lat, freeMks[hitMk].lng);
+          if (typeof gBeep === 'function') gBeep(true);
+        }
+      }
+    }
+    if (routeViaMode) await routeInsertVia(targetPt);
+    else await routeAdd(targetPt);
+  } else if (!mode && MK.length > 0 && e.containerPoint) {
+    const mkPts = MK.map(m => map.latLngToContainerPoint(L.latLng(m.lat, m.lng)));
+    const hitMk = HikeMath.findNearestPointIdx(e.containerPoint, mkPts, 26);
+    if (hitMk >= 0) {
+      if (typeof gBeep === 'function') gBeep(true);
+      markInfo(MK[hitMk].id);
+    }
+  }
+});
+
+function measureAdd(p) {
+  mPts.push(p); dot(p); if (mLine) mLine.setLatLngs(mPts); else mLine = L.polyline(mPts, { color: '#e8710a', weight: 4 }).addTo(tools);
+  const total = stats(mPts).d; let html = '<b class="big">Ukupno: ' + fmtD(total) + '</b>';
+  if (mPts.length < 2) { info.innerHTML = html + '<br>Dodaj još tačaka.'; return; }
+  const a = mPts[mPts.length - 2], d = dist(a, p), b = bearing(a, p);
+  label(L.latLng((a.lat + p.lat) / 2, (a.lng + p.lng) / 2), fmtD(d) + ' · ' + brg(b));
+  html += '<br>Zadnji dio: ' + fmtD(d) + ' · bearing <b>' + brg(b) + '</b><br>Start→kraj: ' + fmtD(dist(mPts[0], p)) + ' · ' + brg(bearing(mPts[0], p));
+  info.innerHTML = html + '<br><i>Računam visine…</i>'; profile(total, html); }
+async function profile(total, html) {
+  const my = ++token, n = Math.min(100, Math.max(2, Math.ceil(total / 50) + 1)), step = total / (n - 1), S = [];
+  let seg = 0, s0 = 0, sl = dist(mPts[0], mPts[1]);
+  for (let i = 0; i < n; i++) { const t = i * step; while (seg < mPts.length - 2 && t > s0 + sl) { s0 += sl; seg++; sl = dist(mPts[seg], mPts[seg + 1]); }
+    const f = sl ? Math.min(1, (t - s0) / sl) : 0, a = mPts[seg], b = mPts[seg + 1]; S.push({ lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f }); }
+  const el = await safeElev(S); if (my !== token) return;
+  if (!el) { info.innerHTML = html + '<br>Visine nedostupne (treba internet).'; return; }
+  const [up, dn] = asc(el), profM = HikeMath.computeElevationProfile(el);
+  info.innerHTML = html + '<br>Uspon: <b>+' + Math.round(up) + ' m</b> · Spust: <b>−' + Math.round(dn) + ' m</b>' + (profM ? '<br>Min/Max: ' + Math.round(profM.min) + ' / ' + Math.round(profM.max) + ' m' : '');
+  drawProfile(el, total); }
+async function bearingTo(p) {
+  let from = me; if (!from) { if (!bStart) { bStart = p; tools.clearLayers(); dot(p, '#2e7d32'); label(p, 'A'); info.innerHTML = ''; return; } from = bStart; bStart = null; }
+  tools.clearLayers(); dot(from, '#2e7d32'); dot(p, '#f0622b'); L.polyline([from, p], { color: '#f0622b', weight: 3.5, dashArray: '8 6' }).addTo(tools);
+  const d = dist(from, p), b = bearing(from, p);
+  label(L.latLng((from.lat + p.lat) / 2, (from.lng + p.lng) / 2), 'Azimut ' + brg(b) + ' · ' + fmtD(d));
+  info.innerHTML = ''; prof.style.display = 'none'; }
+let gRadProt = null;
+function buildProtractorSvgHtml(spec, radiusLabel, halfLabel) {
+  const { cx, cy, size, pxRadius, showHalfRing, halfRadius, showAxes, northTri, ticks, labels, edgeSpoke } = spec;
+  let s = '<svg class="radProtSvg" width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '" aria-hidden="true">';
+  // Subtle dark outer halo + crisp orange rim
+  s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + pxRadius.toFixed(2) + '" fill="none" stroke="rgba(12,16,14,.68)" stroke-width="4.2"/>';
+  s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + pxRadius.toFixed(2) + '" fill="none" stroke="#f97316" stroke-width="2"/>';
+  // Half-radius reference ring (50%)
+  if (showHalfRing) {
+    s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + halfRadius + '" fill="none" stroke="rgba(12,16,14,.55)" stroke-width="2.4" stroke-dasharray="4 5"/>';
+    s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + halfRadius + '" fill="none" stroke="rgba(253,230,138,.78)" stroke-width="1.2" stroke-dasharray="4 5"/>';
+  }
+  // Subtle symmetric center crosshair (no fixed North axis line; live heading sightline sweeps 360°)
+  if (showAxes) {
+    const arm = Math.min(14, pxRadius * 0.18);
+    s += '<line x1="' + (cx - arm).toFixed(1) + '" y1="' + cy + '" x2="' + (cx + arm).toFixed(1) + '" y2="' + cy + '" stroke="rgba(248,250,252,.65)" stroke-width="1.2"/>';
+    s += '<line x1="' + cx + '" y1="' + (cy - arm).toFixed(1) + '" x2="' + cx + '" y2="' + (cy + arm).toFixed(1) + '" stroke="rgba(248,250,252,.65)" stroke-width="1.2"/>';
+  }
+  // Degree ticks (dark casing + bright foreground for topo & satellite readability)
+  for (let i = 0; i < ticks.length; i++) {
+    const t = ticks[i];
+    const isN = t.deg === 0;
+    const isCard = t.kind === 'cardinal';
+    const isMaj = t.kind === 'major';
+    const wBg = isCard ? 4 : isMaj ? 3.2 : 2.2;
+    const wFg = isCard ? 2 : isMaj ? 1.5 : 1;
+    const col = isN ? '#ff4d4f' : isCard ? '#ffffff' : isMaj ? '#fef3c7' : 'rgba(255,237,213,.85)';
+    s += '<line x1="' + t.x1 + '" y1="' + t.y1 + '" x2="' + t.x2 + '" y2="' + t.y2 + '" stroke="rgba(12,16,14,.84)" stroke-width="' + wBg + '" stroke-linecap="round"/>';
+    s += '<line x1="' + t.x1 + '" y1="' + t.y1 + '" x2="' + t.x2 + '" y2="' + t.y2 + '" stroke="' + col + '" stroke-width="' + wFg + '" stroke-linecap="round"/>';
+  }
+  // Crisp North pointer triangle at 0°
+  s += '<polygon points="' + northTri + '" fill="#ff4d4f" stroke="rgba(12,16,14,.92)" stroke-width="1.4" stroke-linejoin="round"/>';
+  // Live compass heading sightline (smjer u koji gledaš) — rotated in-place at 60 FPS inside renderHdg()
+  const rayLen = Math.max(10, pxRadius - 7);
+  const tipY = -(pxRadius - 2).toFixed(2);
+  const headBaseY = -Math.max(6, pxRadius - 12).toFixed(2);
+  s += '<g id="radHdgGrp" style="display:none">';
+  s += '<g id="radHdgRay" transform="translate(' + cx + ',' + cy + ') rotate(0)">';
+  s += '<line x1="0" y1="0" x2="0" y2="' + (-rayLen).toFixed(2) + '" stroke="rgba(12,16,14,.86)" stroke-width="4.4" stroke-linecap="round"/>';
+  s += '<line x1="0" y1="0" x2="0" y2="' + (-rayLen).toFixed(2) + '" stroke="#00e5ff" stroke-width="2.2" stroke-linecap="round"/>';
+  s += '<polygon points="0,' + tipY + ' -5,' + headBaseY + ' 5,' + headBaseY + '" fill="#00e5ff" stroke="rgba(12,16,14,.92)" stroke-width="1.4" stroke-linejoin="round"/>';
+  s += '</g>';
+  s += '<g id="radHdgLblG" transform="translate(' + cx + ',' + cy + ')"><text id="radHdgTxt" class="pLbl hdgLbl" x="0" y="0"></text></g>';
+  s += '</g>';
+  // Half-radius distance tag (placed at 225° or 315° away from edge spoke)
+  if (showHalfRing && halfLabel) {
+    const avoidDeg = edgeSpoke ? edgeSpoke.deg : -999;
+    const tagDeg = Math.abs((((avoidDeg - 225) + 540) % 360) - 180) < 35 ? 315 : 225;
+    const a = (tagDeg * Math.PI) / 180;
+    const tx = +(cx + halfRadius * Math.sin(a)).toFixed(1);
+    const ty = +(cy - halfRadius * Math.cos(a)).toFixed(1);
+    s += '<g transform="translate(' + tx + ',' + ty + ')"><text class="pLbl ringLbl" x="0" y="0">' + esc(halfLabel) + '</text></g>';
+  }
+  // Outer radius distance tag (placed cleanly inside rim at 150° or 210° when room allows)
+  if (radiusLabel && pxRadius >= 65) {
+    const rDeg = (edgeSpoke && Math.abs((((edgeSpoke.deg - 150) + 540) % 360) - 180) < 30) ? 210 : 150;
+    const a = (rDeg * Math.PI) / 180;
+    const rx = +(cx + (pxRadius - 17) * Math.sin(a)).toFixed(1);
+    const ry = +(cy - (pxRadius - 17) * Math.cos(a)).toFixed(1);
+    s += '<g transform="translate(' + rx + ',' + ry + ')"><text class="pLbl ringLbl" x="0" y="0">R ' + esc(radiusLabel) + '</text></g>';
+  }
+  // Edge bearing callout right along the center->edge spoke
+  if (edgeSpoke && pxRadius >= 55) {
+    s += '<g transform="translate(' + edgeSpoke.labelX + ',' + edgeSpoke.labelY + ')"><text class="pLbl spokeLbl" x="0" y="0">' + esc(edgeSpoke.text) + '</text></g>';
+  }
+  // Counter-rotating cardinal, degree, and intercardinal labels
+  for (let i = 0; i < labels.length; i++) {
+    const l = labels[i];
+    s += '<g transform="translate(' + l.x + ',' + l.y + ')"><text class="pLbl ' + l.kind + '" x="0" y="0">' + esc(l.text) + '</text></g>';
+  }
+  s += '</svg>';
+  return s;
+}
+function updateProtractorHeading() {
+  if (!gRadProt || !gRadProt.spec || !gRadProt.marker || !tools.hasLayer(gRadProt.marker)) return;
+  const iconEl = gRadProt.marker._icon;
+  if (!iconEl) return;
+  const grp = iconEl.querySelector('#radHdgGrp');
+  if (!grp) return;
+  const hasHdg = Boolean(gotOri || gpsMode || hdgAt > 0);
+  if (!hasHdg) {
+    grp.style.display = 'none';
+    return;
+  }
+  const { cx, cy, pxRadius } = gRadProt.spec;
+  const geom = HikeMath.calcHeadingRayGeometry(cx, cy, pxRadius, hdg);
+  if (!geom) return;
+  grp.style.display = '';
+  const ray = iconEl.querySelector('#radHdgRay');
+  if (ray) ray.setAttribute('transform', 'translate(' + cx + ',' + cy + ') rotate(' + geom.deg + ')');
+  const lblG = iconEl.querySelector('#radHdgLblG');
+  const txt = iconEl.querySelector('#radHdgTxt');
+  if (lblG && txt) {
+    lblG.setAttribute('transform', 'translate(' + geom.labelX + ',' + geom.labelY + ')');
+    txt.textContent = pxRadius >= 55 ? brg(geom.angleNorm) : '';
+  }
+}
+function redrawRadiusProtractor() {
+  if (!gRadProt) return;
+  if (!gRadProt.circle || !tools.hasLayer(gRadProt.circle)) {
+    gRadProt = null;
+    return;
+  }
+  if (gRadProt.marker && tools.hasLayer(gRadProt.marker)) {
+    tools.removeLayer(gRadProt.marker);
+    gRadProt.marker = null;
+  }
+  const c = gRadProt.center;
+  const r = gRadProt.radiusM;
+  const east = HikeMath.destinationPoint(c.lat, c.lng, r, 90);
+  const pC = map.latLngToLayerPoint(c);
+  const pE = map.latLngToLayerPoint(L.latLng(east.lat, east.lng));
+  const pxR = Math.hypot(pE.x - pC.x, pE.y - pC.y);
+  const edgeBrg = gRadProt.edge ? bearing(c, gRadProt.edge) : null;
+  const spec = HikeMath.buildProtractorSpec(pxR, { edgeBearingDeg: edgeBrg });
+  if (!spec) return;
+  gRadProt.spec = spec;
+  const html = buildProtractorSvgHtml(spec, fmtD(r), fmtD(r / 2));
+  const icon = L.divIcon({
+    className: 'radProtIcon',
+    html,
+    iconSize: [spec.size, spec.size],
+    iconAnchor: [spec.cx, spec.cy]
+  });
+  gRadProt.marker = L.marker(c, { icon, interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(tools);
+  updateProtractorHeading();
+}
+map.getContainer().addEventListener('touchstart', e => {
+  if (e.touches && e.touches.length >= 2) { gAutoZoomUntil = 0; gAutoZoomPauseUntil = Date.now() + 18000; }
+}, { passive: true });
+map.on('zoomstart', () => {
+  if (Date.now() > gAutoZoomUntil) gAutoZoomPauseUntil = Date.now() + 18000;
+  if (gRadProt && gRadProt.marker && gRadProt.marker._icon) gRadProt.marker._icon.style.opacity = '0';
+});
+map.on('zoomend viewreset', redrawRadiusProtractor);
+
+function radiusClick(p) { if (!rCenter) { tools.clearLayers(); gRadProt = null; rCenter = p; dot(p, '#2e7d32'); label(p, 'C'); info.innerHTML = ''; gTickHud(); return; } drawRadius(rCenter, dist(rCenter, p), p); rCenter = null; }
+function drawRadius(c, r, edge) {
+  compassListen();
+  tools.clearLayers();
+  gRadProt = null;
+  const ci = L.circle(c, { radius: r, color: '#f97316', weight: 1.5, opacity: .35, fillColor: '#f97316', fillOpacity: .07, interactive: false }).addTo(tools);
+  let h = '<b class="big">Radius: ' + fmtD(r) + '</b><br>Promjer: ' + fmtD(2 * r) + ' · Obim: ' + fmtD(2 * Math.PI * r) + '<br>Površina: ' + (Math.PI * r * r / 1e6).toFixed(3) + ' km²';
+  if (edge) {
+    L.polyline([c, edge], { color: '#141618', weight: 5, opacity: .65, interactive: false }).addTo(tools);
+    L.polyline([c, edge], { color: '#f97316', weight: 2.6, interactive: false }).addTo(tools);
+    dot(edge, '#f97316');
+    h += '<br>Azimut centar→rub: <b>' + brg(bearing(c, edge)) + '</b>';
+  }
+  dot(c, '#1a73e8');
+  gRadProt = { center: L.latLng(c.lat, c.lng), radiusM: r, edge: edge ? L.latLng(edge.lat, edge.lng) : null, circle: ci, marker: null, spec: null };
+  info.innerHTML = h;
+  map.fitBounds(ci.getBounds(), { paddingTopLeft: [50, 186], paddingBottomRight: [50, 112] });
+  redrawRadiusProtractor();
+}
+async function elevAt(p) { tools.clearLayers(); dot(p); info.innerHTML = '<b>' + fmtLL(p) + '</b><br><i>Računam visinu…</i>';
+  const my = ++token, el = await safeElev([p]); if (my !== token) return;
+  info.innerHTML = '<b>' + fmtLL(p) + '</b><br>' + (el ? 'Nadmorska visina: <b class="big">' + Math.round(el[0]) + ' m</b>' : 'Visina nedostupna (treba internet).') + (me ? '<br>Od tebe: ' + fmtD(dist(me, p)) + ' · ' + brg(bearing(me, p)) : '');
+  }
+

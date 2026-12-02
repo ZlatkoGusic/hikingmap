@@ -13,12 +13,15 @@ test('Express static server routes', async (t) => {
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
 
-  await t.test('GET / serves index.html', async () => {
+  await t.test('GET / serves modular index.html', async () => {
     const res = await fetch(`${baseUrl}/`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /text\/html/);
     const body = await res.text();
     assert.match(body, /<title>Hiking mapa<\/title>/);
+    assert.match(body, /\.\/css\/app\.css/);
+    assert.match(body, /\.\/js\/app-core\.js/);
+    assert.match(body, /\.\/manifest\.json/);
   });
 
   await t.test('GET /index.html serves index.html', async () => {
@@ -33,6 +36,7 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
+    assert.match(body, /hike-v72/);
   });
 
   await t.test('GET /hike-math.js serves pure logic helper script', async () => {
@@ -43,10 +47,32 @@ test('Express static server routes', async (t) => {
     assert.match(body, /calcRouteEtaMs/);
   });
 
-  await t.test('server source and package files are not exposed', async () => {
-    const serverRes = await fetch(`${baseUrl}/server.js`);
-    assert.equal(serverRes.status, 404);
-    const pkgRes = await fetch(`${baseUrl}/package.json`);
-    assert.equal(pkgRes.status, 404);
+  await t.test('GET /manifest.json and modular CSS/JS/icon assets return 200', async () => {
+    const manRes = await fetch(`${baseUrl}/manifest.json`);
+    assert.equal(manRes.status, 200);
+    const man = await manRes.json();
+    assert.equal(man.display, 'standalone');
+    assert.ok(man.short_name.length <= 12);
+    assert.ok(man.icons.some(i => i.sizes === '192x192' && i.purpose === 'any'));
+    assert.ok(man.icons.some(i => i.sizes === '512x512' && i.purpose === 'maskable'));
+
+    for (const p of [
+      '/css/leaflet.css', '/css/app.css',
+      '/js/leaflet.min.js', '/js/app-core.js', '/js/app-search.js',
+      '/js/app-offline.js', '/js/app-nav.js', '/js/app-ui.js',
+      '/js/app-horizon.js', '/js/app-boot.js',
+      '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png',
+      '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png'
+    ]) {
+      const r = await fetch(`${baseUrl}${p}`);
+      assert.equal(r.status, 200, `Expected 200 for ${p}`);
+    }
+  });
+
+  await t.test('server source, package, and build config files are not exposed', async () => {
+    for (const p of ['/server.js', '/package.json', '/capacitor.config.json', '/scripts/prepare-mobile.mjs']) {
+      const res = await fetch(`${baseUrl}${p}`);
+      assert.equal(res.status, 404, `Expected 404 for ${p}`);
+    }
   });
 });

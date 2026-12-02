@@ -1,5 +1,12 @@
-const C = 'hike-v71';
-self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => Promise.all(['./', 'index.html', 'hike-math.js'].map(u => c.add(u).catch(() => {}))))); self.skipWaiting(); });
+const C = 'hike-v72';
+const PRECACHE = [
+  './', 'index.html', 'manifest.json', 'hike-math.js',
+  'css/leaflet.css', 'css/app.css',
+  'js/leaflet.min.js', 'js/app-core.js', 'js/app-search.js', 'js/app-offline.js',
+  'js/app-nav.js', 'js/app-ui.js', 'js/app-horizon.js', 'js/app-boot.js',
+  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'
+];
+self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => Promise.all(PRECACHE.map(u => c.add(u).catch(() => {}))))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {
   if (new URL(e.request.url).origin !== location.origin) return;

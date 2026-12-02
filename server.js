@@ -10,6 +10,24 @@ export function createApp() {
 
   app.disable('x-powered-by');
 
+  const staticOpts = {
+    dotfiles: 'ignore',
+    index: false,
+    setHeaders: (res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  };
+
+  app.use('/css', express.static(path.join(__dirname, 'css'), staticOpts));
+  app.use('/js', express.static(path.join(__dirname, 'js'), staticOpts));
+  app.use('/icons', express.static(path.join(__dirname, 'icons'), staticOpts));
+
+  app.get('/manifest.json', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('application/manifest+json');
+    res.sendFile(path.join(__dirname, 'manifest.json'));
+  });
+
   app.get('/sw.js', (_req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
     res.type('application/javascript');

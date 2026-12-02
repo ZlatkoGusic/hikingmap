@@ -1,0 +1,32 @@
+{
+  "appId": "ba.hikingmapa.app",
+  "appName": "Hiking mapa",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "capacitor",
+    "allowNavigation": [
+      "tiles.openfreemap.org",
+      "*.tile.opentopomap.org",
+      "tile.openstreetmap.org",
+      "s3.amazonaws.com",
+      "api.open-meteo.com",
+      "overpass-api.de",
+      "photon.komoot.io",
+      "nominatim.openstreetmap.org",
+      "valhalla1.openstreetmap.de",
+      "router.project-osrm.org"
+    ]
+  },
+  "android": {
+    "backgroundColor": "#181a1b",
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "ios": {
+    "backgroundColor": "#181a1b",
+    "contentInset": "automatic",
+    "preferredContentMode": "mobile"
+  }
+}
