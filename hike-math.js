@@ -1470,6 +1470,28 @@
   }
 
   /**
+   * Resolves the state of the single unified Confirm / Exit button (#tBackBtn)
+   * in Touch Mode across menus, sheets, search, map tools, and calibration.
+   *
+   * @param {object} [opts]
+   * @returns {{ kind: 'hidden'|'back'|'confirm', label: string }}
+   */
+  function getTouchActionButtonState(opts) {
+    const o = opts || {};
+    if (o.isOffOpen || o.isHorizOpen) return { kind: 'hidden', label: '' };
+    if (o.isObjPick) return { kind: 'confirm', label: 'Potvrdi objekat pod krstićem' };
+    if (o.isCalOn) return { kind: 'confirm', label: 'Potvrdi kalibraciju i izađi' };
+    if (o.isMenuOpen) return { kind: 'back', label: o.menuCanPop ? 'Nazad u prethodni meni' : 'Zatvori meni' };
+    if (o.isSheetOpen) return { kind: 'back', label: 'Zatvori prozor' };
+    if (o.isSearchOpen) return { kind: 'back', label: 'Zatvori pretragu' };
+    if (o.hasInfo) return { kind: 'back', label: 'Zatvori informacije' };
+    if (o.hasTool) return { kind: 'back', label: 'Izađi iz alata' };
+    if (o.hasNav) return { kind: 'back', label: 'Prekini navigaciju' };
+    if (o.hasDrawings) return { kind: 'back', label: 'Ukloni crtež ili trag' };
+    return { kind: 'hidden', label: '' };
+  }
+
+  /**
    * Maps the screen-center crosshair (width/2, height/2) back into unrotated
    * map container coordinates when the map pane is rotated around
    * (width/2, height * rotOrigY) by mapAngRad radians.
@@ -5325,6 +5347,7 @@
     slopeColorForPct,
     buildSlopeColoredSegments,
     getTouchOkButtonState,
+    getTouchActionButtonState,
     calcRotatedCrossPoint,
     resolveFrozenMenuPoint,
     resolveQuickCatToggle,

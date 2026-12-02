@@ -667,6 +667,31 @@ test('getTouchOkButtonState maps idle map to pin, add-point tools to plus, and c
   assert.equal(HikeMath.getTouchOkButtonState({ mode: 'route', snapped: true }).kind, 'check');
 });
 
+test('getTouchActionButtonState drives single unified Confirm / Exit button across all Touch Mode states', () => {
+  // Idle map & full-screen overlays hide the button
+  assert.equal(HikeMath.getTouchActionButtonState({}).kind, 'hidden');
+  assert.equal(HikeMath.getTouchActionButtonState({ isMenuOpen: true, isOffOpen: true }).kind, 'hidden');
+  assert.equal(HikeMath.getTouchActionButtonState({ hasTool: true, isHorizOpen: true }).kind, 'hidden');
+
+  // Calibration & landmark pick show green Confirm
+  const cal = HikeMath.getTouchActionButtonState({ isCalOn: true });
+  assert.equal(cal.kind, 'confirm');
+  assert.match(cal.label, /kalibraciju/i);
+  const obj = HikeMath.getTouchActionButtonState({ isCalOn: true, isObjPick: true });
+  assert.equal(obj.kind, 'confirm');
+  assert.match(obj.label, /objekat/i);
+
+  // Main menu, submenu, sheets, search, info, tools, nav, drawings all show red Back/Exit
+  assert.equal(HikeMath.getTouchActionButtonState({ isMenuOpen: true, menuCanPop: false }).kind, 'back');
+  assert.match(HikeMath.getTouchActionButtonState({ isMenuOpen: true, menuCanPop: true }).label, /prethodni meni/i);
+  assert.equal(HikeMath.getTouchActionButtonState({ isSheetOpen: true }).kind, 'back');
+  assert.equal(HikeMath.getTouchActionButtonState({ isSearchOpen: true }).kind, 'back');
+  assert.equal(HikeMath.getTouchActionButtonState({ hasInfo: true }).kind, 'back');
+  assert.equal(HikeMath.getTouchActionButtonState({ hasTool: true }).kind, 'back');
+  assert.equal(HikeMath.getTouchActionButtonState({ hasNav: true }).kind, 'back');
+  assert.equal(HikeMath.getTouchActionButtonState({ hasDrawings: true }).kind, 'back');
+});
+
 test('calcRotatedCrossPoint inverts heading-up CSS rotation accurately around rotOrigY pivot', () => {
   // No rotation (0 deg): always exact center (180, 320) regardless of rotOrigY
   const p0 = HikeMath.calcRotatedCrossPoint(360, 640, 0.68, 0);
