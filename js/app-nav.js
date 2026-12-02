@@ -1144,12 +1144,22 @@ async function routeToMark(id) {
   return routeToPoint(m, m.name, id);
 }
 const markEdit = id => markForm({ ...MK.find(x => x.id === id) });
-function markDel(id) {
+function markDel(id, fromList = false) {
   const m = MK.find(x => x.id === id); if (!m) return;
   sheet('<b>Obrisati marker?</b><div class="kv">Želite li obrisati marker <b>„' + esc(m.name) + '“</b>?</div>' +
-    '<div class="row"><button class="red" onclick="markDelYes(\'' + id + '\')">Da, obriši</button><button class="gray" onclick="sheet()">Ne, odustani</button></div>');
+    '<div class="row"><button class="red" onclick="markDelYes(\'' + id + '\',' + (fromList ? 'true' : 'false') + ')">Da, obriši</button><button class="gray" onclick="' + (fromList ? 'markList()' : 'sheet()') + '">Ne, odustani</button></div>');
 }
-async function markDelYes(id) { MK = MK.filter(x => x.id !== id); await saveMarks(); drawMarks(); gSnapMk = null; sheet(); info.innerHTML = ''; gUpdateCross(); gTickHud(); }
+async function markDelYes(id, fromList = false) {
+  MK = MK.filter(x => x.id !== id);
+  await saveMarks();
+  drawMarks();
+  gSnapMk = null;
+  info.innerHTML = '';
+  gUpdateCross();
+  gTickHud();
+  if (fromList) markList();
+  else sheet();
+}
 function markList() { const r = refPt(), a = MK.map(m => ({ m, d: dist(r, m) })).sort((x, y) => x.d - y.d);
   sheet('<b>MARKERI (' + MK.length + ')</b>' + (a.length ? a.map(({ m, d }) =>
     '<div class="mkRow"><div class="mkTop"><span class="mkName">' + mkIc(m.cat) + esc(m.name) + '</span><span class="mkMeta">' + fmtD(d) + '</span></div>' +
@@ -1157,7 +1167,7 @@ function markList() { const r = refPt(), a = MK.map(m => ({ m, d: dist(r, m) }))
     '<div class="mkAct"><button onclick="gReturnMenu=null;sheet();locLock=false;gViewAtCross(L.latLng(' + m.lat + ',' + m.lng + '),Math.max(map.getZoom(),15));markInfo(\'' + m.id + '\')">Idi</button>' +
     '<button onclick="gReturnMenu=null;routeToMark(\'' + m.id + '\')">Ruta</button>' +
     '<button class="gray" onclick="gReturnMenu=null;navMark(\'' + m.id + '\')">Pravac</button>' +
-    '<button class="red" onclick="markDel(\'' + m.id + '\')">Obriši</button></div></div>').join('') +
+    '<button class="red" onclick="markDel(\'' + m.id + '\',true)">Obriši</button></div></div>').join('') +
     '<div class="row" style="margin-top:8px"><button class="gray" onclick="exportMarks()">Izvezi GPX</button></div>' : '<p style="color:#96a09b">Nema spremljenih markera.</p>')); }
 const markListRefresh = () => { if ($('sheet').style.display === 'block' && $('sheet').textContent.includes('MARKERI (')) markList(); };
 function exportMarks() { const x = '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="HikeMap" xmlns="http://www.topografix.com/GPX/1/1">' +

@@ -1745,16 +1745,17 @@ function gMainItems() {
   }
   if (rec) list.push(...gRecMenuItems());
   list.push(
-    { t: 'Moja lokacija', s: me ? fmtLL(me) : 'Traži GPS', fn: () => { gMenuClose(); locGo(); gUpdateCross(); gTickHud(); } },
-    { t: 'Traži mjesto', s: 'Vrhovi, domovi, benzinske, parking…', fn: () => { gMenuClose(); gOpenSearch(); } },
-    { t: 'Mjerenje', s: 'Udaljenost / Azimut / Visina / Planiraj', sub: 'measure' },
-    { t: 'Markeri', s: MK.length + ' tačaka', sub: 'marks' },
-    { t: 'Rute i GPX', s: rec ? 'Snimanje aktivno' : 'Snimi / Uvezi', sub: 'routes' },
-    { t: 'Kompas', s: (mapRot ? 'Po smjeru' : 'Po sjeveru') + (hdgOff ? ' · ' + fmtSign(hdgOff) : ''), sub: 'cal' },
+    { t: '📍 Moja lokacija', s: me ? fmtLL(me) : 'Traži GPS', fn: () => { gMenuClose(); locGo(); gUpdateCross(); gTickHud(); } },
+    { t: '🔎 Traži mjesto', s: 'Vrhovi, domovi, benzinske, parking…', fn: () => { gMenuClose(); gOpenSearch(); } },
+    { t: '🥾 Rute i GPX', s: rec ? 'Snimanje aktivno' : 'Planiraj / Snimi / Uvezi ›', sub: 'routes' },
+    { t: '📌 Markeri', s: MK.length + ' spremljenih tačaka ›', sub: 'marks' },
+    { t: '📏 Mjerenje', s: 'Udaljenost / Azimut / Visina / Krug ›', sub: 'measure' },
     { t: '⛰ Panoramski horizont', s: 'Vrhovi i planine oko tebe · 2.5D', fn: () => { gMenuClose(true); gOpenHorizon(); } },
     { t: '🌤 Vrijeme (5 dana)', s: 'Prosjek · ICON · ECMWF · ALADIN', fn: () => { gMenuClose(true); gOpenWeather(); } },
+    { t: '🌅 Zalazak sunca', s: 'Izlazak / zalazak · Mrak i sumrak', fn: () => { gMenuClose(true); sunOpen(0); } },
+    { t: '🧭 Kompas', s: (mapRot ? 'Po smjeru' : 'Po sjeveru') + (hdgOff ? ' · ' + fmtSign(hdgOff) : '') + ' ›', sub: 'cal' },
     { t: '🌍 Offline mape', s: offMenuSubtitle(), fn: () => { gMenuClose(true); offOpen(); } },
-    { t: 'Alati i ekran', s: (gTouchMode ? 'Dodir' : 'Rukavice') + ' · ' + gLayers[gLayIdx].name, sub: 'tools' }
+    { t: '⚙ Podešavanja', s: (gTouchMode ? 'Dodir' : 'Rukavice') + ' · ' + gLayers[gLayIdx].name + ' ›', sub: 'tools' }
   );
   if (!HikePlatform.isStandalone && !HikePlatform.isNative) {
     list.push({
@@ -1854,10 +1855,9 @@ function gSubItems(id) {
     ];
   }
   if (id === 'tools') {
-    const curScale = HikeMath.calcScaleBar(map.getCenter().lat, map.getZoom(), 90);
     return [
-      { t: 'Upravljanje: ' + (gTouchMode ? 'Slobodan dodir' : 'Rukavice (tipke)'), s: 'OK: cijeli ekran / tipke', fn: () => { gSetTouchMode(!gTouchMode); } },
-      { t: 'Sloj karte: ' + gLayers[gLayIdx].name, s: 'OK za promjenu', fn: () => {
+      { t: '🧤 Upravljanje: ' + (gTouchMode ? 'Slobodan dodir' : 'Rukavice (tipke)'), s: 'OK: cijeli ekran / tipke za rukavice', fn: () => { gSetTouchMode(!gTouchMode); } },
+      { t: '🗺 Sloj karte: ' + gLayers[gLayIdx].name, s: 'OK za promjenu sloja karte', fn: () => {
           map.removeLayer(gLayers[gLayIdx].layer);
           gLayIdx = (gLayIdx + 1) % gLayers.length;
           map.addLayer(gLayers[gLayIdx].layer);
@@ -1865,28 +1865,24 @@ function gSubItems(id) {
           if (trailsOn) trails.bringToFront();
           gMenuRender();
         } },
-      { t: 'Markirane staze: ' + (trailsOn ? 'Uklj. ✓' : 'Isklj.'), s: 'Planinarska mreža', fn: () => {
+      { t: '🥾 Markirane staze: ' + (trailsOn ? 'Uklj. ✓' : 'Isklj.'), s: 'Planinarska mreža na karti', fn: () => {
           trailsOn = !trailsOn;
           try { localStorage.setItem('hike_trails', trailsOn ? '1' : '0'); } catch (e) {}
           if (trailsOn) { trails.addTo(map); trails.bringToFront(); } else map.removeLayer(trails);
           gMenuRender();
         } },
-      { t: 'Mjerilo karte: 1:' + fmtS(curScale.ratio), s: 'OK: 1:10k / 25k / 50k / 100k', fn: () => { cycleScalePreset(); gMenuRender(); } },
-      { t: 'Auto-zum pri vožnji: ' + (gAutoZoom ? 'DA ✓' : 'NE'), s: 'Zumira kartu po brzini auta i skretanju', fn: () => { toggleAutoZoom(); gMenuRender(); } },
-      { t: 'Ekran uvijek upaljen: ' + (gKeepAwake ? 'DA ✓' : 'NE'), s: 'Ne gasi ekran tokom rada / rute', fn: () => { toggleKeepAwake(); gMenuRender(); } },
-      { t: 'Auto-OLED štednja (45 s): ' + (gAutoOled ? 'DA ✓' : 'NE'), s: 'Crni ekran tokom staze/snimanja · Drži NAZAD', fn: () => { toggleAutoOled(); gMenuRender(); } },
-      { t: 'Ekran: ' + gDispNames[gDispMode], s: 'OK za promjenu', fn: () => {
+      { t: '☀ Ekran: ' + gDispNames[gDispMode], s: 'Normalno / Sunce / Noć', fn: () => {
           gDispMode = (gDispMode + 1) % 3;
           document.body.classList.toggle('g-sun', gDispMode === 1);
           document.body.classList.toggle('g-night', gDispMode === 2);
           gMenuRender();
         } },
-      { t: 'Offline mape', s: offMenuSubtitle(), fn: () => { gMenuClose(true); offOpen(); } },
-      { t: 'Offline imena', s: (PL ? PL.length : 0) + ' spremljenih', fn: () => { gMenuClose(true); namesOpen(); } },
-      { t: 'Zalazak sunca', s: 'Mrak / sumrak', fn: () => { gMenuClose(true); sunOpen(0); } },
-      { t: 'Backup podataka', s: 'Izvoz / Uvoz JSON', fn: () => { gMenuClose(true); backupOpen(); } },
-      { t: gIsFs() ? 'Izađi iz punog ekrana' : 'Puni ekran', s: gCanFs() ? 'Sakrij traku browsera' : 'iOS: Dodaj na početni', fn: () => { gToggleFs(); gMenuRender(); } },
-      { t: 'Obriši crteže', s: 'Čista karta', fn: () => { gMenuClose(); clearDrawings(); gUpdateCross(); gTickHud(); } }
+      { t: '💡 Ekran uvijek upaljen: ' + (gKeepAwake ? 'DA ✓' : 'NE'), s: 'Ne gasi ekran tokom hoda / rute', fn: () => { toggleKeepAwake(); gMenuRender(); } },
+      { t: '🌙 Auto-OLED štednja (45 s): ' + (gAutoOled ? 'DA ✓' : 'NE'), s: 'Crni ekran tokom staze/snimanja · Drži NAZAD', fn: () => { toggleAutoOled(); gMenuRender(); } },
+      { t: '🚗 Auto-zum pri vožnji: ' + (gAutoZoom ? 'DA ✓' : 'NE'), s: 'Zumira kartu po brzini auta i skretanju', fn: () => { toggleAutoZoom(); gMenuRender(); } },
+      { t: gIsFs() ? '⛶ Izađi iz punog ekrana' : '⛶ Puni ekran', s: gCanFs() ? 'Sakrij traku browsera' : 'iOS: Dodaj na početni', fn: () => { gToggleFs(); gMenuRender(); } },
+      { t: '💾 Backup podataka', s: 'Izvoz / Uvoz JSON (rute i markeri)', fn: () => { gMenuClose(true); backupOpen(); } },
+      { t: '🧹 Obriši crteže', s: 'Očisti mjerenja i rute sa karte', fn: () => { gMenuClose(); clearDrawings(); gUpdateCross(); gTickHud(); } }
     ];
   }
   return gMainItems();
@@ -2051,24 +2047,38 @@ function gKey(k, fast = false) {
   if (typeof gOffFrameOn !== 'undefined' && gOffFrameOn && !menuOpen && !shOpen && !sbOpen) {
     if (k === 'back') { gBeep(false); offCloseFrame(true); return; }
     if (k === 'ok') { gBeep(true); offGo(); return; }
+    if (k === 'zin') { gBeep(false); map.zoomIn(1); setTimeout(() => { if (typeof offFrameSync === 'function') offFrameSync(); }, 180); return; }
+    if (k === 'zout') { gBeep(false); map.zoomOut(1); setTimeout(() => { if (typeof offFrameSync === 'function') offFrameSync(); }, 180); return; }
+    if (k === 'up' || k === 'down' || k === 'left' || k === 'right') {
+      gBeep(false);
+      gPanDir(k === 'left' ? -1 : k === 'right' ? 1 : 0, k === 'up' ? -1 : k === 'down' ? 1 : 0, fast);
+      setTimeout(() => { if (typeof offFrameSync === 'function') offFrameSync(); }, 160);
+      return;
+    }
+    return;
   }
   if (typeof gOffHubOn !== 'undefined' && gOffHubOn && !menuOpen && !shOpen && !sbOpen) {
     if (k === 'back') {
       gBeep(false);
-      if (gOffQuery) { gOffQuery = ''; offHubRender(); }
-      else if (gOffCont) { gOffCont = null; offHubRender(); }
+      if (gOffQuery) { gOffQuery = ''; gOffHubIdx = 0; offHubRender(); }
+      else if (gOffCont) { gOffCont = null; gOffHubIdx = 2; offHubRender(); }
       else offHubClose();
       return;
     }
+    if (k === 'up' || k === 'left') { gBeep(false); if (typeof offHubHighlight === 'function') offHubHighlight(-1); return; }
+    if (k === 'down' || k === 'right') { gBeep(false); if (typeof offHubHighlight === 'function') offHubHighlight(1); return; }
+    if (k === 'ok') { gBeep(true); if (typeof offHubActivate === 'function') offHubActivate(); return; }
+    if (k === 'zin' || k === 'zout') {
+      const b = $('ohBody');
+      if (b) b.scrollTop += (k === 'zout' ? 160 : -160);
+      return;
+    }
+    return;
   }
   if (typeof gHorizOn !== 'undefined' && gHorizOn && !menuOpen && !shOpen && !sbOpen) {
-    if (k === 'back') { gBeep(false); if (gHorizDrawerMode) gHorizCloseDrawer(); else gCloseHorizon(); return; }
-    if (k === 'left') { gBeep(false); gHorizNudge(-(fast ? 12 : 6)); return; }
-    if (k === 'right') { gBeep(false); gHorizNudge(fast ? 12 : 6); return; }
-    if (k === 'up' || k === 'down') { gBeep(true); gHorizSetMode(gHorizMode === 'peaks' ? 'mountains' : 'peaks'); return; }
-    if (k === 'zin') { gBeep(false); gHorizMapZoom(1); return; }
-    if (k === 'zout') { gBeep(false); gHorizMapZoom(-1); return; }
-    if (k === 'ok') { gBeep(true); if (gHorizLocked) gHorizOpenDetail(); else gHorizToggleCompass(); return; }
+    if (typeof gHorizGloveKey === 'function') {
+      gHorizGloveKey(k, fast);
+    }
     return;
   }
   if (k === 'zin') { gBeep(false); gAutoZoomUntil = 0; gAutoZoomPauseUntil = Date.now() + 18000; if (locLock && me) centerOnMe(Math.min(19, map.getZoom() + 1), true); else map.zoomIn(1); return; }

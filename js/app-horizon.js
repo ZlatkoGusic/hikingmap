@@ -1,13 +1,16 @@
 // Hiking mapa — 1:1 2.5D Terrain Horizon (Full-HD DEM, Optical Zoom & Peak DB)
 /* ---------- 1:1 2.5D Reljefni horizont (Dual-res Terrarium DEM + Globalna baza + 2D Karta) ---------- */
 const G_HORIZ_FOV = 56;
-let gHorizOn = false, gHorizMode = 'peaks', gHorizFollowComp = true, gHorizAz = 0, gHorizZoom = 1, gHorizFov = G_HORIZ_FOV;
+const G_HORIZ_DEFAULT_ZOOM = 1.7;
+const G_HORIZ_DEFAULT_FOV = Math.round((G_HORIZ_FOV / G_HORIZ_DEFAULT_ZOOM) * 100) / 100;
+let gHorizOn = false, gHorizMode = 'peaks', gHorizFollowComp = true, gHorizAz = 0, gHorizZoom = G_HORIZ_DEFAULT_ZOOM, gHorizFov = G_HORIZ_DEFAULT_FOV;
 let gHorizPitchOff = 0, gHorizPanoCvs = null, gHorizPanoMeta = null;
 let gHorizObs = null, gHorizProfile = null, gHorizRawTargets = [], gHorizTargets = [];
 let gHorizPlaced = [], gHorizExtraDots = [], gHorizLocked = null, gHorizReqSeq = 0, gHorizLayer = null;
 let gHorizMapSyncAt = 0, gHorizPrevMapRot = null, gHorizPrevLocLock = null;
 let gHorizMapManualZoom = false, gHorizLastReachM = 12000, gHorizDemDone = false, gHorizFramingMap = false, gHorizLastFrameAz = 0;
 let gHorizDrawerMode = '', gHorizListTab = 'view', gHorizDetailTgt = null;
+let gHorizGloveZone = 'pano', gHorizGloveIdx = 0;
 const gDemTileCache = new Map();
 const G_DEM_ZOOM_NEAR = 12; // ~27 m/px ultra-sharp nearby hills & ridges (0..12 km)
 const G_DEM_ZOOM_FAR = 10;  // ~110 m/px wide alpine horizon (12..80 km)
@@ -1082,12 +1085,124 @@ function gHorizNudge(deltaDeg) {
   gHorizDraw(true);
 }
 
+function gHorizGloveItems(zone) {
+  const hz = $('gHoriz');
+  if (!hz || !gHorizOn) return [];
+  const vis = el => {
+    if (!el || el.disabled) return false;
+    const cs = getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden';
+  };
+  if (zone === 'drawer') {
+    const dr = $('hzDrawer');
+    if (!dr || !gHorizDrawerMode) return [];
+    return [...dr.querySelectorAll('.hzInfoActs button, .hzDrTabs button, .hzListRow')].filter(vis);
+  }
+  if (zone === 'acts') {
+    return [$('hzActRoute'), $('hzActNav'), $('hzActInfo')].filter(vis);
+  }
+  if (zone === 'head') {
+    return [$('hzModePeaks'), $('hzModeMtn'), $('hzListBtn'), $('hzCompBtn')].filter(vis);
+  }
+  return [];
+}
+
+function gHorizGloveRenderFocus() {
+  const hz = $('gHoriz');
+  if (!hz) return;
+  hz.querySelectorAll('.g-sel').forEach(el => el.classList.remove('g-sel'));
+  if (!gHorizOn || (typeof gTouchMode !== 'undefined' && gTouchMode)) return;
+  const zone = gHorizDrawerMode ? 'drawer' : gHorizGloveZone;
+  if (zone === 'pano') return;
+  const items = gHorizGloveItems(zone);
+  if (!items.length) {
+    if (!gHorizDrawerMode) gHorizGloveZone = 'pano';
+    return;
+  }
+  gHorizGloveIdx = ((gHorizGloveIdx % items.length) + items.length) % items.length;
+  const el = items[gHorizGloveIdx];
+  el.classList.add('g-sel');
+  try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+}
+
+function gHorizGloveKey(k, fast = false) {
+  if (gHorizDrawerMode) {
+    if (k === 'back') { gBeep(false); gHorizCloseDrawer(); return; }
+    const items = gHorizGloveItems('drawer');
+    if (!items.length) return;
+    if (k === 'up' || k === 'left') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx - 1 + items.length) % items.length; gHorizGloveRenderFocus(); return; }
+    if (k === 'down' || k === 'right') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx + 1) % items.length; gHorizGloveRenderFocus(); return; }
+    if (k === 'ok') { gBeep(true); items[Math.max(0, Math.min(items.length - 1, gHorizGloveIdx))].click(); return; }
+    return;
+  }
+  if (k === 'zin') { gBeep(false); gHorizMapZoom(1); return; }
+  if (k === 'zout') { gBeep(false); gHorizMapZoom(-1); return; }
+
+  if (gHorizGloveZone === 'acts') {
+    const acts = gHorizGloveItems('acts');
+    if (!acts.length) { gHorizGloveZone = 'pano'; gHorizGloveRenderFocus(); }
+    else {
+      if (k === 'left') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx - 1 + acts.length) % acts.length; gHorizGloveRenderFocus(); return; }
+      if (k === 'right') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx + 1) % acts.length; gHorizGloveRenderFocus(); return; }
+      if (k === 'ok') { gBeep(true); acts[Math.max(0, Math.min(acts.length - 1, gHorizGloveIdx))].click(); return; }
+      if (k === 'up' || k === 'back') { gBeep(false); gHorizGloveZone = 'pano'; gHorizGloveRenderFocus(); return; }
+      if (k === 'down') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx + 1) % acts.length; gHorizGloveRenderFocus(); return; }
+      return;
+    }
+  }
+
+  if (gHorizGloveZone === 'head') {
+    const head = gHorizGloveItems('head');
+    if (!head.length) { gHorizGloveZone = 'pano'; gHorizGloveRenderFocus(); }
+    else {
+      if (k === 'left') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx - 1 + head.length) % head.length; gHorizGloveRenderFocus(); return; }
+      if (k === 'right') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx + 1) % head.length; gHorizGloveRenderFocus(); return; }
+      if (k === 'ok') { gBeep(true); head[Math.max(0, Math.min(head.length - 1, gHorizGloveIdx))].click(); gHorizGloveRenderFocus(); return; }
+      if (k === 'down' || k === 'back') { gBeep(false); gHorizGloveZone = 'pano'; gHorizGloveRenderFocus(); return; }
+      if (k === 'up') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx - 1 + head.length) % head.length; gHorizGloveRenderFocus(); return; }
+      return;
+    }
+  }
+
+  // Default zone: 'pano' — pan 360° with left/right, step down to Ruta/Vodi/Info, step up to header controls
+  if (k === 'back') { gBeep(false); gCloseHorizon(); return; }
+  if (k === 'left') { gBeep(false); gHorizNudge(-(fast ? 10 : 5)); return; }
+  if (k === 'right') { gBeep(false); gHorizNudge(fast ? 10 : 5); return; }
+  if (k === 'down') {
+    const acts = gHorizGloveItems('acts');
+    if (acts.length) {
+      gBeep(false); gHorizGloveZone = 'acts'; gHorizGloveIdx = 0; gHorizGloveRenderFocus();
+    } else {
+      gBeep(true); gHorizSetMode(gHorizMode === 'peaks' ? 'mountains' : 'peaks');
+    }
+    return;
+  }
+  if (k === 'up') {
+    const head = gHorizGloveItems('head');
+    if (head.length) {
+      gBeep(false); gHorizGloveZone = 'head'; gHorizGloveIdx = 0; gHorizGloveRenderFocus();
+    }
+    return;
+  }
+  if (k === 'ok') {
+    const acts = gHorizGloveItems('acts');
+    if (acts.length) {
+      gBeep(true); gHorizGloveZone = 'acts'; gHorizGloveIdx = 0; gHorizGloveRenderFocus();
+    } else {
+      gBeep(true); gHorizToggleCompass();
+    }
+  }
+}
+
 function gHorizCloseDrawer() {
   gHorizDrawerMode = '';
   gHorizDetailTgt = null;
   const dr = $('hzDrawer');
   if (dr) { dr.classList.remove('on'); dr.setAttribute('aria-hidden', 'true'); }
   if ($('hzListBtn')) $('hzListBtn').classList.remove('on');
+  gHorizGloveZone = 'pano';
+  gHorizGloveIdx = 0;
+  gHorizGloveRenderFocus();
 }
 
 function gHorizToggleList() {
@@ -1186,6 +1301,8 @@ function gHorizRenderDrawer() {
   }
   dr.classList.add('on');
   dr.setAttribute('aria-hidden', 'false');
+  gHorizGloveIdx = 0;
+  gHorizGloveRenderFocus();
 }
 
 function gHorizAct(kind, customTgt = null) {
@@ -1215,9 +1332,11 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
   const initEle = isMe && meAlt != null && isFinite(meAlt) ? Math.round(meAlt) : null;
   gHorizObs = { lat: pt.lat, lng: pt.lng, ele: initEle, label: customLabel || (isMe ? 'Moja lokacija' : fmtLL(pt)) };
   gHorizOn = true;
-  gHorizZoom = 1;
-  gHorizFov = G_HORIZ_FOV;
-  gHorizSyncZoomUi();
+  const initZ = HikeMath.calcHorizonZoomFov(G_HORIZ_FOV, G_HORIZ_DEFAULT_ZOOM);
+  gHorizZoom = initZ.zoom;
+  gHorizFov = initZ.fovDeg;
+  gHorizGloveZone = 'pano';
+  gHorizGloveIdx = 0;
   gHorizPitchOff = 0;
   gHorizPanoCvs = null;
   gHorizPanoMeta = null;
@@ -1323,55 +1442,20 @@ function gCloseHorizon() {
   if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
 }
 
-function gHorizSyncZoomUi() {
-  const el = $('hzZoomVal');
-  if (!el) return;
-  el.textContent = gHorizZoom.toFixed(1) + '×';
-  el.classList.toggle('active', gHorizZoom > 1.05);
-}
-function gHorizSetZoom(z) {
-  const res = HikeMath.calcHorizonZoomFov(G_HORIZ_FOV, z);
-  gHorizZoom = res.zoom;
-  gHorizFov = res.fovDeg;
-  gHorizSyncZoomUi();
-  if (gHorizOn) gHorizDraw(true);
-}
-function gHorizOptZoom(dir) {
-  gHorizSetZoom(HikeMath.stepHorizonZoom(gHorizZoom, dir));
-}
-
-// Pointer drag (1:1 horizontal 360° + vertical pitch look), 2-finger pinch zoom, PC wheel zoom & click-to-lock on Horizon canvas
+// Pointer drag (1:1 horizontal 360° + vertical pitch look) & click-to-lock on fixed 1.7x Horizon canvas
 (() => {
   const stg = $('hzStage');
   if (!stg) return;
   let dragging = false, startX = 0, startY = 0, startAz = 0, startPitch = 0, moved = false;
-  const activePtrs = new Map();
-  let pinchStartDist = 0, pinchStartZoom = 1;
   stg.addEventListener('pointerdown', e => {
     if (!gHorizOn || e.target.closest('button')) return;
-    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (activePtrs.size === 2) {
-      const pts = Array.from(activePtrs.values());
-      pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-      pinchStartZoom = gHorizZoom;
-      dragging = false; moved = true;
-      return;
-    }
     dragging = true; moved = false;
     startX = e.clientX; startY = e.clientY;
     startAz = gHorizAz; startPitch = gHorizPitchOff;
     try { stg.setPointerCapture(e.pointerId); } catch (err) {}
   });
   stg.addEventListener('pointermove', e => {
-    if (!gHorizOn) return;
-    if (activePtrs.has(e.pointerId)) activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (activePtrs.size === 2 && pinchStartDist > 12) {
-      const pts = Array.from(activePtrs.values());
-      const curDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-      gHorizSetZoom(pinchStartZoom * (curDist / pinchStartDist));
-      return;
-    }
-    if (!dragging) return;
+    if (!gHorizOn || !dragging) return;
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
     if (Math.hypot(dx, dy) > 4) moved = true;
@@ -1384,8 +1468,6 @@ function gHorizOptZoom(dir) {
     gHorizDraw(false);
   });
   const endDrag = e => {
-    activePtrs.delete(e.pointerId);
-    if (activePtrs.size < 2) pinchStartDist = 0;
     if (!dragging) return;
     dragging = false;
     const tapPool = gHorizPlaced.concat(gHorizExtraDots);
@@ -1418,16 +1500,9 @@ function gHorizOptZoom(dir) {
   };
   stg.addEventListener('pointerup', endDrag);
   stg.addEventListener('pointercancel', endDrag);
-  stg.addEventListener('wheel', e => {
-    if (!gHorizOn) return;
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.18 : (1 / 1.18);
-    gHorizSetZoom(gHorizZoom * factor);
-  }, { passive: false });
   stg.addEventListener('dblclick', () => {
     if (!gHorizOn) return;
-    if (gHorizZoom > 1.05) gHorizSetZoom(1);
-    else if (Math.abs(gHorizPitchOff) > 0.2) { gHorizPitchOff = 0; gHorizDraw(false); }
+    if (Math.abs(gHorizPitchOff) > 0.2) { gHorizPitchOff = 0; gHorizDraw(false); }
   });
   addEventListener('resize', () => { if (gHorizOn) gHorizDraw(true); });
   map.on('zoomstart', () => { if (gHorizOn && !gHorizFramingMap) { gHorizMapManualZoom = true; gHorizSyncFitBtn(); } });

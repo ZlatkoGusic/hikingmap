@@ -1597,27 +1597,38 @@
     font: 700 13px/1 system-ui, -apple-system, sans-serif !important;
     min-height: 34px; display: inline-flex; align-items: center; justify-content: center;
   }
-  #gMenuList { padding: 9px !important; gap: 7px !important; }
+  #gMenuList { padding: 10px !important; gap: 7px !important; }
   .gItem {
     padding: 12px 14px !important; min-height: 54px; box-sizing: border-box;
-    border-radius: 12px !important; gap: 3px;
-    background: #18222a !important;
-    border: 1px solid #263541 !important;
-    color: #f3f8f5 !important;
+    border-radius: 13px !important; gap: 3px;
+    background: linear-gradient(180deg, #1b2630 0%, #151f27 100%) !important;
+    border: 1px solid #283846 !important;
+    color: #f4f9f6 !important;
     font: 600 15.5px/1.25 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
-    transition: background .12s, border-color .12s, transform .08s;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .24);
+    transition: background .12s, border-color .12s, transform .08s, box-shadow .12s;
   }
+  .gItem:hover { border-color: #3a5265 !important; background: #1e2c37 !important; }
   .gItem:active { transform: scale(.985); background: #21303b !important; }
   .gItem small {
     font: 500 12.5px/1.25 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
     color: #9cb3bf !important;
   }
   .gItem.sel {
-    background: #1c3927 !important;
+    background: linear-gradient(180deg, #214530 0%, #183424 100%) !important;
     border-color: #4ade80 !important; color: #ffffff !important;
-    box-shadow: inset 4px 0 0 #4ade80 !important;
+    box-shadow: inset 4px 0 0 #4ade80, 0 4px 12px rgba(34, 197, 94, .2) !important;
   }
-  .gItem.sel small { color: #bbf7d0 !important; }
+  .gItem.sel small { color: #c7f9d8 !important; }
+  .gItem.sosAct {
+    background: linear-gradient(180deg, #3a191b 0%, #2a1214 100%) !important;
+    border-color: #7f2d32 !important;
+  }
+  .gItem.sosAct.sel {
+    background: linear-gradient(180deg, #521d20 0%, #3d1417 100%) !important;
+    border-color: #f87171 !important;
+    box-shadow: inset 4px 0 0 #f87171, 0 4px 12px rgba(248, 113, 113, .22) !important;
+  }
   #gMenuFt {
     padding: 9px 14px !important;
     font: 600 12px/1.2 system-ui, -apple-system, sans-serif !important;
@@ -1773,13 +1784,13 @@
     width: 38px; height: 38px; border-radius: 9px; font-size: 19px;
   }
 
-  /* 2.5D Horizon Typography & Optical Zoom Controls (#hzOptZoom) */
-  #gHoriz .hzHd { padding: 8px 10px; gap: 7px; }
-  #gHoriz .hzTitle b { font: 800 13.5px/1.15 system-ui, -apple-system, sans-serif; letter-spacing: .03em; }
-  #gHoriz .hzTitle span { font: 600 12px/1.2 system-ui, -apple-system, sans-serif; color: #a3bac7; }
-  #gHoriz .hzSwBtn { font: 700 13px/1 system-ui, -apple-system, sans-serif; padding: 7px 11px; border-radius: 7px; }
-  #gHoriz .hzBtn { min-width: 36px; height: 34px; padding: 0 9px; border-radius: 9px; font-size: 13.5px; }
-  #gHoriz .hzListBtn { font: 700 13px/1 ui-monospace, Menlo, monospace; padding: 0 10px; }
+  /* 2.5D Horizon Typography */
+  #gHoriz .hzHd { padding: 7px 9px; gap: 5px; }
+  #gHoriz .hzTitle b { font: 800 12.5px/1.15 system-ui, -apple-system, sans-serif; letter-spacing: .02em; }
+  #gHoriz .hzTitle span { font: 600 11.5px/1.2 system-ui, -apple-system, sans-serif; color: #a3bac7; }
+  #gHoriz .hzSwBtn { font: 700 12.5px/1 system-ui, -apple-system, sans-serif; padding: 7px 9px; border-radius: 7px; }
+  #gHoriz .hzBtn { min-width: 34px; height: 34px; padding: 0 8px; border-radius: 9px; font-size: 13px; }
+  #gHoriz .hzListBtn { font: 700 12.5px/1 ui-monospace, Menlo, monospace; padding: 0 9px; }
   #gHoriz .hzFoot { padding: 8px 12px; gap: 5px; }
   #gHoriz .hzTgtName { font: 700 15.5px/1.2 system-ui, -apple-system, sans-serif; }
   #gHoriz .hzTgtName small { font-size: 13px; }
@@ -1794,27 +1805,32 @@
   #gHoriz .hzListRowR span { font-size: 11px; }
   #gHoriz .hzDrawer { top: 51px; }
   #gHoriz .hzLoad { font-size: 12px; padding: 6px 10px; border-radius: 8px; }
-  #hzOptZoom {
-    position: absolute; right: 10px; top: 34px; z-index: 8;
-    display: flex; flex-direction: column; gap: 5px; align-items: center;
+  /* Hide bottom map +/− buttons in Glove Mode (hardware +/- deck controls zoom) */
+  body:not(.g-touch) #hzMapZoom { display: none !important; }
+
+  /* Glove Mode high-contrast focus highlights for Offline Maps Hub & Panoramski Horizont */
+  #gOffHub .g-sel,
+  #gHoriz .g-sel {
+    outline: 3px solid #facc15 !important;
+    outline-offset: 1px !important;
+    box-shadow: 0 0 0 4px rgba(250, 204, 21, .28), 0 4px 12px rgba(0, 0, 0, .5) !important;
+    border-color: #fde047 !important;
+    position: relative;
+    z-index: 4;
   }
-  #hzOptZoom button {
-    width: 38px; height: 36px; padding: 0; border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, .22);
-    background: rgba(11, 18, 24, .84); color: #eef7f1;
-    font: 700 18px/1 system-ui, -apple-system, sans-serif;
-    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, .42);
-    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-    touch-action: manipulation;
+  #gOffHub .ohContBtn.g-sel,
+  #gHoriz .hzListRow.g-sel {
+    background: #1d3c2b !important;
+    color: #ffffff !important;
   }
-  #hzOptZoom button:active { transform: scale(.93); background: #1e3340; }
-  #hzOptZoom button.hzZoomBadge {
-    height: 28px; font: 700 11.5px/1 ui-monospace, Menlo, monospace;
-    color: #b7d2c2; letter-spacing: -.01em;
+  #gHoriz .hzAct.g-sel {
+    background: #1f5c35 !important;
+    color: #ffffff !important;
+    transform: scale(1.04);
   }
-  #hzOptZoom button.hzZoomBadge.active {
-    background: rgba(25, 62, 39, .92); border-color: #4ade80; color: #bbf7d0;
+  #gHoriz .hzAct.sec.g-sel {
+    background: #1e425a !important;
+    color: #ffffff !important;
   }
 
   /* Responsive Desktop / Tablet ergonomics (PC view) */
@@ -1827,8 +1843,6 @@
       transform: translateX(-50%);
     }
     #gHoriz { height: 62%; }
-    #hzOptZoom button { width: 42px; height: 40px; font-size: 20px; }
-    #hzOptZoom button.hzZoomBadge { height: 30px; font-size: 12px; }
     body.g-touch #gStatus {
       max-width: 560px; left: 50%; right: auto; width: calc(100% - 24px);
       transform: translateX(-50%);

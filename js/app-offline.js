@@ -5,7 +5,7 @@ const G_OFF_COUNTRIES_KEY = 'hike_off_countries_v1';
 const G_OFF_TOPO_REGIONS_KEY = 'hike_off_topo_regions_v1';
 const G_DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 let offB, offZ, cancel = false, offLayerIdx = 0, offMaxZ = 15, offSaveNames = true;
-let gOffHubOn = false, gOffFrameOn = false, gOffCont = null, gOffQuery = '';
+let gOffHubOn = false, gOffFrameOn = false, gOffCont = null, gOffQuery = '', gOffHubIdx = 0;
 let gOffLatestVer = '', gOffLatestDateTxt = '', gOffActiveDl = null, gOffDlCancel = false;
 let gOffFramePrevLayIdx = -1, gOffFrameBusy = false, gOffFrameDidDl = false;
 const gOffDlCtrls = new Set();
@@ -137,8 +137,39 @@ async function offCheckWorldUpdates() {
   } catch (e) {}
 }
 
+function offHubFocusItems() {
+  const hub = $('gOffHub');
+  if (!hub || !gOffHubOn) return [];
+  return [...hub.querySelectorAll('.ohTabs button, #ohBody button')].filter(el => {
+    if (el.disabled) return false;
+    const cs = getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden';
+  });
+}
+function offHubHighlight(delta = 0, explicitIdx = null) {
+  const hub = $('gOffHub');
+  if (!hub) return;
+  hub.querySelectorAll('.g-sel').forEach(el => el.classList.remove('g-sel'));
+  if (typeof gTouchMode !== 'undefined' && gTouchMode) return;
+  const items = offHubFocusItems();
+  if (!items.length) { gOffHubIdx = 0; return; }
+  if (explicitIdx != null) gOffHubIdx = Math.max(0, Math.min(items.length - 1, explicitIdx));
+  else gOffHubIdx = ((gOffHubIdx + delta) % items.length + items.length) % items.length;
+  const target = items[gOffHubIdx];
+  if (target) {
+    target.classList.add('g-sel');
+    try { target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+  }
+}
+function offHubActivate() {
+  const items = offHubFocusItems();
+  if (!items.length) return;
+  const idx = Math.max(0, Math.min(items.length - 1, gOffHubIdx));
+  items[idx].click();
+}
 function offOpen() {
   gOffHubOn = true;
+  gOffHubIdx = 0;
   if (gOffFrameOn) offCloseFrame(false);
   document.body.classList.add('off-ui-on');
   $('gOffHub').classList.add('on');
@@ -149,6 +180,7 @@ function offOpen() {
 function offHubClose() {
   gOffHubOn = false;
   $('gOffHub').classList.remove('on');
+  $('gOffHub').querySelectorAll('.g-sel').forEach(el => el.classList.remove('g-sel'));
   if (!gOffFrameOn) document.body.classList.remove('off-ui-on');
   gUpdateCross(); gTickHud();
 }
@@ -356,7 +388,7 @@ function offHubRender() {
   } else if (gOffCont) {
     const contObj = HikeMath.WORLD_OFFLINE_CONTINENTS.find(x => x.id === gOffCont);
     const list = HikeMath.WORLD_OFFLINE_CATALOG.filter(c => c.cont === gOffCont);
-    html += '<div class="ohBackRow"><button class="ohBtn sec" onclick="gOffCont=null;offHubRender()">← Kontinenti</button>' +
+    html += '<div class="ohBackRow"><button class="ohBtn sec" onclick="gOffCont=null;gOffHubIdx=2;offHubRender()">← Kontinenti</button>' +
       '<div class="ohSecTitle" style="margin:0">' + esc(contObj ? contObj.name : gOffCont) + ' (' + list.length + ')</div></div>';
     html += '<div class="ohList">' + list.map(c => offRenderCountryCard(c, saved, false)).join('') + '</div>';
   } else {
@@ -365,7 +397,7 @@ function offHubRender() {
       const ct = HikeMath.WORLD_OFFLINE_CONTINENTS[i];
       const cnt = HikeMath.WORLD_OFFLINE_CATALOG.filter(c => c.cont === ct.id).length;
       const dlCnt = savedList.filter(c => c.cont === ct.id).length;
-      html += '<button class="ohContBtn" onclick="gOffCont=\'' + ct.id + '\';offHubRender()">' +
+      html += '<button class="ohContBtn" onclick="gOffCont=\'' + ct.id + '\';gOffHubIdx=3;offHubRender()">' +
         '<span>' + esc(ct.name) + (dlCnt ? ' <span class="ohBadge ok">' + dlCnt + '</span>' : '') + '</span>' +
         '<small>' + cnt + ' država/regija ›</small></button>';
     }
@@ -377,6 +409,9 @@ function offHubRender() {
     const el = $('ohSearchIn');
     el.focus();
     try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
+  }
+  if (typeof gTouchMode !== 'undefined' && !gTouchMode) {
+    offHubHighlight(0, Math.min(gOffHubIdx, Math.max(0, offHubFocusItems().length - 1)));
   }
 }
 
