@@ -913,15 +913,22 @@
   .tFab.rot .icoH { display: block; }
   .tFab.pri { background: #26362b; border-color: #7fb069; color: #fff; }
   .tFab.okBtn { width: 44px; padding: 0; background: rgba(24, 32, 39, .94); border-color: #465866; color: #f2f7f4; touch-action: manipulation; }
-  .tFab.okBtn .uiIco { width: 20px; height: 20px; pointer-events: none; }
+  .tFab.okBtn .uiIco { width: 20px; height: 20px; display: none; pointer-events: none; }
+  .tFab.okBtn[data-kind="ruler"] .toolRuler,
+  .tFab.okBtn:not([data-kind]) .toolRuler { display: block; }
+  .tFab.okBtn[data-kind="plus"] .toolPlus { display: block; width: 22px; height: 22px; stroke-width: 2.6; }
+  .tFab.okBtn[data-kind="check"] .toolCheck { display: block; width: 22px; height: 22px; stroke-width: 2.6; }
+  .tFab.okBtn[data-kind="plus"],
+  .tFab.okBtn[data-kind="check"] {
+    background: linear-gradient(180deg, #256c41 0%, #1c5432 100%);
+    border-color: #4ade80; color: #ffffff;
+    box-shadow: 0 6px 18px rgba(20, 83, 45, .52);
+  }
   .tFab.okBtn.active { background: linear-gradient(180deg, #1f4b32 0%, #173925 100%); border-color: #4ade80; color: #86efac; box-shadow: 0 0 0 2px rgba(74, 222, 128, .22), 0 6px 18px rgba(0, 0, 0, .48); }
   .tFab.pri.active { box-shadow: 0 0 0 2px rgba(134, 239, 172, .35), 0 6px 18px rgba(20, 83, 45, .58); border-color: #86efac; }
   .tFab.backBtn { display: none; width: 44px; padding: 0; color: #fff; }
-  .tFab.backBtn .actBack, .tFab.backBtn .actOk { display: none; width: 21px; height: 21px; stroke-width: 2.3; }
+  .tFab.backBtn .actBack { display: block; width: 21px; height: 21px; stroke-width: 2.3; }
   .tFab.backBtn[data-state="back"] { display: inline-flex; background: linear-gradient(180deg, #b91c1c 0%, #991b1b 100%); border-color: #f87171; color: #fff; box-shadow: 0 6px 18px rgba(153, 27, 27, .48); }
-  .tFab.backBtn[data-state="back"] .actBack { display: block; }
-  .tFab.backBtn[data-state="confirm"] { display: inline-flex; background: linear-gradient(180deg, #256c41 0%, #1c5432 100%); border-color: #4ade80; color: #ffffff; box-shadow: 0 6px 18px rgba(20, 83, 45, .52); }
-  .tFab.backBtn[data-state="confirm"] .actOk { display: block; stroke-width: 2.6; }
   .tFab.backBtn[data-state="hidden"] { display: none !important; }
   @media (max-width: 390px) {
     #gTouchBar { left: 6px; right: 6px; gap: 4px; }

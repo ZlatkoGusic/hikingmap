@@ -1470,25 +1470,54 @@
   }
 
   /**
-   * Resolves the state of the single unified Confirm / Exit button (#tBackBtn)
+   * Resolves the state of the single Red Back / Exit button (#tBackBtn)
    * in Touch Mode across menus, sheets, search, map tools, and calibration.
    *
    * @param {object} [opts]
-   * @returns {{ kind: 'hidden'|'back'|'confirm', label: string }}
+   * @returns {{ kind: 'hidden'|'back', label: string }}
    */
   function getTouchActionButtonState(opts) {
     const o = opts || {};
     if (o.isOffOpen || o.isHorizOpen) return { kind: 'hidden', label: '' };
-    if (o.isObjPick) return { kind: 'confirm', label: 'Potvrdi objekat pod krstićem' };
-    if (o.isCalOn) return { kind: 'confirm', label: 'Potvrdi kalibraciju i izađi' };
     if (o.isMenuOpen) return { kind: 'back', label: o.menuCanPop ? 'Nazad u prethodni meni' : 'Zatvori meni' };
     if (o.isSheetOpen) return { kind: 'back', label: 'Zatvori prozor' };
     if (o.isSearchOpen) return { kind: 'back', label: 'Zatvori pretragu' };
+    if (o.isObjPick) return { kind: 'back', label: 'Odustani od objekta' };
+    if (o.isCalOn) return { kind: 'back', label: 'Zatvori kalibraciju' };
     if (o.hasInfo) return { kind: 'back', label: 'Zatvori informacije' };
     if (o.hasTool) return { kind: 'back', label: 'Izađi iz alata' };
     if (o.hasNav) return { kind: 'back', label: 'Prekini navigaciju' };
     if (o.hasDrawings) return { kind: 'back', label: 'Ukloni crtež ili trag' };
     return { kind: 'hidden', label: '' };
+  }
+
+  /**
+   * Resolves the contextual state of the Touch Mode Ruler / Confirm button
+   * (#tOkBtn): acts as a Ruler menu toggle on idle map, menus, sheets, search,
+   * and route dock; switches to Confirm (✓ / +) ONLY while actively aiming a
+   * map tool, calibration, or snapped target under the crosshair.
+   *
+   * @param {object} [opts]
+   * @returns {{ kind: 'ruler'|'plus'|'check', action: 'menu'|'confirm', label: string }}
+   */
+  function getTouchToolButtonState(opts) {
+    const o = opts || {};
+    if (o.isMenuOpen || o.isSheetOpen || o.isSearchOpen || o.isDockOpen || o.isOffOpen || o.isHorizOpen) {
+      return { kind: 'ruler', action: 'menu', label: 'Alati za tačku pod krstićem' };
+    }
+    if (o.isObjPick) return { kind: 'check', action: 'confirm', label: 'Potvrdi objekat pod krstićem' };
+    if (o.isCalOn) return { kind: 'check', action: 'confirm', label: 'Potvrdi kalibraciju i izađi' };
+    if (o.snapped) return { kind: 'check', action: 'confirm', label: 'Otvori ili potvrdi označeno' };
+    if (o.hasPickCb) {
+      if (o.isMarkMode) return { kind: 'plus', action: 'confirm', label: 'Postavi marker pod krstićem' };
+      return { kind: 'check', action: 'confirm', label: 'Potvrdi tačku pod krstićem' };
+    }
+    if (o.mode === 'route') return { kind: 'plus', action: 'confirm', label: 'Dodaj tačku rute pod krstićem' };
+    if (o.mode === 'measure') return { kind: 'plus', action: 'confirm', label: 'Dodaj tačku mjerenja pod krstićem' };
+    if (o.mode === 'radius') return { kind: 'plus', action: 'confirm', label: 'Postavi tačku kruga pod krstićem' };
+    if (o.mode === 'bearing') return { kind: 'check', action: 'confirm', label: 'Izmjeri azimut do krstića' };
+    if (o.mode === 'elev') return { kind: 'check', action: 'confirm', label: 'Prikaži visinu pod krstićem' };
+    return { kind: 'ruler', action: 'menu', label: 'Alati za tačku pod krstićem' };
   }
 
   /**
@@ -5348,6 +5377,7 @@
     buildSlopeColoredSegments,
     getTouchOkButtonState,
     getTouchActionButtonState,
+    getTouchToolButtonState,
     calcRotatedCrossPoint,
     resolveFrozenMenuPoint,
     resolveQuickCatToggle,

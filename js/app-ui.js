@@ -1540,19 +1540,13 @@ function gOpenFolderMenu() {
   gUpdateCross();
   gTickHud();
 }
-function gTouchActionTap() {
-  if (gObjPick) {
+function gTouchToolTap() {
+  const okBtn = $('tOkBtn');
+  if (okBtn && okBtn.dataset.action === 'confirm') {
     gKey('ok');
     return;
   }
-  if (calOn) {
-    gBeep(true);
-    calToggle(false);
-    gUpdateCross();
-    gTickHud();
-    return;
-  }
-  gKey('back');
+  gToggleCrossMenu();
 }
 function gToggleCrossMenu() {
   const el = $('gMenu');
@@ -1570,6 +1564,7 @@ function gSyncTouchBar() {
   const shOpen = $('sheet').style.display === 'block';
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
   const ipOpen = $('ip').style.display === 'block';
+  const dockOpen = ipOpen && $('ip').classList.contains('route-dock');
   const offOpenNow = (typeof gOffHubOn !== 'undefined' && gOffHubOn) || (typeof gOffFrameOn !== 'undefined' && gOffFrameOn);
   const horizOpenNow = typeof gHorizOn !== 'undefined' && gHorizOn;
   const hasInfo = !!info.textContent.trim();
@@ -1604,18 +1599,42 @@ function gSyncTouchBar() {
   if (typeof updRotLabel === 'function') updRotLabel();
   const curMenuId = menuOpen && gStack.length ? gStack[0].id : '';
   const okBtn = $('tOkBtn');
-  if (okBtn) okBtn.classList.toggle('active', menuOpen && curMenuId === 'cross');
+  if (okBtn) {
+    const snapped = gSnapRtIdx !== null || gSnapAltIdx !== null || gSnapRouteOpen || (!gAimActive() && !!(gSnapMk || gSnapTrk));
+    const toolSt = (typeof HikeMath !== 'undefined' && HikeMath.getTouchToolButtonState)
+      ? HikeMath.getTouchToolButtonState({
+          isMenuOpen: menuOpen,
+          isSheetOpen: shOpen,
+          isSearchOpen: sbOpen,
+          isDockOpen: dockOpen,
+          isOffOpen: offOpenNow,
+          isHorizOpen: horizOpenNow,
+          isCalOn: calOn,
+          isObjPick: gObjPick,
+          mode,
+          hasPickCb: !!pickCb,
+          isMarkMode: gMarkMode,
+          snapped
+        })
+      : { kind: 'ruler', action: 'menu', label: 'Alati za tačku pod krstićem' };
+    if (okBtn.dataset.kind !== toolSt.kind) okBtn.dataset.kind = toolSt.kind;
+    if (okBtn.dataset.action !== toolSt.action) okBtn.dataset.action = toolSt.action;
+    if (okBtn.getAttribute('aria-label') !== toolSt.label) {
+      okBtn.setAttribute('aria-label', toolSt.label);
+      okBtn.title = toolSt.label;
+    }
+    okBtn.classList.toggle('active', toolSt.action === 'menu' && menuOpen && curMenuId === 'cross');
+  }
   const menuBtn = $('tMenuBtn');
   if (menuBtn) menuBtn.classList.toggle('active', menuOpen && curMenuId !== 'cross' && curMenuId !== 'folder');
   const st = $('gStatus');
   if (st) {
-    // Never duplicate #gStatExit red button in Touch Mode — #tBackBtn handles Confirm/Back cleanly
+    // Never duplicate #gStatExit red button in Touch Mode — #tBackBtn handles Back/Exit cleanly
     st.classList.remove('has-exit');
     if (gOverlayBlocksStatus() && Date.now() >= gSosHintUntil && Date.now() >= gRotHintUntil) st.style.display = 'none';
   }
   const sc = $('gScaleBar');
   if (sc) sc.style.display = (menuOpen || (!gTouchMode && sbOpen)) ? 'none' : 'flex';
-  const dockOpen = ipOpen && $('ip').classList.contains('route-dock');
   const tZoom = $('tZoomStack');
   if (tZoom) tZoom.classList.toggle('show', gTouchMode && !menuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow);
 }
@@ -2114,10 +2133,10 @@ async function gPickCenter() {
     return;
   }
   if (pickCb) { const f = pickCb; pickCb = null; info.innerHTML = ''; f(p); gUpdateCross(); gTickHud(); return; }
-  if (mode === 'measure') measureAdd(p);
-  else if (mode === 'bearing') await bearingTo(p);
-  else if (mode === 'elev') await elevAt(p);
-  else if (mode === 'radius') radiusClick(p);
+  if (mode === 'measure') { measureAdd(p); gUpdateCross(); gTickHud(); }
+  else if (mode === 'bearing') { await bearingTo(p); gUpdateCross(); gTickHud(); }
+  else if (mode === 'elev') { await elevAt(p); gUpdateCross(); gTickHud(); }
+  else if (mode === 'radius') { radiusClick(p); gUpdateCross(); gTickHud(); }
   else if (mode === 'route') {
     let targetPt = p;
     if (MK.length > 0) {
@@ -2131,6 +2150,7 @@ async function gPickCenter() {
     }
     if (routeViaMode) await routeInsertVia(targetPt);
     else await routeAdd(targetPt);
+    gUpdateCross(); gTickHud();
   }
 }
 function gKey(k, fast = false) {
@@ -2729,19 +2749,22 @@ function gTickHud() {
     const c = gCrossLatLng();
     const nextLbl = String.fromCharCode(65 + (rPts.length % 26));
     const nextRt = routeViaMode ? 'MEĐUTAČKA' : 'RUTA → ' + nextLbl;
-    const tName = gObjPick ? 'OBJEKAT' : pickCb ? (gMarkMode ? 'MARKER' : 'TAČKA') : ({ measure: 'MJERI', bearing: 'AZIMUT', elev: 'VISINA', radius: rCenter ? 'RADIUS → RUB' : 'RADIUS → CENTAR', route: nextRt }[mode] || 'KRSTIĆ');
+    const tName = gObjPick ? 'OBJEKAT' : pickCb ? (gMarkMode ? 'MARKER' : 'TAČKA') : ({ measure: 'MJERI', bearing: (!me && bStart ? 'AZIMUT → B' : 'AZIMUT'), elev: 'VISINA', radius: rCenter ? 'RADIUS → RUB' : 'RADIUS → CENTAR', route: nextRt }[mode] || 'KRSTIĆ');
     st.classList.remove('rec'); tag.textContent = tName;
     if (mode === 'route' && routeViaMode) {
       txt.textContent = gTouchMode
-        ? 'Dodirni kartu ili marker (prije cilja) · Nazad'
+        ? 'Dodirni kartu ili ＋ (prije cilja)'
         : 'Pomjeri krstić + OK (prije cilja) · NAZAD';
     } else if (mode === 'route' && rSegs.length > 0) {
       const hasAlts = rSegs.length === 1 && rSegs[0].alts && rSegs[0].alts.length > 1;
       txt.textContent = gTouchMode
-        ? (hasAlts ? 'Dodirni kartu/marker za ' + nextLbl + ' · ili stazu' : 'Dodirni kartu/marker za ' + nextLbl + ' · staza Opcije')
+        ? (hasAlts ? 'Dodirni kartu ili ＋ za ' + nextLbl + ' · staza Opcije' : 'Dodirni kartu ili ＋ za ' + nextLbl + ' · staza Opcije')
         : (hasAlts ? 'Krstić na stazu · OK tačka ' + nextLbl : 'OK tačka ' + nextLbl + ' · Krstić na rutu');
+    } else if (mode === 'bearing' && !me && bStart) {
+      txt.textContent = gTouchMode ? 'Pomjeri krstić + ✓ ili dodirni tačku B' : 'Pomjeri krstić na tačku B + OK';
     } else {
-      txt.textContent = (me ? fmtD(dist(me, c)) + ' · ' + brg(bearing(me, c)) : c.lat.toFixed(4) + ', ' + c.lng.toFixed(4)) + (gTouchMode ? (gObjPick ? ' · Potvrdi ✓' : ' · Dodirni kartu') : ' · OK / NAZAD');
+      const addHint = (mode === 'measure' || mode === 'route' || mode === 'radius' || gMarkMode) ? ' · Dodirni kartu ili ＋' : ' · Dodirni kartu ili ✓';
+      txt.textContent = (me ? fmtD(dist(me, c)) + ' · ' + brg(bearing(me, c)) : c.lat.toFixed(4) + ', ' + c.lng.toFixed(4)) + (gTouchMode ? addHint : ' · OK / NAZAD');
     }
   } else if (!locLock && !gAimActive() && gSnapMk) {
     st.classList.remove('rec'); tag.textContent = 'MARKER';

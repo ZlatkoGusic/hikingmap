@@ -847,8 +847,9 @@ async function routeAdd(p) {
   if (rPts.length < 2) { info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); syncWakeLock(); return; }
   const pf = rtProfVal, pi = HikeMath.getRouteProfile(pf);
   const liveDriveHdg = pf === 'car' && rPts.length === 2 && me && dist(me, rPts[0]) < 35 && meCourse != null && (Date.now() - meCourseAt < 15000) ? meCourse : null;
-  busy = true; info.innerHTML = '<i>Tražim rute (' + pi.icon + ' ' + pi.short + ')…</i>';
+  busy = true; const myTok = ++token; info.innerHTML = '<i>Tražim rute (' + pi.icon + ' ' + pi.short + ')…</i>';
   const alts = await routeSegAlts(rPts[rPts.length - 2], p, pf, wantAlts, liveDriveHdg); busy = false;
+  if (myTok !== token || mode !== 'route' || rPts.length < 2) return;
   if (!alts || !alts.length) { rPts.pop(); routeDraw(); info.textContent = 'Ruta nije nađena.'; return; }
   rSegs.push({ pts: alts[0].pts, d: alts[0].d, durSec: alts[0].durSec, ms: alts[0].ms, prof: pf, direct: !!alts[0].direct, turns: alts[0].turns || [], via: alts[0].via || '', alts: wantAlts && alts.length > 1 ? alts : null, altIdx: 0 });
   routeDraw(); routeInfo(); syncWakeLock();
@@ -886,12 +887,13 @@ async function routeInsertVia(p) {
   rSegs.forEach(s => { s.alts = null; s.altIdx = 0; });
   routeDraw();
   const pf = rtProfVal, pi = HikeMath.getRouteProfile(pf);
-  busy = true; info.innerHTML = '<i>Ubacujem međutačku (' + pi.icon + ' ' + pi.short + ')…</i>';
+  busy = true; const myTok = ++token; info.innerHTML = '<i>Ubacujem međutačku (' + pi.icon + ' ' + pi.short + ')…</i>';
   const [alts1, alts2] = await Promise.all([
     routeSegAlts(rPts[ins - 1], p, pf, false),
     routeSegAlts(p, rPts[ins + 1], pf, false)
   ]);
   busy = false;
+  if (myTok !== token || mode !== 'route' || rPts.length < 2) return;
   if (!alts1 || !alts1.length || !alts2 || !alts2.length) {
     rPts = prevPts; rSegs = prevSegs; routeDraw(); routeInfo();
     const fm = $('rtFootMsg'); if (fm) fm.textContent = 'Međutačka nije mogla biti povezana';
@@ -935,8 +937,9 @@ async function routePtDelYes(idx) {
   routeDraw();
   const pf = rtProfVal;
   const wantAlts = HikeMath.shouldOfferRouteAlternatives(rPts.length);
-  busy = true; info.innerHTML = '<i>Preračunavam dionicu…</i>';
+  busy = true; const myTok = ++token; info.innerHTML = '<i>Preračunavam dionicu…</i>';
   const alts = await routeSegAlts(rPts[idx - 1], rPts[idx], pf, wantAlts); busy = false;
+  if (myTok !== token || mode !== 'route' || rPts.length < 2) return;
   if (alts && alts.length) {
     rSegs.splice(idx - 1, 0, { pts: alts[0].pts, d: alts[0].d, durSec: alts[0].durSec, ms: alts[0].ms, prof: pf, direct: !!alts[0].direct, turns: alts[0].turns || [], via: alts[0].via || '', alts: wantAlts && alts.length > 1 ? alts : null, altIdx: 0 });
     routeDraw(); routeInfo(); setTimeout(routeFitMap, 60);
@@ -948,6 +951,7 @@ async function routePtDelYes(idx) {
   gUpdateCross(); gTickHud();
 }
 async function routeInfo() {
+  if (rPts.length < 2 || !rSegs.length) return;
   routeViaMode = false;
   if (typeof gSnapRtIdx !== 'undefined' && gSnapRtIdx !== null) { gSnapRtIdx = null; routeDraw(); }
   if (typeof gSnapAltIdx !== 'undefined' && gSnapAltIdx !== null) { gSnapAltIdx = null; routeDraw(); }
@@ -987,7 +991,7 @@ async function routeInfo() {
     info.innerHTML = renderDock('<span>⏱ <b>≈ ' + HikeMath.fmtDurationShort(quickH) + '</b></span><span><i>Računam visine…</i></span>');
     const n = Math.min(100, all.length), S = []; for (let i = 0; i < n; i++) S.push(all[Math.round(i * (all.length - 1) / Math.max(1, n - 1))]);
     el = await safeElev(S);
-    if (my !== token) return;
+    if (my !== token || rPts.length < 2 || !rSegs.length) return;
   }
   if (!el) {
     const h = HikeMath.calcRouteEtaMs({ distanceM: d, profile: pf }); routeEstMs = h;

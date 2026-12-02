@@ -823,10 +823,10 @@ map.on('click', async e => {
   if (pickCb) { const f = pickCb; pickCb = null; info.innerHTML = ''; f(p); gUpdateCross(); gTickHud(); return; }
   sheet();
   if (calOn) { calAlignTo(p); return; }
-  if (mode === 'measure') measureAdd(p);
-  else if (mode === 'bearing') await bearingTo(p);
-  else if (mode === 'radius') radiusClick(p);
-  else if (mode === 'elev') await elevAt(p);
+  if (mode === 'measure') { measureAdd(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
+  else if (mode === 'bearing') { await bearingTo(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
+  else if (mode === 'radius') { radiusClick(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
+  else if (mode === 'elev') { await elevAt(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
   else if (mode === 'route') {
     if (rPts.length > 0 && e.containerPoint) {
       const screenPts = rPts.map(pt => map.latLngToContainerPoint(L.latLng(pt.lat, pt.lng)));
