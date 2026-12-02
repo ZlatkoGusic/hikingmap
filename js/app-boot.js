@@ -34,5 +34,6 @@ $('gDeck').addEventListener('touchend', () => {
   if (mapRot && !oriOn) compassListen();
 }, { passive: true });
 try { setMapRot(true); } catch (e) {}
+gApplyTheme(gThemeId, false);
 gSetTouchMode(gTouchMode, true);
 setTimeout(gRefit, 180);

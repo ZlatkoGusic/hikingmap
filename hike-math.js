@@ -5307,7 +5307,45 @@
     };
   }
 
+  const APP_THEMES = [
+    {
+      id: 'pine',
+      name: 'Šumski Bor & Bakar',
+      desc: 'Duboka borovo-zelena podloga · topli bakarni akcenti',
+      themeColor: '#12261c',
+      tone: 'green'
+    },
+    {
+      id: 'day',
+      name: 'Alpski Dan',
+      desc: 'Svijetla dnevna tema · maksimalna čitljivost na suncu',
+      themeColor: '#f4f7fa',
+      tone: 'amber'
+    },
+    {
+      id: 'slate',
+      name: 'Alpski Škriljac',
+      desc: 'Duboki mineralni škriljac · smaragdni akcenti',
+      themeColor: '#131d27',
+      tone: 'sky'
+    }
+  ];
+
+  function resolveAppTheme(id) {
+    const key = String(id || '').trim().toLowerCase();
+    return APP_THEMES.find(t => t.id === key) || APP_THEMES[0];
+  }
+
+  function nextAppTheme(id) {
+    const cur = resolveAppTheme(id);
+    const idx = APP_THEMES.findIndex(t => t.id === cur.id);
+    return APP_THEMES[(idx + 1) % APP_THEMES.length];
+  }
+
   return {
+    APP_THEMES,
+    resolveAppTheme,
+    nextAppTheme,
     ROUTE_PROFILES,
     BALKAN_MOUNTAINS,
     BALKAN_PEAKS,

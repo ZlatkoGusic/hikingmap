@@ -2371,5 +2371,22 @@ test('calcHorizonZoomFov, stepHorizonZoom, and 1800-ray high-resolution Horizon 
   assert.ok(dt < 400, `1800-ray horizon profile took too long: ${dt}ms`);
 });
 
+test('APP_THEMES defaults to Šumski Bor & Bakar and provides Alpski Dan and Alpski Škriljac with safe fallback and cycling', () => {
+  assert.equal(HikeMath.APP_THEMES.length, 3);
+  assert.deepEqual(
+    HikeMath.APP_THEMES.map(t => t.id),
+    ['pine', 'day', 'slate']
+  );
+  assert.equal(HikeMath.resolveAppTheme('pine').name, 'Šumski Bor & Bakar');
+  assert.equal(HikeMath.resolveAppTheme('day').name, 'Alpski Dan');
+  assert.equal(HikeMath.resolveAppTheme('slate').name, 'Alpski Škriljac');
+  assert.equal(HikeMath.resolveAppTheme('unknown').id, 'pine');
+  assert.equal(HikeMath.resolveAppTheme(null).id, 'pine');
+
+  assert.equal(HikeMath.nextAppTheme('pine').id, 'day');
+  assert.equal(HikeMath.nextAppTheme('day').id, 'slate');
+  assert.equal(HikeMath.nextAppTheme('slate').id, 'pine');
+});
+
 
 

@@ -1156,7 +1156,7 @@ const markEdit = id => markForm({ ...MK.find(x => x.id === id) });
 function markDel(id, fromList = false) {
   const m = MK.find(x => x.id === id); if (!m) return;
   sheet('<b>Obrisati marker?</b><div class="kv">Želite li obrisati marker <b>„' + esc(m.name) + '“</b>?</div>' +
-    '<div class="row"><button class="red" onclick="markDelYes(\'' + id + '\',' + (fromList ? 'true' : 'false') + ')">Da, obriši</button><button class="gray" onclick="' + (fromList ? 'markList()' : 'sheet()') + '">Ne, odustani</button></div>');
+    '<div class="row actRow"><button class="red" onclick="markDelYes(\'' + id + '\',' + (fromList ? 'true' : 'false') + ')">Da, obriši</button><button class="gray" onclick="' + (fromList ? 'markList()' : 'sheet()') + '">Odustani</button></div>');
 }
 async function markDelYes(id, fromList = false) {
   MK = MK.filter(x => x.id !== id);
@@ -1177,7 +1177,7 @@ function markList() { const r = refPt(), a = MK.map(m => ({ m, d: dist(r, m) }))
     '<button onclick="gReturnMenu=null;routeToMark(\'' + m.id + '\')">Ruta</button>' +
     '<button class="gray" onclick="gReturnMenu=null;navMark(\'' + m.id + '\')">Pravac</button>' +
     '<button class="red" onclick="markDel(\'' + m.id + '\',true)">Obriši</button></div></div>').join('') +
-    '<div class="row" style="margin-top:8px"><button class="gray" onclick="exportMarks()">Izvezi GPX</button></div>' : '<p style="color:#96a09b">Nema spremljenih markera.</p>')); }
+    '<div class="row actRow" style="margin-top:10px"><button class="gray" onclick="exportMarks()">Izvezi GPX</button></div>' : '<p class="sheetEmpty">Nema spremljenih markera.</p>')); }
 const markListRefresh = () => { if ($('sheet').style.display === 'block' && $('sheet').textContent.includes('MARKERI (')) markList(); };
 function exportMarks() { const x = '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="HikeMap" xmlns="http://www.topografix.com/GPX/1/1">' +
     MK.map(m => '<wpt lat="' + m.lat + '" lon="' + m.lng + '">' + (m.alt != null ? '<ele>' + m.alt + '</ele>' : '') + '<time>' + new Date(m.t).toISOString() + '</time><name>' + esc(m.name) + '</name><desc>' + esc(m.note || catOf(m.cat).n) + '</desc></wpt>').join('') + '</gpx>';
@@ -1410,7 +1410,7 @@ function navAskStop() {
     : (me && navT.ll ? fmtD(dist(me, navT.ll)) : '');
   const nm = navT.name || 'Aktivna ruta';
   sheet('<b>Izaći iz navigacije?</b><div class="kv">Želite li prekinuti navigaciju do <b>' + esc(nm) + '</b>' + (rem ? ' (preostalo <b>' + rem + '</b>)' : '') + '?</div>' +
-    '<div class="row"><button class="red" onclick="navConfirmStop()">Da, izađi</button>' +
+    '<div class="row actRow"><button class="red" onclick="navConfirmStop()">Da, izađi</button>' +
     '<button class="gray" onclick="navCancelStop()">Nastavi</button></div>');
 }
 function navConfirmStop() {
@@ -1425,7 +1425,7 @@ function navCancelStop() {
     $('gMenu').classList.add('on'); gMenuRender(); gUpdateCross();
   } else { gUpdateCross(); gTickHud(); }
 }
-function navStop() { if (navLineCasing) map.removeLayer(navLineCasing); if (navLine) map.removeLayer(navLine); if (navSnapDot && map.hasLayer(navSnapDot)) map.removeLayer(navSnapDot); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navLineCasing = navSnapDot = navDot = navTrk = navTrkCasing = navTrkSegs = null; $('nav').style.display = 'none'; $('nav').classList.remove('off-trail', 'rerouting'); if ($('navA')) $('navA').classList.remove('hide'); if ($('navTurn')) $('navTurn').classList.add('hide'); if ($('navLanes')) { $('navLanes').classList.add('hide'); $('navLanes').innerHTML = ''; } if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide'); if ($('navOledBtn')) $('navOledBtn').classList.add('hide'); document.body.classList.remove('nav-on', 'nav-car'); gResetTravelPlace(); if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false); if (!rec) gBgWarnPending = false; if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gUpdateCross === 'function') gUpdateCross(); }
+function navStop() { if (navLineCasing) map.removeLayer(navLineCasing); if (navLine) map.removeLayer(navLine); if (navSnapDot && map.hasLayer(navSnapDot)) map.removeLayer(navSnapDot); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navLineCasing = navSnapDot = navDot = navTrk = navTrkCasing = navTrkSegs = null; $('nav').style.display = 'none'; $('nav').classList.remove('off-trail', 'rerouting', 'nav-approach', 'nav-imminent'); if ($('navA')) $('navA').classList.remove('hide'); if ($('navTurn')) $('navTurn').classList.add('hide'); if ($('navLanes')) { $('navLanes').classList.add('hide'); $('navLanes').innerHTML = ''; } if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide'); if ($('navOledBtn')) $('navOledBtn').classList.add('hide'); document.body.classList.remove('nav-on', 'nav-car'); gResetTravelPlace(); if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false); if (!rec) gBgWarnPending = false; if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gUpdateCross === 'function') gUpdateCross(); }
 function navUpdate() { if (!navT) return;
   const setSlope = (sl) => {
     const el = $('navSlope'); if (!el) return;
@@ -1458,14 +1458,22 @@ function navUpdate() { if (!navT) return;
         lBox.innerHTML = '';
       }
     }
+    if ($('gPlaceSign') && $('gPlaceSign').classList.contains('on') && typeof gPositionPlaceSign === 'function') gPositionPlaceSign();
+    const navCard = $('nav');
+    if (navCard) navCard.classList.remove('nav-approach', 'nav-imminent');
     if (atEnd || !nt || nt.type === 'finish') {
       box.classList.add('turn-finish');
       ico.innerHTML = turnSvg('finish', 0);
       dst.textContent = atEnd ? 'CILJ' : HikeMath.fmtTurnDist(nt ? nt.distM : 0);
       return;
     }
-    if (nt.urgency === 'imminent') box.classList.add('turn-imminent');
-    else if (nt.urgency === 'approach') box.classList.add('turn-approach');
+    if (nt.urgency === 'imminent') {
+      box.classList.add('turn-imminent');
+      if (navCard) navCard.classList.add('nav-imminent');
+    } else if (nt.urgency === 'approach') {
+      box.classList.add('turn-approach');
+      if (navCard) navCard.classList.add('nav-approach');
+    }
     ico.innerHTML = turnSvg(nt.type, nt.exitNo, nt.exitAngleDeg);
     dst.textContent = HikeMath.fmtTurnDist(nt.distM);
   };
@@ -1694,7 +1702,7 @@ function sunOpen(off = 0) {
         '<br>Kreni najkasnije u <b>' + hm(lastGo) + '</b> da stigneš prije zalaska</div>';
     }
   }
-  sheet(h + '<div class="row"><button class="gray" onclick="sunOpen(' + (sunOff - 1) + ')">‹ dan prije</button><button onclick="sunOpen(0)">danas</button><button class="gray" onclick="sunOpen(' + (sunOff + 1) + ')">dan poslije ›</button></div>');
+  sheet(h + '<div class="row actRow"><button class="gray" onclick="sunOpen(' + (sunOff - 1) + ')">‹ Dan prije</button><button onclick="sunOpen(0)">Danas</button><button class="gray" onclick="sunOpen(' + (sunOff + 1) + ')">Dan poslije ›</button></div>');
 }
 
 /* --- Hitno: moja pozicija --- */
@@ -1715,13 +1723,13 @@ function sosMsg(txt, warn = false) {
 }
 async function sosOpen() { sosOn = true; startWatch(); if (!lastFix) lastFix = await dbGet('meta', 'last');
   sheet('<b class="warn">Hitno: moja pozicija</b><div id="sSt" class="kv"></div><div id="sMsg" class="kv" style="display:none"></div><div class="kv"><small>Koordinate (WGS84)</small><div class="mono" id="sDD">—</div><span id="sDMS"></span></div><div class="kv"><small>UTM</small><b id="sUTM">—</b></div><div class="kv" id="sMeta"></div><div class="kv" id="sNear"></div>' +
-    '<div class="row"><button onclick="sosCopy()">Kopiraj</button><button onclick="sosShare()">Podijeli</button><button onclick="sosSms()">SMS</button><button class="red" onclick="location.href=\'tel:112\'">Pozovi 112</button></div><small>Ako nemaš signal, izađi na otvoren prostor i pokušaj SMS – on često prođe i kad poziv ne može.</small>'); sosDraw(); }
-function sosDraw() { if (!$('sDD')) { sosOn = false; return; } const f = lastFix; if (!f) { $('sSt').innerHTML = '<span class="warn">Nema GPS pozicije.</span> Izađi na otvoreno i sačekaj.'; $('sDD').textContent = '—'; $('sDMS').textContent = ''; $('sUTM').textContent = '—'; $('sMeta').textContent = ''; $('sNear').innerHTML = '<small>Preuzmi offline regiju (MENU → Offline mape) da se ovdje ispisuje najbliže mjesto i bez interneta.</small>'; return; }
+    '<div class="row actRow"><button onclick="sosCopy()">Kopiraj</button><button class="gray" onclick="sosShare()">Podijeli</button><button class="gray" onclick="sosSms()">SMS</button><button class="red" onclick="location.href=\'tel:112\'">Pozovi 112</button></div><small>Ako nemaš signal, izađi na otvoren prostor i pokušaj SMS – on često prođe i kad poziv ne može.</small>'); sosDraw(); }
+function sosDraw() { if (!$('sDD')) { sosOn = false; return; } const f = lastFix; if (!f) { $('sSt').innerHTML = '<span class="warn">Nema GPS pozicije.</span> Izađi na otvoreno i sačekaj.'; $('sDD').textContent = '—'; $('sDMS').textContent = ''; $('sUTM').textContent = '—'; $('sMeta').textContent = ''; $('sNear').innerHTML = '<small>Preuzmi offline regiju (Podešavanja → Offline mape) da se ovdje ispisuje najbliže mjesto i bez interneta.</small>'; return; }
   const age = (Date.now() - f.t) / 6e4; $('sSt').innerHTML = age > 2 ? '<span class="warn">Zadnja poznata pozicija – prije ' + Math.round(age) + ' min</span>' : '<span class="okc">Pozicija uživo</span>';
   $('sDD').textContent = f.lat.toFixed(5) + ', ' + f.lng.toFixed(5); $('sDMS').textContent = dms(f.lat, 'N', 'S') + '  ' + dms(f.lng, 'E', 'W'); $('sUTM').textContent = utm(f.lat, f.lng);
   $('sMeta').innerHTML = 'Visina (GPS): <b>' + (f.alt != null ? Math.round(f.alt) + ' m' : '—') + '</b> · Tačnost: <b>±' + Math.round(f.acc) + ' m</b>';
   const k = Math.cos(rad(f.lat)) * 111.3, best = []; (PL || []).forEach(p => { const dy = (p.a - f.lat) * 111.3, dx = (p.o - f.lng) * k, q = dx * dx + dy * dy; if (best.length < 3 || q < best[best.length - 1].q) { best.push({ p, q }); best.sort((x, y) => x.q - y.q); if (best.length > 3) best.pop(); } });
-  $('sNear').innerHTML = best.length ? '<small>Najbliže poznato</small>' + best.map(({ p }) => esc(p.n) + ' <small style="display:inline">(' + (KIND[p.k] || p.k) + ') · ' + fmtD(dist(f, { lat: p.a, lng: p.o })) + ' ' + CARD[Math.round(bearing(f, { lat: p.a, lng: p.o }) / 22.5) % 16] + '</small>').join('<br>') : '<small>Preuzmi offline regiju (MENU → Offline mape) da se ovdje ispisuje najbliže mjesto i bez interneta.</small>'; }
+  $('sNear').innerHTML = best.length ? '<small>Najbliže poznato</small>' + best.map(({ p }) => esc(p.n) + ' <small style="display:inline">(' + (KIND[p.k] || p.k) + ') · ' + fmtD(dist(f, { lat: p.a, lng: p.o })) + ' ' + CARD[Math.round(bearing(f, { lat: p.a, lng: p.o }) / 22.5) % 16] + '</small>').join('<br>') : '<small>Preuzmi offline regiju (Podešavanja → Offline mape) da se ovdje ispisuje najbliže mjesto i bez interneta.</small>'; }
 const sosCopy = () => {
   const t = sosText(lastFix);
   if (!t) { sosMsg('Nema GPS signala – izađi na otvoreno i sačekaj lokaciju.', true); gBeep(false); return; }

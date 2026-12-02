@@ -1316,6 +1316,17 @@ function gKbdPress() {
   tPh = setTimeout(() => runSearch(q.value, false), 220);
 }
 const gDispNames = ['Standard', 'Sunce (kontrast)', 'Noć (tamno)'];
+let gThemeId = 'pine';
+try { gThemeId = HikeMath.resolveAppTheme(localStorage.getItem('hike_theme')).id; } catch (e) {}
+function gApplyTheme(id, save = true) {
+  const th = HikeMath.resolveAppTheme(id);
+  gThemeId = th.id;
+  document.body.dataset.theme = th.id;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', th.themeColor);
+  if (save) { try { localStorage.setItem('hike_theme', th.id); } catch (e) {} }
+  if ($('gMenu') && $('gMenu').classList.contains('on')) gMenuRender();
+}
 const gLayers = [
   { name: 'Topo', layer: topo },
   { name: 'Vektor (Offline)', layer: vec },
@@ -1847,9 +1858,7 @@ function gMainItems() {
     { ico: 'mountain', tone: 'green', t: 'Panoramski horizont', s: 'Vrhovi i planine oko tebe · 2.5D', fn: () => { gMenuClose(true); gOpenHorizon(); } },
     { ico: 'cloudSun', tone: 'sky', t: 'Vrijeme (5 dana)', s: 'Prosjek · ICON · ECMWF · ALADIN', fn: () => { gMenuClose(true); gOpenWeather(); } },
     { ico: 'sunset', tone: 'amber', t: 'Zalazak sunca', s: 'Izlazak / zalazak · Mrak i sumrak', fn: () => { gMenuClose(true); sunOpen(0); } },
-    { ico: 'compass', tone: 'sky', t: 'Kompas', s: (mapRot ? 'Po smjeru' : 'Po sjeveru') + (hdgOff ? ' · ' + fmtSign(hdgOff) : ''), sub: 'cal' },
-    { ico: 'globe', tone: 'sky', t: 'Offline mape', s: offMenuSubtitle(), fn: () => { gMenuClose(true); offOpen(); } },
-    { ico: 'settings', tone: 'slate', t: 'Podešavanja', s: (gTouchMode ? 'Dodir' : 'Rukavice') + ' · ' + gLayers[gLayIdx].name, sub: 'tools' }
+    { ico: 'settings', tone: 'slate', t: 'Podešavanja', s: HikeMath.resolveAppTheme(gThemeId).name + ' · ' + gLayers[gLayIdx].name, sub: 'tools' }
   );
   if (!HikePlatform.isStandalone && !HikePlatform.isNative) {
     list.push({
@@ -1890,14 +1899,14 @@ function gSubItems(id) {
     const subPt = me ? fmtD(dist(me, p)) + ' · ' + brg(bearing(me, p)) : fmtLL(p);
     return [
       { ico: 'pin', tone: 'amber', t: 'Dodaj marker ovdje', s: nearNm || subPt, cls: 'mkAct', fn: () => { gMenuClose(); markForm({ lat: p.lat, lng: p.lng, name: nearNm }); } },
-      { ico: 'route', tone: 'green', t: 'Ruta do ovdje', s: me ? 'Od tebe · ' + subPt : 'Od moje lokacije (GPS)', fn: () => { routeToPoint(p, nearNm); } },
-      { ico: 'route', tone: 'green', t: 'Planiraj rutu odavde', s: 'Postavlja tačku A · Po sjeveru', fn: () => { gMenuClose(); locLock = false; setMode('route', true); routeAdd(p); gUpdateCross(); gTickHud(); } },
+      { ico: 'routeTo', tone: 'green', t: 'Ruta do ovdje', s: me ? 'Od tebe · ' + subPt : 'Od moje lokacije (GPS)', fn: () => { routeToPoint(p, nearNm); } },
+      { ico: 'routePlan', tone: 'sky', t: 'Planiraj rutu odavde', s: 'Postavlja tačku A · Po sjeveru', fn: () => { gMenuClose(); locLock = false; setMode('route', true); routeAdd(p); gUpdateCross(); gTickHud(); } },
       { ico: 'nav', tone: 'sky', t: 'Vrati me do ove tačke', s: 'Navigacija strelicom', fn: () => { gMenuClose(); navTo(p, nearNm || 'Tačka s karte'); gUpdateCross(); gTickHud(); } },
-      { ico: 'mountain', tone: 'green', t: 'Nadmorska visina', s: 'Visina tačke pod krstićem', fn: () => { gMenuClose(); locLock = false; setMode('elev', true); elevAt(p); gUpdateCross(); gTickHud(); } },
+      { ico: 'elevation', tone: 'green', t: 'Nadmorska visina', s: 'Visina tačke pod krstićem', fn: () => { gMenuClose(); locLock = false; setMode('elev', true); elevAt(p); gUpdateCross(); gTickHud(); } },
       { ico: 'ruler', tone: 'sky', t: 'Mjeri udaljenost odavde', s: 'Početna tačka mjerenja', fn: () => { gMenuClose(); locLock = false; setMode('measure', true); measureAdd(p); gUpdateCross(); gTickHud(); } },
       { ico: 'compass', tone: 'sky', t: 'Azimut do ove tačke', s: subPt, fn: () => { gMenuClose(); locLock = false; setMode('bearing', true); bearingTo(p); gUpdateCross(); gTickHud(); } },
       { ico: 'circleDot', tone: 'amber', t: 'Radius (uglomjer) odavde', s: 'Krug sa stepenima i smjerom iz ove tačke', fn: () => { gMenuClose(true); gOpenRadius(p); } },
-      { ico: 'mountain', tone: 'green', t: 'Pogled sa ove tačke', s: '360° horizont vrhova i planina', fn: () => { gMenuClose(true); gOpenHorizon(p, nearNm); } },
+      { ico: 'horizon', tone: 'sky', t: 'Pogled sa ove tačke', s: '360° horizont vrhova i planina', fn: () => { gMenuClose(true); gOpenHorizon(p, nearNm); } },
       { ico: 'cloudSun', tone: 'sky', t: 'Vrijeme za ovu tačku', s: nearNm || '5-dnevna prognoza · 3 modela', fn: () => { gMenuClose(true); gOpenWeather(p, nearNm); } },
       { ico: 'search', tone: 'slate', t: 'Traži mjesto', s: 'Vrhovi, domovi, benzinske, parking…', fn: () => { gMenuClose(); gOpenSearch(); } }
     ];
@@ -1966,9 +1975,20 @@ function gSubItems(id) {
       { ico: 'list', tone: 'sky', t: 'Lista markera', s: MK.length + ' spremljenih', fn: () => { gMenuClose(true); markList(); } }
     ];
   }
+  if (id === 'theme') {
+    return HikeMath.APP_THEMES.map(th => ({
+      ico: th.id === gThemeId ? 'check' : 'palette',
+      tone: th.tone,
+      t: th.name + (th.id === gThemeId ? ' ✓' : ''),
+      s: th.desc,
+      cls: th.id === gThemeId ? 'mkAct' : '',
+      fn: () => { gApplyTheme(th.id, true); }
+    }));
+  }
   if (id === 'tools') {
+    const curTheme = HikeMath.resolveAppTheme(gThemeId);
     return [
-      { ico: 'hand', tone: 'green', t: 'Upravljanje: ' + (gTouchMode ? 'Slobodan dodir' : 'Rukavice (tipke)'), s: 'Cijeli ekran / tipke za rukavice', fn: () => { gSetTouchMode(!gTouchMode); } },
+      { ico: 'globe', tone: 'sky', t: 'Offline mape', s: offMenuSubtitle(), fn: () => { gMenuClose(true); offOpen(); } },
       { ico: 'layers', tone: 'sky', t: 'Sloj karte: ' + gLayers[gLayIdx].name, s: 'Promijeni osnovnu kartu', fn: () => {
           map.removeLayer(gLayers[gLayIdx].layer);
           gLayIdx = (gLayIdx + 1) % gLayers.length;
@@ -1983,7 +2003,10 @@ function gSubItems(id) {
           if (trailsOn) { trails.addTo(map); trails.bringToFront(); } else map.removeLayer(trails);
           gMenuRender();
         } },
-      { ico: 'sun', tone: 'amber', t: 'Ekran: ' + gDispNames[gDispMode], s: 'Normalno / Sunce / Noć', fn: () => {
+      { ico: 'compass', tone: 'sky', t: 'Kompas i orijentacija', s: (mapRot ? 'Po smjeru' : 'Po sjeveru') + (hdgOff ? ' · ' + fmtSign(hdgOff) : ''), sub: 'cal' },
+      { ico: 'palette', tone: 'amber', t: 'Tema: ' + curTheme.name, s: 'Alpski Škriljac · Alpski Dan · Bor & Bakar', sub: 'theme' },
+      { ico: 'hand', tone: 'green', t: 'Upravljanje: ' + (gTouchMode ? 'Slobodan dodir' : 'Rukavice (tipke)'), s: 'Cijeli ekran / tipke za rukavice', fn: () => { gSetTouchMode(!gTouchMode); } },
+      { ico: 'sun', tone: 'amber', t: 'Ekran karte: ' + gDispNames[gDispMode], s: 'Standard / Sunce (kontrast) / Noć', fn: () => {
           gDispMode = (gDispMode + 1) % 3;
           document.body.classList.toggle('g-sun', gDispMode === 1);
           document.body.classList.toggle('g-night', gDispMode === 2);
@@ -2083,7 +2106,7 @@ function gMenuClose(keepReturn = false) {
 }
 function gMenuActivate() {
   const it = gCurMenu().items[gIdx]; if (!it) return;
-  if (it.sub) { gStack.push({ id: it.sub, title: it.t, prevIdx: gIdx }); gIdx = 0; gMenuRender(); }
+  if (it.sub) { gStack.push({ id: it.sub, title: it.sub === 'theme' ? 'TEMA IZGLEDA' : it.t, prevIdx: gIdx }); gIdx = 0; gMenuRender(); }
   else if (it.fn) it.fn();
 }
 function gPanDir(sx, sy, fast = false) {

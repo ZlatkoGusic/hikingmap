@@ -651,19 +651,18 @@ async function tracksOpen() {
   const all = (await idb('tracks', 'readonly', o => o.getAll()).catch(() => [])).filter(t => t && t.id); all.forEach(t => trackCache[t.id] = t);
   sheet('<b>SPREMLJENE RUTE (' + all.length + ')</b>' + (all.length ? all.sort((a, b) => b.date - a.date).map(t =>
     '<div class="trkRow"><div class="trkTop"><b>' + esc(t.name) + '</b><small>' + fmtD(stats(t.pts).d) + ' · ' + new Date(t.date).toLocaleDateString() + '</small></div>' +
-    '<div class="trkAct"><button onclick="trkFollow(\'' + t.id + '\')">▶ Prati</button><button class="gray" onclick="trkShow(\'' + t.id + '\')">Mapa</button><button class="gray" onclick="trkRenameOpen(\'' + t.id + '\')">Naziv</button><button class="gray" onclick="exportGpx(\'' + t.id + '\')">GPX</button></div>' +
-    '<div class="trkAct2"><button class="red" onclick="trkDelAsk(\'' + t.id + '\',true)">✕ Obriši rutu</button><button class="gray" onclick="sheet()">Zatvori</button></div></div>'
-  ).join('') : '<p style="color:#96a09b">Nema spremljenih ruta. Snimi rutu ili uvezi GPX.</p>')); }
+    '<div class="trkAct"><button onclick="trkFollow(\'' + t.id + '\')">▶ Prati</button><button class="gray" onclick="trkShow(\'' + t.id + '\')">Mapa</button><button class="gray" onclick="trkRenameOpen(\'' + t.id + '\')">Naziv</button><button class="gray" onclick="exportGpx(\'' + t.id + '\')">GPX</button><button class="red" onclick="trkDelAsk(\'' + t.id + '\',true)" aria-label="Obriši rutu ' + esc(t.name) + '">Obriši</button></div></div>'
+  ).join('') : '<p class="sheetEmpty">Nema spremljenih ruta. Snimi rutu ili uvezi GPX.</p>')); }
 const trkShow = id => { if (typeof gReturnMenu !== 'undefined') gReturnMenu = null; sheet(); showTrack(trackCache[id]); };
 const trkFollow = id => { if (typeof gReturnMenu !== 'undefined') gReturnMenu = null; sheet(); const t = trackCache[id]; if (t) navFollow(t); };
 let renTrkId = null, gRenKbdOn = false, gRenKr = 0, gRenKc = 0;
 function trkRenameOpen(id) {
   const t = trackCache[id] || (curTrack && curTrack.id === id ? curTrack : null); if (!t) return;
   renTrkId = id; gRenKbdOn = !gTouchMode; gRenKr = 0; gRenKc = 0;
-  sheet('<b>Preimenuj rutu</b><div class="row"><input id="renN" ' + (gTouchMode ? '' : 'readonly inputmode="none"') + ' placeholder="Novi naziv rute" value="' + esc(t.name) + '" style="flex:1;min-width:0;font:700 12.5px ui-monospace,Menlo,monospace"></div>' +
+  sheet('<b>Preimenuj rutu</b><div class="row"><input id="renN" ' + (gTouchMode ? '' : 'readonly inputmode="none"') + ' placeholder="Novi naziv rute" value="' + esc(t.name) + '" style="flex:1;min-width:0;font:700 13.5px system-ui,sans-serif"></div>' +
     '<div id="gRenKbd" aria-label="Tastatura za naziv rute"></div>' +
-    '<div class="row"><button class="gray" onclick="gRenKbdToggle(true)">Tastatura</button><button onclick="trkRenameSave()">Spremi naziv</button><button class="gray" onclick="tracksOpen()">Odustani</button></div>' +
-    '<div style="font:500 10px ui-monospace,Menlo,monospace;color:#87918b;margin-top:4px">▲▼◄► Slovo · OK Unesi · NAZAD Dugmad</div>');
+    '<div class="row actRow"><button onclick="trkRenameSave()">Spremi</button><button class="gray" onclick="gRenKbdToggle(true)">Tastatura</button><button class="gray" onclick="tracksOpen()">Odustani</button></div>' +
+    '<div class="sheetHint">▲▼◄► Slovo · OK Unesi · NAZAD Dugmad</div>');
   setTimeout(() => { if (typeof gRenKbdRender === 'function') gRenKbdRender(); }, 25);
 }
 async function trkRenameSave() {
@@ -680,7 +679,7 @@ async function trkRenameSave() {
 async function backupOpen() {
   const trks = (await idb('tracks', 'readonly', o => o.getAll()).catch(() => [])).filter(t => t && t.id);
   sheet('<b>Backup i vraćanje podataka</b><div class="kv">Markeri: <b>' + MK.length + '</b> · Rute: <b>' + trks.length + '</b><small>Izvezi sve u jedan .json fajl kako nikad ne bi izgubio ture ako promijeniš telefon ili obrišeš cache.</small></div>' +
-    '<div class="row"><button onclick="backupExport()">⬇ Izvezi backup (.json)</button><button class="gray" onclick="$(\'bkIn\').click()">⬆ Uvezi backup</button></div><div id="bkMsg"></div>');
+    '<div class="row actRow"><button onclick="backupExport()">Izvezi (.json)</button><button class="gray" onclick="$(\'bkIn\').click()">Uvezi backup</button></div><div id="bkMsg"></div>');
 }
 async function backupExport() {
   const trks = (await idb('tracks', 'readonly', o => o.getAll()).catch(() => [])).filter(t => t && t.id);

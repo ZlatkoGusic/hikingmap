@@ -49,7 +49,12 @@ const G_ICO_PATHS = {
   refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>',
   circleDot: '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2.5"/>',
   footprints: '<path d="M4 16v-2.4C4 11 5.6 9 7.5 9s3.5 2 3.5 4.6V16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/><path d="M13 10V7.6C13 5 14.6 3 16.5 3S20 5 20 7.6V10a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2Z"/><path d="M6 21h3M15 15h3"/>',
-  sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>'
+  sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+  routeTo: '<path d="M5 21V4"/><path d="M5 4h11l-2.6 4 2.6 4H5"/><circle cx="5" cy="21" r="1.2" fill="currentColor"/>',
+  routePlan: '<circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="6" r="2.5"/><path d="M7.5 18h4a2.8 2.8 0 0 0 0-5.6h-1a2.8 2.8 0 0 1 0-5.6h6"/><path d="M18 14.5v6M15 17.5h6"/>',
+  elevation: '<path d="m2.5 19.5 5.8-10.5 4.2 6.8 2.8-4.3 5.2 8H2.5Z"/><path d="M18.5 3v6.5M16 5.5 18.5 3 21 5.5"/>',
+  horizon: '<path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.6"/><path d="M3.5 19.5c2.7-1.4 5.5-2.1 8.5-2.1s5.8.7 8.5 2.1"/>',
+  palette: '<circle cx="13.5" cy="6.5" r=".9" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".9" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".9" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".9" fill="currentColor"/><path d="M12 2a10 10 0 0 0 0 20c1.4 0 2.2-.8 2.2-1.8 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a5 5 0 0 0 5-5c0-4.9-4.5-8.8-10-8.8Z"/>'
 };
 function gIco(name, cls = '') {
   const p = G_ICO_PATHS[name] || G_ICO_PATHS.circleDot;
@@ -637,7 +642,7 @@ const sheet = h => {
   if (typeof gWxUnbindWin === 'function') { gWxUnbindWin(); gWxUnbindWin = null; }
   if (typeof gWxSearchTimer !== 'undefined' && gWxSearchTimer) { clearTimeout(gWxSearchTimer); gWxSearchTimer = null; }
   $('sheet').classList.remove('wx-sheet');
-  $('sheet').innerHTML = (h ? '<div class="row" style="justify-content:flex-end"><button class="gray" onclick="gKey(\'back\')">✕ Zatvori</button></div>' + h : '');
+  $('sheet').innerHTML = (h ? '<div class="row sheetTopBar"><span class="sheetGrip" aria-hidden="true"></span><button class="sheetCloseBtn" onclick="gKey(\'back\')" aria-label="Zatvori">' + gIco('x', 'sm') + '</button></div>' + h : '');
   $('sheet').style.display = h ? 'block' : 'none';
   if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
 };
@@ -721,6 +726,16 @@ function gResetTravelPlace() {
   gTpLastPos = null; gTpLastPollMs = 0; gTpPrevKey = ''; gTpRecent = {}; gTpReqSeq++;
   gHideTravelPlace();
 }
+function gPositionPlaceSign() {
+  const el = $('gPlaceSign');
+  if (!el) return;
+  const nav = $('nav');
+  if (nav && nav.style.display !== 'none' && nav.offsetHeight > 0) {
+    el.style.top = Math.round(nav.offsetTop + nav.offsetHeight + 10) + 'px';
+  } else {
+    el.style.top = '';
+  }
+}
 function gShowTravelPlace(place) {
   const el = $('gPlaceSign');
   if (!el || !place || !place.primary) return;
@@ -731,6 +746,7 @@ function gShowTravelPlace(place) {
   subEl.textContent = place.secondary || '';
   subEl.style.display = place.secondary ? '' : 'none';
   el.className = 'k-' + (place.kindCode || 'naselje');
+  gPositionPlaceSign();
   // Restart 10s countdown bar animation cleanly
   void el.offsetWidth;
   el.classList.add('on', 'run');
