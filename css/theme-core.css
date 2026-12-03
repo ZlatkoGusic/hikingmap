@@ -1,0 +1,744 @@
+  /* ==========================================================================
+     2-THEME DESIGN SYSTEM (Alpski Dan [Default] · Noćni režim [Original Black])
+     + FULL-APP DAYLIGHT PARITY (Horizon, Weather, Car/Hike Nav, Offline, Sheets)
+     ========================================================================== */
+
+  /* --- 1. Default Theme: Alpski Dan (Alpine Daylight) --- */
+  body,
+  body[data-theme="day"] {
+    --ui-shell: #dde6ee;
+    --ui-topbar: #f7fafc;
+    --ui-topbar-bdr: #cbd5e1;
+    --ui-topbar-ink: #0f172a;
+    --ui-topbar-sub: #475569;
+    --ui-surface: rgba(250, 252, 255, .97);
+    --ui-surface-solid: #ffffff;
+    --ui-surface-2: #f1f5f9;
+    --ui-surface-3: #e2e8f0;
+    --ui-input: #ffffff;
+    --ui-border: #cbd5e1;
+    --ui-border-soft: rgba(15, 23, 42, .11);
+    --ui-text: #0f172a;
+    --ui-text-sub: #475569;
+    --ui-text-dim: #64748b;
+    --ui-pri: #15803d;
+    --ui-pri-top: #16a34a;
+    --ui-pri-bdr: #15803d;
+    --ui-pri-ink: #ffffff;
+    --ui-pri-soft: rgba(22, 163, 74, .12);
+    --ui-pri-text: #15803d;
+    --ui-accent: #d97706;
+    --ui-btn-sec: #ffffff;
+    --ui-btn-sec-bdr: #cbd5e1;
+    --ui-btn-sec-ink: #0f172a;
+    --ui-btn-red: #dc2626;
+    --ui-btn-red-top: #ef4444;
+    --ui-btn-red-bdr: #dc2626;
+    --ui-btn-red-ink: #ffffff;
+    --ui-fab-bg: #ffffff;
+    --ui-fab-bdr: #cbd5e1;
+    --ui-fab-ink: #0f172a;
+    --ui-shadow: 0 10px 30px rgba(15, 23, 42, .16);
+    --ui-row-bg: #ffffff;
+    --ui-row-hover: #f8fafc;
+    --ui-row-focus-bg: #f1f5f9;
+    --ui-row-focus-bdr: rgba(15, 23, 42, .22);
+    --ui-menu-rail: #111111;
+    --ui-row-sel: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+    --ui-row-sel-bdr: #15803d;
+    --ui-row-sel-ink: #ffffff;
+    --ui-row-sel-sub: rgba(255, 255, 255, .92);
+    --ui-grip: rgba(100, 116, 139, .36);
+    --ui-sign-bg: rgba(255, 255, 255, .97);
+    --ui-sign-ink: #0f172a;
+    --ui-sign-sub: #475569;
+    --ui-nav-bg: rgba(255, 255, 255, .97);
+    --ui-nav-ink: #0f172a;
+    --ui-nav-sub: #334155;
+    --ui-nav-lbl: #64748b;
+    --ui-nav-eta: #15803d;
+  }
+
+  /* --- 2. Night Theme: Noćni režim (Original Classic Black) --- */
+  body[data-theme="night"] {
+    --ui-shell: #0b0d0e;
+    --ui-topbar: #101315;
+    --ui-topbar-bdr: #23282b;
+    --ui-topbar-ink: #eef2ef;
+    --ui-topbar-sub: #9aa59f;
+    --ui-surface: rgba(16, 19, 21, .96);
+    --ui-surface-solid: #121517;
+    --ui-surface-2: #1a1f22;
+    --ui-surface-3: #23292d;
+    --ui-input: #0d1012;
+    --ui-border: #2e3539;
+    --ui-border-soft: rgba(220, 230, 225, .13);
+    --ui-text: #f2f5f3;
+    --ui-text-sub: #a0aba5;
+    --ui-text-dim: #7b8680;
+    --ui-pri: #1f6d42;
+    --ui-pri-top: #268250;
+    --ui-pri-bdr: #4ade80;
+    --ui-pri-ink: #ffffff;
+    --ui-pri-soft: rgba(34, 197, 94, .16);
+    --ui-pri-text: #86efac;
+    --ui-accent: #f59e0b;
+    --ui-btn-sec: #1d2226;
+    --ui-btn-sec-bdr: #343c41;
+    --ui-btn-sec-ink: #e8eeea;
+    --ui-btn-red: #b91c1c;
+    --ui-btn-red-top: #dc2626;
+    --ui-btn-red-bdr: #f87171;
+    --ui-btn-red-ink: #ffffff;
+    --ui-fab-bg: rgba(16, 19, 21, .94);
+    --ui-fab-bdr: #31383c;
+    --ui-fab-ink: #f0f4f1;
+    --ui-shadow: 0 12px 34px rgba(0, 0, 0, .58);
+    --ui-row-bg: linear-gradient(180deg, #1b2023 0%, #15191c 100%);
+    --ui-row-hover: #22282c;
+    --ui-row-focus-bg: #20262b;
+    --ui-row-focus-bdr: rgba(255, 255, 255, .28);
+    --ui-menu-rail: #ffffff;
+    --ui-row-sel: linear-gradient(180deg, #1d442e 0%, #153423 100%);
+    --ui-row-sel-bdr: #4ade80;
+    --ui-row-sel-ink: #ffffff;
+    --ui-row-sel-sub: #c9f9da;
+    --ui-grip: rgba(160, 171, 165, .34);
+    --ui-sign-bg: rgba(15, 18, 20, .96);
+    --ui-sign-ink: #ffffff;
+    --ui-sign-sub: #b3beb8;
+    --ui-nav-bg: rgba(15, 18, 20, .96);
+    --ui-nav-ink: #ffffff;
+    --ui-nav-sub: #bcc7c1;
+    --ui-nav-lbl: #8b9690;
+    --ui-nav-eta: #86efac;
+  }
+
+  /* --- Shell, Topbar & Floating Map Controls bound to Theme Tokens --- */
+  html, body { background: var(--ui-shell) !important; color: var(--ui-text); }
+  body.g-touch { background: var(--ui-topbar) !important; }
+  #gTop {
+    display: grid !important;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 8px;
+    background: var(--ui-topbar) !important;
+    border-bottom: 1px solid var(--ui-topbar-bdr) !important;
+    color: var(--ui-topbar-ink) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    opacity: 1 !important;
+    transform: translateZ(0);
+    -webkit-font-smoothing: antialiased;
+  }
+  #gTop .altL {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    color: var(--ui-topbar-ink) !important;
+    font-size: 13.5px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  #gTop .mid {
+    justify-self: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ui-topbar-ink) !important;
+    font-size: 14px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  #gTop .clkL, #gTop .gpsR {
+    justify-self: end;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ui-topbar-ink) !important;
+    white-space: nowrap;
+  }
+  #gTop .sig i { background: var(--ui-border); }
+  #gTop .sig i.on { background: var(--ui-pri-bdr); }
+  body:not([data-theme="night"]) #gTop .sig i.on { background: #16a34a; }
+  body:not([data-theme="night"]) #gScreen { border-color: #cbd5e1; }
+
+  .tFab {
+    background: var(--ui-fab-bg) !important;
+    color: var(--ui-fab-ink) !important;
+    border: 1.5px solid var(--ui-fab-bdr) !important;
+    box-shadow: var(--ui-shadow) !important;
+    transition: transform .12s cubic-bezier(.16, 1, .3, 1), background .14s, border-color .14s, color .14s;
+  }
+  .tFab:active { transform: scale(.94); }
+  .tFab.active,
+  .tFab.pri,
+  .tFab.okBtn[data-kind="plus"],
+  .tFab.okBtn[data-kind="check"],
+  #tLocBtn[data-state="north"],
+  #tLocBtn[data-state="rot"],
+  #tZoomStack button.active {
+    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
+    border-color: #15803d !important;
+    color: #ffffff !important;
+  }
+  .tFab.backBtn[data-state="back"] {
+    background: linear-gradient(180deg, var(--ui-btn-red-top) 0%, var(--ui-btn-red) 100%) !important;
+    border-color: var(--ui-btn-red-bdr) !important;
+    color: var(--ui-btn-red-ink) !important;
+  }
+  #tZoomStack button {
+    background: var(--ui-fab-bg) !important;
+    color: var(--ui-fab-ink) !important;
+    border: 1.5px solid var(--ui-fab-bdr) !important;
+    box-shadow: var(--ui-shadow) !important;
+  }
+  #tZoomStack .tSideSep { background: var(--ui-border) !important; }
+  #gStatus {
+    background: var(--ui-surface) !important;
+    color: var(--ui-text) !important;
+    border: 1px solid var(--ui-border) !important;
+    box-shadow: var(--ui-shadow) !important;
+  }
+  #gStatus .tag { color: var(--ui-pri-text) !important; }
+  #gStatus.rec .tag { color: #dc2626 !important; }
+  body[data-theme="night"] #gStatus.rec .tag { color: #ef4444 !important; }
+  #gStatus .stOled {
+    background: var(--ui-btn-sec) !important;
+    color: var(--ui-btn-sec-ink) !important;
+    border-color: var(--ui-btn-sec-bdr) !important;
+  }
+  #gScaleBar {
+    background: var(--ui-surface) !important;
+    color: var(--ui-text) !important;
+    border: 1px solid var(--ui-border) !important;
+  }
+  #gScaleBar .scLine { border-color: var(--ui-text) !important; }
+  #gScreen #calPill {
+    background: var(--ui-surface) !important;
+    color: var(--ui-text) !important;
+    border: 1px solid var(--ui-border) !important;
+    box-shadow: var(--ui-shadow);
+  }
+
+  /* --- Main Menu & Ruler Menu (#gMenu) --- */
+  #gMenu {
+    background: var(--ui-surface) !important;
+    color: var(--ui-text) !important;
+    border: 1px solid var(--ui-border) !important;
+    box-shadow: var(--ui-shadow) !important;
+    border-left: 1px solid var(--ui-border) !important;
+    overflow: hidden;
+  }
+  body.g-touch #gMenu { border-radius: 20px !important; }
+  #gMenuHd {
+    flex: none !important;
+    background: transparent !important;
+    border-bottom: 1px solid var(--ui-border-soft) !important;
+    color: var(--ui-text) !important;
+  }
+  #gMenuList {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    justify-content: flex-start !important;
+    overflow-y: auto !important;
+  }
+  .gMenuCloseBtn {
+    background: var(--ui-btn-sec) !important;
+    color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important;
+    border-radius: 10px !important;
+  }
+  .gItem {
+    position: relative;
+    flex: 0 0 auto;
+    background: var(--ui-row-bg) !important;
+    border: 1px solid var(--ui-border-soft) !important;
+    color: var(--ui-text) !important;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+  .gItem::before,
+  .gItem::after {
+    content: '';
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    width: 3.5px;
+    border-radius: 99px;
+    background: var(--ui-menu-rail);
+    opacity: 0;
+    transform: scaleY(.45);
+    transition: opacity .1s ease, transform .1s ease;
+    pointer-events: none;
+  }
+  .gItem::before { left: 2px; }
+  .gItem::after { right: 2px; }
+  .gItem:hover { background: var(--ui-row-hover) !important; border-color: var(--ui-border) !important; }
+  .gItem small { color: var(--ui-text-sub) !important; }
+  /* Clean dual vertical side-line highlight (black in Day, white in Night) — no green button fill */
+  body:not(.g-touch) .gItem.sel,
+  body.g-touch .gItem.slide-hot,
+  body.g-touch #gMenuList:not(.is-sliding) .gItem:active {
+    background: var(--ui-row-focus-bg) !important;
+    border-color: var(--ui-row-focus-bdr) !important;
+    color: var(--ui-text) !important;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+  body:not(.g-touch) .gItem.sel::before,
+  body:not(.g-touch) .gItem.sel::after,
+  body.g-touch .gItem.slide-hot::before,
+  body.g-touch .gItem.slide-hot::after,
+  body.g-touch #gMenuList:not(.is-sliding) .gItem:active::before,
+  body.g-touch #gMenuList:not(.is-sliding) .gItem:active::after {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  body:not(.g-touch) .gItem.sel span,
+  body:not(.g-touch) .gItem.sel .mIco,
+  body.g-touch .gItem.slide-hot span,
+  body.g-touch .gItem.slide-hot .mIco,
+  body.g-touch #gMenuList:not(.is-sliding) .gItem:active span,
+  body.g-touch #gMenuList:not(.is-sliding) .gItem:active .mIco {
+    color: var(--ui-text) !important;
+  }
+  body:not(.g-touch) .gItem.sel small,
+  body.g-touch .gItem.slide-hot small,
+  body.g-touch #gMenuList:not(.is-sliding) .gItem:active small {
+    color: var(--ui-text-sub) !important;
+  }
+  body:not(.g-touch) .gItem.sel .mArr,
+  body.g-touch .gItem.slide-hot .mArr,
+  body.g-touch #gMenuList:not(.is-sliding) .gItem:active .mArr {
+    color: var(--ui-text) !important;
+  }
+  /* Never show passive pre-selected highlight or ghost :active while sliding in Touch Mode */
+  body.g-touch .gItem.sel:not(.slide-hot),
+  body.g-touch #gMenuList.is-sliding .gItem:active:not(.slide-hot) {
+    background: var(--ui-row-bg) !important;
+    border-color: var(--ui-border-soft) !important;
+    color: var(--ui-text) !important;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+  body.g-touch .gItem.sel:not(.slide-hot)::before,
+  body.g-touch .gItem.sel:not(.slide-hot)::after,
+  body.g-touch #gMenuList.is-sliding .gItem:active:not(.slide-hot)::before,
+  body.g-touch #gMenuList.is-sliding .gItem:active:not(.slide-hot)::after {
+    opacity: 0 !important;
+    transform: scaleY(.45) !important;
+  }
+  body.g-touch .gItem.sel:not(.slide-hot) span,
+  body.g-touch #gMenuList.is-sliding .gItem:active:not(.slide-hot) span { color: var(--ui-text) !important; }
+  body.g-touch .gItem.sel:not(.slide-hot) small,
+  body.g-touch #gMenuList.is-sliding .gItem:active:not(.slide-hot) small { color: var(--ui-text-sub) !important; }
+  body.g-touch .gItem.sel:not(.slide-hot) .mIco,
+  body.g-touch #gMenuList.is-sliding .gItem:active:not(.slide-hot) .mIco { color: var(--ui-text) !important; }
+  body.g-touch .gItem.sel:not(.slide-hot) .mArr,
+  body.g-touch #gMenuList.is-sliding .gItem:active:not(.slide-hot) .mArr { color: var(--ui-text-dim) !important; }
+  .gItem.mkAct {
+    border-left: 1px solid var(--ui-border-soft) !important;
+    border-color: var(--ui-border-soft) !important;
+    background: var(--ui-row-bg) !important;
+  }
+  .gItem.sosAct {
+    border-left: 1px solid #fca5a5 !important;
+    border-color: #fca5a5 !important;
+    background: #fef2f2 !important;
+  }
+  .gItem.sosAct span,
+  .gItem.sosAct.sel span,
+  .gItem.sosAct.slide-hot span { color: #b91c1c !important; }
+  body[data-theme="night"] .gItem.sosAct {
+    border-left: 1px solid rgba(239, 68, 68, .55) !important;
+    border-color: rgba(239, 68, 68, .5) !important;
+    background: rgba(220, 38, 38, .14) !important;
+  }
+  body[data-theme="night"] .gItem.sosAct span,
+  body[data-theme="night"] .gItem.sosAct.sel span,
+  body[data-theme="night"] .gItem.sosAct.slide-hot span { color: #fca5a5 !important; }
+  .mArr { color: var(--ui-text-dim); }
+  #gMenuFt {
+    flex: none !important;
+    color: var(--ui-text-dim) !important;
+    border-top: 1px solid var(--ui-border-soft) !important;
+  }
+
+  /* --- Modern Windows (#sheet, #sb, #ip, #calBar) & Balanced Button Ergonomics --- */
+  #gScreen #sheet {
+    background: var(--ui-surface) !important;
+    color: var(--ui-text) !important;
+    border: 1px solid var(--ui-border) !important;
+    box-shadow: var(--ui-shadow) !important;
+    border-radius: 20px !important;
+    padding: 12px 16px 18px !important;
+    font: 500 14.5px/1.48 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
+  }
+  body.g-touch #gScreen #sheet {
+    border-radius: 22px !important;
+    padding: 10px 18px 18px !important;
+  }
+  #gScreen #sheet > b:first-of-type {
+    display: block;
+    font: 800 17.5px/1.25 system-ui, -apple-system, sans-serif;
+    color: var(--ui-text);
+    margin: 0 0 8px;
+    letter-spacing: -.01em;
+  }
+  #gScreen #sheet b { color: var(--ui-text); }
+  #gScreen #sheet small { color: var(--ui-text-sub) !important; font-size: 13px; }
+  #gScreen #sheet .okc { color: var(--ui-pri-text); font-weight: 700; }
+  #gScreen #sheet .warn { color: #dc2626; font-weight: 700; }
+  body[data-theme="night"] #gScreen #sheet .warn { color: #f87171; }
+  body:not([data-theme="night"]) .pwWarnBox {
+    background: #fef2f2; border-color: #fca5a5; border-left-color: #dc2626; color: #991b1b;
+  }
+  body:not([data-theme="night"]) .pwWarnBox small { color: #7f1d1d !important; }
+  .sheetEmpty { color: var(--ui-text-sub); margin: 10px 0 4px; font-size: 14px; }
+  .sheetHint { font: 500 11.5px/1.3 system-ui, sans-serif; color: var(--ui-text-dim); margin-top: 8px; }
+  body.g-touch .sheetHint { display: none; }
+
+  .sheetTopBar {
+    display: flex; align-items: center; justify-content: center;
+    position: relative; margin: 0 0 8px !important; min-height: 14px;
+  }
+  .sheetGrip {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 38px; height: 4px; border-radius: 99px; background: var(--ui-grip);
+    pointer-events: none;
+  }
+  #gScreen #sheet .sheetCloseBtn {
+    width: 34px !important; height: 34px !important; min-height: 34px !important;
+    padding: 0 !important; border-radius: 10px !important; flex: none !important;
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+
+  /* Unified 3-Tier Modern Buttons (NO full-width stretched bricks!) */
+  #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn),
+  #gScreen #ip button:not(.x):not(.rtUndo) {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    width: auto; flex: 0 1 auto;
+    min-height: 42px; padding: 0 16px !important;
+    border-radius: 12px !important;
+    font: 700 13.5px/1.15 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
+    transition: transform .12s cubic-bezier(.16, 1, .3, 1), filter .12s;
+  }
+  #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.gray):not(.red),
+  #gScreen #ip button:not(.x):not(.rtUndo):not(.gray):not(.red):not(.rtAlt):not(.rtVia) {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    color: #ffffff !important;
+    border: 1px solid var(--ui-pri-bdr) !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .14);
+  }
+  #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.gray) *,
+  #gScreen #ip button:not(.x):not(.rtUndo):not(.gray):not(.rtAlt):not(.rtVia) * {
+    color: #ffffff !important;
+  }
+  #gScreen #sheet button:active,
+  #gScreen #ip button:active { transform: scale(.97); filter: brightness(.95); }
+
+  #gScreen #sheet button.gray,
+  #gScreen #ip button.gray {
+    background: var(--ui-btn-sec) !important;
+    color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important;
+    box-shadow: none !important;
+  }
+  #gScreen #sheet button.red,
+  #gScreen #ip button.red {
+    background: linear-gradient(180deg, var(--ui-btn-red-top) 0%, var(--ui-btn-red) 100%) !important;
+    color: #ffffff !important;
+    border: 1px solid var(--ui-btn-red-bdr) !important;
+  }
+
+  #gScreen #sheet .actRow {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin: 12px 0 4px !important;
+  }
+  #gScreen #sheet .mkFormAct {
+    background: var(--ui-surface-solid) !important;
+    border-top: 1px solid var(--ui-border-soft) !important;
+    padding: 10px 0 2px !important; margin-top: 10px !important;
+    gap: 8px !important; justify-content: flex-end;
+  }
+  #gScreen #sheet .mkFormAct button { flex: 0 1 auto !important; min-width: 112px; }
+  #gScreen #sheet input, #gScreen #sheet select {
+    background: var(--ui-input) !important;
+    color: var(--ui-text) !important;
+    border: 1.5px solid var(--ui-border) !important;
+    border-radius: 12px !important; padding: 10px 12px !important;
+  }
+  #gScreen #sheet .item {
+    border-color: var(--ui-border-soft) !important; padding: 10px 0 !important;
+  }
+  #gScreen #sheet .icb {
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important; border-radius: 12px !important;
+    padding: 7px 4px !important;
+  }
+  #gScreen #sheet .icb.sel {
+    outline: 0 !important;
+    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
+    color: #ffffff !important;
+    border-color: #15803d !important;
+  }
+  #gScreen #sheet .icb.sel * { color: #ffffff !important; }
+  #gScreen #sheet .optBtn {
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important; border-radius: 12px !important;
+  }
+  #gScreen #sheet .optBtn b { color: var(--ui-text) !important; }
+  #gScreen #sheet .optBtn.sel,
+  #gScreen #sheet .optBtn.active {
+    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
+    border-color: #15803d !important;
+    color: #ffffff !important;
+  }
+  #gScreen #sheet .optBtn.sel *,
+  #gScreen #sheet .optBtn.active * { color: #ffffff !important; }
+
+  /* Marker List & Saved Routes */
+  .mkRow, .trkRow {
+    padding: 12px 0 !important; gap: 6px !important;
+    border-bottom: 1px solid var(--ui-border-soft) !important;
+  }
+  .mkRow .mkName, .trkRow .trkTop b {
+    font: 700 15.5px/1.25 system-ui, sans-serif !important;
+    color: var(--ui-text) !important;
+  }
+  .mkRow .mkMeta, .trkRow .trkTop small {
+    font: 500 12.5px/1.25 system-ui, sans-serif !important;
+    color: var(--ui-text-sub) !important;
+  }
+  .mkRow .mkAct,
+  .trkRow .trkAct {
+    display: flex !important; flex-wrap: wrap !important; gap: 6px !important;
+    margin-top: 4px;
+  }
+  #gScreen #sheet .mkRow .mkAct button,
+  #gScreen #sheet .trkRow .trkAct button {
+    flex: 0 1 auto !important; min-height: 36px !important;
+    padding: 0 12px !important; border-radius: 10px !important;
+    font: 700 12.5px/1 system-ui, sans-serif !important;
+  }
+
+  /* Search Panel (#sb) */
+  #gScreen #sb {
+    background: var(--ui-surface) !important;
+    color: var(--ui-text) !important;
+    border: 1px solid var(--ui-border) !important;
+    box-shadow: var(--ui-shadow) !important;
+    border-radius: 20px !important;
+  }
+  body.g-touch #gScreen #sb input,
+  #gScreen #sb input {
+    background: var(--ui-input) !important; color: var(--ui-text) !important;
+    border: 1.5px solid var(--ui-border) !important; border-radius: 12px !important;
+  }
+  body.g-touch #gScreen #sb button.x,
+  body.g-touch #gScreen #ip button.x,
+  #gScreen #sb button.x,
+  #gScreen #ip button.x {
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important; border-radius: 10px !important;
+  }
+  #gScreen #sb #qClr {
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important;
+  }
+  body.g-touch #gQuickCats button,
+  #gQuickCats button {
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important;
+    border-left: 1px solid var(--ui-btn-sec-bdr) !important;
+    border-radius: 11px !important; min-height: 40px;
+  }
+  body.g-touch #gQuickCats button .uiIco,
+  #gQuickCats button .uiIco { color: currentColor !important; }
+  body.g-touch #gQuickCats button.catOn,
+  #gQuickCats button.catOn {
+    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
+    border-color: #15803d !important;
+    border-left-color: #15803d !important;
+    color: #ffffff !important;
+  }
+  body.g-touch #gQuickCats button.catOn *,
+  #gQuickCats button.catOn * { color: #ffffff !important; }
+  #gScreen #sr { border-top: 1px solid var(--ui-border-soft) !important; }
+  #gScreen #sr > div, #gScreen #sr .item {
+    border-bottom: 1px solid var(--ui-border-soft) !important; color: var(--ui-text);
+  }
+  #gScreen #sr small { color: var(--ui-text-sub); }
+  body:not([data-theme="night"]) #gKbd i {
+    background: #eef3f8; color: #0f172a; border-color: #cbd5e1;
+  }
+  body:not([data-theme="night"]) #gKbd i.act { background: #e2e8f0; color: #334155; }
+  body:not([data-theme="night"]) #gKbd i.kSel { background: #15803d !important; color: #ffffff !important; border-color: #15803d !important; }
+
+  /* Info Popups (#ip) & Route Preview Dock (#ip.route-dock) */
+  #gScreen #ip {
+    background: var(--ui-surface) !important;
+    color: var(--ui-text) !important;
+    border: 1px solid var(--ui-border) !important;
+    border-left: 1px solid var(--ui-border) !important;
+    box-shadow: var(--ui-shadow) !important;
+    border-radius: 18px !important;
+    padding: 14px 16px !important;
+    font: 500 15px/1.48 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
+  }
+  #gScreen #ip::before {
+    border-bottom: 1px solid var(--ui-border-soft) !important;
+    color: var(--ui-text-dim) !important;
+    font: 700 10.5px/1 system-ui, sans-serif !important;
+    letter-spacing: .08em;
+  }
+  #gScreen #ip .big {
+    font: 800 20px/1.2 system-ui, sans-serif !important;
+    color: var(--ui-pri-text) !important;
+  }
+  .mkCardAct {
+    display: flex !important; flex-wrap: wrap !important; gap: 7px !important; margin-top: 10px !important;
+  }
+  #gScreen #ip .mkCardAct button {
+    width: auto !important; flex: 0 1 auto !important;
+    min-height: 38px !important; padding: 0 13px !important;
+    font: 700 13px/1 system-ui, sans-serif !important;
+  }
+  #gScreen #ip .mkCardAct button.mkRoute {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    border-color: var(--ui-pri-bdr) !important; color: var(--ui-pri-ink) !important;
+  }
+  #gScreen #ip .mkCardAct button.mkDir {
+    background: var(--ui-btn-sec) !important;
+    border-color: var(--ui-btn-sec-bdr) !important; color: var(--ui-btn-sec-ink) !important;
+  }
+
+  /* Route Preview Dock (#ip.route-dock) */
+  body.g-touch #gScreen #ip.route-dock,
+  #gScreen #ip.route-dock {
+    background: var(--ui-surface) !important;
+    border: 1px solid var(--ui-border) !important;
+    border-top: 2px solid var(--ui-pri-bdr) !important;
+    border-radius: 20px !important;
+    padding: 13px 15px !important;
+  }
+  .rtDock { gap: 8px !important; }
+  .rtHd .rtDist {
+    font: 800 21px/1.1 system-ui, -apple-system, sans-serif !important;
+    color: var(--ui-text) !important; font-variant-numeric: tabular-nums;
+  }
+  .rtHd .rtMeta {
+    font: 600 12.5px/1.2 system-ui, sans-serif !important;
+    color: var(--ui-text-sub) !important;
+  }
+  .rtHd .rtUndo {
+    padding: 5px 10px !important; border-radius: 9px !important; min-height: 30px;
+    font: 700 12px/1 system-ui, sans-serif !important;
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important;
+  }
+  .rtStats {
+    font: 600 14.5px/1.25 system-ui, sans-serif !important;
+    color: var(--ui-text-sub) !important; gap: 12px !important;
+    font-variant-numeric: tabular-nums;
+  }
+  .rtStats b { color: var(--ui-text) !important; font-weight: 800; }
+  .rtAlts { gap: 7px !important; }
+  #gScreen #ip .rtAlts button.rtAlt,
+  #gScreen #ip .rtAlts button {
+    padding: 9px 8px !important; min-height: 48px !important; border-radius: 12px !important;
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important;
+    font: 700 13.5px/1.15 system-ui, sans-serif !important;
+    box-shadow: none !important;
+  }
+  #gScreen #ip .rtAlts button.rtAlt span,
+  #gScreen #ip .rtAlts button span { color: var(--ui-btn-sec-ink) !important; }
+  #gScreen #ip .rtAlts button.rtAlt small,
+  #gScreen #ip .rtAlts button small {
+    font: 600 11.5px/1.15 system-ui, sans-serif !important; color: var(--ui-text-sub) !important;
+  }
+  #gScreen #ip .rtAlts button.rtAlt.rtSel,
+  #gScreen #ip .rtAlts button.rtSel {
+    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
+    border: 1.5px solid #15803d !important;
+    color: #ffffff !important;
+    box-shadow: 0 3px 10px rgba(21, 128, 61, .24) !important;
+  }
+  #gScreen #ip .rtAlts button.rtAlt.rtSel span,
+  #gScreen #ip .rtAlts button.rtSel span { color: #ffffff !important; }
+  #gScreen #ip .rtAlts button.rtAlt.rtSel small,
+  #gScreen #ip .rtAlts button.rtSel small { color: rgba(255, 255, 255, .94) !important; }
+  .rtActPrimary { display: flex !important; gap: 8px !important; }
+  #gScreen #ip .rtActPrimary button.rtGo {
+    flex: 1.4 !important; min-height: 46px !important; border-radius: 13px !important;
+    background: linear-gradient(180deg, #1ea355 0%, #15803d 100%) !important;
+    border-color: #4ade80 !important; color: #ffffff !important;
+    font: 800 15px/1 system-ui, sans-serif !important;
+  }
+  #gScreen #ip .rtActPrimary button.rtVia {
+    flex: 1 !important; min-height: 46px !important; border-radius: 13px !important;
+    background: var(--ui-btn-sec) !important; border-color: var(--ui-btn-sec-bdr) !important;
+    color: var(--ui-btn-sec-ink) !important;
+    font: 700 13.5px/1 system-ui, sans-serif !important;
+  }
+  .rtAct { display: flex !important; flex-wrap: wrap !important; gap: 7px !important; }
+  #gScreen #ip .rtAct button {
+    flex: 1 1 auto !important; min-height: 38px !important; padding: 0 12px !important;
+    border-radius: 10px !important; font: 700 13px/1 system-ui, sans-serif !important;
+  }
+  .rtFoot {
+    font: 500 11.5px/1.2 system-ui, sans-serif !important; color: var(--ui-text-dim) !important;
+  }
+
+  /* Calibration Bar (#calBar) */
+  #gScreen #calBar {
+    background: var(--ui-surface) !important; color: var(--ui-text) !important;
+    border: 1px solid var(--ui-border) !important; box-shadow: var(--ui-shadow) !important;
+  }
+  #gScreen #calBadge { color: var(--ui-text) !important; }
+  #gScreen #calHint { color: var(--ui-text-sub) !important; }
+  #gScreen #calDialWrap { background: var(--ui-surface-2) !important; }
+  #gScreen #calTrack i.m15 { background: var(--ui-text) !important; }
+  .gCalTouch button {
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important; border-radius: 10px !important; height: 38px;
+  }
+  .gCalTouch button.ok {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    border-color: var(--ui-pri-bdr) !important; color: var(--ui-pri-ink) !important;
+  }
+  #calSkyOpts {
+    display: none; gap: 6px; margin: 0 0 8px; flex-wrap: wrap;
+  }
+  #calSkyOpts button {
+    flex: 1 1 auto; min-height: 36px; padding: 6px 10px; border-radius: 10px;
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1.5px solid var(--ui-btn-sec-bdr) !important;
+    font: 700 12.5px/1.15 system-ui, -apple-system, sans-serif;
+    cursor: pointer; touch-action: manipulation; white-space: nowrap;
+  }
+  #calSkyOpts button.on {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    border-color: var(--ui-pri-bdr) !important; color: #ffffff !important;
+  }
+  #calSkyAct {
+    display: none; margin: 0 0 9px;
+  }
+  #calAlignSkyBtn {
+    width: 100%; min-height: 46px; padding: 10px 14px; border-radius: 12px;
+    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
+    border: 1.5px solid #15803d !important; color: #ffffff !important;
+    font: 800 15px/1.2 system-ui, -apple-system, sans-serif;
+    cursor: pointer; touch-action: manipulation;
+    box-shadow: 0 4px 12px rgba(21, 128, 61, .26);
+  }
+  #calAlignSkyBtn:active { transform: scale(.98); }
+  #calAlignSkyBtn.done {
+    background: linear-gradient(180deg, #15803d 0%, #166534 100%) !important;
+    border-color: #4ade80 !important;
+  }
+

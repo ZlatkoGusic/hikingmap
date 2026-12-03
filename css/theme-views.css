@@ -1,0 +1,625 @@
+  /* ==========================================================================
+     CRYSTAL-CLEAR NAVIGATION BANNER (#nav) — ALPSKI DAN + NIGHT MODE
+     ========================================================================== */
+  #gScreen #nav {
+    border-radius: 18px !important;
+    background: var(--ui-nav-bg) !important;
+    color: var(--ui-nav-ink) !important;
+    border: 1.5px solid var(--ui-border) !important;
+    border-top: 3px solid var(--ui-pri-bdr) !important;
+    box-shadow: var(--ui-shadow) !important;
+    padding: 10px 12px 11px !important;
+    gap: 8px !important;
+  }
+  body:not([data-theme="night"]) #navA circle { stroke: rgba(15, 23, 42, .22); }
+  body:not([data-theme="night"]) #navA path { fill: #15803d; }
+  #gScreen #nav .navBody { gap: 11px; align-items: center; }
+  #gScreen #nav .navMain { gap: 6px; }
+  #gScreen #nav .navTurn {
+    width: 92px; min-height: 84px; border-radius: 14px; padding: 7px 6px; gap: 4px;
+    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+    border: 1.5px solid #15803d; color: #ffffff;
+    box-shadow: 0 4px 12px rgba(21, 128, 61, .28);
+  }
+  #gScreen #nav .navTurn.turn-approach {
+    background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+    border-color: #f59e0b; color: #ffffff;
+  }
+  #gScreen #nav .navTurn.turn-imminent {
+    background: linear-gradient(180deg, #dc2626 0%, #b91c1c 100%) !important;
+    border-color: #f87171 !important; color: #ffffff !important;
+  }
+  #gScreen #nav .navTurn.turn-finish {
+    background: linear-gradient(180deg, #15803d 0%, #14532d 100%);
+    border-color: #4ade80; color: #ffffff;
+  }
+  #gScreen #nav .navTurn,
+  #gScreen #nav .navTurn *,
+  #gScreen #nav .navTurn .ntIco,
+  #gScreen #nav .navTurn .ntDist { color: #ffffff !important; }
+  #gScreen #nav .navTurn .ntIco { width: 48px; height: 48px; }
+  #gScreen #nav .navTurn .ntIco svg { width: 48px; height: 48px; }
+  #gScreen #nav .navTurn .ntDist {
+    font: 900 20px/1.05 system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums; color: #ffffff !important; letter-spacing: -.02em;
+  }
+  #gScreen #nav .navTop {
+    display: flex; align-items: flex-start; gap: 10px; min-width: 0; width: 100%;
+  }
+  #gScreen #nav .navPri {
+    flex: 1; min-width: 0; display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 12px; flex-wrap: nowrap;
+  }
+  #gScreen #nav .navDistBox { flex: 0 1 auto; min-width: 0; }
+  #gScreen #nav .navEtaBox { flex: 0 1 auto; min-width: 0; max-width: 58%; text-align: right; }
+  #gScreen #nav .big {
+    font: 800 clamp(17px, 5vw, 21px)/1.08 system-ui, -apple-system, sans-serif !important;
+    color: var(--ui-nav-ink) !important; font-variant-numeric: tabular-nums;
+  }
+  #gScreen #nav .navLbl {
+    font: 700 10px/1.15 system-ui, sans-serif; letter-spacing: .06em;
+    color: var(--ui-nav-lbl); margin-top: 3px;
+  }
+  #gScreen #nav .etaVal {
+    font: 800 clamp(16px, 4.6vw, 19px)/1.08 system-ui, -apple-system, sans-serif !important;
+    color: var(--ui-nav-eta) !important; font-variant-numeric: tabular-nums;
+  }
+  #gScreen #nav .etaSub {
+    font: 700 12.5px/1.2 system-ui, sans-serif !important;
+    color: var(--ui-nav-sub) !important; margin-top: 3px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #gScreen #nav .navMid {
+    border-top: 1px solid var(--ui-border-soft); padding-top: 6px; gap: 7px;
+  }
+  #gScreen #nav .navSlope {
+    padding: 3px 7px; border-radius: 7px;
+    font: 800 12.5px/1.1 system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  }
+  body:not([data-theme="night"]) #gScreen #nav .navSlope { background: #ffffff; color: #0f172a; border-color: #cbd5e1; }
+  body:not([data-theme="night"]) #gScreen #nav .navSlope.slope-up { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+  body:not([data-theme="night"]) #gScreen #nav .navSlope.slope-steep-up { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+  body:not([data-theme="night"]) #gScreen #nav .navSlope.slope-down { background: #e0f2fe; color: #075985; border-color: #7dd3fc; }
+  body:not([data-theme="night"]) #gScreen #nav .navSlope.slope-steep-down { background: #f3e8ff; color: #6b21a8; border-color: #d8b4fe; }
+  #gScreen #nav .navElev {
+    font: 600 12.5px/1.2 system-ui, sans-serif !important;
+    color: var(--ui-nav-sub) !important;
+  }
+  #gScreen #nav .navElev .curAlt { color: var(--ui-nav-ink); font-weight: 800; }
+  #gScreen #nav .navPct {
+    font: 700 12.5px/1.1 system-ui, sans-serif; color: var(--ui-nav-sub);
+  }
+  #gScreen #nav .navMute {
+    height: 38px; min-width: 38px; padding: 0 8px; border-radius: 10px;
+    background: var(--ui-btn-sec); border: 1.5px solid var(--ui-btn-sec-bdr);
+    color: var(--ui-btn-sec-ink);
+  }
+  #gScreen #nav .navMute:not(.muted):not(.oledBtn) {
+    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+    border-color: #15803d; color: #ffffff;
+  }
+  #gScreen #nav .navMute svg { width: 21px; height: 21px; color: currentColor; }
+  #gScreen #nav .navFoot {
+    font: 700 15px/1.28 system-ui, -apple-system, sans-serif !important;
+    color: var(--ui-nav-ink) !important;
+    white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+  #gScreen #nav.off-trail .navFoot {
+    background: #dc2626; color: #ffffff !important; border-left: 0;
+    padding: 6px 10px; border-radius: 9px; font-weight: 800 !important;
+  }
+  #gScreen #nav.rerouting .navFoot {
+    background: #0284c7; color: #ffffff !important; border-left: 0;
+    padding: 6px 10px; border-radius: 9px; font-weight: 800 !important;
+  }
+  body:not([data-theme="night"]) #gScreen #nav #navProg { background: #e2e8f0; }
+  body:not([data-theme="night"]) #gScreen #nav #navProg i { background: #16a34a; }
+
+  #gScreen #nav .navCarEta,
+  #gScreen #nav .navDurLbl { display: none; }
+
+  /* Car Navigation Mode — Alpski Dan (Luminous Balanced Daylight Cockpit) */
+  body.nav-car #gScreen #nav {
+    background: rgba(255, 255, 255, .97) !important;
+    border: 1.5px solid #cbd5e1 !important;
+    border-top: 3px solid #16a34a !important;
+    color: #0f172a !important;
+    padding: 11px 12px 10px !important;
+    gap: 8px !important;
+  }
+  body.nav-car #gScreen #nav .navBody {
+    gap: 12px; align-items: stretch;
+  }
+  body.nav-car #gScreen #nav.nav-approach { border-top-color: #d97706 !important; border-color: #fcd34d !important; }
+  body.nav-car #gScreen #nav.nav-imminent { border-top-color: #ea580c !important; border-color: #fdba74 !important; }
+  body.nav-car #gScreen #nav.off-trail { border-top-color: #dc2626 !important; border-color: #fca5a5 !important; background: #fef2f2 !important; }
+  body.nav-car #gScreen #nav.rerouting { border-top-color: #0284c7 !important; border-color: #7dd3fc !important; }
+  body.nav-car #gScreen #nav .navTurn {
+    width: 98px; min-height: 108px; align-self: stretch;
+    justify-content: center; border-radius: 14px; padding: 8px 6px; gap: 6px;
+    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
+    border: 1.5px solid #15803d !important; color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(21, 128, 61, .24);
+  }
+  body.nav-car #gScreen #nav.nav-approach .navTurn {
+    background: linear-gradient(180deg, #d97706 0%, #b45309 100%) !important; border-color: #b45309 !important;
+  }
+  body.nav-car #gScreen #nav.nav-imminent .navTurn {
+    background: linear-gradient(180deg, #dc2626 0%, #b91c1c 100%) !important; border-color: #b91c1c !important;
+    color: #ffffff !important;
+  }
+  body.nav-car #gScreen #nav.off-trail .navTurn {
+    background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%) !important; border-color: #991b1b !important;
+    color: #ffffff !important;
+  }
+  body.nav-car #gScreen #nav.rerouting .navTurn {
+    background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%) !important; border-color: #0369a1 !important;
+    color: #ffffff !important;
+  }
+  body.nav-car #gScreen #nav .navTurn,
+  body.nav-car #gScreen #nav .navTurn *,
+  body.nav-car #gScreen #nav .navTurn .ntDist { color: #ffffff !important; }
+  body.nav-car #gScreen #nav .navTurn .ntIco { width: 48px; height: 48px; }
+  body.nav-car #gScreen #nav .navTurn .ntIco svg { width: 48px; height: 48px; }
+  body.nav-car #gScreen #nav .navTurn .ntDist {
+    font: 900 clamp(19px, 5.2vw, 22px)/1.05 system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+    color: #ffffff !important; white-space: nowrap;
+  }
+  body.nav-car #gScreen #nav .navMain { gap: 7px; justify-content: space-between; }
+  body.nav-car #gScreen #nav .navFoot {
+    order: -1;
+    font: 800 clamp(15.5px, 4.1vw, 17.5px)/1.2 system-ui, -apple-system, sans-serif !important;
+    color: #0f172a !important;
+  }
+  body.nav-car #gScreen #nav.off-trail .navFoot,
+  #gScreen #nav.off-trail .navFoot {
+    background: #dc2626 !important; color: #ffffff !important;
+  }
+  body.nav-car #gScreen #nav.rerouting .navFoot,
+  #gScreen #nav.rerouting .navFoot {
+    background: #0284c7 !important; color: #ffffff !important;
+  }
+  body.nav-car #gScreen #nav.nav-imminent .navFoot,
+  #gScreen #nav.nav-imminent .navFoot {
+    background: #dc2626 !important; color: #ffffff !important;
+    padding: 5px 9px; border-radius: 9px; font-weight: 800 !important;
+  }
+  body.nav-car #gScreen #nav .navLanes.lane-imminent .laneCell.active {
+    background: #dc2626 !important; color: #ffffff !important;
+  }
+  body.nav-car #gScreen #nav .navTop {
+    padding-top: 7px; border-top: 1px solid rgba(15, 23, 42, .10);
+    align-items: flex-start; gap: 8px;
+  }
+  body.nav-car #gScreen #nav .navPri { gap: 10px; }
+  body.nav-car #gScreen #nav .navDistBox { flex: 1 1 0; min-width: 0; text-align: left; }
+  body.nav-car #gScreen #nav .navEtaBox { flex: 1 1 0; min-width: 0; max-width: none; text-align: right; }
+  body.nav-car #gScreen #nav .big {
+    font: 900 clamp(18.5px, 5vw, 21.5px)/1.05 system-ui, -apple-system, sans-serif !important;
+    color: #0f172a !important; font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  body.nav-car #gScreen #nav .navLbl,
+  body.nav-car #gScreen #nav .navDurLbl {
+    display: block; color: #64748b !important;
+    font: 700 10px/1.15 system-ui, sans-serif; letter-spacing: .07em;
+    margin-top: 3px; text-transform: uppercase;
+  }
+  body.nav-car #gScreen #nav .etaVal {
+    font: 900 clamp(18.5px, 5vw, 21.5px)/1.05 system-ui, -apple-system, sans-serif !important;
+    color: #0f172a !important; font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  body.nav-car #gScreen #nav .etaSub { display: none !important; }
+  body.nav-car #gScreen #nav .navMid {
+    border-top: 1px solid rgba(15, 23, 42, .10); padding-top: 7px;
+    align-items: center; justify-content: space-between; gap: 8px;
+  }
+  body.nav-car #gScreen #nav .navCarEta {
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+    flex: 1; min-width: 0; gap: 1px;
+  }
+  body.nav-car #gScreen #nav .navCarEta .ceLbl {
+    font: 800 10px/1.1 system-ui, sans-serif; letter-spacing: .08em;
+    color: #64748b; text-transform: uppercase;
+  }
+  body.nav-car #gScreen #nav .navCarEta .ceRow {
+    display: flex; align-items: baseline; gap: 6px; min-width: 0; max-width: 100%;
+  }
+  body.nav-car #gScreen #nav .navCarEta .ceTime {
+    font: 900 clamp(22px, 6.2vw, 26px)/1.02 system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+    color: #15803d; white-space: nowrap;
+  }
+  body.nav-car #gScreen #nav .navCarEta .ceTime.is-wait {
+    font-size: 14px; font-weight: 700; color: #64748b; letter-spacing: 0;
+  }
+  body.nav-car #gScreen #nav .navCarEta .ceWarn {
+    font: 800 11px/1.1 system-ui, sans-serif; color: #b45309;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  body.nav-car #gScreen #nav .navCarEta .ceWarn:empty { display: none; }
+  body.nav-car #gScreen #nav .navSlope,
+  body.nav-car #gScreen #nav .navElev,
+  body.nav-car #gScreen #nav .navPct { display: none !important; }
+  body.nav-car #gScreen #nav .navMute {
+    min-width: 38px !important; height: 38px !important; border-radius: 11px !important;
+    background: #ffffff !important; border: 1.5px solid #cbd5e1 !important;
+    color: #0f172a !important;
+  }
+  body.nav-car #gScreen #nav .navMute:not(.muted):not(.oledBtn) {
+    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
+    border-color: #15803d !important; color: #ffffff !important;
+  }
+  body.nav-car #gScreen #nav .navLanes {
+    padding: 6px 8px; border-radius: 12px;
+    background: #ffffff; border: 1px solid #cbd5e1;
+  }
+  body.nav-car #gScreen #nav .laneCell {
+    flex: 0 1 48px; min-width: 34px; height: 40px; color: #64748b;
+    border-right-color: #cbd5e1;
+  }
+  body.nav-car #gScreen #nav .laneCell svg { width: 32px; height: 32px; }
+  body.nav-car #gScreen #nav .laneCell.active {
+    color: #ffffff; background: #15803d;
+    box-shadow: none; border-radius: 8px;
+  }
+  body.nav-car #gScreen #nav #navProg { height: 4px; background: #e2e8f0; }
+  body.nav-car #gScreen #nav #navProg i { background: #16a34a; }
+
+  /* Car Navigation Mode — Noćni režim (Zero-Glare Dark Road-Sign Cockpit) */
+  body[data-theme="night"].nav-car #gScreen #nav {
+    background: linear-gradient(180deg, #14532d 0%, #0e3a20 100%) !important;
+    border: 1.5px solid #4ade80 !important;
+    border-top: 2px solid #86efac !important;
+    color: #ffffff !important;
+  }
+  body[data-theme="night"].nav-car #gScreen #nav.nav-approach {
+    background: linear-gradient(180deg, #b45309 0%, #853d07 100%) !important;
+    border-color: #fcd34d !important;
+  }
+  body[data-theme="night"].nav-car #gScreen #nav.nav-imminent {
+    background: linear-gradient(180deg, #c2410c 0%, #9a3412 100%) !important;
+    border-color: #fed7aa !important;
+  }
+  body[data-theme="night"].nav-car #gScreen #nav.off-trail {
+    background: linear-gradient(180deg, #991b1b 0%, #7f1d1d 100%) !important;
+    border-color: #fca5a5 !important;
+  }
+  body[data-theme="night"].nav-car #gScreen #nav.rerouting {
+    background: linear-gradient(180deg, #075985 0%, #0c4a6e 100%) !important;
+    border-color: #7dd3fc !important;
+  }
+  body[data-theme="night"].nav-car #gScreen #nav .navTurn {
+    background: rgba(0, 0, 0, .28) !important;
+    border: 1.5px solid rgba(255, 255, 255, .30) !important;
+    box-shadow: none;
+  }
+  body[data-theme="night"].nav-car #gScreen #nav .navFoot { color: #ffffff !important; text-shadow: 0 1px 2px rgba(0,0,0,.3); }
+  body[data-theme="night"].nav-car #gScreen #nav .navTop,
+  body[data-theme="night"].nav-car #gScreen #nav .navMid { border-top-color: rgba(255, 255, 255, .20); }
+  body[data-theme="night"].nav-car #gScreen #nav .big { color: #ffffff !important; }
+  body[data-theme="night"].nav-car #gScreen #nav .navLbl,
+  body[data-theme="night"].nav-car #gScreen #nav .navDurLbl { color: rgba(255, 255, 255, .80) !important; }
+  body[data-theme="night"].nav-car #gScreen #nav .etaVal { color: #ffffff !important; }
+  body[data-theme="night"].nav-car #gScreen #nav .navCarEta .ceLbl { color: rgba(255, 255, 255, .80); }
+  body[data-theme="night"].nav-car #gScreen #nav .navCarEta .ceTime { color: #bbf7d0; }
+  body[data-theme="night"].nav-car #gScreen #nav.nav-approach .navCarEta .ceTime,
+  body[data-theme="night"].nav-car #gScreen #nav.nav-imminent .navCarEta .ceTime,
+  body[data-theme="night"].nav-car #gScreen #nav.off-trail .navCarEta .ceTime,
+  body[data-theme="night"].nav-car #gScreen #nav.rerouting .navCarEta .ceTime { color: #ffffff; }
+  body[data-theme="night"].nav-car #gScreen #nav .navCarEta .ceTime.is-wait { color: rgba(255, 255, 255, .82); }
+  body[data-theme="night"].nav-car #gScreen #nav .navCarEta .ceWarn { color: #fde68a; }
+  body[data-theme="night"].nav-car #gScreen #nav .navMute {
+    background: rgba(0, 0, 0, .32) !important; border: 1.5px solid rgba(255, 255, 255, .36) !important;
+    color: #ffffff !important;
+  }
+  body[data-theme="night"].nav-car #gScreen #nav .navLanes {
+    background: rgba(6, 12, 16, .52); border-color: rgba(255, 255, 255, .22);
+  }
+  body[data-theme="night"].nav-car #gScreen #nav .laneCell {
+    color: rgba(255, 255, 255, .42); border-right-color: rgba(255, 255, 255, .14);
+  }
+  body[data-theme="night"].nav-car #gScreen #nav .laneCell.active {
+    color: #ffffff; background: rgba(255, 255, 255, .22); box-shadow: inset 0 -3px 0 #86efac;
+  }
+  body[data-theme="night"].nav-car #gScreen #nav #navProg { background: rgba(255, 255, 255, .20); }
+  body[data-theme="night"].nav-car #gScreen #nav #navProg i { background: #ffffff; }
+
+  /* ==========================================================================
+     BOLD 10-SECOND REGION / VILLAGE / CITY ROAD SIGN (#gPlaceSign)
+     ========================================================================== */
+  #gPlaceSign {
+    left: 12px; top: 58px;
+    max-width: min(334px, calc(100% - 24px)); min-width: 210px;
+    background: var(--ui-sign-bg) !important; color: var(--ui-sign-ink) !important;
+    border: 1.5px solid var(--ui-border) !important;
+    border-left: 1.5px solid var(--ui-border) !important;
+    border-top: 3px solid #f59e0b !important;
+    border-radius: 16px !important;
+    padding: 11px 14px 14px !important;
+    box-shadow: var(--ui-shadow) !important;
+  }
+  #gPlaceSign.k-selo { border-top-color: #16a34a !important; }
+  #gPlaceSign.k-grad, #gPlaceSign.k-regija { border-top-color: #0284c7 !important; }
+  body.nav-on #gScreen #gPlaceSign { top: 196px; }
+  body.nav-car #gScreen #gPlaceSign { top: 224px; }
+  body.nav-car:has(#navLanes:not(.hide)) #gScreen #gPlaceSign { top: 280px; }
+  #gPlaceSign .psHd {
+    font: 800 11.5px/1.1 system-ui, -apple-system, sans-serif !important;
+    letter-spacing: .06em; color: #b45309; margin-bottom: 4px;
+  }
+  #gPlaceSign.k-selo .psHd { color: #15803d; }
+  #gPlaceSign.k-grad .psHd, #gPlaceSign.k-regija .psHd { color: #0284c7; }
+  body[data-theme="night"] #gPlaceSign .psHd { color: #fbbf24; }
+  body[data-theme="night"] #gPlaceSign.k-selo .psHd { color: #6ee7b7; }
+  body[data-theme="night"] #gPlaceSign.k-grad .psHd,
+  body[data-theme="night"] #gPlaceSign.k-regija .psHd { color: #7dd3fc; }
+  #gPlaceSign .psX { font-size: 14px; color: var(--ui-text-dim); padding: 2px 4px; }
+  #gPlaceSign .psMain {
+    font: 800 21px/1.18 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
+    color: var(--ui-sign-ink) !important; letter-spacing: -.01em;
+  }
+  #gPlaceSign .psSub {
+    font: 600 13.5px/1.3 system-ui, -apple-system, sans-serif !important;
+    color: var(--ui-sign-sub) !important; margin-top: 3px;
+  }
+  #gPlaceSign .psBar { height: 4px !important; background: var(--ui-border-soft) !important; }
+  #gPlaceSign .psBar i { background: #f59e0b; }
+  #gPlaceSign.k-selo .psBar i { background: #16a34a; }
+  #gPlaceSign.k-grad .psBar i, #gPlaceSign.k-regija .psBar i { background: #0284c7; }
+
+  /* ==========================================================================
+     PANORAMIC HORIZON (#gHoriz + #hzMapZoom) — FULL ALPSKI DAN PARITY
+     ========================================================================== */
+  body:not([data-theme="night"]) #gHoriz {
+    background: #f8fafc; border-bottom-color: #cbd5e1; color: #0f172a;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .16);
+  }
+  body:not([data-theme="night"]) #gHoriz .hzHd {
+    background: #ffffff; border-bottom-color: #e2e8f0;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzTitle b { color: #0f172a; }
+  body:not([data-theme="night"]) #gHoriz .hzTitle span { color: #475569; }
+  body:not([data-theme="night"]) #gHoriz .hzSwitch {
+    background: #ffffff; border-color: #cbd5e1;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzSwBtn { color: #0f172a; background: #ffffff; }
+  body:not([data-theme="night"]) #gHoriz .hzSwBtn.on {
+    background: #15803d; color: #ffffff; box-shadow: none;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzBtn {
+    background: #ffffff; border-color: #cbd5e1; color: #0f172a;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzBtn.comp-on,
+  body:not([data-theme="night"]) #gHoriz .hzListBtn.on {
+    background: #15803d; border-color: #15803d; color: #ffffff;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzBtn.hzClose {
+    background: #ffffff; border-color: #cbd5e1; color: #0f172a;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzLoad {
+    background: rgba(255, 255, 255, .94); border-color: #cbd5e1; color: #0f172a;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzFoot {
+    background: #ffffff; border-top-color: #e2e8f0;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzTgtName { color: #0f172a; }
+  body:not([data-theme="night"]) #gHoriz .hzTgtName small { color: #15803d; }
+  body:not([data-theme="night"]) #gHoriz .hzTgtSub { color: #475569; }
+  body:not([data-theme="night"]) #gHoriz .hzAct {
+    background: #15803d; border-color: #15803d; color: #ffffff;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzAct * { color: #ffffff !important; }
+  body:not([data-theme="night"]) #gHoriz .hzAct.sec {
+    background: #ffffff; border-color: #cbd5e1; color: #0f172a;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzAct.sec * { color: #0f172a !important; }
+  body:not([data-theme="night"]) #gHoriz .hzDrawer {
+    background: rgba(248, 250, 252, .98);
+  }
+  body:not([data-theme="night"]) #gHoriz .hzDrHd {
+    background: #ffffff; border-bottom-color: #e2e8f0;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzDrHd b { color: #0f172a; }
+  body:not([data-theme="night"]) #gHoriz .hzDrTabs {
+    background: #ffffff; border-color: #cbd5e1;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzDrTab { color: #0f172a; background: #ffffff; }
+  body:not([data-theme="night"]) #gHoriz .hzDrTab.on { background: #15803d; color: #ffffff; }
+  body:not([data-theme="night"]) #gHoriz .hzInfoBox {
+    background: #ffffff; border-color: #cbd5e1;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzInfoBox span { color: #64748b; }
+  body:not([data-theme="night"]) #gHoriz .hzInfoBox b { color: #0f172a; }
+  body:not([data-theme="night"]) #gHoriz .hzInfoSub { color: #475569; }
+  body:not([data-theme="night"]) #gHoriz .hzInfoActs button {
+    background: #15803d; border-color: #15803d; color: #ffffff;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzInfoActs button.sec {
+    background: #ffffff; border-color: #cbd5e1; color: #0f172a;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzListRow {
+    background: #ffffff; border-color: #cbd5e1; color: #0f172a;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzListRow.in-view {
+    background: #f0fdf4; border-color: #86efac;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzListRowMain b { color: #0f172a; }
+  body:not([data-theme="night"]) #gHoriz .hzListRowMain small { color: #475569; }
+  body:not([data-theme="night"]) #gHoriz .hzListRowR { color: #15803d; }
+  body:not([data-theme="night"]) #gHoriz .hzListRowR span { color: #64748b; }
+  body:not([data-theme="night"]) #gHoriz .hzBadge {
+    background: #dcfce7; border-color: #86efac; color: #14532d;
+  }
+  body:not([data-theme="night"]) #hzMapZoom button {
+    background: #ffffff; border-color: #cbd5e1; color: #0f172a;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, .16);
+  }
+  body:not([data-theme="night"]) #hzMapZoom button.hzFitBtn { color: #0f172a; }
+  body:not([data-theme="night"]) #hzMapZoom button.hzFitBtn.fit-on {
+    background: #15803d; border-color: #15803d; color: #ffffff;
+  }
+
+  /* ==========================================================================
+     5-DAY WEATHER SHEET (.wx-sheet) — FULL ALPSKI DAN PARITY
+     ========================================================================== */
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet {
+    border-color: #cbd5e1 !important;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet .wxSearchInput {
+    background: #ffffff !important; color: #0f172a !important; border-color: #cbd5e1 !important;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet .wxSearchInput::placeholder { color: #64748b; }
+  body:not([data-theme="night"]) .wxSearchClr { color: #0f172a !important; }
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet .wxSearchMyBtn {
+    background: #ffffff !important; color: #0f172a !important; border-color: #cbd5e1 !important;
+  }
+  body:not([data-theme="night"]) .wxRes {
+    background: #ffffff; border-color: #cbd5e1; box-shadow: 0 10px 26px rgba(15, 23, 42, .15);
+  }
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet .wxResItem {
+    color: #0f172a !important; border-bottom-color: #e2e8f0 !important;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet .wxResItem:hover,
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet .wxResItem:active {
+    background: #f1f5f9 !important;
+  }
+  body:not([data-theme="night"]) .wxResNm { color: #0f172a; }
+  body:not([data-theme="night"]) .wxResSub,
+  body:not([data-theme="night"]) .wxResEmpty { color: #475569; }
+  body:not([data-theme="night"]) .wxResEle {
+    color: #14532d; background: #dcfce7; border-color: #86efac;
+  }
+  body:not([data-theme="night"]) .wxTempVal { color: #0f172a; }
+  body:not([data-theme="night"]) .wxLoc,
+  body:not([data-theme="night"]) .wxSubTitle { color: #475569; }
+  body:not([data-theme="night"]) .wxResetBtn,
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet .wxResetBtn.gFocus {
+    background: #15803d !important; color: #ffffff !important; border-color: #15803d !important;
+  }
+  body:not([data-theme="night"]) .wxWrap {
+    background: #ffffff; border-color: #cbd5e1;
+  }
+  body:not([data-theme="night"]) .wxWrap::-webkit-scrollbar-thumb { background: #94a3b8; }
+  body:not([data-theme="night"]) .wxHorizon { stroke: #cbd5e1; }
+  body:not([data-theme="night"]) .wxNotice {
+    background: #f8fafc; border-color: #cbd5e1; color: #334155;
+  }
+  body:not([data-theme="night"]) .wxNotice.err {
+    background: #fef2f2; border-color: #fca5a5; color: #b91c1c;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet .wxModBtn {
+    background: #ffffff !important; color: #0f172a !important; border-color: #cbd5e1 !important;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet .wxModBtn.active {
+    background: #15803d !important; color: #ffffff !important; border-color: #15803d !important;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet .wxModBtn.wxFocus { outline-color: #15803d !important; }
+  body:not([data-theme="night"]).g-touch #gScreen #sheet.wx-sheet .gFocus { background-color: #e2e8f0 !important; }
+  body:not([data-theme="night"]) .wxGloveHint { color: #64748b; }
+
+  /* ==========================================================================
+     OFFLINE MAPS HUB (#gOffHub) & TOPO FRAME (#gOffFrame) — FULL THEME PARITY
+     ========================================================================== */
+  #gOffHub { background: var(--ui-shell) !important; color: var(--ui-text) !important; }
+  #gOffHub .ohHd { background: var(--ui-topbar) !important; border-bottom-color: var(--ui-border-soft) !important; }
+  #gOffHub .ohTitle { color: var(--ui-text) !important; }
+  #gOffHub .ohTitle small { color: var(--ui-text-sub) !important; }
+  #gOffHub .ohTabs { background: var(--ui-surface-solid) !important; border-bottom-color: var(--ui-border-soft) !important; }
+  #gOffHub .ohTab {
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border-color: var(--ui-btn-sec-bdr) !important;
+  }
+  #gOffHub .ohTab.on {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    border-color: var(--ui-pri-bdr) !important; color: #ffffff !important;
+  }
+  #gOffHub .ohTab.on * { color: #ffffff !important; }
+  #gOffHub .ohClose, #gOffFrameTop .ohClose {
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border-color: var(--ui-btn-sec-bdr) !important;
+  }
+  .ohCard, .ohContBtn {
+    background: var(--ui-surface-solid) !important; color: var(--ui-text) !important;
+    border-color: var(--ui-border) !important;
+  }
+  .ohCard.rec {
+    background: var(--ui-surface-solid) !important; border-color: var(--ui-pri-bdr) !important;
+    border-width: 1.5px !important;
+  }
+  .ohName, .ohContBtn { color: var(--ui-text) !important; }
+  .ohMeta, .ohSecTitle, .ohContBtn small { color: var(--ui-text-sub) !important; }
+  .ohSearch, .ofdNameIn {
+    background: var(--ui-input) !important; color: var(--ui-text) !important;
+    border-color: var(--ui-border) !important;
+  }
+  .ohBtn {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    border-color: var(--ui-pri-bdr) !important; color: #ffffff !important;
+    border-radius: 11px !important;
+  }
+  .ohBtn * { color: #ffffff !important; }
+  .ohBtn.sec {
+    background: var(--ui-btn-sec) !important; border-color: var(--ui-btn-sec-bdr) !important;
+    color: var(--ui-btn-sec-ink) !important;
+  }
+  .ohBtn.sec * { color: var(--ui-btn-sec-ink) !important; }
+  .ohBtn.red {
+    background: linear-gradient(180deg, var(--ui-btn-red-top) 0%, var(--ui-btn-red) 100%) !important;
+    border-color: var(--ui-btn-red-bdr) !important; color: #ffffff !important;
+  }
+  .ohBtn.red * { color: #ffffff !important; }
+  body:not([data-theme="night"]) .ohNotice {
+    background: #fffbeb !important; border-color: #fcd34d !important; color: #78350f !important;
+  }
+  body:not([data-theme="night"]) .ohNotice b { color: #92400e !important; }
+  body:not([data-theme="night"]) .ohNoticeBtn {
+    background: #ffffff !important; border-color: #f59e0b !important; color: #78350f !important;
+  }
+  body:not([data-theme="night"]) .ohBadge.ok { background: #15803d; border-color: #15803d; color: #ffffff; }
+  body:not([data-theme="night"]) .ohBadge.upd { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+  body:not([data-theme="night"]) .ohProg { background: #f8fafc !important; border-color: #cbd5e1 !important; color: #0f172a !important; }
+  #gOffFrameTop, #gOffFrameDock {
+    background: var(--ui-surface) !important; color: var(--ui-text) !important;
+    border-color: var(--ui-border) !important;
+  }
+  #gOffFrameTop b { color: var(--ui-text) !important; }
+  #gOffFrameTop span, #gOffFrameEst { color: var(--ui-text-sub) !important; }
+  #gOffFrameEst b { color: var(--ui-text) !important; }
+  body:not([data-theme="night"]) #gOffFrameEst .warn { color: #dc2626 !important; font-weight: 700; }
+  body:not([data-theme="night"]) .gItem.sosAct .mIco { color: #0f172a !important; }
+  #gOffFrameDock .ofdZoomRow { gap: 8px; align-items: center; }
+  #gOffFrameDock .ofdZoom {
+    width: 44px !important; height: 44px !important; border-radius: 12px !important;
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1.5px solid var(--ui-btn-sec-bdr) !important;
+  }
+  .ohRecLbl { color: var(--ui-pri-text) !important; margin-bottom: 4px !important; }
+
+  /* Navigation & Ruler Focus Visibility Rules */
+  body.nav-car #gTop { display: none !important; }
+  body.nav-car #gScreen { margin-top: 0 !important; }
+  body.nav-car #gScreen #nav,
+  body.g-touch.nav-car #gScreen #nav { top: calc(4px + var(--safe-t)) !important; }
+  body.nav-car #gScreen #gPlaceSign { top: calc(204px + var(--safe-t)); }
+  body.nav-car:has(#navLanes:not(.hide)) #gScreen #gPlaceSign { top: calc(260px + var(--safe-t)); }
+  body.nav-on #tSearchBtn,
+  body.nav-on #tFolderBtn,
+  body.nav-on #tZoomStack .tSideSep { display: none !important; }
+  body.nav-car #tOkBtn { display: none !important; }
+  body.nav-ruler-aim #gScreen #nav { display: none !important; }
+
+  /* Single bottom red Back button for Horizon & Offline overlays (no top-right X buttons anywhere) */
+  body.horiz-on #tLocBtn,
+  body.horiz-on #tOkBtn,
+  body.horiz-on #tMenuBtn,
+  body.off-ui-on #tLocBtn,
+  body.off-ui-on #tOkBtn,
+  body.off-ui-on #tMenuBtn { display: none !important; }
+  body.g-touch.horiz-on #hzMapZoom { bottom: calc(70px + var(--safe-b)) !important; }
+  body.g-touch #gOffHub .ohBody { padding-bottom: calc(82px + var(--safe-b)) !important; }
+  body.g-touch #gOffFrame.on { padding-bottom: calc(74px + var(--safe-b)) !important; }
+
+
+
+

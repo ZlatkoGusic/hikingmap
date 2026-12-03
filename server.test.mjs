@@ -19,7 +19,12 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /text\/html/);
     const body = await res.text();
     assert.match(body, /<title>Hiking mapa<\/title>/);
-    assert.match(body, /\.\/css\/app\.css/);
+    assert.match(body, /\.\/css\/base\.css/);
+    assert.match(body, /\.\/css\/overlays\.css/);
+    assert.match(body, /\.\/css\/features\.css/);
+    assert.match(body, /\.\/css\/modern-ui\.css/);
+    assert.match(body, /\.\/css\/theme-core\.css/);
+    assert.match(body, /\.\/css\/theme-views\.css/);
     assert.match(body, /\.\/js\/app-core\.js/);
     assert.match(body, /\.\/manifest\.json/);
   });
@@ -36,7 +41,9 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /hike-v88/);
+    assert.match(body, /hike-v89/);
+    assert.match(body, /css\/theme-core\.css/);
+    assert.match(body, /css\/theme-views\.css/);
   });
 
   await t.test('GET /hike-math.js serves pure logic helper script', async () => {
@@ -57,7 +64,8 @@ test('Express static server routes', async (t) => {
     assert.ok(man.icons.some(i => i.sizes === '512x512' && i.purpose === 'maskable'));
 
     for (const p of [
-      '/css/leaflet.css', '/css/app.css',
+      '/css/leaflet.css', '/css/base.css', '/css/overlays.css', '/css/features.css',
+      '/css/modern-ui.css', '/css/theme-core.css', '/css/theme-views.css',
       '/js/leaflet.min.js', '/js/app-core.js', '/js/app-search.js',
       '/js/app-offline.js', '/js/app-nav.js', '/js/app-ui.js',
       '/js/app-horizon.js', '/js/app-boot.js',
