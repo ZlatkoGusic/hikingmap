@@ -1782,32 +1782,35 @@
       return { ringsM: [5000, 20000], nomTag: firstVal ? '[' + k + '=' + firstVal + ']' : '', nomBoxDeg: 0.07, expandBoxDeg: 0.22, limit: 120, isDense: true, isLake: false, isParking: false };
     }
     if (isLake) {
-      return { ringsM: [18000, 55000], nomTag: '[water=lake]', nomBoxDeg: 0.35, expandBoxDeg: 0.70, limit: 120, isDense: false, isLake: true, isParking: false };
+      return { ringsM: [8000, 25000, 55000], targetRadiusM: 25000, nomTag: '[water=lake]', nomBoxDeg: 0.12, expandBoxDeg: 0.25, limit: 300, minCount: 18, sparseMin: 5, isDense: false, isLake: true, isParking: false };
     }
     if (isWaterfall) {
-      return { ringsM: [20000, 60000], nomTag: '[waterway=waterfall]', nomBoxDeg: 0.30, expandBoxDeg: 0.65, limit: 120, isDense: false, isLake: false, isParking: false };
+      return { ringsM: [8000, 25000, 55000], targetRadiusM: 25000, nomTag: '[waterway=waterfall]', nomBoxDeg: 0.12, expandBoxDeg: 0.25, limit: 300, minCount: 15, sparseMin: 5, isDense: false, isLake: false, isParking: false };
     }
     if (isViewpoint) {
-      return { ringsM: [12000, 40000], nomTag: '[tourism=viewpoint]', nomBoxDeg: 0.20, expandBoxDeg: 0.45, limit: 120, isDense: false, isLake: false, isParking: false };
+      return { ringsM: [8000, 25000, 50000], targetRadiusM: 25000, nomTag: '[tourism=viewpoint]', nomBoxDeg: 0.12, expandBoxDeg: 0.25, limit: 350, minCount: 20, sparseMin: 5, isDense: false, isLake: false, isParking: false };
     }
     if (isCamp) {
-      return { ringsM: [18000, 55000], nomTag: '[tourism=camp_site]', nomBoxDeg: 0.28, expandBoxDeg: 0.60, limit: 120, isDense: false, isLake: false, isParking: false };
+      return { ringsM: [8000, 25000, 55000], targetRadiusM: 25000, nomTag: '[tourism=camp_site]', nomBoxDeg: 0.12, expandBoxDeg: 0.25, limit: 300, minCount: 18, sparseMin: 5, isDense: false, isLake: false, isParking: false };
     }
     if (isSpring) {
-      return { ringsM: [12000, 40000], nomTag: '[natural=spring]', nomBoxDeg: 0.20, expandBoxDeg: 0.45, limit: 120, isDense: false, isLake: false, isParking: false };
+      return { ringsM: [6000, 25000, 50000], targetRadiusM: 25000, nomTag: '[natural=spring]', nomBoxDeg: 0.12, expandBoxDeg: 0.25, limit: 350, minCount: 20, sparseMin: 5, isDense: false, isLake: false, isParking: false };
     }
     if (isPeak) {
-      return { ringsM: [20000, 55000], nomTag: '[natural=peak]', nomBoxDeg: 0.28, expandBoxDeg: 0.55, limit: 120, isDense: false, isLake: false, isParking: false };
+      return { ringsM: [8000, 25000, 55000], targetRadiusM: 25000, nomTag: '[natural=peak]', nomBoxDeg: 0.12, expandBoxDeg: 0.25, limit: 400, minCount: 25, sparseMin: 5, requireName: true, allowEleFallback: true, isDense: false, isLake: false, isParking: false };
     }
     if (isHut) {
-      return { ringsM: [25000, 65000], nomTag: '[tourism=alpine_hut]', nomBoxDeg: 0.35, expandBoxDeg: 0.70, limit: 120, isDense: false, isLake: false, isParking: false };
+      return { ringsM: [8000, 25000, 60000], targetRadiusM: 25000, nomTag: '[tourism=alpine_hut]', nomBoxDeg: 0.12, expandBoxDeg: 0.25, limit: 300, minCount: 18, sparseMin: 5, isDense: false, isLake: false, isParking: false };
     }
     return {
-      ringsM: [15000, 50000],
+      ringsM: [8000, 25000, 55000],
+      targetRadiusM: 25000,
       nomTag: k && firstVal ? '[' + k + '=' + firstVal + ']' : '',
-      nomBoxDeg: 0.25,
-      expandBoxDeg: 0.55,
-      limit: 100,
+      nomBoxDeg: 0.12,
+      expandBoxDeg: 0.25,
+      limit: 250,
+      minCount: 18,
+      sparseMin: 5,
       isDense: false,
       isLake: false,
       isParking: false

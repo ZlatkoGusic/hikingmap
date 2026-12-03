@@ -759,11 +759,22 @@ test('getCategorySearchPlan uses tight local radius for parking and wider rings 
   const lake = HikeMath.getCategorySearchPlan([['natural', 'water']]);
   assert.equal(lake.isLake, true);
   assert.equal(lake.nomTag, '[water=lake]');
-  assert.ok(lake.ringsM[0] >= 15000);
+  assert.deepEqual(lake.ringsM, [8000, 25000, 55000]);
+  assert.equal(lake.targetRadiusM, 25000);
 
   const peak = HikeMath.getCategorySearchPlan([['natural', 'peak']]);
   assert.equal(peak.nomTag, '[natural=peak]');
-  assert.ok(peak.ringsM[0] >= 20000);
+  assert.deepEqual(peak.ringsM, [8000, 25000, 55000]);
+  assert.equal(peak.targetRadiusM, 25000);
+  assert.ok(peak.limit >= 300);
+  assert.equal(peak.requireName, true);
+  assert.equal(peak.allowEleFallback, true);
+  assert.ok(peak.nomBoxDeg <= 0.25);
+
+  const hut = HikeMath.getCategorySearchPlan([['tourism', 'alpine_hut|wilderness_hut']]);
+  assert.equal(hut.nomTag, '[tourism=alpine_hut]');
+  assert.deepEqual(hut.ringsM, [8000, 25000, 60000]);
+  assert.equal(hut.targetRadiusM, 25000);
 });
 
 test('resolveSearchRefPoint prefers GPS when nearby or locked and map center when panned >5km away', () => {
@@ -1636,18 +1647,21 @@ test('SEARCH_QUICK_CATS and getCategorySearchPlan cover hiking, car, emergency, 
   assert.deepEqual(hosp.ringsM, [8000, 35000]);
   assert.equal(hosp.nomTag, '[amenity=hospital]');
 
-  // Hiking/nature search plans
+  // Hiking/nature search plans (unified local-first 8 km -> 25 km primary radius + sparse fallback)
   const wf = HikeMath.getCategorySearchPlan([['waterway', 'waterfall']]);
   assert.equal(wf.isDense, false);
-  assert.deepEqual(wf.ringsM, [20000, 60000]);
+  assert.deepEqual(wf.ringsM, [8000, 25000, 55000]);
+  assert.equal(wf.targetRadiusM, 25000);
   assert.equal(wf.nomTag, '[waterway=waterfall]');
 
   const vp = HikeMath.getCategorySearchPlan([['tourism', 'viewpoint']]);
-  assert.deepEqual(vp.ringsM, [12000, 40000]);
+  assert.deepEqual(vp.ringsM, [8000, 25000, 50000]);
+  assert.equal(vp.targetRadiusM, 25000);
   assert.equal(vp.nomTag, '[tourism=viewpoint]');
 
   const camp = HikeMath.getCategorySearchPlan([['tourism', 'camp_site']]);
-  assert.deepEqual(camp.ringsM, [18000, 55000]);
+  assert.deepEqual(camp.ringsM, [8000, 25000, 55000]);
+  assert.equal(camp.targetRadiusM, 25000);
   assert.equal(camp.nomTag, '[tourism=camp_site]');
 
   // Glove D-pad navigation across 5x3 grid reaches row 5 (index 14) and steps to results

@@ -219,34 +219,41 @@ async function photon(q, c) {
     };
   }).filter(r => r && r.name);
 }
-async function overpassRing(toks, cats, c, R, limit = 120) {
+const OVERPASS_LIVE_MIRRORS = [
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter'
+];
+function buildOverpassBody(toks, cats, c, R, opts = {}) {
   const rx = toks.map(t => t.replace(/[^a-z0-9]/g, '').replace(/[cszd]/g, ch => ({ c: '[cčć]', s: '[sš]', z: '[zž]', d: '[dđ]' })[ch])).filter(Boolean).join('|');
   const ar = '(around:' + R + ',' + c.lat + ',' + c.lng + ')';
-  let body;
   if (cats.length) {
-    body = cats.map(([k, v]) => {
+    return cats.map(([k, v]) => {
       let extra = rx ? '["name"~"' + rx + '",i]' : '';
       if (k === 'amenity' && v === 'parking') extra += '["access"!="private"]';
       else if (k === 'natural' && v === 'water') extra += (rx ? '' : '["name"]') + '["water"!~"^(river|stream|canal|wastewater|drain|ditch)$"]';
+      else if (k === 'natural' && v === 'peak' && !rx) extra += opts.eleOnly ? '["ele"]' : '["name"]';
       return 'nwr' + ar + '["' + k + '"~"^(' + v + ')$"]' + extra + ';';
     }).join('');
-  } else if (rx) {
-    body = ['natural', 'tourism', 'place', 'amenity', 'waterway'].map(k => 'nwr' + ar + '["' + k + '"]["name"~"' + rx + '",i];').join('');
-  } else return [];
-  const data = '[out:json][timeout:8];(' + body + ');out center ' + limit + ';';
-  const one = u => fj(u, { method: 'POST', body: 'data=' + encodeURIComponent(data), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' } }, 8500).then(r => { if (!r.ok) throw 0; return r.json(); });
-  const j = await Promise.any(['https://overpass-api.de/api/interpreter', 'https://lz4.overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'].map(one));
-  return (j.elements || []).filter(e => e.lat != null || e.center).map(e => {
+  }
+  if (rx) {
+    return ['natural', 'tourism', 'place', 'amenity', 'waterway'].map(k => 'nwr' + ar + '["' + k + '"]["name"~"' + rx + '",i];').join('');
+  }
+  return '';
+}
+function mapOverpassElements(elements) {
+  return (elements || []).filter(e => e.lat != null || e.center).map(e => {
     const t = e.tags || {}, p = e.center || e;
     const rawKind = t.water || t.tourism || t.natural || t.amenity || t.place || t.waterway || t.shop || '';
     const ll = L.latLng(p.lat, p.lon);
     const kindLbl = kindLabel(rawKind) || kindLabel(t.amenity) || kindLabel(t.natural) || kindLabel(t.tourism) || kindLabel(t.shop) || kindLabel(t.waterway) || 'Objekt';
     const street = tr(t['addr:street'] || t.operator || t.brand || '');
     const hasOwnName = !!(t.name || t.brand);
+    const eleNum = t.ele && !isNaN(parseFloat(t.ele)) ? Math.round(parseFloat(t.ele)) : null;
     let nm = tr(t.name || t.brand || '');
-    if (!nm) nm = street ? kindLbl + ' · ' + street : kindLbl;
+    if (!nm) nm = (rawKind === 'peak' && eleNum != null) ? ('Kota ' + eleNum + ' m') : (street ? kindLbl + ' · ' + street : kindLbl);
     const subParts = [kindLbl];
-    if (t.ele && !isNaN(parseFloat(t.ele))) subParts.push(Math.round(parseFloat(t.ele)) + ' m');
+    if (eleNum != null) subParts.push(eleNum + ' m');
     if (t.amenity === 'parking') {
       if (t.parking === 'underground' || t.parking === 'multi-storey') subParts.push('Garaža');
       if (t.fee === 'no') subParts.push('Besplatno');
@@ -258,17 +265,77 @@ async function overpassRing(toks, cats, c, R, limit = 120) {
     return { name: nm, sub: subParts.filter(Boolean).join(' · '), kind: rawKind, ll, generic: !hasOwnName && !street };
   });
 }
-async function overpass(toks, cats, c, R = null) {
-  if (R != null) return overpassRing(toks, cats, c, R, 120);
-  const plan = cats.length && !toks.length ? HikeMath.getCategorySearchPlan(cats) : { ringsM: [20000, 55000], limit: 120 };
-  const first = await overpassRing(toks, cats, c, plan.ringsM[0], plan.limit);
-  if (first.length >= 5 || plan.ringsM.length < 2) return first;
-  try {
-    const wider = await overpassRing(toks, cats, c, plan.ringsM[1], plan.limit);
-    return first.concat(wider);
-  } catch (e) {
-    return first;
+async function runOverpassQuery(data) {
+  const one = u => fj(u, { method: 'POST', body: 'data=' + encodeURIComponent(data), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' } }, 9500).then(r => { if (!r.ok) throw 0; return r.json(); });
+  const j = await Promise.any(OVERPASS_LIVE_MIRRORS.map(one));
+  return mapOverpassElements(j.elements);
+}
+async function overpassRing(toks, cats, c, R, limit = 250, opts = {}) {
+  const body = buildOverpassBody(toks, cats, c, R, opts);
+  if (!body) return [];
+  return runOverpassQuery('[out:json][timeout:9];(' + body + ');out center ' + limit + ';');
+}
+async function overpassDualRing(toks, cats, c, innerR, outerR, innerLim = 200, outerLim = 300, opts = {}) {
+  const b1 = buildOverpassBody(toks, cats, c, innerR, opts);
+  const b2 = buildOverpassBody(toks, cats, c, outerR, opts);
+  if (!b1 || !b2) return [];
+  const data = '[out:json][timeout:10];(' + b1 + ')->.near;(' + b2 + ')->.mid;.near out center ' + innerLim + ';(.mid; - .near;);out center ' + outerLim + ';';
+  return runOverpassQuery(data);
+}
+async function overpass(toks, cats, c, R = null, onPartial = null) {
+  if (R != null) return overpassRing(toks, cats, c, R, 300);
+  const plan = cats.length && !toks.length ? HikeMath.getCategorySearchPlan(cats) : { ringsM: [8000, 25000, 55000], targetRadiusM: 25000, limit: 250, minCount: 15, sparseMin: 5 };
+  const sparseMin = plan.sparseMin || 5;
+  const targetR = plan.targetRadiusM || 25000;
+  let combined = [];
+  let hadSuccess = false;
+  if (plan.ringsM.length >= 2 && plan.ringsM[1] <= targetR) {
+    // Single-request dual ring: guarantees ALL nearby objects in inner ring (e.g. 8 km) PLUS outer ring up to 25 km without rate-limit doubling
+    try {
+      const dual = await overpassDualRing(toks, cats, c, plan.ringsM[0], plan.ringsM[1], 200, Math.min(350, plan.limit || 300));
+      hadSuccess = true;
+      combined = combined.concat(dual);
+      if (onPartial && dual.length) onPartial(dual);
+    } catch (e) {
+      // Fallback to inner ring only if dual query timed out
+      try {
+        const inner = await overpassRing(toks, cats, c, plan.ringsM[0], 200);
+        hadSuccess = true;
+        combined = combined.concat(inner);
+        if (onPartial && inner.length) onPartial(inner);
+      } catch (e2) {}
+    }
+    // Sparse-area expansion beyond 25 km (only if < sparseMin found inside 25 km)
+    if (combined.length < sparseMin && plan.ringsM.length >= 3) {
+      try {
+        const wide = await overpassRing(toks, cats, c, plan.ringsM[2], Math.min(250, plan.limit || 250));
+        hadSuccess = true;
+        combined = combined.concat(wide);
+      } catch (e) {
+        if (!hadSuccess) throw e;
+      }
+    }
+  } else {
+    for (let i = 0; i < plan.ringsM.length; i++) {
+      try {
+        const part = await overpassRing(toks, cats, c, plan.ringsM[i], plan.limit || 200);
+        hadSuccess = true;
+        combined = combined.concat(part);
+        if (onPartial && part.length) onPartial(part);
+        if (combined.length >= sparseMin) break;
+      } catch (e) {
+        if (i === plan.ringsM.length - 1 && !hadSuccess) throw e;
+      }
+    }
   }
+  // Worldwide sparse-area fallback for peaks: if named peaks within 25 km are very scarce (< 5), include elevation-tagged peaks ("Kota 1450 m")
+  if (plan.allowEleFallback && combined.length < sparseMin) {
+    try {
+      const elePart = await overpassRing(toks, cats, c, targetR, 120, { eleOnly: true });
+      combined = combined.concat(elePart);
+    } catch (e) {}
+  }
+  return combined;
 }
 async function nominatim(q, c, opts = {}) {
   const d = opts.boxDeg || 1.5;
@@ -276,7 +343,7 @@ async function nominatim(q, c, opts = {}) {
   const base = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=20&accept-language=bs,hr,sr-Latn,en&q=' + encodeURIComponent(q);
   const fetchBox = box => fj(base + '&viewbox=' + [c.lng - box, c.lat + box, c.lng + box, c.lat - box].join(',') + '&bounded=1', {}, 6500).then(r => { if (!r.ok) throw 0; return r.json(); });
   let a = await fetchBox(d);
-  if (a.length < 4) {
+  if (a.length < 8) {
     await new Promise(r => setTimeout(r, 1100));
     if (expandDeg) a = a.concat(await fetchBox(expandDeg));
     else if (!opts.boundedOnly) a = a.concat(await fj(base, {}, 6500).then(r => { if (!r.ok) throw 0; return r.json(); }));
@@ -324,22 +391,7 @@ function finalize(list, toks, ref, opts = {}) {
 }
 const ok = p => p.then(v => ({ v }), () => ({ v: [], err: 1 }));
 
-/* --- pretraga uživo: rezultati se ispisuju čim stigne prvi izvor --- */
-const POPULAR_HIKE_SPOTS = [
-  { name: 'Bjelašnica (Opservatorij)', sub: 'Vrh · 2067 m', kind: 'peak', lat: 43.7042, lng: 18.2567 },
-  { name: 'Trebević (Vrh)', sub: 'Vrh · 1629 m', kind: 'peak', lat: 43.8208, lng: 18.4646 },
-  { name: 'Prokoško jezero', sub: 'Jezero · 1636 m', kind: 'lake', lat: 43.9571, lng: 17.7544 },
-  { name: 'Boračko jezero', sub: 'Jezero · 397 m', kind: 'lake', lat: 43.5536, lng: 18.0319 },
-  { name: 'Planinarski dom Stanari', sub: 'Planinarski dom · 1540 m', kind: 'alpine_hut', lat: 43.7192, lng: 18.1879 },
-  { name: 'Vlašić (Paljenik)', sub: 'Vrh · 1933 m', kind: 'peak', lat: 44.2877, lng: 17.6431 },
-  { name: 'Prenj (Zelena glava)', sub: 'Vrh · 2155 m', kind: 'peak', lat: 43.5494, lng: 17.9044 },
-  { name: 'Čvrsnica (Pločno)', sub: 'Vrh · 2228 m', kind: 'peak', lat: 43.5992, lng: 17.5642 },
-  { name: 'Maglić', sub: 'Vrh · 2386 m', kind: 'peak', lat: 43.2811, lng: 18.7331 },
-  { name: 'Igman (Veliko polje)', sub: 'Planina · 1235 m', kind: 'mountain_range', lat: 43.7575, lng: 18.2486 },
-  { name: 'Jahorina (Ogorjelica)', sub: 'Vrh · 1916 m', kind: 'peak', lat: 43.7267, lng: 18.5772 },
-  { name: 'Vranica (Nadkrstac)', sub: 'Vrh · 2112 m', kind: 'peak', lat: 43.9522, lng: 17.7169 },
-  { name: 'Blidinje jezero', sub: 'Jezero · 1184 m', kind: 'lake', lat: 43.6119, lng: 17.4956 }
-];
+/* --- pretraga uživo: rezultati se ispisuju čim stigne prvi izvor (globalno, bez regionalnog ograničenja) --- */
 function instantOfflineMatches(toks, cats, ref) {
   const out = localSearch(toks, cats, ref);
   const pureCat = cats.length > 0 && toks.length === 0;
@@ -349,33 +401,29 @@ function instantOfflineMatches(toks, cats, ref) {
     const words = textNorm.split(/[^a-z0-9]+/).filter(Boolean);
     return toks.some(t => textNorm.includes(t) || (t.length >= 5 && words.some(w => Math.abs(w.length - t.length) <= 1 && HikeMath.isEditDistanceOne(t, w))));
   };
-  // 1) User saved markers (MK) — instant offline & boosted
-  if (!pureCat) {
-    for (const m of MK) {
-      const cat = catOf(m.cat);
-      const hay = norm(m.name + ' ' + (m.note || '') + ' ' + (cat ? cat.n : ''));
-      if (matchesToks(hay)) {
-        out.push({
-          name: m.name,
-          sub: '📍 Marker · ' + (cat ? cat.n : 'Tačka') + (m.note ? ' · ' + m.note : ''),
-          kind: 'marker',
-          isMarker: true,
-          ll: L.latLng(m.lat, m.lng)
-        });
-      }
-    }
-  }
-  // 2) Popular curated BiH spots — instant offline
-  for (const p of POPULAR_HIKE_SPOTS) {
+  const MK_CAT_OSM = {
+    peak: 'peak', shelter: 'alpine_hut', water: 'spring', view: 'viewpoint',
+    camp: 'camp_site', parking: 'parking', food: 'restaurant', bed: 'hotel', cave: 'cave_entrance', aid: 'hospital'
+  };
+  // 1) User saved markers (MK) — instant offline & boosted (including matching pure category!)
+  for (const m of MK) {
+    const cat = catOf(m.cat);
     if (pureCat) {
-      const k = p.kind === 'lake' ? 'water' : p.kind;
-      if (!catVals.some(re => re.test(k) || re.test(p.kind))) continue;
-    } else if (!matchesToks(norm(p.name + ' ' + p.sub))) {
-      continue;
+      const mapped = MK_CAT_OSM[m.cat] || '';
+      if (!mapped || !catVals.some(re => re.test(mapped))) continue;
+    } else {
+      const hay = norm(m.name + ' ' + (m.note || '') + ' ' + (cat ? cat.n : ''));
+      if (!matchesToks(hay)) continue;
     }
-    out.push({ name: p.name, sub: p.sub, kind: p.kind, isPopular: true, ll: L.latLng(p.lat, p.lng) });
+    out.push({
+      name: m.name,
+      sub: '📍 Marker · ' + (cat ? cat.n : 'Tačka') + (m.alt != null ? ' · ' + Math.round(m.alt) + ' m' : '') + (m.note ? ' · ' + m.note : ''),
+      kind: MK_CAT_OSM[m.cat] || 'marker',
+      isMarker: true,
+      ll: L.latLng(m.lat, m.lng)
+    });
   }
-  // 3) Recent places history
+  // 2) Recent places history
   if (!pureCat && toks.length) {
     for (const rp of loadRecentPlaces()) {
       if (matchesToks(norm(rp.name + ' ' + (rp.sub || '')))) {
@@ -402,18 +450,14 @@ function renderQuickSuggest() {
     .filter(r => !seenKey.has(norm(r.name))).sort((a, b) => a.d - b.d).slice(0, 4);
   nearMk.forEach(r => seenKey.add(norm(r.name)));
   const nearPl = (PL || []).map(p => ({ name: p.n, sub: (kindLabel(p.k) || p.k) + (p.e ? ' · ' + p.e + ' m' : ''), ll: L.latLng(p.a, p.o), d: dist(ref, { lat: p.a, lng: p.o }) }))
-    .filter(r => !seenKey.has(norm(r.name))).sort((a, b) => a.d - b.d).slice(0, 5);
-  let combined = recents.concat(nearMk, nearPl);
-  let hdr = recents.length ? 'Nedavno i prijedlozi u blizini' : 'Brzi prijedlozi u blizini';
-  if (combined.length < 5) {
-    const popular = POPULAR_HIKE_SPOTS
-      .filter(p => !seenKey.has(norm(p.name)))
-      .map(p => ({ name: p.name, sub: p.sub, ll: L.latLng(p.lat, p.lng), d: dist(ref, p) }))
-      .sort((a, b) => a.d - b.d).slice(0, 6);
-    combined = combined.concat(popular);
-    if (!recents.length && !nearMk.length && !nearPl.length) hdr = 'Popularni vrhovi, domovi i jezera';
-  }
+    .filter(r => !seenKey.has(norm(r.name))).sort((a, b) => a.d - b.d).slice(0, 6);
+  const combined = recents.concat(nearMk, nearPl);
   sr = combined;
+  if (!combined.length) {
+    out.innerHTML = '<small>Upiši naziv mjesta, koordinate ili izaberi kategoriju iznad (npr. Vrhovi, Pl. dom, Izvori).</small>';
+    return;
+  }
+  const hdr = recents.length ? 'Nedavno i prijedlozi u blizini' : 'Prijedlozi u blizini';
   out.innerHTML = '<small>' + hdr + '</small>' + combined.map((r, i) => renderSearchRow(r, i, ref, null)).join('');
 }
 function gQuickSearch(term) {
@@ -488,7 +532,7 @@ function runSearch(q, enter) {
   let all = local.slice(), pend = 1, total = 0, errs = 0, nomDone = false, anchorInfo = null;
   const show = () => {
     if (id !== runId) return;
-    const res = finalize(all, toks, ref, { pureCat, hasAnchor: !!anchorInfo });
+    const res = finalize(all, toks, ref, { pureCat, hasAnchor: !!anchorInfo, limit: pureCat ? 30 : 25 });
     sr = res;
     if (!pend && enter && !nomDone && !pureCat && !isCombo && res.length < 4 && (total === 0 || errs < total)) {
       nomDone = true;
@@ -497,14 +541,14 @@ function runSearch(q, enter) {
     const hdrTxt = anchorInfo
       ? 'Najbliže kod „' + esc(anchorInfo.name) + '“'
       : (pureCat
-        ? 'Najbliže od ' + (ref === me ? 'tvoje lokacije' : 'centra mape')
+        ? 'Najbliže od ' + (ref === me ? 'tvoje lokacije' : 'centra mape') + (plan && plan.targetRadiusM ? ' (do ' + Math.round(plan.targetRadiusM / 1000) + ' km)' : '')
         : 'Najbolji rezultati (' + (ref === me ? 'blizu tebe' : 'centar mape') + ')');
     out.innerHTML =
       (res.length ? '<small>' + hdrTxt + '</small>' : pend ? '<small>⏳ tražim…</small>' : '') +
       (res.length ? res.map((r, i) => renderSearchRow(r, i, ref, anchorInfo)).join('')
         : pend ? '' : (total > 0 && errs >= total)
           ? 'Pretraga imena traži internet. Koordinate (lat,lng ili DMS) i spremljeni markeri rade i offline.'
-          : 'Nema rezultata. Probaj kraće ime, npr. „parking Zenica“ ili „vrh“.') +
+          : 'Nema rezultata. Probaj kraće ime ili drugu kategoriju.') +
       (pend && res.length ? '<small>⏳ još tražim dodatne rezultate…</small>' : '');
     if (!gTouchMode) {
       gKbdRender();
@@ -582,7 +626,11 @@ function runSearch(q, enter) {
     // 2) Pure category OR regular text query
     if (!(cats.length || toks.join('').length >= 3) || (covered && local.length >= 12 && !pureCat)) { pend--; show(); return; }
     total++;
-    const r = await ok(cached('o|' + toks + cats.join() + rk, () => overpass(toks, cats, ref)));
+    const r = await ok(cached('o|' + toks + cats.join() + rk, () => overpass(toks, cats, ref, null, part => {
+      if (id !== runId) return;
+      all = all.concat(part);
+      show();
+    })));
     if (id !== runId) return;
     errs += r.err || 0;
     all = all.concat(r.v);
