@@ -1514,6 +1514,7 @@ async function trkDelYes(id, backToList = false) {
   gUpdateCross(); gTickHud();
 }
 let gMarkMode = false, gMarkDraftPaused = false, gMenuSlideBlockUntil = 0, gOkSlideBlockUntil = 0;
+let gNavRulerMode = false;
 let gMenuCrossPt = null, gMenuPinMk = null, gLastOkDownPt = null;
 function gClearMenuPin() {
   gMenuCrossPt = null;
@@ -1568,9 +1569,18 @@ function gOpenFolderMenu() {
   gTickHud();
 }
 function gTouchToolTap() {
+  if (typeof navT !== 'undefined' && navT && navT.prof === 'car') return;
   const okBtn = $('tOkBtn');
   if (okBtn && okBtn.dataset.action === 'confirm') {
     gKey('ok');
+    return;
+  }
+  const menuOpen = $('gMenu') && $('gMenu').classList.contains('on');
+  if (typeof navT !== 'undefined' && navT && navT.prof !== 'car' && !gNavRulerMode && !gAimActive() && !menuOpen) {
+    gNavRulerMode = true;
+    gBeep(true);
+    gUpdateCross();
+    gTickHud();
     return;
   }
   gToggleCrossMenu();
@@ -1650,7 +1660,7 @@ function gSyncTouchBar() {
       okBtn.setAttribute('aria-label', toolSt.label);
       okBtn.title = toolSt.label;
     }
-    okBtn.classList.toggle('active', toolSt.action === 'menu' && menuOpen && curMenuId === 'cross');
+    okBtn.classList.toggle('active', toolSt.action === 'menu' && ((menuOpen && curMenuId === 'cross') || gNavRulerMode));
   }
   const menuBtn = $('tMenuBtn');
   if (menuBtn) menuBtn.classList.toggle('active', menuOpen && curMenuId !== 'cross' && curMenuId !== 'folder');
@@ -1673,14 +1683,18 @@ function gUpdateCross() {
   const cr = $('gCross'), menuOpen = $('gMenu').classList.contains('on'), shOpen = $('sheet').style.display === 'block';
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
   const dockOpen = $('ip').style.display === 'block' && $('ip').classList.contains('route-dock');
-  const navHidesCross = !!(typeof navT !== 'undefined' && navT && !gAimActive());
+  const hasNav = typeof navT !== 'undefined' && !!navT;
+  if (!hasNav && gNavRulerMode) gNavRulerMode = false;
+  const navRulerActive = hasNav && navT.prof !== 'car' && (gNavRulerMode || gAimActive());
+  document.body.classList.toggle('nav-ruler-aim', navRulerActive);
+  const navHidesCross = !!(hasNav && !gAimActive() && !gNavRulerMode);
   const horizOpen = typeof gHorizOn !== 'undefined' && gHorizOn;
   const show = !menuOpen && !shOpen && !sbOpen && !dockOpen && !navHidesCross && !horizOpen && (!calOn || gObjPick);
   const snapped = gSnapRtIdx !== null || gSnapAltIdx !== null || gSnapRouteOpen || (!gAimActive() && !!(gSnapMk || gSnapTrk));
   cr.classList.toggle('on', show);
-  cr.classList.toggle('aim', gAimActive() && !snapped);
+  cr.classList.toggle('aim', (gAimActive() || gNavRulerMode) && !snapped);
   cr.classList.toggle('snap', snapped);
-  cr.classList.toggle('mini', !gAimActive() && !snapped);
+  cr.classList.toggle('mini', !gAimActive() && !gNavRulerMode && !snapped);
   gSyncTouchBar();
 }
 function gSheetItems() {
@@ -2106,6 +2120,7 @@ function gMenuToggle(force) {
   }
   const open = !!force;
   if (open) {
+    gNavRulerMode = false;
     if ($('sheet').style.display === 'block' && $('mkC') && mkDraft) {
       mkDraft.name = $('mkN') ? $('mkN').value : mkDraft.name;
       mkDraft.cat = $('mkC').value || mkDraft.cat;
@@ -2281,14 +2296,19 @@ function gKey(k, fast = false) {
     if (info.textContent.trim() && (!mode || $('ip').classList.contains('route-dock'))) {
       token++;
       info.innerHTML = ''; prof.style.display = 'none'; $('ip').classList.remove('route-dock');
+      if (!mode) gNavRulerMode = false;
       gSheetHighlight(0); gUpdateCross(); gTickHud(); return;
     }
-    if (pickCb || gMarkMode) { pickCb = null; gMarkMode = false; gMarkDraftPaused = false; gUpdateCross(); gTickHud(); return; }
+    if (pickCb || gMarkMode) { pickCb = null; gMarkMode = false; gMarkDraftPaused = false; gNavRulerMode = false; gUpdateCross(); gTickHud(); return; }
     if (mode === 'route' && routeViaMode && rSegs.length > 0) {
       routeViaMode = false;
       routeInfo(); gUpdateCross(); gTickHud(); return;
     }
-    if (mode) { mode = null; gSnapRtIdx = null; resetTools(); info.innerHTML = ''; $('ip').classList.remove('route-dock'); gUpdateCross(); gTickHud(); return; }
+    if (mode) { mode = null; gSnapRtIdx = null; gNavRulerMode = false; resetTools(); info.innerHTML = ''; $('ip').classList.remove('route-dock'); gUpdateCross(); gTickHud(); return; }
+    if (gNavRulerMode) {
+      gNavRulerMode = false;
+      gUpdateCross(); gTickHud(); return;
+    }
     if (navT) {
       navAskStop();
       return;
@@ -2709,7 +2729,7 @@ map.on('move', () => { if (!locLock || gAimActive()) gTickHud(); });
 function gTickHud() {
   const now = new Date();
   const clk = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-  $('gClk').textContent = clk;
+  if ($('gClk')) $('gClk').textContent = clk;
   $('gAlt').textContent = '▲ ' + (meAlt != null ? Math.round(meAlt) + ' m' : '— m');
   $('gHdgTop').textContent = gotOri || gpsMode ? brg(hdg) : '—°';
   const bars = me ? (meAcc <= 8 ? 4 : meAcc <= 18 ? 3 : meAcc <= 40 ? 2 : 1) : 0;
@@ -2792,6 +2812,9 @@ function gTickHud() {
     const totD = rSegs.reduce((a, s) => a + s.d, 0);
     st.classList.remove('rec'); tag.textContent = 'RUTA';
     txt.textContent = fmtD(totD) + ' · OK opcije (Prati / GPX)';
+  } else if (gNavRulerMode && !gAimActive()) {
+    st.classList.remove('rec'); tag.textContent = 'LENIJAR';
+    txt.textContent = 'Pomjeri krstić · Dodirni lenijar za alate';
   } else if (gAimActive()) {
     const c = gCrossLatLng();
     const nextLbl = String.fromCharCode(65 + (rPts.length % 26));

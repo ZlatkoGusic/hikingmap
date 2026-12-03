@@ -965,7 +965,16 @@
   body.g-touch #gDeck { display: none !important; }
   body.g-touch #gScreen { margin: 0 !important; border: 0 !important; border-radius: 0 !important; }
   body.g-touch #gScreen, body.g-touch #gScreen * { pointer-events: auto !important; }
-  body.g-touch #gScreen #gCross, body.g-touch #gScreen #sight, body.g-touch #gScreen #gScaleBar { pointer-events: none !important; }
+  body.g-touch #gScreen #gCross,
+  body.g-touch #gScreen #sight,
+  body.g-touch #gScreen #gScaleBar,
+  body.g-touch #gScreen #gOffFrame,
+  body.g-touch #gScreen #gOffFrameBox,
+  body.g-touch #gScreen #gOffFrameTag { pointer-events: none !important; }
+  body.g-touch #gScreen #gOffFrameTop,
+  body.g-touch #gScreen #gOffFrameTop *,
+  body.g-touch #gScreen #gOffFrameDock,
+  body.g-touch #gScreen #gOffFrameDock * { pointer-events: auto !important; }
   body.g-touch #gScreen #gTouchBar { display: flex !important; pointer-events: none !important; }
   body.g-touch #gScreen #gTouchBar .tbGrp { pointer-events: auto !important; }
   body.g-touch #gScreen #tZoomStack.show { display: flex !important; }
@@ -1683,7 +1692,6 @@
   body.g-touch #gQuickCats button {
     min-height: 38px; padding: 7px 9px !important; border-radius: 10px !important;
     font: 600 12.5px/1.15 system-ui, -apple-system, sans-serif !important;
-    background: #18232c !important; border-color: #2d404f !important;
   }
   #gScreen #sr > div, #gScreen #sr .item {
     padding: 10px 8px !important; font-size: 14.5px !important;
@@ -2349,14 +2357,14 @@
     transition: transform .12s cubic-bezier(.16, 1, .3, 1), filter .12s;
   }
   #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.gray):not(.red),
-  #gScreen #ip button:not(.x):not(.rtUndo):not(.gray):not(.red) {
+  #gScreen #ip button:not(.x):not(.rtUndo):not(.gray):not(.red):not(.rtAlt):not(.rtVia) {
     background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
     color: #ffffff !important;
     border: 1px solid var(--ui-pri-bdr) !important;
     box-shadow: 0 2px 8px rgba(0, 0, 0, .14);
   }
   #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.gray) *,
-  #gScreen #ip button:not(.x):not(.rtUndo):not(.gray) * {
+  #gScreen #ip button:not(.x):not(.rtUndo):not(.gray):not(.rtAlt):not(.rtVia) * {
     color: #ffffff !important;
   }
   #gScreen #sheet button:active,
@@ -2467,18 +2475,27 @@
     background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
     border: 1px solid var(--ui-btn-sec-bdr) !important; border-radius: 10px !important;
   }
+  #gScreen #sb #qClr {
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important;
+  }
+  body.g-touch #gQuickCats button,
   #gQuickCats button {
     background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
     border: 1px solid var(--ui-btn-sec-bdr) !important;
     border-left: 1px solid var(--ui-btn-sec-bdr) !important;
     border-radius: 11px !important; min-height: 40px;
   }
+  body.g-touch #gQuickCats button .uiIco,
   #gQuickCats button .uiIco { color: currentColor !important; }
+  body.g-touch #gQuickCats button.catOn,
   #gQuickCats button.catOn {
     background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
     border-color: #15803d !important;
+    border-left-color: #15803d !important;
     color: #ffffff !important;
   }
+  body.g-touch #gQuickCats button.catOn *,
   #gQuickCats button.catOn * { color: #ffffff !important; }
   #gScreen #sr { border-top: 1px solid var(--ui-border-soft) !important; }
   #gScreen #sr > div, #gScreen #sr .item {
@@ -2560,6 +2577,7 @@
   }
   .rtStats b { color: var(--ui-text) !important; font-weight: 800; }
   .rtAlts { gap: 7px !important; }
+  #gScreen #ip .rtAlts button.rtAlt,
   #gScreen #ip .rtAlts button {
     padding: 9px 8px !important; min-height: 48px !important; border-radius: 12px !important;
     background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
@@ -2567,15 +2585,22 @@
     font: 700 13.5px/1.15 system-ui, sans-serif !important;
     box-shadow: none !important;
   }
+  #gScreen #ip .rtAlts button.rtAlt span,
+  #gScreen #ip .rtAlts button span { color: var(--ui-btn-sec-ink) !important; }
+  #gScreen #ip .rtAlts button.rtAlt small,
   #gScreen #ip .rtAlts button small {
     font: 600 11.5px/1.15 system-ui, sans-serif !important; color: var(--ui-text-sub) !important;
   }
+  #gScreen #ip .rtAlts button.rtAlt.rtSel,
   #gScreen #ip .rtAlts button.rtSel {
     background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
     border: 1.5px solid #15803d !important;
     color: #ffffff !important;
     box-shadow: 0 3px 10px rgba(21, 128, 61, .24) !important;
   }
+  #gScreen #ip .rtAlts button.rtAlt.rtSel span,
+  #gScreen #ip .rtAlts button.rtSel span { color: #ffffff !important; }
+  #gScreen #ip .rtAlts button.rtAlt.rtSel small,
   #gScreen #ip .rtAlts button.rtSel small { color: rgba(255, 255, 255, .94) !important; }
   .rtActPrimary { display: flex !important; gap: 8px !important; }
   #gScreen #ip .rtActPrimary button.rtGo {
@@ -2645,18 +2670,22 @@
     border-color: #f59e0b; color: #ffffff;
   }
   #gScreen #nav .navTurn.turn-imminent {
-    background: linear-gradient(180deg, #ea580c 0%, #c2410c 100%);
-    border-color: #fb923c; color: #ffffff;
+    background: linear-gradient(180deg, #dc2626 0%, #b91c1c 100%) !important;
+    border-color: #f87171 !important; color: #ffffff !important;
   }
   #gScreen #nav .navTurn.turn-finish {
     background: linear-gradient(180deg, #15803d 0%, #14532d 100%);
     border-color: #4ade80; color: #ffffff;
   }
+  #gScreen #nav .navTurn,
+  #gScreen #nav .navTurn *,
+  #gScreen #nav .navTurn .ntIco,
+  #gScreen #nav .navTurn .ntDist { color: #ffffff !important; }
   #gScreen #nav .navTurn .ntIco { width: 48px; height: 48px; }
   #gScreen #nav .navTurn .ntIco svg { width: 48px; height: 48px; }
   #gScreen #nav .navTurn .ntDist {
     font: 900 20px/1.05 system-ui, -apple-system, sans-serif;
-    font-variant-numeric: tabular-nums; color: #ffffff; letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums; color: #ffffff !important; letter-spacing: -.02em;
   }
   #gScreen #nav .navTop {
     display: flex; align-items: flex-start; gap: 10px; min-width: 0; width: 100%;
@@ -2753,24 +2782,46 @@
     background: linear-gradient(180deg, #d97706 0%, #b45309 100%) !important; border-color: #b45309 !important;
   }
   body.nav-car #gScreen #nav.nav-imminent .navTurn {
-    background: linear-gradient(180deg, #ea580c 0%, #c2410c 100%) !important; border-color: #c2410c !important;
+    background: linear-gradient(180deg, #dc2626 0%, #b91c1c 100%) !important; border-color: #b91c1c !important;
+    color: #ffffff !important;
   }
   body.nav-car #gScreen #nav.off-trail .navTurn {
     background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%) !important; border-color: #991b1b !important;
+    color: #ffffff !important;
   }
   body.nav-car #gScreen #nav.rerouting .navTurn {
     background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%) !important; border-color: #0369a1 !important;
+    color: #ffffff !important;
   }
+  body.nav-car #gScreen #nav .navTurn,
+  body.nav-car #gScreen #nav .navTurn *,
+  body.nav-car #gScreen #nav .navTurn .ntDist { color: #ffffff !important; }
   body.nav-car #gScreen #nav .navTurn .ntIco { width: 54px; height: 54px; }
   body.nav-car #gScreen #nav .navTurn .ntIco svg { width: 54px; height: 54px; }
   body.nav-car #gScreen #nav .navTurn .ntDist {
-    font: 900 26px/1.02 system-ui, -apple-system, sans-serif; color: #ffffff;
+    font: 900 26px/1.02 system-ui, -apple-system, sans-serif; color: #ffffff !important;
   }
   body.nav-car #gScreen #nav .navMain { gap: 8px; }
   body.nav-car #gScreen #nav .navFoot {
     order: -1;
     font: 800 18px/1.22 system-ui, -apple-system, sans-serif !important;
     color: #0f172a !important;
+  }
+  body.nav-car #gScreen #nav.off-trail .navFoot,
+  #gScreen #nav.off-trail .navFoot {
+    background: #dc2626 !important; color: #ffffff !important;
+  }
+  body.nav-car #gScreen #nav.rerouting .navFoot,
+  #gScreen #nav.rerouting .navFoot {
+    background: #0284c7 !important; color: #ffffff !important;
+  }
+  body.nav-car #gScreen #nav.nav-imminent .navFoot,
+  #gScreen #nav.nav-imminent .navFoot {
+    background: #dc2626 !important; color: #ffffff !important;
+    padding: 6px 10px; border-radius: 9px; font-weight: 800 !important;
+  }
+  body.nav-car #gScreen #nav .navLanes.lane-imminent .laneCell.active {
+    background: #dc2626 !important; color: #ffffff !important;
   }
   body.nav-car #gScreen #nav .navTop {
     padding-top: 7px; border-top: 1px solid rgba(15, 23, 42, .11);
@@ -3136,5 +3187,14 @@
     background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
     border: 1.5px solid var(--ui-btn-sec-bdr) !important;
   }
+  .ohRecLbl { color: var(--ui-pri-text) !important; margin-bottom: 4px !important; }
+
+  /* Navigation & Ruler Focus Visibility Rules */
+  body.nav-on #tSearchBtn,
+  body.nav-on #tFolderBtn,
+  body.nav-on #tZoomStack .tSideSep { display: none !important; }
+  body.nav-car #tOkBtn { display: none !important; }
+  body.nav-ruler-aim #gScreen #nav { display: none !important; }
+
 
 

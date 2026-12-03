@@ -255,12 +255,10 @@ async function offDeleteTopoRegionYes(regId) {
 }
 
 function offRenderTopoRegionCard(reg) {
-  const lbl = reg.layerId === 'both' ? 'Topo + Street' : (reg.layerId === 'street' ? 'Street' : 'OpenTopoMap');
   const dims = (reg.widthKm && reg.heightKm) ? (reg.widthKm.toFixed(1) + ' × ' + reg.heightKm.toFixed(1) + ' km · ') : '';
-  const dt = offFormatTs(reg.createdAt);
-  const sub = dims + 'Zoom ' + reg.minZ + '–' + reg.maxZ + ' · ' + nf(reg.tileCount || 0) + ' pločica · ≈ ' + reg.estMb + ' MB' + (dt ? ' · ' + dt : '');
+  const sub = dims + '≈ ' + reg.estMb + ' MB';
   return '<div class="ohCard">' +
-    '<div class="ohRowTop"><div class="ohName">' + esc(reg.name) + '<span class="ohBadge ok">' + gIco('check', 'xs') + ' ' + esc(lbl) + '</span></div></div>' +
+    '<div class="ohRowTop"><div class="ohName">' + esc(reg.name) + '<span class="ohBadge ok">' + gIco('check', 'xs') + ' Topo</span></div></div>' +
     '<div class="ohMeta">' + sub + '</div>' +
     '<div class="ohActs">' +
       '<button class="ohBtn" onclick="offShowTopoRegion(\'' + reg.id + '\')">' + gIco('map', 'xs') + ' Prikaži</button>' +
@@ -280,12 +278,12 @@ function offRenderCountryCard(c, saved, isRec) {
     : (meta
       ? (meta.partial
           ? '<span class="ohBadge upd">' + gIco('pause', 'xs') + ' Pauzirano' + (partialPct ? ' (' + partialPct + '%)' : '') + '</span>'
-          : (hasUpd ? '<span class="ohBadge upd">' + gIco('refresh', 'xs') + ' Novo ' + gOffLatestDateTxt + '</span>' : '<span class="ohBadge ok">' + gIco('check', 'xs') + ' Offline</span>'))
+          : (hasUpd ? '<span class="ohBadge upd">' + gIco('refresh', 'xs') + ' Novo</span>' : '<span class="ohBadge ok">' + gIco('check', 'xs') + ' Offline</span>'))
       : '');
   const contObj = HikeMath.WORLD_OFFLINE_CONTINENTS.find(x => x.id === c.cont);
   const sub = meta
-    ? ((contObj ? contObj.name + ' · ' : '') + '≈ ' + (meta.estMb || plan.estMb) + ' MB · Verzija ' + offFormatVerDate(meta.version) + ' · Vektor + 2.5D reljef')
-    : ((contObj ? contObj.name + ' · ' : '') + '≈ ' + plan.estMb + ' MB · Vektor z6–' + plan.vecMaxZ + ' + 2.5D Horizont');
+    ? ((contObj ? contObj.name + ' · ' : '') + '≈ ' + (meta.estMb || plan.estMb) + ' MB · ' + offFormatVerDate(meta.version))
+    : ((contObj ? contObj.name + ' · ' : '') + '≈ ' + plan.estMb + ' MB');
 
   let progHtml = '';
   if (isActive) {
@@ -293,7 +291,7 @@ function offRenderCountryCard(c, saved, isRec) {
     progHtml = '<div class="ohProg"><div class="ohMeta" id="ohDlMsg">' + esc(gOffActiveDl.msg) + ' (' + pct + '%)</div>' +
       '<div class="ohBar"><i id="ohDlFill" style="width:' + pct + '%"></i></div></div>';
   } else if (meta && meta.partial && partialPct > 0) {
-    progHtml = '<div class="ohProg"><div class="ohMeta">Sačuvano ' + nf(meta.done || 0) + '/' + nf(meta.total || plan.totalTiles) + ' pločica (' + partialPct + '%) — nastavlja odakle je stalo</div>' +
+    progHtml = '<div class="ohProg"><div class="ohMeta">Sačuvano ' + partialPct + '%</div>' +
       '<div class="ohBar"><i style="width:' + partialPct + '%;background:linear-gradient(90deg,#d97706,#fbbf24)"></i></div></div>';
   }
 
@@ -302,19 +300,19 @@ function offRenderCountryCard(c, saved, isRec) {
     actsHtml = '<button class="ohBtn upd" onclick="offPauseCountryDl()">' + gIco('pause', 'xs') + ' Pauziraj</button>';
   } else if (meta && !meta.partial) {
     actsHtml =
-      (hasUpd ? '<button class="ohBtn upd" onclick="offDownloadCountry(\'' + c.id + '\',true)">' + gIco('refresh', 'xs') + ' Ažuriraj (' + gOffLatestDateTxt + ')</button>' : '') +
-      '<button class="ohBtn" onclick="offSwitchToVector(\'' + c.id + '\')">' + gIco('map', 'xs') + ' Otvori Vektor</button>' +
+      (hasUpd ? '<button class="ohBtn upd" onclick="offDownloadCountry(\'' + c.id + '\',true)">' + gIco('refresh', 'xs') + ' Ažuriraj</button>' : '') +
+      '<button class="ohBtn" onclick="offSwitchToVector(\'' + c.id + '\')">' + gIco('map', 'xs') + ' Otvori</button>' +
       '<button class="ohBtn sec" onclick="offDownloadCountry(\'' + c.id + '\',true)">' + gIco('refresh', 'xs') + ' Osvježi</button>' +
       '<button class="ohBtn red" onclick="offDeleteCountryAsk(\'' + c.id + '\')">' + gIco('trash', 'xs') + ' Obriši</button>';
   } else if (meta && meta.partial) {
-    actsHtml = '<button class="ohBtn" onclick="offDownloadCountry(\'' + c.id + '\',false)">' + gIco('play', 'xs') + ' Nastavi preuzimanje</button>' +
+    actsHtml = '<button class="ohBtn" onclick="offDownloadCountry(\'' + c.id + '\',false)">' + gIco('play', 'xs') + ' Nastavi</button>' +
       '<button class="ohBtn red" onclick="offDeleteCountryAsk(\'' + c.id + '\')">' + gIco('trash', 'xs') + ' Obriši</button>';
   } else {
-    actsHtml = '<button class="ohBtn" onclick="offDownloadCountry(\'' + c.id + '\',false)">' + gIco('download', 'xs') + ' Preuzmi državu (~' + plan.estMb + ' MB)</button>';
+    actsHtml = '<button class="ohBtn" onclick="offDownloadCountry(\'' + c.id + '\',false)">' + gIco('download', 'xs') + ' Preuzmi (~' + plan.estMb + ' MB)</button>';
   }
 
   return '<div class="ohCard' + (isRec ? ' rec' : '') + '">' +
-    (isRec ? '<div class="ohSecTitle ohSecIco" style="color:#86efac;margin-bottom:4px">' + gIco('pin', 'xs') + ' Preporučeno za tvoju lokaciju</div>' : '') +
+    (isRec ? '<div class="ohSecTitle ohSecIco ohRecLbl">' + gIco('pin', 'xs') + ' Preporučeno</div>' : '') +
     '<div class="ohRowTop"><div class="ohName">' + esc(c.name) + badge + '</div></div>' +
     '<div class="ohMeta">' + sub + '</div>' +
     progHtml +
@@ -335,47 +333,14 @@ function offHubRender() {
     if (savedList.length) parts.push(savedList.length + ' drž.');
     if (topoRegs.length) parts.push(topoRegs.length + ' Topo');
     $('ohHeadSub').textContent = parts.length
-      ? (parts.join(' · ') + ' (≈ ' + totalMb + ' MB)' + (gOffLatestDateTxt ? ' · Izvor ' + gOffLatestDateTxt : ''))
-      : ('Cijeli svijet (Vektor) + Topo okvir' + (gOffLatestDateTxt ? ' · ' + gOffLatestDateTxt : ''));
+      ? (parts.join(' · ') + ' · ≈ ' + totalMb + ' MB')
+      : 'Države i Topo regije';
   }
 
   let html = '';
-  // Prominent hiker notice about OpenTopoMap contour lines + interactive screen frame
-  html += '<div class="ohNotice">' +
-    '<b class="ohSecIco">' + gIco('mountain', 'xs') + ' Važno za planinare (izohipse):</b> Vektorska karta pokriva <b>cijelu državu offline</b> (putevi, sela, šumski putevi, staze, vrhovi i 2.5D horizont), ali <b>nema izohipse</b>. ' +
-    'Prije polaska u planinu dodatno preuzmi <b>OpenTopoMap regiju</b> tako što je označiš okvirom na ekranu.' +
-    '<button class="ohNoticeBtn" onclick="offStartFrame()">' + gIco('frame', 'xs') + ' Uokviri OpenTopoMap regiju</button>' +
-  '</div>';
 
-  // Downloaded OpenTopoMap / Street regions list with individual Show & Delete
-  if (!gOffQuery && !gOffCont) {
-    html += '<div class="ohSecTitle ohSecIco">' + gIco('mountain', 'xs') + ' Preuzete Topo regije (sa izohipsama) (' + topoRegs.length + ')</div>';
-    if (topoRegs.length) {
-      html += '<div class="ohList" id="ohTopoList">' + topoRegs.map(offRenderTopoRegionCard).join('') + '</div>';
-    } else {
-      html += '<div class="ohCard"><div class="ohMeta">Još nemaš preuzetih OpenTopoMap regija. Klikni <b>Uokviri OpenTopoMap regiju</b> iznad da preuzmeš željenu planinu sa izohipsama.</div></div>';
-    }
-  }
-
-  // GPS auto-recommended country card
-  const cur = offDetectCurrentCountry();
-  if (cur && !gOffQuery && !gOffCont) {
-    html += offRenderCountryCard(cur, saved, true);
-  }
-
-  // Downloaded countries list
-  if (savedList.length && !gOffQuery && !gOffCont) {
-    const others = savedList.filter(c => !cur || c.id !== cur.id);
-    if (others.length) {
-      html += '<div class="ohSecTitle">Preuzete države na uređaju (' + savedList.length + ')</div>';
-      for (let i = 0; i < others.length; i++) {
-        html += offRenderCountryCard(others[i], saved, false);
-      }
-    }
-  }
-
-  // Search box for all countries worldwide
-  html += '<input class="ohSearch" id="ohSearchIn" type="search" placeholder="Traži državu u svijetu (npr. Bosna, Austrija, Estonija…)" value="' + esc(gOffQuery) + '" oninput="offHubSearch(this.value)">';
+  // Search box right at top for quick country lookup
+  html += '<input class="ohSearch" id="ohSearchIn" type="search" placeholder="Traži državu…" value="' + esc(gOffQuery) + '" oninput="offHubSearch(this.value)">';
 
   const q = gOffQuery.trim().toLowerCase();
   if (q) {
@@ -393,14 +358,38 @@ function offHubRender() {
       '<div class="ohSecTitle" style="margin:0">' + esc(contObj ? contObj.name : gOffCont) + ' (' + list.length + ')</div></div>';
     html += '<div class="ohList">' + list.map(c => offRenderCountryCard(c, saved, false)).join('') + '</div>';
   } else {
-    html += '<div class="ohSecTitle">Cijeli svijet · Kontinenti</div><div class="ohList">';
+    // GPS auto-recommended country card
+    const cur = offDetectCurrentCountry();
+    if (cur) {
+      html += offRenderCountryCard(cur, saved, true);
+    }
+
+    // Downloaded Topo regions (only shown when user has saved at least one)
+    if (topoRegs.length) {
+      html += '<div class="ohSecTitle ohSecIco">' + gIco('mountain', 'xs') + ' Preuzete Topo regije (' + topoRegs.length + ')</div>';
+      html += '<div class="ohList" id="ohTopoList">' + topoRegs.map(offRenderTopoRegionCard).join('') + '</div>';
+    }
+
+    // Other downloaded countries
+    if (savedList.length) {
+      const others = savedList.filter(c => !cur || c.id !== cur.id);
+      if (others.length) {
+        html += '<div class="ohSecTitle">Preuzete države (' + savedList.length + ')</div>';
+        for (let i = 0; i < others.length; i++) {
+          html += offRenderCountryCard(others[i], saved, false);
+        }
+      }
+    }
+
+    // Continents list
+    html += '<div class="ohSecTitle">Kontinenti</div><div class="ohList">';
     for (let i = 0; i < HikeMath.WORLD_OFFLINE_CONTINENTS.length; i++) {
       const ct = HikeMath.WORLD_OFFLINE_CONTINENTS[i];
       const cnt = HikeMath.WORLD_OFFLINE_CATALOG.filter(c => c.cont === ct.id).length;
       const dlCnt = savedList.filter(c => c.cont === ct.id).length;
       html += '<button class="ohContBtn" onclick="gOffCont=\'' + ct.id + '\';gOffHubIdx=3;offHubRender()">' +
         '<span>' + esc(ct.name) + (dlCnt ? ' <span class="ohBadge ok">' + dlCnt + '</span>' : '') + '</span>' +
-        '<small>' + cnt + ' država/regija ›</small></button>';
+        '<small>' + cnt + ' država ›</small></button>';
     }
     html += '</div>';
   }
@@ -751,10 +740,12 @@ function offStartFrame() {
   }
   document.body.classList.add('off-ui-on');
   $('gOffFrame').classList.add('on');
+  if (map.dragging && !map.dragging.enabled()) map.dragging.enable();
+  if (map.touchZoom && !map.touchZoom.enabled()) map.touchZoom.enable();
   if ($('gOffFrameSub')) {
     $('gOffFrameSub').textContent = (typeof gTouchMode === 'undefined' || gTouchMode)
-      ? 'Pomjeri i zumiraj kartu da planina stane u okvir · sa izohipsama'
-      : '▲▼◄► pomjeri · +/− zum · OK opcije/preuzmi · NAZAD nazad';
+      ? 'Pomjeri i zumiraj kartu na željeno područje'
+      : '▲▼◄► pomjeri · +/− zum · OK preuzmi · NAZAD nazad';
   }
   if ($('ofdNameIn')) $('ofdNameIn').value = '';
   map.on('move', offFrameSync);
