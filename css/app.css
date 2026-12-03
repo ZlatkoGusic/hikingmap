@@ -2070,6 +2070,9 @@
     --ui-shadow: 0 10px 30px rgba(15, 23, 42, .16);
     --ui-row-bg: #ffffff;
     --ui-row-hover: #f8fafc;
+    --ui-row-focus-bg: #f1f5f9;
+    --ui-row-focus-bdr: rgba(15, 23, 42, .22);
+    --ui-menu-rail: #111111;
     --ui-row-sel: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
     --ui-row-sel-bdr: #15803d;
     --ui-row-sel-ink: #ffffff;
@@ -2122,6 +2125,9 @@
     --ui-shadow: 0 12px 34px rgba(0, 0, 0, .58);
     --ui-row-bg: linear-gradient(180deg, #1b2023 0%, #15191c 100%);
     --ui-row-hover: #22282c;
+    --ui-row-focus-bg: #20262b;
+    --ui-row-focus-bdr: rgba(255, 255, 255, .28);
+    --ui-menu-rail: #ffffff;
     --ui-row-sel: linear-gradient(180deg, #1d442e 0%, #153423 100%);
     --ui-row-sel-bdr: #4ade80;
     --ui-row-sel-ink: #ffffff;
@@ -2139,13 +2145,48 @@
 
   /* --- Shell, Topbar & Floating Map Controls bound to Theme Tokens --- */
   html, body { background: var(--ui-shell) !important; color: var(--ui-text); }
+  body.g-touch { background: var(--ui-topbar) !important; }
   #gTop {
+    display: grid !important;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 8px;
     background: var(--ui-topbar) !important;
     border-bottom: 1px solid var(--ui-topbar-bdr) !important;
     color: var(--ui-topbar-ink) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    opacity: 1 !important;
+    transform: translateZ(0);
+    -webkit-font-smoothing: antialiased;
   }
-  #gTop .mid { color: var(--ui-topbar-ink) !important; }
-  #gTop .clkL, #gTop .gpsR { color: var(--ui-topbar-sub) !important; }
+  #gTop .altL {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    color: var(--ui-topbar-ink) !important;
+    font-size: 13.5px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  #gTop .mid {
+    justify-self: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ui-topbar-ink) !important;
+    font-size: 14px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  #gTop .clkL, #gTop .gpsR {
+    justify-self: end;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ui-topbar-ink) !important;
+    white-space: nowrap;
+  }
   #gTop .sig i { background: var(--ui-border); }
   #gTop .sig i.on { background: var(--ui-pri-bdr); }
   body:not([data-theme="night"]) #gTop .sig i.on { background: #16a34a; }
@@ -2216,12 +2257,20 @@
     border: 1px solid var(--ui-border) !important;
     box-shadow: var(--ui-shadow) !important;
     border-left: 1px solid var(--ui-border) !important;
+    overflow: hidden;
   }
   body.g-touch #gMenu { border-radius: 20px !important; }
   #gMenuHd {
+    flex: none !important;
     background: transparent !important;
     border-bottom: 1px solid var(--ui-border-soft) !important;
     color: var(--ui-text) !important;
+  }
+  #gMenuList {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    justify-content: flex-start !important;
+    overflow-y: auto !important;
   }
   .gMenuCloseBtn {
     background: var(--ui-btn-sec) !important;
@@ -2230,49 +2279,96 @@
     border-radius: 10px !important;
   }
   .gItem {
+    position: relative;
+    flex: 0 0 auto;
     background: var(--ui-row-bg) !important;
     border: 1px solid var(--ui-border-soft) !important;
     color: var(--ui-text) !important;
     box-shadow: none !important;
+    transform: none !important;
   }
+  .gItem::before,
+  .gItem::after {
+    content: '';
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    width: 3.5px;
+    border-radius: 99px;
+    background: var(--ui-menu-rail);
+    opacity: 0;
+    transform: scaleY(.45);
+    transition: opacity .1s ease, transform .1s ease;
+    pointer-events: none;
+  }
+  .gItem::before { left: 2px; }
+  .gItem::after { right: 2px; }
   .gItem:hover { background: var(--ui-row-hover) !important; border-color: var(--ui-border) !important; }
   .gItem small { color: var(--ui-text-sub) !important; }
-  .gItem.sel,
-  body.g-touch .gItem:active,
-  body.g-touch .gItem.slide-hot {
-    background: var(--ui-row-sel) !important;
-    border-color: var(--ui-row-sel-bdr) !important;
-    color: #ffffff !important;
-    box-shadow: 0 4px 14px rgba(21, 128, 61, .22) !important;
+  /* Clean dual vertical side-line highlight (black in Day, white in Night) — no green button fill */
+  body:not(.g-touch) .gItem.sel,
+  body.g-touch .gItem.slide-hot,
+  body.g-touch #gMenuList:not(.is-sliding) .gItem:active {
+    background: var(--ui-row-focus-bg) !important;
+    border-color: var(--ui-row-focus-bdr) !important;
+    color: var(--ui-text) !important;
+    box-shadow: none !important;
+    transform: none !important;
   }
-  .gItem.sel span,
-  .gItem.sel small,
-  .gItem.sel .mIco,
-  .gItem.sel .mArr,
-  body.g-touch .gItem:active span,
-  body.g-touch .gItem:active small,
-  body.g-touch .gItem:active .mIco,
-  body.g-touch .gItem:active .mArr,
+  body:not(.g-touch) .gItem.sel::before,
+  body:not(.g-touch) .gItem.sel::after,
+  body.g-touch .gItem.slide-hot::before,
+  body.g-touch .gItem.slide-hot::after,
+  body.g-touch #gMenuList:not(.is-sliding) .gItem:active::before,
+  body.g-touch #gMenuList:not(.is-sliding) .gItem:active::after {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  body:not(.g-touch) .gItem.sel span,
+  body:not(.g-touch) .gItem.sel .mIco,
   body.g-touch .gItem.slide-hot span,
-  body.g-touch .gItem.slide-hot small,
   body.g-touch .gItem.slide-hot .mIco,
-  body.g-touch .gItem.slide-hot .mArr {
-    color: #ffffff !important;
+  body.g-touch #gMenuList:not(.is-sliding) .gItem:active span,
+  body.g-touch #gMenuList:not(.is-sliding) .gItem:active .mIco {
+    color: var(--ui-text) !important;
   }
-  /* Never show passive pre-selected highlight in Touch Mode */
-  body.g-touch .gItem.sel:not(.slide-hot):not(:active) {
+  body:not(.g-touch) .gItem.sel small,
+  body.g-touch .gItem.slide-hot small,
+  body.g-touch #gMenuList:not(.is-sliding) .gItem:active small {
+    color: var(--ui-text-sub) !important;
+  }
+  body:not(.g-touch) .gItem.sel .mArr,
+  body.g-touch .gItem.slide-hot .mArr,
+  body.g-touch #gMenuList:not(.is-sliding) .gItem:active .mArr {
+    color: var(--ui-text) !important;
+  }
+  /* Never show passive pre-selected highlight or ghost :active while sliding in Touch Mode */
+  body.g-touch .gItem.sel:not(.slide-hot),
+  body.g-touch #gMenuList.is-sliding .gItem:active:not(.slide-hot) {
     background: var(--ui-row-bg) !important;
     border-color: var(--ui-border-soft) !important;
     color: var(--ui-text) !important;
     box-shadow: none !important;
+    transform: none !important;
   }
-  body.g-touch .gItem.sel:not(.slide-hot):not(:active) span { color: var(--ui-text) !important; }
-  body.g-touch .gItem.sel:not(.slide-hot):not(:active) small { color: var(--ui-text-sub) !important; }
-  body.g-touch .gItem.sel:not(.slide-hot):not(:active) .mIco { color: var(--ui-text) !important; }
-  body.g-touch .gItem.sel:not(.slide-hot):not(:active) .mArr { color: var(--ui-text-dim) !important; }
+  body.g-touch .gItem.sel:not(.slide-hot)::before,
+  body.g-touch .gItem.sel:not(.slide-hot)::after,
+  body.g-touch #gMenuList.is-sliding .gItem:active:not(.slide-hot)::before,
+  body.g-touch #gMenuList.is-sliding .gItem:active:not(.slide-hot)::after {
+    opacity: 0 !important;
+    transform: scaleY(.45) !important;
+  }
+  body.g-touch .gItem.sel:not(.slide-hot) span,
+  body.g-touch #gMenuList.is-sliding .gItem:active:not(.slide-hot) span { color: var(--ui-text) !important; }
+  body.g-touch .gItem.sel:not(.slide-hot) small,
+  body.g-touch #gMenuList.is-sliding .gItem:active:not(.slide-hot) small { color: var(--ui-text-sub) !important; }
+  body.g-touch .gItem.sel:not(.slide-hot) .mIco,
+  body.g-touch #gMenuList.is-sliding .gItem:active:not(.slide-hot) .mIco { color: var(--ui-text) !important; }
+  body.g-touch .gItem.sel:not(.slide-hot) .mArr,
+  body.g-touch #gMenuList.is-sliding .gItem:active:not(.slide-hot) .mArr { color: var(--ui-text-dim) !important; }
   .gItem.mkAct {
-    border-left: 1px solid var(--ui-pri-bdr) !important;
-    border-color: var(--ui-pri-bdr) !important;
+    border-left: 1px solid var(--ui-border-soft) !important;
+    border-color: var(--ui-border-soft) !important;
     background: var(--ui-row-bg) !important;
   }
   .gItem.sosAct {
@@ -2280,15 +2376,20 @@
     border-color: #fca5a5 !important;
     background: #fef2f2 !important;
   }
-  .gItem.sosAct span { color: #b91c1c !important; }
+  .gItem.sosAct span,
+  .gItem.sosAct.sel span,
+  .gItem.sosAct.slide-hot span { color: #b91c1c !important; }
   body[data-theme="night"] .gItem.sosAct {
     border-left: 1px solid rgba(239, 68, 68, .55) !important;
     border-color: rgba(239, 68, 68, .5) !important;
     background: rgba(220, 38, 38, .14) !important;
   }
-  body[data-theme="night"] .gItem.sosAct span { color: #fca5a5 !important; }
+  body[data-theme="night"] .gItem.sosAct span,
+  body[data-theme="night"] .gItem.sosAct.sel span,
+  body[data-theme="night"] .gItem.sosAct.slide-hot span { color: #fca5a5 !important; }
   .mArr { color: var(--ui-text-dim); }
   #gMenuFt {
+    flex: none !important;
     color: var(--ui-text-dim) !important;
     border-top: 1px solid var(--ui-border-soft) !important;
   }
@@ -3269,6 +3370,12 @@
   .ohRecLbl { color: var(--ui-pri-text) !important; margin-bottom: 4px !important; }
 
   /* Navigation & Ruler Focus Visibility Rules */
+  body.nav-car #gTop { display: none !important; }
+  body.nav-car #gScreen { margin-top: 0 !important; }
+  body.nav-car #gScreen #nav,
+  body.g-touch.nav-car #gScreen #nav { top: calc(4px + var(--safe-t)) !important; }
+  body.nav-car #gScreen #gPlaceSign { top: calc(204px + var(--safe-t)); }
+  body.nav-car:has(#navLanes:not(.hide)) #gScreen #gPlaceSign { top: calc(260px + var(--safe-t)); }
   body.nav-on #tSearchBtn,
   body.nav-on #tFolderBtn,
   body.nav-on #tZoomStack .tSideSep { display: none !important; }

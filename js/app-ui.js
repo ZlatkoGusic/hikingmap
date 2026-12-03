@@ -1335,6 +1335,8 @@ function gApplyTheme(id, save = true) {
   document.body.dataset.theme = th.id;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', th.themeColor);
+  const iosMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+  if (iosMeta) iosMeta.setAttribute('content', th.id === 'night' ? 'black' : 'default');
   if (save) { try { localStorage.setItem('hike_theme', th.id); } catch (e) {} }
   if (typeof gWxOn !== 'undefined' && gWxOn && gWxRaw && typeof wxRenderChart === 'function') wxRenderChart();
   if (typeof lastProfData !== 'undefined' && lastProfData && prof && prof.style.display === 'block' && typeof drawProfile === 'function') {
@@ -1909,18 +1911,9 @@ function gMainItems() {
 }
 function gSubItems(id) {
   if (id === 'folder') {
-    const locked = HikeMath.resolveFrozenMenuPoint(gMenuCrossPt, gCrossLatLng()) || gCrossLatLng();
-    const mp = L.latLng(locked.lat, locked.lng);
     return [
       { ico: 'globe', tone: 'sky', t: 'Offline mape', s: offMenuSubtitle(), fn: () => { gMenuClose(true); offOpen(); } },
       { ico: 'pin', tone: 'amber', t: 'Lista markera', s: MK.length + ' spremljenih tačaka', fn: () => { gMenuClose(true); markList(); } },
-      { ico: 'plus', tone: 'green', t: 'Dodaj novi marker', s: !locLock ? 'Tačka u centru karte' : 'Na mojoj GPS lokaciji', fn: () => {
-          gMenuClose(true);
-          if (!locLock) {
-            const nm = gLastPlace && dist(mp, gLastPlace.ll) < 250 ? gLastPlace.name : '';
-            markForm({ lat: mp.lat, lng: mp.lng, name: nm });
-          } else { markHere(); }
-        } },
       { ico: 'route', tone: 'green', t: 'Spremljene rute', s: 'Prati / Naziv / GPX izvoz', fn: () => { gMenuClose(true); tracksOpen(); } },
       { ico: 'upload', tone: 'slate', t: 'Uvezi GPX fajl', s: 'Iz memorije telefona', fn: () => { gMenuClose(); $('gpxIn').click(); } }
     ];
@@ -2064,25 +2057,35 @@ function gCurMenu() {
   const top = gStack[gStack.length - 1];
   return { title: top.title, items: gSubItems(top.id) };
 }
+let gLastMenuKey = '', gSlideHoverIdx = -1;
 function gMenuTap(i) {
   if (Date.now() < gMenuSlideBlockUntil) return;
   gIdx = i; gBeep(true); gMenuActivate();
 }
-function gMenuSetSlideIdx(idx) {
+function gMenuSetSlideIdx(idx, silent = false) {
   const list = $('gMenuList'); if (!list) return;
   const rows = list.querySelectorAll('.gItem');
+  const valid = idx >= 0 && idx < rows.length ? idx : -1;
   rows.forEach((el, i) => {
-    const active = i === idx;
-    el.classList.toggle('sel', active);
+    const active = i === valid;
     el.classList.toggle('slide-hot', active);
+    if (!gTouchMode) el.classList.toggle('sel', active);
+    else el.classList.remove('sel');
   });
-  if (idx >= 0 && idx < rows.length) {
-    if (gIdx !== idx) { gIdx = idx; gBeep(false); }
-    $('gMenuPos').textContent = (idx + 1) + '/' + rows.length;
+  if (valid >= 0) {
+    if (!silent && gSlideHoverIdx !== valid) gBeep(false);
+    gSlideHoverIdx = valid;
+    gIdx = valid;
+    $('gMenuPos').textContent = (valid + 1) + '/' + rows.length;
+  } else {
+    gSlideHoverIdx = -1;
   }
 }
-function gMenuRender() {
+function gMenuRender(resetScroll = false) {
   const m = gCurMenu(), list = $('gMenuList');
+  const menuKey = gStack.map(s => s.id).join('/') || 'main';
+  const changedMenu = resetScroll || menuKey !== gLastMenuKey;
+  gLastMenuKey = menuKey;
   if (gIdx >= m.items.length) gIdx = Math.max(0, m.items.length - 1);
   $('gMenuTitle').textContent = m.title;
   $('gMenuPos').textContent = (gIdx + 1) + '/' + m.items.length;
@@ -2092,6 +2095,8 @@ function gMenuRender() {
       ? '<span>Dodirni stavku · Crveno dugme nazad</span><span>✕ Zatvori</span>'
       : '<span>▲▼ Izbor · OK Potvrdi</span><span>NAZAD Izlaz</span>';
   }
+  list.classList.remove('is-sliding');
+  gSlideHoverIdx = -1;
   list.innerHTML = m.items.map((it, i) => {
     const icoHtml = it.ico ? '<span class="mIco tone-' + (it.tone || 'slate') + '">' + gIco(it.ico) + '</span>' : '';
     const arrHtml = it.sub ? '<span class="mArr">' + gIco('chevron', 'sm') + '</span>' : '';
@@ -2102,11 +2107,18 @@ function gMenuRender() {
       arrHtml +
     '</div>';
   }).join('');
-  const sel = list.querySelector('.gItem.sel');
-  if (sel) {
-    const br = list.getBoundingClientRect(), er = sel.getBoundingClientRect();
-    if (er.top < br.top) list.scrollTop -= (br.top - er.top) + 4;
-    else if (er.bottom > br.bottom) list.scrollTop += (er.bottom - br.bottom) + 4;
+  if (changedMenu) {
+    list.scrollTop = 0;
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => { if ($('gMenuList')) $('gMenuList').scrollTop = 0; });
+    }
+  } else {
+    const sel = list.querySelector('.gItem.sel');
+    if (sel) {
+      const br = list.getBoundingClientRect(), er = sel.getBoundingClientRect();
+      if (er.top < br.top) list.scrollTop -= (br.top - er.top) + 4;
+      else if (er.bottom > br.bottom) list.scrollTop += (er.bottom - br.bottom) + 4;
+    }
   }
 }
 function gMenuToggle(force) {
@@ -2114,7 +2126,7 @@ function gMenuToggle(force) {
   if (force == null) {
     const act = HikeMath.resolveMenuButtonAction(el.classList.contains('on'), gStack.length);
     if (act === 'return_main') {
-      gClearMenuPin(); gStack = []; gIdx = 0; gMenuRender(); gUpdateCross(); return;
+      gClearMenuPin(); gStack = []; gIdx = 0; gMenuRender(true); gUpdateCross(); return;
     }
     force = act === 'open_main';
   }
@@ -2134,18 +2146,18 @@ function gMenuToggle(force) {
     sheet(); closeSearch();
     token++; info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
     if (calOn) calToggle(false);
-    el.classList.add('on'); gMenuRender();
-  } else { el.classList.remove('on'); el.classList.remove('cross-menu'); gStack = []; gClearMenuPin(); }
+    el.classList.add('on'); gMenuRender(true);
+  } else { el.classList.remove('on'); el.classList.remove('cross-menu'); gStack = []; gLastMenuKey = ''; gClearMenuPin(); }
   gUpdateCross();
   gTickHud();
 }
 function gMenuClose(keepReturn = false) {
   gReturnMenu = keepReturn && gStack.length ? { stack: gStack.map(x => ({ ...x })), idx: gIdx } : null;
-  $('gMenu').classList.remove('on'); $('gMenu').classList.remove('cross-menu'); gStack = []; gClearMenuPin(); gUpdateCross(); gTickHud();
+  $('gMenu').classList.remove('on'); $('gMenu').classList.remove('cross-menu'); gStack = []; gLastMenuKey = ''; gClearMenuPin(); gUpdateCross(); gTickHud();
 }
 function gMenuActivate() {
   const it = gCurMenu().items[gIdx]; if (!it) return;
-  if (it.sub) { gStack.push({ id: it.sub, title: it.sub === 'theme' ? 'TEMA IZGLEDA' : it.t, prevIdx: gIdx }); gIdx = 0; gMenuRender(); }
+  if (it.sub) { gStack.push({ id: it.sub, title: it.sub === 'theme' ? 'TEMA IZGLEDA' : it.t, prevIdx: gIdx }); gIdx = 0; gMenuRender(true); }
   else if (it.fn) it.fn();
 }
 function gPanDir(sx, sy, fast = false) {
@@ -2676,7 +2688,7 @@ function gKey(k, fast = false) {
     btn.addEventListener('mouseleave', stopRep);
   });
 
-  // One-handed thumb-slide inside #gMenuList (slide over items + release to pick, swipe right to close)
+  // One-handed thumb-slide inside #gMenuList (single-item highlight, single click sound, swipe right to close)
   const menuEl = $('gMenu'), listEl = $('gMenuList');
   if (menuEl && listEl) {
     const itemIdxAt = (x, y) => {
@@ -2690,7 +2702,8 @@ function gKey(k, fast = false) {
       const scrollable = listEl.scrollHeight > listEl.clientHeight + 4;
       const idx = itemIdxAt(e.clientX, e.clientY);
       st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, scrollable, idx };
-      if (!scrollable && idx >= 0) gMenuSetSlideIdx(idx);
+      listEl.classList.add('is-sliding');
+      if (idx >= 0) gMenuSetSlideIdx(idx, true);
     });
     window.addEventListener('pointermove', e => {
       if (!st || e.pointerId !== st.id) return;
@@ -2699,23 +2712,29 @@ function gKey(k, fast = false) {
       if (Math.hypot(st.dx, st.dy) > 7) st.moved = true;
       if (!st.scrollable) {
         const idx = itemIdxAt(e.clientX, e.clientY);
-        st.idx = idx;
-        gMenuSetSlideIdx(idx);
+        if (idx !== st.idx) {
+          st.idx = idx;
+          gMenuSetSlideIdx(idx, false);
+        }
+      } else if (st.moved) {
+        gMenuSetSlideIdx(-1, true);
       }
     });
     const finishMenuSlide = e => {
       if (!st || e.pointerId !== st.id) return;
       const cur = st; st = null;
+      listEl.classList.remove('is-sliding');
       listEl.querySelectorAll('.gItem.slide-hot').forEach(el => el.classList.remove('slide-hot'));
+      gSlideHoverIdx = -1;
       if (e.type === 'pointercancel') return;
       const res = HikeMath.resolveMenuSlideRelease({
         dx: cur.dx, dy: cur.dy, hoveredIdx: cur.idx, scrollable: cur.scrollable, moved: cur.moved
       });
       if (res.action === 'close') {
-        gMenuSlideBlockUntil = Date.now() + 420;
+        gMenuSlideBlockUntil = Date.now() + 450;
         gKey('back');
       } else if (res.action === 'select' && cur.moved) {
-        gMenuSlideBlockUntil = Date.now() + 420;
+        gMenuSlideBlockUntil = Date.now() + 450;
         gIdx = res.idx; gBeep(true); gMenuActivate();
       }
     };
