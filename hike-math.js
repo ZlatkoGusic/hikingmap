@@ -1177,13 +1177,15 @@
   }
 
   /**
-   * Determines whether the bottom `#gStatus` strip should be hidden during active
-   * car navigation so it does not duplicate the top `#nav` card and bottom red
-   * Back button. Keeps the strip visible for transient alerts (SOS/compass mode),
-   * active map tools, track recording, or crosshair snaps.
+   * Determines whether the bottom `#gStatus` strip (`RUTA ...`) should be hidden
+   * during active route navigation (`car`, `trail`, `foot`) so it does not duplicate
+   * the top `#nav` card. Keeps the strip visible for transient alerts (SOS/compass),
+   * active map tools, track recording, crosshair snaps, or direct marker nav.
    */
   function shouldHideCarNavStatusStrip(opts) {
-    if (!opts || !opts.navActive || opts.navProfile !== 'car') return false;
+    if (!opts || !opts.navActive) return false;
+    const pf = opts.navProfile;
+    if (pf !== 'car' && pf !== 'trail' && pf !== 'foot') return false;
     if (opts.hasTransientToast || opts.hasActiveTool || opts.isRecording || opts.hasSnap) return false;
     return true;
   }
@@ -5480,9 +5482,77 @@
     return { opts, isDay: s.alt >= -1, sun: s, moon: m };
   }
 
+  /**
+   * Decides whether a frozen/stale iOS PWA or mobile GPS watchPosition session
+   * should be cleanly restarted on app resume, timeout, or periodic watchdog check.
+   */
+  function shouldRestartGpsWatch(opts) {
+    const o = opts || {};
+    if (!o.watchActive || o.permissionDenied || o.isVisible === false) return false;
+    const now = Number(o.nowMs) || 0;
+    const lastPos = Number(o.lastPosAt) || 0;
+    const lastStart = Number(o.lastStartAt) || 0;
+    const lastRestart = Number(o.lastRestartAt) || 0;
+    const staleMs = Number(o.staleMs) > 0 ? Number(o.staleMs) : 15000;
+    const minCooldownMs = Number(o.minCooldownMs) > 0 ? Number(o.minCooldownMs) : 8000;
+    const resumeThresholdMs = Number(o.resumeThresholdMs) > 0 ? Number(o.resumeThresholdMs) : 3500;
+    const reason = o.reason || 'watchdog';
+
+    if (lastRestart > 0 && now - lastRestart < minCooldownMs) return false;
+    const refAt = lastPos > 0 ? lastPos : lastStart;
+
+    if (reason === 'resume') {
+      if (o.wasHidden) return true;
+      return refAt > 0 && (now - refAt) >= resumeThresholdMs;
+    }
+    if (reason === 'timeout') {
+      return lastStart <= 0 || (now - lastStart) >= minCooldownMs;
+    }
+    // Periodic watchdog while app is visible
+    return refAt > 0 && (now - refAt) >= staleMs;
+  }
+
+  /**
+   * Determines whether trail/hiking navigation should replace the turn-by-turn
+   * maneuver sign with a live return-to-trail directional compass pointer
+   * (active whenever the dashed red return line appears off-trail, and restored
+   * to turn-by-turn immediately upon rejoining the trail).
+   */
+  function getTrailReturnPointer(opts) {
+    const o = opts || {};
+    const pf = o.navProfile || 'trail';
+    const distM = Number(o.offDistM) || 0;
+    const thresh = Number(o.redLineThresholdM) > 0 ? Number(o.redLineThresholdM) : 15;
+    const prevRot = Number.isFinite(o.prevRotDeg) ? Number(o.prevRotDeg) : 0;
+    const brgDeg = normAngle360(Number(o.bearingToTrailDeg) || 0);
+    const hdgDeg = normAngle360(Number(o.headingDeg) || 0);
+    const headingFresh = !!o.headingFresh;
+
+    if (pf !== 'trail' || o.atEnd || !(distM > thresh)) {
+      return {
+        active: false,
+        rotDeg: prevRot,
+        bearingDeg: brgDeg,
+        distM,
+        headingFresh
+      };
+    }
+    const rel = headingFresh ? (brgDeg - hdgDeg) : brgDeg;
+    const delta = (((rel - prevRot) % 360) + 540) % 360 - 180;
+    return {
+      active: true,
+      rotDeg: prevRot + delta,
+      bearingDeg: brgDeg,
+      distM,
+      headingFresh
+    };
+  }
+
   return {
     normAngle180,
     normAngle360,
+    shouldRestartGpsWatch,
+    getTrailReturnPointer,
     computeCompassCalibrationOffset,
     applyCompassHeading,
     calcDeviceOrientationHeading,

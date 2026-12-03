@@ -886,16 +886,21 @@ function handleAppHiddenWarn() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
+    if (typeof gpsWasHidden !== 'undefined') gpsWasHidden = true;
     handleAppHiddenWarn();
   } else if (document.visibilityState === 'visible') {
     gLastActAt = Date.now();
     syncWakeLock();
+    if (typeof maybeRestartWatch === 'function') maybeRestartWatch('resume');
     if (gBgWarnPending) {
       gBgWarnPending = false;
       showPowerLockWarning();
       if (Date.now() - gBgWarnAt > 2500) playPowerWarn();
     }
   }
+});
+window.addEventListener('pageshow', () => {
+  if (typeof maybeRestartWatch === 'function') maybeRestartWatch('resume');
 });
 let gLastActAt = Date.now();
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => {

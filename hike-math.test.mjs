@@ -1883,9 +1883,18 @@ test('shouldHideCarNavStatusStrip hides redundant bottom bar in car navigation w
     hasTransientToast: false, hasActiveTool: false, isRecording: false, hasSnap: true
   }), false);
 
-  // Hiking / foot / inactive nav keep normal status strip behavior
+  // Trail and foot route navigation also hide redundant bottom RUTA bar
   assert.equal(HikeMath.shouldHideCarNavStatusStrip({
     navActive: true, navProfile: 'trail',
+    hasTransientToast: false, hasActiveTool: false, isRecording: false, hasSnap: false
+  }), true);
+  assert.equal(HikeMath.shouldHideCarNavStatusStrip({
+    navActive: true, navProfile: 'foot',
+    hasTransientToast: false, hasActiveTool: false, isRecording: false, hasSnap: false
+  }), true);
+  // Direct marker nav or inactive nav keep normal status strip behavior
+  assert.equal(HikeMath.shouldHideCarNavStatusStrip({
+    navActive: true, navProfile: 'marker',
     hasTransientToast: false, hasActiveTool: false, isRecording: false, hasSnap: false
   }), false);
   assert.equal(HikeMath.shouldHideCarNavStatusStrip({
@@ -2510,6 +2519,94 @@ test('Faulty phone compass with persistent +25°/-30° bias aligns accurately vi
       assert.ok(err < 0.15, `${tc.name} (bias ${tc.bias}°): facing ${trueDir}° yielded ${corrected}° (err ${err}°)`);
     }
   }
+});
+
+test('shouldRestartGpsWatch recovers frozen iOS PWA GPS on resume, timeout, and stale watchdog while honoring cooldown & permission denial', () => {
+  assert.equal(HikeMath.shouldRestartGpsWatch({
+    watchActive: true, permissionDenied: false, isVisible: true,
+    reason: 'resume', wasHidden: true, lastPosAt: 99000, lastStartAt: 50000, lastRestartAt: 0, nowMs: 100000
+  }), true);
+
+  assert.equal(HikeMath.shouldRestartGpsWatch({
+    watchActive: true, permissionDenied: false, isVisible: true,
+    reason: 'resume', wasHidden: true, lastPosAt: 99000, lastStartAt: 50000, lastRestartAt: 96000, nowMs: 100000
+  }), false);
+
+  assert.equal(HikeMath.shouldRestartGpsWatch({
+    watchActive: true, permissionDenied: true, isVisible: true,
+    reason: 'resume', wasHidden: true, nowMs: 100000
+  }), false);
+  assert.equal(HikeMath.shouldRestartGpsWatch({
+    watchActive: false, permissionDenied: false, isVisible: true,
+    reason: 'watchdog', lastPosAt: 50000, nowMs: 100000
+  }), false);
+  assert.equal(HikeMath.shouldRestartGpsWatch({
+    watchActive: true, permissionDenied: false, isVisible: false,
+    reason: 'watchdog', lastPosAt: 50000, nowMs: 100000
+  }), false);
+
+  assert.equal(HikeMath.shouldRestartGpsWatch({
+    watchActive: true, isVisible: true, reason: 'watchdog',
+    lastPosAt: 90000, lastStartAt: 50000, lastRestartAt: 0, nowMs: 100000
+  }), false);
+  assert.equal(HikeMath.shouldRestartGpsWatch({
+    watchActive: true, isVisible: true, reason: 'watchdog',
+    lastPosAt: 84000, lastStartAt: 50000, lastRestartAt: 0, nowMs: 100000
+  }), true);
+
+  assert.equal(HikeMath.shouldRestartGpsWatch({
+    watchActive: true, isVisible: true, reason: 'timeout',
+    lastPosAt: 0, lastStartAt: 80000, lastRestartAt: 0, nowMs: 100000
+  }), true);
+});
+
+test('getTrailReturnPointer switches to compass pointer when off-trail red line appears and restores turn-by-turn on return', () => {
+  const onTrail = HikeMath.getTrailReturnPointer({
+    navProfile: 'trail', atEnd: false, offDistM: 12,
+    bearingToTrailDeg: 90, headingDeg: 0, headingFresh: true, prevRotDeg: 0
+  });
+  assert.equal(onTrail.active, false);
+
+  const offTrail = HikeMath.getTrailReturnPointer({
+    navProfile: 'trail', atEnd: false, offDistM: 38,
+    bearingToTrailDeg: 90, headingDeg: 30, headingFresh: true, prevRotDeg: 0
+  });
+  assert.equal(offTrail.active, true);
+  assert.equal(offTrail.rotDeg, 60);
+  assert.equal(offTrail.distM, 38);
+
+  const wrapped = HikeMath.getTrailReturnPointer({
+    navProfile: 'trail', atEnd: false, offDistM: 38,
+    bearingToTrailDeg: 10, headingDeg: 0, headingFresh: true, prevRotDeg: 350
+  });
+  assert.equal(wrapped.active, true);
+  assert.equal(wrapped.rotDeg, 370);
+
+  const noHdg = HikeMath.getTrailReturnPointer({
+    navProfile: 'trail', atEnd: false, offDistM: 25,
+    bearingToTrailDeg: 215, headingDeg: 90, headingFresh: false, prevRotDeg: 0
+  });
+  assert.equal(noHdg.active, true);
+  assert.equal(HikeMath.normAngle360(noHdg.rotDeg), 215);
+
+  const backOnTrail = HikeMath.getTrailReturnPointer({
+    navProfile: 'trail', atEnd: false, offDistM: 8,
+    bearingToTrailDeg: 90, headingDeg: 30, headingFresh: true, prevRotDeg: 60
+  });
+  assert.equal(backOnTrail.active, false);
+
+  assert.equal(HikeMath.getTrailReturnPointer({
+    navProfile: 'foot', atEnd: false, offDistM: 60,
+    bearingToTrailDeg: 90, headingDeg: 0, headingFresh: true
+  }).active, false);
+  assert.equal(HikeMath.getTrailReturnPointer({
+    navProfile: 'car', atEnd: false, offDistM: 60,
+    bearingToTrailDeg: 90, headingDeg: 0, headingFresh: true
+  }).active, false);
+  assert.equal(HikeMath.getTrailReturnPointer({
+    navProfile: 'trail', atEnd: true, offDistM: 28,
+    bearingToTrailDeg: 90, headingDeg: 0, headingFresh: true
+  }).active, false);
 });
 
 

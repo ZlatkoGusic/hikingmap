@@ -2880,7 +2880,7 @@ function gTickHud() {
   } else if (navT) {
     if (HikeMath.shouldHideCarNavStatusStrip({
       navActive: true,
-      navProfile: navT.prof || 'trail',
+      navProfile: navT.rt ? (navT.prof || 'trail') : 'marker',
       hasTransientToast: false,
       hasActiveTool: false,
       isRecording: false,

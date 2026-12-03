@@ -651,6 +651,7 @@ const sheet = h => {
 
 /* ---------- Lokacija ---------- */
 let me = null, meMarker = null, meCircle = null, watchId = null, follow = false, firstFix = true, mode = null, meCourse = null, meCourseAt = 0;
+let gpsLastPosAt = 0, gpsLastStartAt = 0, gpsLastRestartAt = 0, gpsPermDenied = false, gpsWasHidden = false, gpsWatchdogTimer = null;
 let gAutoZoom = true, gAutoZoomState = null, gAutoZoomUntil = 0, gAutoZoomPauseUntil = 0;
 function markAutoZoom(ms = 650) { gAutoZoomUntil = Math.max(gAutoZoomUntil, Date.now() + ms); }
 try { gAutoZoom = localStorage.getItem('hike_autoZoom') !== '0'; } catch (e) {}
@@ -697,6 +698,7 @@ function centerOnMe(z, anim = false) {
 }
 function onPos(pos) {
   const c = pos.coords; me = L.latLng(c.latitude, c.longitude); meAlt = c.altitude; meAcc = c.accuracy;
+  gpsLastPosAt = Date.now(); gpsPermDenied = false; gpsWasHidden = false;
   if (info.textContent === 'Tražim lokaciju…') info.textContent = '';
   updDecl();
   if (c.heading != null && !isNaN(c.heading) && c.heading >= 0 && c.speed != null && c.speed >= 1.5 && (c.accuracy == null || c.accuracy <= 25)) {
@@ -812,10 +814,66 @@ async function travelPlaceTick(pos) {
     gTpInFlight = false;
   }
 }
-function onErr(e) { if ($('gMenu') && $('gMenu').classList.contains('on')) return; info.textContent = ({1:'Pristup lokaciji odbijen.',2:'Lokacija nedostupna – uključi GPS.',3:'Isteklo vrijeme.'})[e.code] || e.message; if (!isSecureContext) info.textContent += ' (Potreban je HTTPS.)'; }
-function startWatch() { if (!navigator.geolocation) { info.textContent = 'Geolokacija nije podržana.'; return; }
-  if (watchId !== null) { if (me) centerOnMe(Math.max(map.getZoom(), 15), true); return; }
-  info.textContent = 'Tražim lokaciju…'; watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 }); }
+function onErr(e) {
+  if (e && e.code === 1) gpsPermDenied = true;
+  else if (e && (e.code === 2 || e.code === 3)) maybeRestartWatch('timeout');
+  if ($('gMenu') && $('gMenu').classList.contains('on')) return;
+  info.textContent = ({1:'Pristup lokaciji odbijen.',2:'Lokacija nedostupna – uključi GPS.',3:'Isteklo vrijeme.'})[e.code] || e.message;
+  if (!isSecureContext) info.textContent += ' (Potreban je HTTPS.)';
+}
+function restartWatch(kickSingle = true) {
+  if (!navigator.geolocation) return;
+  if (watchId !== null) {
+    try { navigator.geolocation.clearWatch(watchId); } catch (e) {}
+    watchId = null;
+  }
+  const now = Date.now();
+  gpsLastStartAt = now;
+  gpsLastRestartAt = now;
+  watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+  if (kickSingle) {
+    try {
+      navigator.geolocation.getCurrentPosition(onPos, () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
+    } catch (e) {}
+  }
+}
+function maybeRestartWatch(reason = 'watchdog') {
+  if (!navigator.geolocation || typeof HikeMath === 'undefined' || !HikeMath.shouldRestartGpsWatch) return false;
+  const should = HikeMath.shouldRestartGpsWatch({
+    watchActive: watchId !== null,
+    permissionDenied: gpsPermDenied,
+    isVisible: typeof document === 'undefined' || document.visibilityState !== 'hidden',
+    wasHidden: gpsWasHidden,
+    reason,
+    lastPosAt: gpsLastPosAt,
+    lastStartAt: gpsLastStartAt,
+    lastRestartAt: gpsLastRestartAt,
+    nowMs: Date.now()
+  });
+  if (!should) return false;
+  gpsWasHidden = false;
+  restartWatch(reason === 'resume');
+  return true;
+}
+function ensureGpsWatchdog() {
+  if (gpsWatchdogTimer) return;
+  gpsWatchdogTimer = setInterval(() => {
+    if (document.visibilityState === 'visible') maybeRestartWatch('watchdog');
+  }, 5000);
+}
+function startWatch() {
+  if (!navigator.geolocation) { info.textContent = 'Geolokacija nije podržana.'; return; }
+  gpsPermDenied = false;
+  ensureGpsWatchdog();
+  if (watchId !== null) {
+    maybeRestartWatch('resume');
+    if (me) centerOnMe(Math.max(map.getZoom(), 15), true);
+    return;
+  }
+  gpsLastStartAt = Date.now();
+  info.textContent = 'Tražim lokaciju…';
+  watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+}
 function locGo() {
   locLock = true; markAutoZoom(650); startWatch(); gAutoZoomPauseUntil = 0;
   if (me) info.innerHTML = '<b>Ti si ovdje:</b> ' + fmtLL(me) + ' (±' + Math.round(meAcc) + ' m)' + (meAlt != null ? '<br>GPS visina: <b>' + Math.round(meAlt) + ' m</b>' : '') + '<br>Smjer: ' + brg(hdg);

@@ -153,7 +153,11 @@ function renderHdg() {
   const el = meMarker && meMarker.getElement(); if (el && el.firstChild) el.firstChild.style.transform = 'rotate(' + rot.toFixed(2) + 'deg)';
   if (mapRot) applyMapRot(false);
   if (gRadProt) updateProtractorHeading();
-  if (navT) { const now = Date.now(); if (now - lastNavHdg > 140) { lastNavHdg = now; navUpdate(); } }
+  if (navT) {
+    if (navT.returnPtrOn && typeof updateTrailReturnArrow === 'function') updateTrailReturnArrow();
+    const now = Date.now();
+    if (now - lastNavHdg > 140) { lastNavHdg = now; navUpdate(); }
+  }
   if (calOn) updCalMeta();
 }
 function hdgStep(ts) {
@@ -1333,7 +1337,7 @@ function navFollow(t) {
   gSnapMk = null; gSnapTrk = null;
   const rt = prepRouteNav(t);
   const pf = t.prof || 'trail';
-  navT = { name: t.name || 'Ruta', rt, prof: pf, estMs: t.estMs || null, idx: null, startT: null, startDone: null, startRemUp: null, lastSnap: null, lastMeKey: '', lastTxtT: 0, lastOffAlert: 0, offSince: 0, wasOff: false, rerouting: false, lastRerouteT: 0, lastReroutePos: null, rerouteSeq: 0, beepPreIdx: -1, beepNowIdx: -1, wokeTurnIdx: -1, wokeOff: false, lastTurn: null, done: false };
+  navT = { name: t.name || 'Ruta', rt, prof: pf, estMs: t.estMs || null, idx: null, startT: null, startDone: null, startRemUp: null, lastSnap: null, lastMeKey: '', lastTxtT: 0, lastOffAlert: 0, offSince: 0, wasOff: false, rerouting: false, lastRerouteT: 0, lastReroutePos: null, rerouteSeq: 0, beepPreIdx: -1, beepNowIdx: -1, wokeTurnIdx: -1, wokeOff: false, lastTurn: null, returnPtrOn: false, retRot: 0, done: false };
   const ll = rt.pts.map(p => [p.lat, p.lng]);
   navTrkCasing = L.polyline(ll, { color: '#0b1116', weight: 7.8, opacity: .88, interactive: false });
   navTrkSegs = L.layerGroup();
@@ -1492,7 +1496,24 @@ function navCancelStop() {
     $('gMenu').classList.add('on'); gMenuRender(); gUpdateCross();
   } else { gUpdateCross(); gTickHud(); }
 }
-function navStop() { const wasCar = document.body.classList.contains('nav-car'); if (navLineCasing) map.removeLayer(navLineCasing); if (navLine) map.removeLayer(navLine); if (navSnapDot && map.hasLayer(navSnapDot)) map.removeLayer(navSnapDot); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navLineCasing = navSnapDot = navDot = navTrk = navTrkCasing = navTrkSegs = null; if (typeof gNavRulerMode !== 'undefined') gNavRulerMode = false; $('nav').style.display = 'none'; $('nav').classList.remove('off-trail', 'rerouting', 'nav-approach', 'nav-imminent'); if ($('navA')) $('navA').classList.remove('hide'); if ($('navTurn')) $('navTurn').classList.add('hide'); if ($('navLanes')) { $('navLanes').classList.add('hide'); $('navLanes').innerHTML = ''; } if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide'); if ($('navOledBtn')) $('navOledBtn').classList.add('hide'); if ($('navCarTime')) { $('navCarTime').textContent = '–'; $('navCarTime').classList.remove('is-wait'); } if ($('navCarWarn')) $('navCarWarn').textContent = ''; document.body.classList.remove('nav-on', 'nav-car', 'nav-ruler-aim'); gResetTravelPlace(); if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false); if (!rec) gBgWarnPending = false; if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gUpdateCross === 'function') gUpdateCross(); if (wasCar && typeof gRefit === 'function') setTimeout(gRefit, 60); }
+function updateTrailReturnArrow() {
+  if (!navT || !navT.rt || !navT.returnPtrOn || !me || !navT.lastSnap || !navT.lastSnap.pt) return;
+  const ptr = HikeMath.getTrailReturnPointer({
+    navProfile: navT.prof || 'trail',
+    atEnd: false,
+    offDistM: navT.lastSnap.d,
+    redLineThresholdM: 15,
+    bearingToTrailDeg: bearing(me, navT.lastSnap.pt),
+    headingDeg: hdg,
+    headingFresh: Date.now() - hdgAt < 8000,
+    prevRotDeg: navT.retRot || 0
+  });
+  if (!ptr.active) return;
+  navT.retRot = ptr.rotDeg;
+  const g = $('navTurnIco') && $('navTurnIco').querySelector('.retPtrArrow');
+  if (g) g.setAttribute('transform', 'rotate(' + ptr.rotDeg.toFixed(1) + ')');
+}
+function navStop() { const wasCar = document.body.classList.contains('nav-car'); if (navLineCasing) map.removeLayer(navLineCasing); if (navLine) map.removeLayer(navLine); if (navSnapDot && map.hasLayer(navSnapDot)) map.removeLayer(navSnapDot); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navLineCasing = navSnapDot = navDot = navTrk = navTrkCasing = navTrkSegs = null; if (typeof gNavRulerMode !== 'undefined') gNavRulerMode = false; $('nav').style.display = 'none'; $('nav').classList.remove('off-trail', 'rerouting', 'nav-approach', 'nav-imminent'); if ($('navA')) $('navA').classList.remove('hide'); if ($('navTurn')) { $('navTurn').className = 'navTurn hide'; } if ($('navLanes')) { $('navLanes').classList.add('hide'); $('navLanes').innerHTML = ''; } if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide'); if ($('navOledBtn')) $('navOledBtn').classList.add('hide'); if ($('navCarTime')) { $('navCarTime').textContent = '–'; $('navCarTime').classList.remove('is-wait'); } if ($('navCarWarn')) $('navCarWarn').textContent = ''; document.body.classList.remove('nav-on', 'nav-car', 'nav-ruler-aim'); gResetTravelPlace(); if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false); if (!rec) gBgWarnPending = false; if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gUpdateCross === 'function') gUpdateCross(); if (wasCar && typeof gRefit === 'function') setTimeout(gRefit, 60); }
 function navUpdate() { if (!navT) return;
   const setSlope = (sl) => {
     const el = $('navSlope'); if (!el) return;
@@ -1502,9 +1523,32 @@ function navUpdate() { if (!navT) return;
     if (cls) el.classList.add(cls);
     el.textContent = sl.arrow + ' ' + sl.label;
   };
+  const renderReturnPointer = (ptr) => {
+    const box = $('navTurn'), ico = $('navTurnIco'), dst = $('navTurnDist'), lBox = $('navLanes');
+    if (!box || !ico || !dst) return;
+    box.className = 'navTurn turn-return';
+    if (lBox) { lBox.className = 'navLanes hide'; lBox.innerHTML = ''; }
+    const navCard = $('nav');
+    if (navCard) navCard.classList.remove('nav-approach', 'nav-imminent');
+    if (!navT.returnPtrOn || !ico.querySelector('.retPtrArrow')) {
+      ico.innerHTML =
+        '<svg class="retPtrSvg" viewBox="-30 -30 60 60" aria-hidden="true">' +
+          '<circle r="26" fill="none" stroke="rgba(255,255,255,.34)" stroke-width="2.2" stroke-dasharray="4 4"/>' +
+          '<g class="retPtrArrow" transform="rotate(' + ptr.rotDeg.toFixed(1) + ')">' +
+            '<path d="M0-21L13.5 15L0 8.5L-13.5 15Z" fill="#ffffff"/>' +
+          '</g>' +
+        '</svg>';
+      navT.returnPtrOn = true;
+    } else {
+      const g = ico.querySelector('.retPtrArrow');
+      if (g) g.setAttribute('transform', 'rotate(' + ptr.rotDeg.toFixed(1) + ')');
+    }
+    dst.textContent = HikeMath.fmtTurnDist(ptr.distM);
+  };
   const renderTurn = (nt, atEnd, doneD = 0) => {
     const box = $('navTurn'), ico = $('navTurnIco'), dst = $('navTurnDist'), lBox = $('navLanes');
     if (!box || !ico || !dst) return;
+    if (navT) navT.returnPtrOn = false;
     box.className = 'navTurn';
     const lg = HikeMath.selectActiveLaneGuidance({
       navProfile: navT ? navT.prof : '',
@@ -1601,7 +1645,22 @@ function navUpdate() { if (!navT) return;
     const atEnd = s.remD < 30 && pct >= 85;
     const nt = HikeMath.getNextTurn(rt.turns, rt.cumD, s.doneD, rt.totalD, pf);
     navT.lastTurn = nt;
-    renderTurn(nt, atEnd, s.doneD);
+    const retPtr = HikeMath.getTrailReturnPointer({
+      navProfile: pf,
+      atEnd,
+      offDistM: s.d,
+      redLineThresholdM: 15,
+      bearingToTrailDeg: bearing(me, s.pt),
+      headingDeg: hdg,
+      headingFresh: Date.now() - hdgAt < 8000,
+      prevRotDeg: navT.retRot || 0
+    });
+    if (retPtr.active) {
+      navT.retRot = retPtr.rotDeg;
+      renderReturnPointer(retPtr);
+    } else {
+      renderTurn(nt, atEnd, s.doneD);
+    }
     $('navD').textContent = atEnd ? 'Stigao si!' : fmtD(s.remD);
     if ($('navDLbl')) $('navDLbl').textContent = atEnd ? 'CILJ' : 'DO CILJA';
     if (navT.startT == null) { navT.startT = nowMs; navT.startDone = s.doneD; navT.startRemUp = s.rUp; }
@@ -1717,6 +1776,8 @@ function navUpdate() { if (!navT) return;
       $('nav').classList.remove('off-trail', 'rerouting');
       if (atEnd) {
         $('navN').textContent = '✓ Cilj dostignut · ' + navT.name;
+      } else if (retPtr.active) {
+        $('navN').textContent = '↩ Vrati se na stazu · ' + fmtD(s.d) + ' · ' + brg(retPtr.bearingDeg);
       } else if (nt.idx >= 0) {
         $('navN').textContent = nt.label + (nt.name ? ' · ' + nt.name : ' · ' + navT.name);
         if (nt.urgency === 'imminent' && navT.beepNowIdx < nt.idx) {
