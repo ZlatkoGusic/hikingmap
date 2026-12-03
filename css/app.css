@@ -2639,6 +2639,36 @@
     background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
     border-color: var(--ui-pri-bdr) !important; color: var(--ui-pri-ink) !important;
   }
+  #calSkyOpts {
+    display: none; gap: 6px; margin: 0 0 8px; flex-wrap: wrap;
+  }
+  #calSkyOpts button {
+    flex: 1 1 auto; min-height: 36px; padding: 6px 10px; border-radius: 10px;
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1.5px solid var(--ui-btn-sec-bdr) !important;
+    font: 700 12.5px/1.15 system-ui, -apple-system, sans-serif;
+    cursor: pointer; touch-action: manipulation; white-space: nowrap;
+  }
+  #calSkyOpts button.on {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    border-color: var(--ui-pri-bdr) !important; color: #ffffff !important;
+  }
+  #calSkyAct {
+    display: none; margin: 0 0 9px;
+  }
+  #calAlignSkyBtn {
+    width: 100%; min-height: 46px; padding: 10px 14px; border-radius: 12px;
+    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
+    border: 1.5px solid #15803d !important; color: #ffffff !important;
+    font: 800 15px/1.2 system-ui, -apple-system, sans-serif;
+    cursor: pointer; touch-action: manipulation;
+    box-shadow: 0 4px 12px rgba(21, 128, 61, .26);
+  }
+  #calAlignSkyBtn:active { transform: scale(.98); }
+  #calAlignSkyBtn.done {
+    background: linear-gradient(180deg, #15803d 0%, #166534 100%) !important;
+    border-color: #4ade80 !important;
+  }
 
   /* ==========================================================================
      CRYSTAL-CLEAR NAVIGATION BANNER (#nav) — ALPSKI DAN + NIGHT MODE

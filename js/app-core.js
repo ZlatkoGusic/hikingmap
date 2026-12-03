@@ -840,7 +840,7 @@ map.on('click', async e => {
   const p = e.latlng;
   if (pickCb) { const f = pickCb; pickCb = null; info.innerHTML = ''; f(p); gUpdateCross(); gTickHud(); return; }
   sheet();
-  if (calOn) { calAlignTo(p); return; }
+  if (calOn) { if (!calSunSt) calAlignTo(p); return; }
   if (mode === 'measure') { measureAdd(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
   else if (mode === 'bearing') { await bearingTo(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
   else if (mode === 'radius') { radiusClick(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }

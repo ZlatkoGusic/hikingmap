@@ -21,7 +21,7 @@ function wmmDecl(lat, lng, date) {   // magnetna deklinacija (stepeni, istok +) 
   by /= Math.cos(pg); const psi = pg - lat * R, X = bx * Math.cos(psi) - bz * Math.sin(psi); return Math.atan2(by, X) / R; }
 let rot = 0, rawHdg = 0, rawRot = 0, hdgOff = 0, calOn = false, gotOri = false, hasAbs = false;
 let declOn = true, declDeg = wmmDecl(44.2, 17.9), rawBuf = [], lastBeta = 0, gpsMode = false, walk = null, aimSd = null;
-let calDone = false, calSavedOff = null, calTarget = null, calLine = null, calPin = null, calSunSt = null, driftDeg = null, sensAcc = null, gpsDiff = 0, gpsBadN = 0, dragHoldUntil = 0;
+let calDone = false, calSavedOff = null, calTarget = null, calLine = null, calPin = null, calSunSt = null, calSkyAligned = false, calInitOff = 0, driftDeg = null, sensAcc = null, gpsDiff = 0, gpsBadN = 0, dragHoldUntil = 0;
 try { hdgOff = parseFloat(localStorage.getItem('hike_hdgOff')) || 0; declOn = localStorage.getItem('hike_decl') !== '0';
   if (hdgOff && declOn && localStorage.getItem('hike_declv') !== '1') { hdgOff = Math.round((((hdgOff - declDeg + 540) % 360) - 180) * 10) / 10; localStorage.setItem('hike_hdgOff', String(hdgOff)); }   // stara korekcija je već sadržavala deklinaciju
   localStorage.setItem('hike_declv', '1'); if (hdgOff) { calDone = true; calSavedOff = hdgOff; } } catch (e) {}
@@ -92,7 +92,18 @@ function updCalMeta() {
   const err = calErr();
   if (b && v) {
     let ok = false, txt = '';
-    if (calTarget != null) {
+    if (calTarget != null && calSunSt) {
+      const nm = { sun: 'Sunce', shadow: 'Sjena', moon: 'Mjesec', polaris: 'Sjevernjača' }[calSunSt.shadow] || 'Cilj';
+      const e = Math.round(err);
+      ok = !!calSkyAligned;
+      if (ok) {
+        txt = '✓ Karta je poravnata (' + nm + ' ' + Math.round(calTarget) + '° · korekcija ' + fmtSign(hdgOff) + ')';
+      } else if (gotOri && !gpsMode) {
+        txt = nm + ' ' + Math.round(calTarget) + '° · kompas ' + Math.round(hdg) + '° (odstupanje ' + fmtSign(e) + ')';
+      } else {
+        txt = nm + ' ' + Math.round(calTarget) + '° · usmjeri vrh telefona i klikni Poravnaj';
+      }
+    } else if (calTarget != null) {
       const e = Math.round(err);
       ok = Math.abs(e) <= 2;
       txt = ok ? 'Karta je poravnata' : 'Cilj je ' + Math.abs(e) + '° ' + (e > 0 ? 'ulijevo' : 'udesno');
@@ -134,7 +145,11 @@ function updRotLabel() {
 let lastNavHdg = 0;
 function renderHdg() {
   const rDeg = Math.round(hdg) % 360;
-  if (rDeg !== lastHdgTxt) lastHdgTxt = rDeg;
+  if (rDeg !== lastHdgTxt) {
+    lastHdgTxt = rDeg;
+    const ht = $('gHdgTop');
+    if (ht && (gotOri || gpsMode)) ht.textContent = brg(hdg);
+  }
   const el = meMarker && meMarker.getElement(); if (el && el.firstChild) el.firstChild.style.transform = 'rotate(' + rot.toFixed(2) + 'deg)';
   if (mapRot) applyMapRot(false);
   if (gRadProt) updateProtractorHeading();
@@ -157,7 +172,7 @@ function hdgStep(ts) {
 }
 function applyHdg(snap = false) {
   hdgAt = Date.now();
-  hdgTgt = gpsMode ? rawHdg : ((rawHdg + hdgOff + (declOn ? declDeg : 0)) % 360 + 360) % 360;
+  hdgTgt = HikeMath.applyCompassHeading({ rawHeadingDeg: rawHdg, hdgOff, declDeg, declOn, gpsMode });
   if (snap) {
     if (hdgRaf) { cancelAnimationFrame(hdgRaf); hdgRaf = 0; hdgTs = 0; }
     const d = norm180(hdgTgt - hdg);
@@ -331,49 +346,50 @@ function initCalDial() {
   }
   trkEl.appendChild(frag);
 }
-function syncCalDial(smooth = false) {
+function syncCalDial() {
   const w = $('calWheel'); if (!w) return;
-  dialSync = true; lastDialDeg = hdgOff;
-  const x = (hdgOff + 180) * DIAL_STEP;
-  if (smooth && w.scrollTo) w.scrollTo({ left: x, behavior: 'smooth' }); else w.scrollLeft = x;
-  setTimeout(() => { dialSync = false; }, smooth ? 280 : 40);
+  dialSync = true; lastDialDeg = Math.round(hdgOff);
+  w.scrollLeft = (hdgOff + 180) * DIAL_STEP;
+  requestAnimationFrame(() => { dialSync = false; });
 }
-function setHdgOff(v, fromRef = false, fromDial = false) {
+function setHdgOff(v, fromRef = false, fromDial = false, snapHdg = false) {
   hdgOff = norm180(fromDial ? Math.round(v) : Math.round(v * 10) / 10);
   if (fromRef) { calDone = true; calSavedOff = hdgOff; driftDeg = null; gpsDiff = 0; gpsBadN = 0; }
   try { localStorage.setItem('hike_hdgOff', String(hdgOff)); } catch (e) {}
-  if (!fromDial) syncCalDial(fromRef);
-  updRotLabel(); applyHdg(fromDial);
+  if (!fromDial) syncCalDial();
+  updRotLabel(); applyHdg(fromDial || snapHdg);
 }
 function calReset() {
-  calDone = false; calSavedOff = null; calTarget = null; driftDeg = null; gpsDiff = 0; gpsBadN = 0; walk = null;
+  calDone = false; calSavedOff = null; calTarget = null; calSkyAligned = false; driftDeg = null; gpsDiff = 0; gpsBadN = 0; walk = null;
   if (calLine) { map.removeLayer(calLine); calLine = null; } if (calPin) { map.removeLayer(calPin); calPin = null; } calSunSt = null;
-  setHdgOff(0, false);
+  syncCalSkyUi();
+  setHdgOff(0, false, false, true);
   $('calHint').textContent = 'Vraćeno na početni kompas telefona.';
 }
 const declTerm = () => declOn ? declDeg : 0;
 function cmean(a) { let sn = 0, cs = 0; a.forEach(x => { sn += Math.sin(rad(x)); cs += Math.cos(rad(x)); }); const n = a.length || 1; return { m: (deg(Math.atan2(sn, cs)) + 360) % 360, sd: deg(Math.sqrt(-2 * Math.log(Math.max(Math.hypot(sn, cs) / n, 1e-6)))) }; }
-function rawAim() {   // sirovi smjer telefona = prosjek posljednjih ~1,2 s (ne trenutna, zagladena vrijednost)
-  const t = Date.now(), b = rawBuf.filter(x => t - x[0] < 600); if (b.length < 3) { aimSd = null; return rawHdg; } const r = cmean(b.map(x => x[1])); aimSd = r.sd; return r.m; }
+function rawAim() {   // sirovi smjer telefona = prosjek posljednje ~1 s (ili zadnje očitanje ako je telefon miran)
+  const t = Date.now(), b = rawBuf.filter(x => t - x[0] < 1000); if (b.length < 3) { aimSd = null; return rawHdg; } const r = cmean(b.map(x => x[1])); aimSd = r.sd; return r.m; }
 const aimNote = () => aimSd == null ? '' : ' · stabilnost ±' + aimSd.toFixed(1) + '°' + (aimSd > 4 ? ' (drži telefon mirnije)' : '');
 function updDecl() { const p = me || map.getCenter(), d = wmmDecl(p.lat, p.lng); if (Math.abs(d - declDeg) > 0.02) { declDeg = d; applyHdg(); } updDeclBtn(); }
 function updDeclBtn() { const b = $('bDecl'); if (b) b.textContent = 'Dekl. ' + (declDeg >= 0 ? '+' : '−') + Math.abs(declDeg).toFixed(1).replace('.', ',') + '° ' + (declOn ? '✓' : '✗'); }
 function toggleDecl() { declOn = !declOn; try { localStorage.setItem('hike_decl', declOn ? '1' : '0'); } catch (e) {}
-  if (calDone) { hdgOff = norm180(Math.round((hdgOff + (declOn ? -declDeg : declDeg)) * 10) / 10); calSavedOff = hdgOff; try { localStorage.setItem('hike_hdgOff', String(hdgOff)); } catch (e) {} syncCalDial(false); updRotLabel(); }
+  if (calDone) { hdgOff = norm180(Math.round((hdgOff + (declOn ? -declDeg : declDeg)) * 10) / 10); calSavedOff = hdgOff; try { localStorage.setItem('hike_hdgOff', String(hdgOff)); } catch (e) {} syncCalDial(); updRotLabel(); }
   updDeclBtn(); applyHdg();
   $('calHint').textContent = (declOn ? 'Deklinacija uključena (' + fmtSign(declDeg) + ' ovdje).' : 'Deklinacija isključena (sirov smjer telefona).') + (calDone ? ' Postojeće poravnanje je sačuvano.' : ''); }
 map.on('moveend', () => { if (!me) updDecl(); }); updDeclBtn();
 function calAlignTo(p) {
   if (!me) { $('calHint').textContent = 'Za poravnanje po objektu treba GPS pozicija – izađi na otvoreno.'; return; }
-  if (!gotOri || gpsMode || Date.now() - lastOri > 2500) { $('calHint').textContent = 'Kompas telefona još ne šalje podatke – uključi kompas ili pomjeri telefon u osmicu.'; return; }
+  if (!gotOri || gpsMode || Date.now() - lastOri > 10000) { $('calHint').textContent = 'Kompas telefona još ne šalje podatke – uključi kompas ili pomjeri telefon u osmicu (∞).'; return; }
   const d = dist(me, p), tb = bearing(me, p), exp = deg(Math.atan((meAcc || 10) / d));
   if (d < 150) { $('calHint').textContent = 'Objekat je preblizu (' + fmtD(d) + '). Izaberi nešto dalje od 500 m.'; return; }
   map.panTo(me, { animate: false }); calTarget = tb;
   if (calLine) map.removeLayer(calLine);
   calLine = L.polyline([me, p], { color: '#6b8f4e', weight: 2.5, dashArray: '5 5', opacity: .9 }).addTo(map);
-  const aim = rawAim(); if (aimSd != null && aimSd > 10) { $('calHint').textContent = 'Telefon se pomjera (±' + Math.round(aimSd) + '°) – umiri ruku na 1 sekundu pa dodirni ponovo.'; return; }
-  setHdgOff(tb - aim - declTerm(), true);
-  $('calHint').textContent = 'Poravnano prema mjestu (' + fmtD(d) + ', ' + brg(tb) + '). Očekivana greška ≈ ±' + exp.toFixed(1) + '°' + aimNote() + '. Pritisni „Gotovo“.';
+  const aim = rawAim(); if (aimSd != null && aimSd > 12) { $('calHint').textContent = 'Telefon se pomjera (±' + Math.round(aimSd) + '°) – umiri ruku na 1 sekundu pa dodirni ponovo.'; return; }
+  const off = HikeMath.computeCompassCalibrationOffset({ targetAzDeg: tb, rawHeadingDeg: aim, declDeg, declOn });
+  setHdgOff(off, true, false, true);
+  $('calHint').textContent = '✓ Poravnano prema mjestu (' + fmtD(d) + ', ' + brg(tb) + '). Očekivana greška ≈ ±' + exp.toFixed(1) + '°' + aimNote() + '. Pritisni „Gotovo“.';
   const f = L.circleMarker(p, { radius: 13, color: '#6b8f4e', weight: 2.5, fill: false }).addTo(map);
   setTimeout(() => map.removeLayer(f), 1400);
 }
@@ -382,44 +398,18 @@ function calWalk() {
   walk = { g: [], r: [], t0: Date.now() }; $('calHint').textContent = 'Hodaj ravno naprijed (brže od ~5 km/h), telefon vodoravno s vrhom prema naprijed… (0/8)'; }
 function walkSample(c) {
   if (Date.now() - walk.t0 > 60000) { walk = null; $('calHint').textContent = 'Poravnanje po hodanju je isteklo. Pokušaj na ravnom dijelu puta.'; return; }
-  if (c.heading == null || isNaN(c.heading) || c.speed == null || c.speed < 1.2 || (c.accuracy != null && c.accuracy > 25) || Date.now() - lastOri > 2000) return;
+  if (c.heading == null || isNaN(c.heading) || c.speed == null || c.speed < 1.2 || (c.accuracy != null && c.accuracy > 25) || Date.now() - lastOri > 5000) return;
   walk.g.push(c.heading); walk.r.push(rawAim()); if (walk.g.length > 8) { walk.g.shift(); walk.r.shift(); }
   if (walk.g.length < 8) { $('calHint').textContent = 'Hodaj ravno naprijed… (' + walk.g.length + '/8)'; return; }
   const G = cmean(walk.g), Rw = cmean(walk.r);
   if (G.sd > 8 || Rw.sd > 8) { $('calHint').textContent = 'Hodaj ravnije i drži telefon mirno… (rasipanje ±' + Math.round(Math.max(G.sd, Rw.sd)) + '°)'; return; }
-  calTarget = null; setHdgOff(G.m - Rw.m - declTerm(), true); walk = null;
-  $('calHint').textContent = 'Poravnano po hodanju (smjer ' + brg(G.m) + ', ±' + G.sd.toFixed(1) + '°). Pritisni „Gotovo“.'; }
-function sunAzPos(lat, lng, dt) {
-  const d = dt.getTime() / 86400000 - 10957.5, L0 = (280.46 + 0.9856474 * d) % 360, g = rad((357.528 + 0.9856003 * d) % 360);
-  const lam = rad(L0 + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)), eps = rad(23.439 - 0.0000004 * d);
-  const ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam)), dec = Math.asin(Math.sin(eps) * Math.sin(lam));
-  const ha = rad((280.46061837 + 360.98564736629 * d) % 360) + rad(lng) - ra, phi = rad(lat);
-  const alt = deg(Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(ha)));
-  const az = (deg(Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(phi) - Math.sin(phi) * Math.cos(ha))) + 360) % 360;
-  return { az, alt };
-}
-function moonAzPos(lat, lng, dt) {
-  const d = dt.getTime() / 86400000 - 10957.5;
-  const L = rad((218.3164 + 13.1763965 * d) % 360), M = rad((134.9634 + 13.0649930 * d) % 360), F = rad((93.2721 + 13.2293502 * d) % 360);
-  const Ms = rad((357.5291 + 0.9856003 * d) % 360), D = rad((297.8502 + 12.1907491 * d) % 360);
-  const lon = L + rad(6.2888 * Math.sin(M) + 1.2740 * Math.sin(2 * D - M) + 0.6583 * Math.sin(2 * D) + 0.2136 * Math.sin(2 * M) - 0.1851 * Math.sin(Ms) - 0.1143 * Math.sin(2 * F));
-  const latE = rad(5.1281 * Math.sin(F) + 0.2806 * Math.sin(M + F) + 0.2777 * Math.sin(M - F) + 0.1732 * Math.sin(2 * D - F));
-  const eps = rad(23.4393 - 0.0000004 * d);
-  const ra = Math.atan2(Math.sin(lon) * Math.cos(eps) - Math.tan(latE) * Math.sin(eps), Math.cos(lon));
-  const dec = Math.asin(Math.sin(latE) * Math.cos(eps) + Math.cos(latE) * Math.sin(eps) * Math.sin(lon));
-  const ha = rad((280.46061837 + 360.98564736629 * d) % 360) + rad(lng) - ra, phi = rad(lat);
-  const alt = deg(Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(ha)));
-  const az = (deg(Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(phi) - Math.sin(phi) * Math.cos(ha))) + 360) % 360;
-  return { az, alt };
-}
-function polarisAzPos(lat, lng, dt) {
-  const d = dt.getTime() / 86400000 - 10957.5, yrs = d / 365.25;
-  const ra = rad(37.9546 + 0.140 * yrs), dec = rad(89.2641 + 0.0042 * yrs);
-  const ha = rad((280.46061837 + 360.98564736629 * d) % 360) + rad(lng) - ra, phi = rad(lat);
-  const alt = deg(Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(ha)));
-  const az = (deg(Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(phi) - Math.sin(phi) * Math.cos(ha))) + 360) % 360;
-  return { az, alt };
-}
+  calTarget = null;
+  const off = HikeMath.computeCompassCalibrationOffset({ targetAzDeg: G.m, rawHeadingDeg: Rw.m, declDeg, declOn });
+  setHdgOff(off, true, false, true); walk = null;
+  $('calHint').textContent = '✓ Poravnano po hodanju (smjer ' + brg(G.m) + ', ±' + G.sd.toFixed(1) + '°). Pritisni „Gotovo“.'; }
+const sunAzPos = (lat, lng, dt) => HikeMath.calcSunPosition(lat, lng, dt);
+const moonAzPos = (lat, lng, dt) => HikeMath.calcMoonPosition(lat, lng, dt);
+const polarisAzPos = (lat, lng, dt) => HikeMath.calcPolarisPosition(lat, lng, dt);
 function drawSunRay(ref, az, kind) {
   if (calLine) { map.removeLayer(calLine); calLine = null; }
   if (calPin) { map.removeLayer(calPin); calPin = null; }
@@ -440,63 +430,132 @@ function drawSunRay(ref, az, kind) {
   ]).addTo(map);
   calPin = L.marker(pBadge, { interactive: false, icon: L.divIcon({ className: '', iconSize: [0, 0], html: '<div class="sunPin' + cfg.cls + '">' + cfg.lbl + '</div>' }) }).addTo(map);
 }
+function syncCalSkyUi() {
+  const act = $('calSkyAct'), btn = $('calAlignSkyBtn'), optsEl = $('calSkyOpts');
+  if (act && btn) {
+    if (calOn && calSunSt) {
+      const labels = {
+        sun: '☀ Poravnaj prema Suncu',
+        shadow: '◐ Poravnaj po sjeni',
+        moon: '☾ Poravnaj prema Mjesecu',
+        polaris: '★ Poravnaj prema Sjevernjači'
+      };
+      btn.textContent = calSkyAligned ? '✓ Poravnano — klikni opet za novo' : (labels[calSunSt.shadow] || 'Poravnaj prema cilju');
+      btn.classList.toggle('done', !!calSkyAligned);
+      act.style.display = 'flex';
+    } else {
+      act.style.display = 'none';
+    }
+  }
+  if (optsEl) {
+    if (calOn && calSunSt && gSkyList.length > 1) {
+      optsEl.style.display = 'flex';
+      optsEl.innerHTML = gSkyList.map((o, i) =>
+        '<button type="button" class="' + (i === gSkyIdx ? 'on' : '') + '" onclick="calSky(' + i + ')">' + esc(o.lbl) + '</button>'
+      ).join('');
+    } else {
+      optsEl.style.display = 'none';
+      optsEl.innerHTML = '';
+    }
+  }
+}
+async function calAlignSky() {
+  if (!calSunSt || calTarget == null) return;
+  if (!oriOn) await compassListen();
+  if (!calOn || !calSunSt || calTarget == null) return;
+  if (!gotOri || gpsMode || Date.now() - lastOri > 10000) {
+    $('calHint').textContent = 'Kompas telefona još ne šalje podatke — pomjeri telefon u osmicu (∞) ili uključi dozvolu senzora pa pokušaj opet.';
+    return;
+  }
+  const ref = me || calSunSt.ref || map.getCenter();
+  const now = new Date();
+  let az = calTarget;
+  if (calSunSt.shadow === 'sun') az = sunAzPos(ref.lat, ref.lng, now).az;
+  else if (calSunSt.shadow === 'shadow') az = HikeMath.normAngle360(sunAzPos(ref.lat, ref.lng, now).az + 180);
+  else if (calSunSt.shadow === 'moon') az = moonAzPos(ref.lat, ref.lng, now).az;
+  else if (calSunSt.shadow === 'polaris') az = polarisAzPos(ref.lat, ref.lng, now).az;
+  calTarget = az;
+  const aim = rawAim();
+  if (aimSd != null && aimSd > 22) {
+    $('calHint').textContent = 'Telefon se pomjera (±' + Math.round(aimSd) + '°) — umiri vrh telefona prema cilju na 1 sekundu pa klikni Poravnaj opet.';
+    return;
+  }
+  const off = HikeMath.computeCompassCalibrationOffset({ targetAzDeg: az, rawHeadingDeg: aim, declDeg, declOn });
+  calSkyAligned = true;
+  map.panTo(ref, { animate: false });
+  drawSunRay(ref, az, calSunSt.shadow);
+  setHdgOff(off, true, false, true);
+  if (typeof calTick === 'function') calTick(true);
+  const nm = { sun: 'Suncu', shadow: 'sjeni', moon: 'Mjesecu', polaris: 'Sjevernjači' }[calSunSt.shadow] || 'cilju';
+  $('calHint').textContent = '✓ Karta je poravnata prema ' + nm + ' (' + Math.round(az) + '°, korekcija ' + fmtSign(off) + ')' + aimNote() + '. Klikni „Gotovo“.';
+  syncCalSkyUi();
+  updCalMeta();
+}
+function syncSkyListFor(kind) {
+  const { opts } = gSkyOpts();
+  gSkyList = opts;
+  const idx = opts.findIndex(o => o.k === kind);
+  if (idx >= 0) gSkyIdx = idx;
+}
 function calMoon() {
   const ref = me || map.getCenter(), m = moonAzPos(ref.lat, ref.lng, new Date());
   if (m.alt < -1) { $('calHint').textContent = 'Mjesec je trenutno ispod horizonta (' + Math.round(m.alt) + '°) — koristi Sjevernjaču ili objekat na mapi.'; return; }
   if (m.alt > 68) { $('calHint').textContent = 'Mjesec je previsoko (' + Math.round(m.alt) + '°) za tačno nišanjenje — koristi Sjevernjaču.'; return; }
-  const az = m.az; calTarget = az;
+  const az = m.az; calTarget = az; calSkyAligned = false;
+  syncSkyListFor('moon');
   map.panTo(ref, { animate: false });
   drawSunRay(ref, az, 'moon');
+  syncCalSkyUi();
   updCalMeta();
-  $('calHint').textContent = 'Mjesec (' + Math.round(az) + '°, visina ' + Math.round(m.alt) + '°): usmjeri vrh telefona prema Mjesecu, strelicama ◄► poklopi liniju sa nišanom pa pritisni OK.';
+  $('calHint').textContent = '1. Usmjeri vrh telefona pravo prema Mjesecu (' + Math.round(az) + '°, visina ' + Math.round(m.alt) + '°). 2. Klikni „Poravnaj prema Mjesecu“ — karta će se sama okrenuti.';
 }
 function calPolaris() {
   const ref = me || map.getCenter();
   if (ref.lat < 5) { $('calHint').textContent = 'Sjevernjača nije vidljiva južno od ekvatora.'; return; }
-  const p = polarisAzPos(ref.lat, ref.lng, new Date()), az = p.az; calTarget = az;
+  const p = polarisAzPos(ref.lat, ref.lng, new Date()), az = p.az; calTarget = az; calSkyAligned = false;
+  syncSkyListFor('polaris');
   map.panTo(ref, { animate: false });
   drawSunRay(ref, az, 'polaris');
+  syncCalSkyUi();
   updCalMeta();
-  $('calHint').textContent = 'Sjevernjača (' + Math.round(az) % 360 + '°, visina ' + Math.round(p.alt) + '°): usmjeri vrh telefona prema Sjevernjači, strelicama ◄► poklopi zelenu liniju sa nišanom pa pritisni OK.';
+  $('calHint').textContent = '1. Usmjeri vrh telefona pravo prema Sjevernjači (0°, visina ' + Math.round(p.alt) + '°). 2. Klikni „Poravnaj prema Sjevernjači“ — karta će se sama okrenuti.';
 }
 let gSkyList = [], gSkyIdx = 0;
 function gSkyOpts() {
-  const ref = me || map.getCenter(), now = new Date();
-  const s = sunAzPos(ref.lat, ref.lng, now), m = moonAzPos(ref.lat, ref.lng, now), opts = [];
-  if (s.alt >= -1) {
-    if (s.alt <= 68) opts.push({ k: 'sun', lbl: 'Sunce ' + Math.round(s.az) + '°' });
-    if (m.alt >= 5 && m.alt <= 68) opts.push({ k: 'moon', lbl: 'Mjesec ' + Math.round(m.az) + '°' });
-  } else {
-    if (m.alt >= 0 && m.alt <= 68) opts.push({ k: 'moon', lbl: 'Mjesec ' + Math.round(m.az) + '°' });
-    if (ref.lat >= 5) opts.push({ k: 'polaris', lbl: 'Sjevernjača 0°' });
-  }
-  return { opts, isDay: s.alt >= -1 };
+  const ref = me || map.getCenter();
+  return HikeMath.getSkyCalibrationOptions(ref.lat, ref.lng, new Date());
 }
 function calSky(idx = 0) {
   const { opts } = gSkyOpts();
   gSkyList = opts;
-  if (!opts.length) { $('calHint').textContent = 'Trenutno nijedno nebesko tijelo nije pogodno – koristi objekat na mapi ili ◄►.'; return; }
+  if (!opts.length) { $('calHint').textContent = 'Trenutno nijedno nebesko tijelo nije pogodno – koristi objekat na mapi ili ◄►.'; syncCalSkyUi(); return; }
   gSkyIdx = ((idx % opts.length) + opts.length) % opts.length;
   const cur = opts[gSkyIdx];
   if (cur.k === 'sun') calSun(false);
+  else if (cur.k === 'shadow') calSun(true);
   else if (cur.k === 'moon') calMoon();
   else calPolaris();
-  if (opts.length > 1) $('calHint').textContent += ' (▲▼ promijeni: ' + opts.map(o => o.lbl).join(' / ') + ')';
 }
 function calSun(shadow) {
   const ref = me || map.getCenter(), s = sunAzPos(ref.lat, ref.lng, new Date());
   if (shadow ? s.alt < 2 : s.alt < -1) { $('calHint').textContent = (shadow ? 'Sunce je prenisko (' + Math.round(s.alt) + '°) da baci jasnu sjenu' : 'Sunce je trenutno ispod horizonta') + ' — poravnaj po objektu na mapi ili strelicama ◄►.'; return; }
   if (shadow && s.alt > 78) { $('calHint').textContent = 'Sunce je skoro u zenitu (' + Math.round(s.alt) + '°) pa je sjena prekratka – poravnaj po objektu.'; return; }
-  if (!shadow && s.alt > 65) { $('calHint').textContent = 'Sunce je previsoko (' + Math.round(s.alt) + '°) za direktno nišanjenje – koristi „Po sjeni“.'; return; }
-  const az = (s.az + (shadow ? 180 : 0)) % 360; calTarget = az;
+  if (!shadow && s.alt > 68) { $('calHint').textContent = 'Sunce je previsoko (' + Math.round(s.alt) + '°) za direktno nišanjenje – izaberi „Sjena“.'; return; }
+  const az = HikeMath.normAngle360(s.az + (shadow ? 180 : 0)); calTarget = az; calSkyAligned = false;
+  syncSkyListFor(shadow ? 'shadow' : 'sun');
   map.panTo(ref, { animate: false });
   drawSunRay(ref, az, shadow);
+  syncCalSkyUi();
   updCalMeta();
-  $('calHint').textContent = 'Sunce (' + Math.round(az) + '°, visina ' + Math.round(s.alt) + '°): usmjeri vrh telefona prema Suncu, strelicama ◄► poklopi zlatnu liniju sa nišanom pa pritisni OK.';
+  $('calHint').textContent = shadow
+    ? '1. Položi telefon ravno i usmjeri vrh duž sjene štapa (' + Math.round(az) + '°). 2. Klikni „Poravnaj po sjeni“ — karta će se sama okrenuti.'
+    : '1. Usmjeri vrh telefona pravo prema Suncu (' + Math.round(az) + '°, visina ' + Math.round(s.alt) + '°). 2. Klikni „Poravnaj prema Suncu“ — karta će se sama okrenuti.';
 }
 function calToggle(on) {
   calOn = on == null ? !calOn : !!on;
   if (calOn) {
+    calInitOff = hdgOff;
+    calSkyAligned = false;
     sheet(); closeSearch(); $('ip').style.display = 'none'; $('nav').style.display = 'none';
     setRotOrig(0.5); compassListen(); if (!mapRot) setMapRot(true); if (me) map.panTo(me, { animate: false });
     $('calHint').textContent = (typeof gTouchMode !== 'undefined' && gTouchMode) ? 'Povuci skalu, dodirni objekat na karti ili koristi −1° / +1°.' : CAL_HINT;
@@ -504,16 +563,17 @@ function calToggle(on) {
     if (mapRot) { setRotOrig(0.68); if (me && locLock) centerOnMe(map.getZoom(), false); }
     if (info.textContent.trim()) $('ip').style.display = 'block';
     if (navT) $('nav').style.display = 'flex';
+    const wasAligned = calSkyAligned || Math.abs(hdgOff - calInitOff) >= 0.5 || (calTarget != null && !calSunSt && Math.abs(calErr()) <= 4);
     if (calLine) { map.removeLayer(calLine); calLine = null; } if (calPin) { map.removeLayer(calPin); calPin = null; } calSunSt = null;
     walk = null;
-    if (calTarget != null) { calDone = true; calSavedOff = hdgOff; driftDeg = null; calTarget = null; }
-    else if (hdgOff !== 0) {
-      calDone = true; calSavedOff = hdgOff; driftDeg = null;
-    }
+    calTarget = null;
+    calSkyAligned = false;
+    if (wasAligned) { calDone = true; calSavedOff = hdgOff; driftDeg = null; }
   }
   $('sight').style.display = calOn ? 'block' : 'none';
   $('calBar').style.display = calOn ? 'block' : 'none';
-  if (calOn) { initCalDial(); requestAnimationFrame(() => syncCalDial(false)); }
+  syncCalSkyUi();
+  if (calOn) { initCalDial(); requestAnimationFrame(() => syncCalDial()); }
   updRotLabel();
   if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
 }
@@ -524,7 +584,8 @@ function calToggle(on) {
     const v = Math.max(-180, Math.min(180, Math.round(w.scrollLeft / DIAL_STEP) - 180));
     if (v !== lastDialDeg) {
       lastDialDeg = v; dragHoldUntil = Date.now() + 1200;
-      calTarget = null; calTick(v % 5 === 0);
+      if (!calSunSt) calTarget = null;
+      calTick(v % 5 === 0);
       setHdgOff(v, false, true);
     }
   }, { passive: true });
@@ -536,25 +597,31 @@ function calToggle(on) {
   w.addEventListener('pointerup', () => { md = false; }); w.addEventListener('pointercancel', () => { md = false; });
 })();
 updRotLabel(); if (hdgOff) applyHdg(true);
+let oriOn = false, oriListenAt = 0, hasWebkitOri = false, usingRelOri = false;
 function oriEvt(e) { let h = null;
-  if (e.type === 'deviceorientationabsolute' && e.alpha != null) hasAbs = true;
-  else if (hasAbs && e.webkitCompassHeading == null) return;
+  if (e.webkitCompassHeading != null && !isNaN(e.webkitCompassHeading)) hasWebkitOri = true;
+  if (e.type === 'deviceorientationabsolute' && e.alpha != null) {
+    if (!hasAbs && usingRelOri) { rawBuf = []; usingRelOri = false; }
+    hasAbs = true;
+  } else if (hasAbs && e.webkitCompassHeading == null) return;
   if (e.webkitCompassAccuracy != null) { sensAcc = e.webkitCompassAccuracy; updCalPill(); if (e.webkitCompassAccuracy < 0) return; }
-  if (e.webkitCompassHeading != null && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;
-  else if ((e.absolute || e.type === 'deviceorientationabsolute') && e.alpha != null) {
-    const B = e.beta || 0, A = rad(e.alpha), Br = rad(B), G = rad(e.gamma || 0), sA = Math.sin(A), cA = Math.cos(A), sB = Math.sin(Br), cB = Math.cos(Br), sG = Math.sin(G), cG = Math.cos(G);
-    const tE = -sA * cB, tN = cA * cB, bE = -cA * sG - sA * sB * cG, bN = -sA * sG + cA * sB * cG, tl = Math.hypot(tE, tN) || 1, bl = Math.hypot(bE, bN) || 1, w = Math.max(0, Math.min(1, (B - 55) / 35));
-    h = deg(Math.atan2((1 - w) * tE / tl + w * bE / bl, (1 - w) * tN / tl + w * bN / bl));
+  const scrAng = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  if (e.webkitCompassHeading != null && !isNaN(e.webkitCompassHeading)) {
+    h = HikeMath.normAngle360(e.webkitCompassHeading + scrAng);
+  } else if ((e.absolute || e.type === 'deviceorientationabsolute') && e.alpha != null) {
+    if (usingRelOri) { rawBuf = []; usingRelOri = false; }
+    h = HikeMath.calcDeviceOrientationHeading({ alpha: e.alpha, beta: e.beta, gamma: e.gamma, screenAngle: scrAng });
+  } else if (!hasAbs && !hasWebkitOri && e.alpha != null && oriListenAt > 0 && (Date.now() - oriListenAt) > 900) {
+    usingRelOri = true;
+    h = HikeMath.calcDeviceOrientationHeading({ alpha: e.alpha, beta: e.beta, gamma: e.gamma, screenAngle: scrAng });
   }
   if (h == null) return;
-  h += (screen.orientation && screen.orientation.angle) || window.orientation || 0;
-  const hh = (h % 360 + 360) % 360; rawBuf.push([Date.now(), hh]); if (rawBuf.length > 60) rawBuf.shift(); if (e.beta != null) lastBeta = e.beta;
-  gpsMode = false; const first = !gotOri; gotOri = true; lastOri = Date.now(); setHdg(hh, first); }
-let oriOn = false;
+  rawBuf.push([Date.now(), h]); if (rawBuf.length > 60) rawBuf.shift(); if (e.beta != null) lastBeta = e.beta;
+  gpsMode = false; const first = !gotOri; gotOri = true; lastOri = Date.now(); setHdg(h, first); }
 async function compassListen() {
   if (oriOn) return;
   try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission && (await DeviceOrientationEvent.requestPermission()) !== 'granted') return; } catch (e) { return; }
-  oriOn = true; addEventListener('deviceorientationabsolute', oriEvt, true); addEventListener('deviceorientation', oriEvt, true); }
+  oriOn = true; oriListenAt = Date.now(); addEventListener('deviceorientationabsolute', oriEvt, true); addEventListener('deviceorientation', oriEvt, true); }
 if (!(window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission)) compassListen();
 const dr = () => {};
 new MutationObserver(() => {

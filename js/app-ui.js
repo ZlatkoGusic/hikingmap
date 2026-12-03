@@ -2432,7 +2432,11 @@ function gKey(k, fast = false) {
     if ((k === 'up' || k === 'down') && calSunSt && gSkyList.length > 1) {
       gBeep(false); calSky(gSkyIdx + (k === 'down' ? 1 : -1)); return;
     }
-    if (k === 'ok') { gBeep(true); calToggle(false); gUpdateCross(); return; }
+    if (k === 'ok') {
+      gBeep(true);
+      if (calSunSt && !calSkyAligned) { calAlignSky(); return; }
+      calToggle(false); gUpdateCross(); return;
+    }
     return;
   }
   if (k === 'up') { gBeep(false); gPanDir(0, -1, fast); }

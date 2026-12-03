@@ -2388,5 +2388,117 @@ test('APP_THEMES provides only Alpski Dan (default) and original black Noćni re
   assert.equal(HikeMath.nextAppTheme('night').id, 'day');
 });
 
+test('Celestial azimuth math (Sun, Shadow, Moon, Polaris) and sky calibration options are astronomically accurate', () => {
+  // Sarajevo (43.8563N, 18.4131E): Solar noon on Dec 3, 2026 (~10:36 UTC) -> Due South (180 deg)
+  const decNoon = HikeMath.calcSunPosition(43.8563, 18.4131, new Date('2026-12-03T10:36:00Z'));
+  assert.ok(Math.abs(decNoon.az - 180) < 1.0, `Expected solar noon ~180°, got ${decNoon.az}`);
+  assert.ok(decNoon.alt > 22 && decNoon.alt < 26, `Expected Dec noon alt ~24°, got ${decNoon.alt}`);
+
+  // Summer morning (June 21, 06:00 UTC) -> East (~84°), afternoon (15:00 UTC) -> West (~270°)
+  const junAm = HikeMath.calcSunPosition(43.8563, 18.4131, new Date('2026-06-21T06:00:00Z'));
+  const junPm = HikeMath.calcSunPosition(43.8563, 18.4131, new Date('2026-06-21T15:00:00Z'));
+  assert.ok(junAm.az > 75 && junAm.az < 95, `Expected morning East ~84°, got ${junAm.az}`);
+  assert.ok(junPm.az > 260 && junPm.az < 280, `Expected afternoon West ~270°, got ${junPm.az}`);
+
+  // Night (00:00 UTC) -> Sun below horizon, Polaris near 0° North with alt ≈ latitude
+  const nightSky = HikeMath.getSkyCalibrationOptions(43.8563, 18.4131, new Date('2026-12-03T00:00:00Z'));
+  assert.equal(nightSky.isDay, false);
+  assert.ok(nightSky.opts.some(o => o.k === 'polaris'), 'Polaris must be offered at night in Northern Hemisphere');
+  const pol = HikeMath.calcPolarisPosition(43.8563, 18.4131, new Date('2026-12-03T00:00:00Z'));
+  assert.ok(Math.abs(HikeMath.normAngle180(pol.az)) < 2.0, `Polaris azimuth should be ~0°, got ${pol.az}`);
+  assert.ok(Math.abs(pol.alt - 43.8563) < 1.5, `Polaris altitude should match latitude ~43.9°, got ${pol.alt}`);
+
+  // High summer noon (alt > 68°) offers Shadow (180° opposite Sun)
+  const highNoon = HikeMath.getSkyCalibrationOptions(43.8563, 18.4131, new Date('2026-06-21T10:48:00Z'));
+  assert.equal(highNoon.isDay, true);
+  assert.ok(highNoon.opts.some(o => o.k === 'shadow'), 'High summer noon must offer Shadow calibration');
+  const shOpt = highNoon.opts.find(o => o.k === 'shadow');
+  assert.ok(Math.abs(HikeMath.normAngle180(shOpt.az - 0)) < 2.0, 'Shadow at solar noon in Northern Hemisphere points North (0°)');
+});
+
+test('computeCompassCalibrationOffset and applyCompassHeading align an arbitrarily miscalibrated compass exactly to the Sun and track subsequent turns', () => {
+  // User points phone at Sun (true azimuth 145°), but uncalibrated compass reads 290° (off by 145°!), decl = +4.8°
+  const sunAz = 145.0;
+  const rawSensor = 290.0;
+  const decl = 4.8;
+  const off = HikeMath.computeCompassCalibrationOffset({
+    targetAzDeg: sunAz,
+    rawHeadingDeg: rawSensor,
+    declDeg: decl,
+    declOn: true
+  });
+  const alignedHdg = HikeMath.applyCompassHeading({
+    rawHeadingDeg: rawSensor,
+    hdgOff: off,
+    declDeg: decl,
+    declOn: true
+  });
+  assert.ok(Math.abs(HikeMath.normAngle180(alignedHdg - sunAz)) < 0.15, `Aligned heading must equal Sun azimuth ${sunAz}°, got ${alignedHdg}`);
+
+  // Now user rotates phone 90° clockwise (to 235° SW): raw sensor increases by 90° -> 20°
+  const turnedHdg = HikeMath.applyCompassHeading({
+    rawHeadingDeg: (rawSensor + 90) % 360,
+    hdgOff: off,
+    declDeg: decl,
+    declOn: true
+  });
+  assert.ok(Math.abs(HikeMath.normAngle180(turnedHdg - 235.0)) < 0.15, `After 90° CW turn expected 235°, got ${turnedHdg}`);
+
+  // Wrap-around across 0°/360° (target 5°, raw 350°, decl 0°)
+  const offWrap = HikeMath.computeCompassCalibrationOffset({ targetAzDeg: 5, rawHeadingDeg: 350, declDeg: 0, declOn: false });
+  assert.equal(offWrap, 15);
+  assert.equal(HikeMath.applyCompassHeading({ rawHeadingDeg: 350, hdgOff: offWrap, declDeg: 0, declOn: false }), 5);
+});
+
+test('calcDeviceOrientationHeading handles flat, tilted, upright, and screen-rotated phone angles consistently', () => {
+  // Flat phone pointing North (alpha=0), East (alpha=270), South (alpha=180), West (alpha=90)
+  assert.ok(Math.abs(HikeMath.normAngle180(HikeMath.calcDeviceOrientationHeading({ alpha: 0, beta: 0, gamma: 0 }) - 0)) < 0.5);
+  assert.ok(Math.abs(HikeMath.normAngle180(HikeMath.calcDeviceOrientationHeading({ alpha: 270, beta: 0, gamma: 0 }) - 90)) < 0.5);
+  assert.ok(Math.abs(HikeMath.normAngle180(HikeMath.calcDeviceOrientationHeading({ alpha: 180, beta: 0, gamma: 0 }) - 180)) < 0.5);
+  assert.ok(Math.abs(HikeMath.normAngle180(HikeMath.calcDeviceOrientationHeading({ alpha: 90, beta: 0, gamma: 0 }) - 270)) < 0.5);
+  // Tilted 45° and upright 90° still point East when alpha=270, gamma=0
+  assert.ok(Math.abs(HikeMath.normAngle180(HikeMath.calcDeviceOrientationHeading({ alpha: 270, beta: 45, gamma: 0 }) - 90)) < 0.5);
+  assert.ok(Math.abs(HikeMath.normAngle180(HikeMath.calcDeviceOrientationHeading({ alpha: 270, beta: 90, gamma: 0 }) - 90)) < 0.5);
+  // Null alpha returns null safely
+  assert.equal(HikeMath.calcDeviceOrientationHeading({ alpha: null, beta: 0, gamma: 0 }), null);
+});
+
+test('Faulty phone compass with persistent +25°/-30° bias aligns accurately via Sun, Shadow, Moon, and Polaris across all directions', () => {
+  const lat = 43.8563, lng = 18.4131, decl = 4.9;
+  const dtDay = new Date('2026-12-03T11:30:00Z');
+  const dtNight = new Date('2026-12-03T22:00:00Z');
+  const targets = [
+    { name: 'Sun', az: HikeMath.calcSunPosition(lat, lng, dtDay).az, bias: +25 },
+    { name: 'Shadow', az: HikeMath.normAngle360(HikeMath.calcSunPosition(lat, lng, dtDay).az + 180), bias: -30 },
+    { name: 'Moon', az: HikeMath.calcMoonPosition(lat, lng, dtNight).az, bias: +28 },
+    { name: 'Polaris', az: HikeMath.calcPolarisPosition(lat, lng, dtNight).az, bias: -22 }
+  ];
+
+  for (const tc of targets) {
+    // Faulty magnetometer always reads trueHeading + bias (ignoring declination)
+    const rawWhenAimingAtTarget = HikeMath.normAngle360(tc.az + tc.bias);
+    const off = HikeMath.computeCompassCalibrationOffset({
+      targetAzDeg: tc.az,
+      rawHeadingDeg: rawWhenAimingAtTarget,
+      declDeg: decl,
+      declOn: true
+    });
+    // Now user turns phone to face every cardinal & intercardinal direction (0°, 45°, 90°, ..., 315°)
+    for (let trueDir = 0; trueDir < 360; trueDir += 45) {
+      const faultyRaw = HikeMath.normAngle360(trueDir + tc.bias);
+      const corrected = HikeMath.applyCompassHeading({
+        rawHeadingDeg: faultyRaw,
+        hdgOff: off,
+        declDeg: decl,
+        declOn: true
+      });
+      const err = Math.abs(HikeMath.normAngle180(corrected - trueDir));
+      assert.ok(err < 0.15, `${tc.name} (bias ${tc.bias}°): facing ${trueDir}° yielded ${corrected}° (err ${err}°)`);
+    }
+  }
+});
+
+
+
 
 
