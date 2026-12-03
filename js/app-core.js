@@ -644,7 +644,7 @@ const sheet = h => {
   if (typeof gWxUnbindWin === 'function') { gWxUnbindWin(); gWxUnbindWin = null; }
   if (typeof gWxSearchTimer !== 'undefined' && gWxSearchTimer) { clearTimeout(gWxSearchTimer); gWxSearchTimer = null; }
   $('sheet').classList.remove('wx-sheet');
-  $('sheet').innerHTML = (h ? '<div class="row sheetTopBar"><span class="sheetGrip" aria-hidden="true"></span><button class="sheetCloseBtn" onclick="gKey(\'back\')" aria-label="Zatvori">' + gIco('x', 'sm') + '</button></div>' + h : '');
+  $('sheet').innerHTML = (h ? '<div class="row sheetTopBar"><span class="sheetGrip" aria-hidden="true"></span></div>' + h : '');
   $('sheet').style.display = h ? 'block' : 'none';
   if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
 };

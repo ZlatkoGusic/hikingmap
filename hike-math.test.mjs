@@ -668,10 +668,10 @@ test('getTouchOkButtonState maps idle map to pin, add-point tools to plus, and c
 });
 
 test('getTouchActionButtonState and getTouchToolButtonState coordinate Back/Exit and Ruler/Confirm across all Touch Mode states', () => {
-  // Idle map & full-screen overlays hide Back and keep Ruler menu toggle
+  // Idle map hides Back; Offline Maps and Horizon overlays show bottom red Back (no top-right X buttons)
   assert.equal(HikeMath.getTouchActionButtonState({}).kind, 'hidden');
-  assert.equal(HikeMath.getTouchActionButtonState({ isMenuOpen: true, isOffOpen: true }).kind, 'hidden');
-  assert.equal(HikeMath.getTouchActionButtonState({ hasTool: true, isHorizOpen: true }).kind, 'hidden');
+  assert.equal(HikeMath.getTouchActionButtonState({ isOffOpen: true }).kind, 'back');
+  assert.equal(HikeMath.getTouchActionButtonState({ isHorizOpen: true }).kind, 'back');
   assert.deepEqual(HikeMath.getTouchToolButtonState({}), { kind: 'ruler', action: 'menu', label: 'Alati za tačku pod krstićem' });
 
   // Inside menus, sheets, search, and route dock: Back is red, Tool button stays Ruler (never duplicate check)

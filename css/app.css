@@ -989,10 +989,9 @@
     min-width: 28px; height: 26px;
   }
   body.g-touch #gScreen #ip:not(.route-dock)::before {
-    display: flex; align-items: center; min-height: 22px; padding-right: 36px; line-height: 1.2;
+    display: flex; align-items: center; min-height: 22px; padding-right: 0; line-height: 1.2;
   }
-  body.g-touch #gScreen #ip.route-dock button.x { top: 6px; right: 8px; min-width: 30px; height: 28px; }
-  body.g-touch #gScreen #ip.route-dock .rtHd { padding-right: 38px; align-items: center; min-height: 24px; }
+  body.g-touch #gScreen #ip.route-dock .rtHd { padding-right: 0; align-items: center; min-height: 24px; }
   body.g-touch #gScreen #nav {
     left: 6px !important; right: 6px !important; width: auto !important; max-width: none !important;
     top: 6px !important; border-radius: 10px !important;
@@ -1235,7 +1234,7 @@
     color: #ecf3ee; user-select: none; overflow: hidden;
   }
   #gHoriz.on { display: flex; }
-  body.horiz-on #gScreen #gTouchBar, body.horiz-on #gScreen #gScaleBar, body.horiz-on #gScreen #tZoomStack, body.horiz-on #gScreen #tZoomStack.show { display: none !important; }
+  body.horiz-on #gScreen #gScaleBar, body.horiz-on #gScreen #tZoomStack, body.horiz-on #gScreen #tZoomStack.show { display: none !important; }
   #gHoriz .hzHd {
     display: flex; align-items: center; gap: 6px; padding: 6px 8px;
     background: rgba(11, 18, 24, .96); border-bottom: 1px solid #22303a; flex-shrink: 0;
@@ -1365,7 +1364,6 @@
   #gHoriz .hzBadge { display: inline-block; padding: 2px 5px; border-radius: 4px; background: #1d3428; border: 1px solid #396245; color: #9ad67f; font: 700 9.5px/1 ui-monospace, Menlo, monospace; vertical-align: middle; margin-right: 5px; }
 
   /* ---------- Global Offline Maps Hub (#gOffHub) & Interactive Region Frame (#gOffFrame) ---------- */
-  body.off-ui-on #gScreen #gTouchBar,
   body.off-ui-on #gScreen #tZoomStack,
   body.off-ui-on #gScreen #gStatus,
   body.off-ui-on #gScreen #gCross,
@@ -2330,8 +2328,8 @@
   body.g-touch .sheetHint { display: none; }
 
   .sheetTopBar {
-    display: flex; align-items: center; justify-content: flex-end;
-    position: relative; margin: 0 0 6px !important; min-height: 30px;
+    display: flex; align-items: center; justify-content: center;
+    position: relative; margin: 0 0 8px !important; min-height: 14px;
   }
   .sheetGrip {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
@@ -3195,6 +3193,18 @@
   body.nav-on #tZoomStack .tSideSep { display: none !important; }
   body.nav-car #tOkBtn { display: none !important; }
   body.nav-ruler-aim #gScreen #nav { display: none !important; }
+
+  /* Single bottom red Back button for Horizon & Offline overlays (no top-right X buttons anywhere) */
+  body.horiz-on #tLocBtn,
+  body.horiz-on #tOkBtn,
+  body.horiz-on #tMenuBtn,
+  body.off-ui-on #tLocBtn,
+  body.off-ui-on #tOkBtn,
+  body.off-ui-on #tMenuBtn { display: none !important; }
+  body.g-touch.horiz-on #hzMapZoom { bottom: calc(70px + var(--safe-b)) !important; }
+  body.g-touch #gOffHub .ohBody { padding-bottom: calc(82px + var(--safe-b)) !important; }
+  body.g-touch #gOffFrame.on { padding-bottom: calc(74px + var(--safe-b)) !important; }
+
 
 
 

@@ -1265,7 +1265,6 @@ function gHorizRenderDrawer() {
     dr.innerHTML =
       '<div class="hzDrHd">' +
         '<b><span class="hzBadge">' + esc(det.typeLabel) + '</span>' + esc(t.name) + '</b>' +
-        '<button class="hzBtn hzClose" onclick="gHorizCloseDrawer()" aria-label="Zatvori detalje">✕</button>' +
       '</div>' +
       '<div class="hzDrBody">' +
         (subMtn ? '<div class="hzInfoSub">' + subMtn + '</div>' : '') +
@@ -1309,7 +1308,6 @@ function gHorizRenderDrawer() {
           '<button class="hzDrTab' + (gHorizListTab === 'view' ? ' on' : '') + '" onclick="gHorizSetListTab(\'view\')">U kadru (' + vl.inViewCount + ')</button>' +
           '<button class="hzDrTab' + (gHorizListTab === 'all' ? ' on' : '') + '" onclick="gHorizSetListTab(\'all\')">Svih 360° (' + vl.totalCount + ')</button>' +
         '</div>' +
-        '<button class="hzBtn hzClose" onclick="gHorizCloseDrawer()" aria-label="Zatvori listu">✕</button>' +
       '</div>' +
       '<div class="hzDrBody">' + rowsHtml + '</div>';
   }

@@ -1478,7 +1478,8 @@
    */
   function getTouchActionButtonState(opts) {
     const o = opts || {};
-    if (o.isOffOpen || o.isHorizOpen) return { kind: 'hidden', label: '' };
+    if (o.isOffOpen) return { kind: 'back', label: 'Zatvori offline mape' };
+    if (o.isHorizOpen) return { kind: 'back', label: 'Zatvori horizont' };
     if (o.isMenuOpen) return { kind: 'back', label: o.menuCanPop ? 'Nazad u prethodni meni' : 'Zatvori meni' };
     if (o.isSheetOpen) return { kind: 'back', label: 'Zatvori prozor' };
     if (o.isSearchOpen) return { kind: 'back', label: 'Zatvori pretragu' };
