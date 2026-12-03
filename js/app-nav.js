@@ -1425,7 +1425,7 @@ function navCancelStop() {
     $('gMenu').classList.add('on'); gMenuRender(); gUpdateCross();
   } else { gUpdateCross(); gTickHud(); }
 }
-function navStop() { if (navLineCasing) map.removeLayer(navLineCasing); if (navLine) map.removeLayer(navLine); if (navSnapDot && map.hasLayer(navSnapDot)) map.removeLayer(navSnapDot); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navLineCasing = navSnapDot = navDot = navTrk = navTrkCasing = navTrkSegs = null; if (typeof gNavRulerMode !== 'undefined') gNavRulerMode = false; $('nav').style.display = 'none'; $('nav').classList.remove('off-trail', 'rerouting', 'nav-approach', 'nav-imminent'); if ($('navA')) $('navA').classList.remove('hide'); if ($('navTurn')) $('navTurn').classList.add('hide'); if ($('navLanes')) { $('navLanes').classList.add('hide'); $('navLanes').innerHTML = ''; } if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide'); if ($('navOledBtn')) $('navOledBtn').classList.add('hide'); document.body.classList.remove('nav-on', 'nav-car', 'nav-ruler-aim'); gResetTravelPlace(); if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false); if (!rec) gBgWarnPending = false; if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gUpdateCross === 'function') gUpdateCross(); }
+function navStop() { if (navLineCasing) map.removeLayer(navLineCasing); if (navLine) map.removeLayer(navLine); if (navSnapDot && map.hasLayer(navSnapDot)) map.removeLayer(navSnapDot); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navLineCasing = navSnapDot = navDot = navTrk = navTrkCasing = navTrkSegs = null; if (typeof gNavRulerMode !== 'undefined') gNavRulerMode = false; $('nav').style.display = 'none'; $('nav').classList.remove('off-trail', 'rerouting', 'nav-approach', 'nav-imminent'); if ($('navA')) $('navA').classList.remove('hide'); if ($('navTurn')) $('navTurn').classList.add('hide'); if ($('navLanes')) { $('navLanes').classList.add('hide'); $('navLanes').innerHTML = ''; } if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide'); if ($('navOledBtn')) $('navOledBtn').classList.add('hide'); if ($('navCarTime')) { $('navCarTime').textContent = '–'; $('navCarTime').classList.remove('is-wait'); } if ($('navCarWarn')) $('navCarWarn').textContent = ''; document.body.classList.remove('nav-on', 'nav-car', 'nav-ruler-aim'); gResetTravelPlace(); if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false); if (!rec) gBgWarnPending = false; if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gUpdateCross === 'function') gUpdateCross(); }
 function navUpdate() { if (!navT) return;
   const setSlope = (sl) => {
     const el = $('navSlope'); if (!el) return;
@@ -1487,8 +1487,14 @@ function navUpdate() { if (!navT) return;
       renderTurn(nt0, false, 0);
       $('navD').textContent = fmtD(rt.totalD);
       if ($('navDLbl')) $('navDLbl').textContent = 'UKUPNO';
-      $('navB').textContent = '⏱ ' + HikeMath.fmtDurationShort(estTotalMs);
+      $('navB').textContent = pf === 'car' ? HikeMath.fmtDurationShort(estTotalMs) : '⏱ ' + HikeMath.fmtDurationShort(estTotalMs);
+      if ($('navBLbl')) $('navBLbl').textContent = 'VOŽNJE';
       if ($('navEta')) $('navEta').textContent = 'Čekam GPS…';
+      if (pf === 'car') {
+        if ($('navCarLbl')) $('navCarLbl').textContent = 'DOLAZAK';
+        if ($('navCarTime')) { $('navCarTime').textContent = 'Čekam GPS…'; $('navCarTime').classList.add('is-wait'); }
+        if ($('navCarWarn')) $('navCarWarn').textContent = '';
+      }
       setSlope(pf !== 'car' && rt.hasAlt ? HikeMath.calcRouteSlopePct(rt.pts, rt.cumD, 0, 80) : null);
       if (pf === 'car') {
         $('navE').textContent = 'Profil: Auto';
@@ -1549,8 +1555,21 @@ function navUpdate() { if (!navT) return;
       if (eta > sun.dusk) sunWarn = ' · <span class="warn">Mrak ' + hm(sun.dusk) + '</span>';
       else if (eta > sun.ss) sunWarn = ' · <span class="warn">Zal. ' + hm(sun.ss) + '</span>';
     }
-    $('navB').textContent = atEnd ? '✓ Gotovo' : '⏱ ' + HikeMath.fmtDurationShort(ms);
+    $('navB').textContent = atEnd ? '✓ Gotovo' : (pf === 'car' ? HikeMath.fmtDurationShort(ms) : '⏱ ' + HikeMath.fmtDurationShort(ms));
+    if ($('navBLbl')) $('navBLbl').textContent = atEnd ? 'STATUS' : 'VOŽNJE';
     if ($('navEta')) $('navEta').innerHTML = atEnd ? 'Cilj dostignut' : (sunWarn ? 'Dol. ' : 'Dolazak ') + '<b>' + hm(eta) + '</b>' + sunWarn;
+    if (pf === 'car') {
+      if ($('navCarLbl')) $('navCarLbl').textContent = atEnd ? 'CILJ' : 'DOLAZAK';
+      if ($('navCarTime')) {
+        $('navCarTime').textContent = atEnd ? 'Stigao si!' : hm(eta);
+        $('navCarTime').classList.remove('is-wait');
+      }
+      if ($('navCarWarn')) {
+        $('navCarWarn').textContent = !atEnd && sun.ss
+          ? (eta > sun.dusk ? 'Mrak ' + hm(sun.dusk) : (eta > sun.ss ? 'Zal. ' + hm(sun.ss) : ''))
+          : '';
+      }
+    }
     const slope = pf !== 'car' && rt.hasAlt && !atEnd ? HikeMath.calcRouteSlopePct(rt.pts, rt.cumD, s.doneD, 80) : null;
     setSlope(slope);
     const curEl = meAlt != null ? Math.round(meAlt) : (s.routeAlt != null ? Math.round(s.routeAlt) : null);

@@ -2757,24 +2757,31 @@
   body:not([data-theme="night"]) #gScreen #nav #navProg { background: #e2e8f0; }
   body:not([data-theme="night"]) #gScreen #nav #navProg i { background: #16a34a; }
 
-  /* Car Navigation Mode — Alpski Dan (Luminous High-Contrast Daylight Cockpit) */
+  #gScreen #nav .navCarEta,
+  #gScreen #nav .navDurLbl { display: none; }
+
+  /* Car Navigation Mode — Alpski Dan (Luminous Balanced Daylight Cockpit) */
   body.nav-car #gScreen #nav {
     background: rgba(255, 255, 255, .97) !important;
     border: 1.5px solid #cbd5e1 !important;
     border-top: 3px solid #16a34a !important;
     color: #0f172a !important;
-    padding: 12px 14px 12px !important;
-    gap: 10px !important;
+    padding: 11px 12px 10px !important;
+    gap: 8px !important;
+  }
+  body.nav-car #gScreen #nav .navBody {
+    gap: 12px; align-items: stretch;
   }
   body.nav-car #gScreen #nav.nav-approach { border-top-color: #d97706 !important; border-color: #fcd34d !important; }
   body.nav-car #gScreen #nav.nav-imminent { border-top-color: #ea580c !important; border-color: #fdba74 !important; }
   body.nav-car #gScreen #nav.off-trail { border-top-color: #dc2626 !important; border-color: #fca5a5 !important; background: #fef2f2 !important; }
   body.nav-car #gScreen #nav.rerouting { border-top-color: #0284c7 !important; border-color: #7dd3fc !important; }
   body.nav-car #gScreen #nav .navTurn {
-    width: 108px; min-height: 98px; border-radius: 16px; padding: 8px 6px;
+    width: 98px; min-height: 108px; align-self: stretch;
+    justify-content: center; border-radius: 14px; padding: 8px 6px; gap: 6px;
     background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
     border: 1.5px solid #15803d !important; color: #ffffff !important;
-    box-shadow: 0 5px 14px rgba(21, 128, 61, .28);
+    box-shadow: 0 4px 12px rgba(21, 128, 61, .24);
   }
   body.nav-car #gScreen #nav.nav-approach .navTurn {
     background: linear-gradient(180deg, #d97706 0%, #b45309 100%) !important; border-color: #b45309 !important;
@@ -2794,15 +2801,17 @@
   body.nav-car #gScreen #nav .navTurn,
   body.nav-car #gScreen #nav .navTurn *,
   body.nav-car #gScreen #nav .navTurn .ntDist { color: #ffffff !important; }
-  body.nav-car #gScreen #nav .navTurn .ntIco { width: 54px; height: 54px; }
-  body.nav-car #gScreen #nav .navTurn .ntIco svg { width: 54px; height: 54px; }
+  body.nav-car #gScreen #nav .navTurn .ntIco { width: 48px; height: 48px; }
+  body.nav-car #gScreen #nav .navTurn .ntIco svg { width: 48px; height: 48px; }
   body.nav-car #gScreen #nav .navTurn .ntDist {
-    font: 900 26px/1.02 system-ui, -apple-system, sans-serif; color: #ffffff !important;
+    font: 900 clamp(19px, 5.2vw, 22px)/1.05 system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+    color: #ffffff !important; white-space: nowrap;
   }
-  body.nav-car #gScreen #nav .navMain { gap: 8px; }
+  body.nav-car #gScreen #nav .navMain { gap: 7px; justify-content: space-between; }
   body.nav-car #gScreen #nav .navFoot {
     order: -1;
-    font: 800 18px/1.22 system-ui, -apple-system, sans-serif !important;
+    font: 800 clamp(15.5px, 4.1vw, 17.5px)/1.2 system-ui, -apple-system, sans-serif !important;
     color: #0f172a !important;
   }
   body.nav-car #gScreen #nav.off-trail .navFoot,
@@ -2816,33 +2825,66 @@
   body.nav-car #gScreen #nav.nav-imminent .navFoot,
   #gScreen #nav.nav-imminent .navFoot {
     background: #dc2626 !important; color: #ffffff !important;
-    padding: 6px 10px; border-radius: 9px; font-weight: 800 !important;
+    padding: 5px 9px; border-radius: 9px; font-weight: 800 !important;
   }
   body.nav-car #gScreen #nav .navLanes.lane-imminent .laneCell.active {
     background: #dc2626 !important; color: #ffffff !important;
   }
   body.nav-car #gScreen #nav .navTop {
-    padding-top: 7px; border-top: 1px solid rgba(15, 23, 42, .11);
-    align-items: flex-start; gap: 10px;
+    padding-top: 7px; border-top: 1px solid rgba(15, 23, 42, .10);
+    align-items: flex-start; gap: 8px;
   }
+  body.nav-car #gScreen #nav .navPri { gap: 10px; }
+  body.nav-car #gScreen #nav .navDistBox { flex: 1 1 0; min-width: 0; text-align: left; }
+  body.nav-car #gScreen #nav .navEtaBox { flex: 1 1 0; min-width: 0; max-width: none; text-align: right; }
   body.nav-car #gScreen #nav .big {
-    font: 900 clamp(18px, 5.2vw, 22px)/1.05 system-ui, -apple-system, sans-serif !important; color: #0f172a !important;
+    font: 900 clamp(18.5px, 5vw, 21.5px)/1.05 system-ui, -apple-system, sans-serif !important;
+    color: #0f172a !important; font-variant-numeric: tabular-nums; white-space: nowrap;
   }
-  body.nav-car #gScreen #nav .navLbl { color: #64748b !important; font-size: 10.5px; }
+  body.nav-car #gScreen #nav .navLbl,
+  body.nav-car #gScreen #nav .navDurLbl {
+    display: block; color: #64748b !important;
+    font: 700 10px/1.15 system-ui, sans-serif; letter-spacing: .07em;
+    margin-top: 3px; text-transform: uppercase;
+  }
   body.nav-car #gScreen #nav .etaVal {
-    font: 900 clamp(17px, 4.8vw, 20px)/1.05 system-ui, -apple-system, sans-serif !important; color: #15803d !important;
+    font: 900 clamp(18.5px, 5vw, 21.5px)/1.05 system-ui, -apple-system, sans-serif !important;
+    color: #0f172a !important; font-variant-numeric: tabular-nums; white-space: nowrap;
   }
-  body.nav-car #gScreen #nav .etaSub {
-    font: 700 13px/1.2 system-ui, sans-serif !important; color: #334155 !important;
-  }
+  body.nav-car #gScreen #nav .etaSub { display: none !important; }
   body.nav-car #gScreen #nav .navMid {
-    border-top: 0; padding-top: 0; justify-content: flex-end; gap: 8px;
+    border-top: 1px solid rgba(15, 23, 42, .10); padding-top: 7px;
+    align-items: center; justify-content: space-between; gap: 8px;
   }
+  body.nav-car #gScreen #nav .navCarEta {
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+    flex: 1; min-width: 0; gap: 1px;
+  }
+  body.nav-car #gScreen #nav .navCarEta .ceLbl {
+    font: 800 10px/1.1 system-ui, sans-serif; letter-spacing: .08em;
+    color: #64748b; text-transform: uppercase;
+  }
+  body.nav-car #gScreen #nav .navCarEta .ceRow {
+    display: flex; align-items: baseline; gap: 6px; min-width: 0; max-width: 100%;
+  }
+  body.nav-car #gScreen #nav .navCarEta .ceTime {
+    font: 900 clamp(22px, 6.2vw, 26px)/1.02 system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+    color: #15803d; white-space: nowrap;
+  }
+  body.nav-car #gScreen #nav .navCarEta .ceTime.is-wait {
+    font-size: 14px; font-weight: 700; color: #64748b; letter-spacing: 0;
+  }
+  body.nav-car #gScreen #nav .navCarEta .ceWarn {
+    font: 800 11px/1.1 system-ui, sans-serif; color: #b45309;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  body.nav-car #gScreen #nav .navCarEta .ceWarn:empty { display: none; }
   body.nav-car #gScreen #nav .navSlope,
   body.nav-car #gScreen #nav .navElev,
   body.nav-car #gScreen #nav .navPct { display: none !important; }
   body.nav-car #gScreen #nav .navMute {
-    min-width: 42px !important; height: 42px !important; border-radius: 12px !important;
+    min-width: 38px !important; height: 38px !important; border-radius: 11px !important;
     background: #ffffff !important; border: 1.5px solid #cbd5e1 !important;
     color: #0f172a !important;
   }
@@ -2895,11 +2937,20 @@
     box-shadow: none;
   }
   body[data-theme="night"].nav-car #gScreen #nav .navFoot { color: #ffffff !important; text-shadow: 0 1px 2px rgba(0,0,0,.3); }
-  body[data-theme="night"].nav-car #gScreen #nav .navTop { border-top-color: rgba(255, 255, 255, .20); }
+  body[data-theme="night"].nav-car #gScreen #nav .navTop,
+  body[data-theme="night"].nav-car #gScreen #nav .navMid { border-top-color: rgba(255, 255, 255, .20); }
   body[data-theme="night"].nav-car #gScreen #nav .big { color: #ffffff !important; }
-  body[data-theme="night"].nav-car #gScreen #nav .navLbl { color: rgba(255, 255, 255, .92) !important; }
+  body[data-theme="night"].nav-car #gScreen #nav .navLbl,
+  body[data-theme="night"].nav-car #gScreen #nav .navDurLbl { color: rgba(255, 255, 255, .80) !important; }
   body[data-theme="night"].nav-car #gScreen #nav .etaVal { color: #ffffff !important; }
-  body[data-theme="night"].nav-car #gScreen #nav .etaSub { color: #ffffff !important; }
+  body[data-theme="night"].nav-car #gScreen #nav .navCarEta .ceLbl { color: rgba(255, 255, 255, .80); }
+  body[data-theme="night"].nav-car #gScreen #nav .navCarEta .ceTime { color: #bbf7d0; }
+  body[data-theme="night"].nav-car #gScreen #nav.nav-approach .navCarEta .ceTime,
+  body[data-theme="night"].nav-car #gScreen #nav.nav-imminent .navCarEta .ceTime,
+  body[data-theme="night"].nav-car #gScreen #nav.off-trail .navCarEta .ceTime,
+  body[data-theme="night"].nav-car #gScreen #nav.rerouting .navCarEta .ceTime { color: #ffffff; }
+  body[data-theme="night"].nav-car #gScreen #nav .navCarEta .ceTime.is-wait { color: rgba(255, 255, 255, .82); }
+  body[data-theme="night"].nav-car #gScreen #nav .navCarEta .ceWarn { color: #fde68a; }
   body[data-theme="night"].nav-car #gScreen #nav .navMute {
     background: rgba(0, 0, 0, .32) !important; border: 1.5px solid rgba(255, 255, 255, .36) !important;
     color: #ffffff !important;

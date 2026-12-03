@@ -1,4 +1,4 @@
-const C = 'hike-v82';
+const C = 'hike-v83';
 const PRECACHE = [
   './', 'index.html', 'manifest.json', 'hike-math.js',
   'css/leaflet.css', 'css/app.css',
