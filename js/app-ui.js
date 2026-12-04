@@ -1349,7 +1349,8 @@ const gLayers = [
   { name: 'Topo', layer: topo },
   { name: 'Vektor (Offline)', layer: vec },
   { name: 'Street', layer: street },
-  { name: 'Satelit', layer: sat }
+  { name: 'Satelit', layer: sat },
+  { name: 'Alpska Topo', layer: alptopo }
 ];
 try {
   const savedLayIdx = parseInt(localStorage.getItem('hike_lay_idx'), 10);

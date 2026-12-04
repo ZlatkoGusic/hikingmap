@@ -41,7 +41,7 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /hike-v91/);
+    assert.match(body, /hike-v93/);
     assert.match(body, /css\/theme-core\.css/);
     assert.match(body, /css\/theme-views\.css/);
   });
@@ -66,7 +66,7 @@ test('Express static server routes', async (t) => {
     for (const p of [
       '/css/leaflet.css', '/css/base.css', '/css/overlays.css', '/css/features.css',
       '/css/modern-ui.css', '/css/theme-core.css', '/css/theme-views.css',
-      '/js/leaflet.min.js', '/js/app-core.js', '/js/app-search.js',
+      '/js/leaflet.min.js', '/js/app-core.js', '/js/app-alptopo.js', '/js/app-search.js',
       '/js/app-offline.js', '/js/app-nav.js', '/js/app-ui.js',
       '/js/app-horizon.js', '/js/app-boot.js',
       '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png',

@@ -2291,12 +2291,19 @@ test('decodeMvtVectorTile decodes OpenMapTiles polygons, roads/trails, places, a
     ...encStr(3, 'class'),
     ...encBytes(4, encVal('path'))
   ];
-  // Unused 'poi' layer (must be skipped)
+  // Hiking 'poi' layer (must be decoded with _label for Alpska Topo POIs)
   const poiLayer = [
     ...encStr(1, 'poi'),
-    ...encBytes(2, encFeat([0, 0], 1, [(1 << 3) | 1, encZZ(10), encZZ(10)])),
-    ...encStr(3, 'name'),
-    ...encBytes(4, encVal('Shop'))
+    ...encBytes(2, encFeat([0, 0, 1, 1], 1, [(1 << 3) | 1, encZZ(10), encZZ(10)])),
+    ...encStr(3, 'name'), ...encStr(3, 'subclass'),
+    ...encBytes(4, encVal('Dom Rosinj')), ...encBytes(4, encVal('alpine_hut'))
+  ];
+  // Unused 'housenumber' layer (must be skipped)
+  const houseLayer = [
+    ...encStr(1, 'housenumber'),
+    ...encBytes(2, encFeat([0, 0], 1, [(1 << 3) | 1, encZZ(15), encZZ(15)])),
+    ...encStr(3, 'housenumber'),
+    ...encBytes(4, encVal('42'))
   ];
   // Point in 'place' (Zenica)
   const placeLayer = [
@@ -2310,6 +2317,7 @@ test('decodeMvtVectorTile decodes OpenMapTiles polygons, roads/trails, places, a
     ...encBytes(3, lcLayer),
     ...encBytes(3, trpLayer),
     ...encBytes(3, poiLayer),
+    ...encBytes(3, houseLayer),
     ...encBytes(3, placeLayer)
   ]);
 
@@ -2319,7 +2327,9 @@ test('decodeMvtVectorTile decodes OpenMapTiles polygons, roads/trails, places, a
   assert.equal(layers.landcover.features[0].rings[0].length, 8);
   assert.ok(layers.transportation && layers.transportation.features[0].props.class === 'path');
   assert.deepEqual(layers.transportation.features[0].rings[0], [50, 50, 150, 70, 230, 110]);
-  assert.equal(layers.poi, undefined, 'unwanted layers must be skipped');
+  assert.equal(layers.poi.features[0].props._label, 'Dom Rosinj');
+  assert.equal(layers.poi.features[0].props.subclass, 'alpine_hut');
+  assert.equal(layers.housenumber, undefined, 'unwanted layers must be skipped');
   assert.equal(layers.place.features[0].props._label, 'Zenica');
 });
 
@@ -2608,6 +2618,56 @@ test('getTrailReturnPointer switches to compass pointer when off-trail red line 
     bearingToTrailDeg: 90, headingDeg: 0, headingFresh: true
   }).active, false);
 });
+
+test('Alpska Topo relief math: hypsometric ramp, NW hillshade + slope darkening, 20m/100m contours, and POI classification', () => {
+  // 1) Hypsometric ramp matches alpine elevation stops (#dfe8d0 at 0m, #f7f4e6 at 2400m)
+  assert.deepEqual(HikeMath.alpTopoHypsometricRgb(0), [223, 232, 208]);
+  assert.deepEqual(HikeMath.alpTopoHypsometricRgb(2400), [247, 244, 230]);
+  const midRgb = HikeMath.alpTopoHypsometricRgb(1200);
+  assert.ok(midRgb[0] >= 235 && midRgb[1] >= 224 && midRgb[2] >= 195);
+
+  // 2) Relief RGBA: SE-facing steep slope is darker than NW-facing lit slope (NW 315° sun)
+  const W = 5, H = 5;
+  const nwSlope = new Float32Array(W * H); // higher to SE -> faces NW (lit)
+  const seSlope = new Float32Array(W * H); // higher to NW -> faces SE (shadowed)
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      nwSlope[y * W + x] = 1000 + (x + y) * 18;
+      seSlope[y * W + x] = 1000 + ((W - 1 - x) + (H - 1 - y)) * 18;
+    }
+  }
+  const rgbaLit = HikeMath.computeAlpTopoReliefRgba(nwSlope, W, H, 20);
+  const rgbaShd = HikeMath.computeAlpTopoReliefRgba(seSlope, W, H, 20);
+  const cIdx = (2 * W + 2) * 4;
+  const lumLit = rgbaLit[cIdx] + rgbaLit[cIdx + 1] + rgbaLit[cIdx + 2];
+  const lumShd = rgbaShd[cIdx] + rgbaShd[cIdx + 1] + rgbaShd[cIdx + 2];
+  assert.ok(lumLit > lumShd + 40, `Expected NW-facing slope (${lumLit}) brighter than SE-facing shadow (${lumShd})`);
+  assert.equal(rgbaLit[cIdx + 3], 255);
+
+  // 3) Marching Squares contours extract exact 20m minor & 100m major index lines + labels
+  const cols = 11, rows = 11;
+  const ramp = new Float32Array(cols * rows);
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      ramp[y * cols + x] = 1550 + x * 12; // 1550m .. 1670m -> crosses 1560, 1580, 1600 (major!), 1620, 1640, 1660
+    }
+  }
+  const cnt = HikeMath.extractDemContours(ramp, cols, rows, 20, 100);
+  assert.ok(cnt.minor.length > 0, 'Expected 20m minor contour segments');
+  assert.ok(cnt.major.length > 0, 'Expected 100m index contour segments');
+  assert.ok(cnt.labels.some(l => l.elev === 1600), 'Expected 1600m index contour label');
+
+  // 4) POI classifier maps alpine hiking categories cleanly
+  assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'alpine_hut' }).key, 'planinarski_dom');
+  assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'shelter' }).key, 'planinarska_koliba');
+  assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'camp_site' }).key, 'kamp');
+  assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'viewpoint' }).key, 'vidikovac');
+  assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'spring' }).key, 'izvor');
+  assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'guidepost' }).key, 'putokaz');
+  assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'waterfall' }).key, 'vodopad');
+  assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'unknown_thing' }), null);
+});
+
 
 
 

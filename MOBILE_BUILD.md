@@ -11,7 +11,7 @@ Dovoljno je uploadovati sljedeće fajlove i foldere na GitHub repozitorij (GitHu
 - `sw.js`
 - `hike-math.js`
 - `css/` (`leaflet.css`, `base.css`, `overlays.css`, `features.css`, `modern-ui.css`, `theme-core.css`, `theme-views.css`)
-- `js/` (`leaflet.min.js`, `app-core.js`, `app-search.js`, `app-offline.js`, `app-nav.js`, `app-ui.js`, `app-horizon.js`, `app-boot.js`)
+- `js/` (`leaflet.min.js`, `app-core.js`, `app-alptopo.js`, `app-search.js`, `app-offline.js`, `app-nav.js`, `app-ui.js`, `app-horizon.js`, `app-boot.js`)
 - `icons/` (`icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`)
 
 Korisnici mogu odmah instalirati aplikaciju na telefon putem opcije **📲 Instaliraj aplikaciju** u glavnom meniju (Android/Chrome direktno, iOS Safari preko *Dijeli → Dodaj na početni ekran*).

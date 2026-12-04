@@ -3847,9 +3847,9 @@
     if (!totalLen) return empty;
 
     const WANTED = {
-      landcover: 1, landuse: 1, park: 1, water: 1, waterway: 1,
+      landcover: 1, landuse: 1, park: 1, water: 1, water_name: 1, waterway: 1,
       building: 1, boundary: 1, transportation: 1, place: 1,
-      mountain_peak: 1, transportation_name: 1
+      mountain_peak: 1, transportation_name: 1, poi: 1
     };
 
     const td = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8') : null;
@@ -3998,7 +3998,9 @@
 
       if (skipLayer || !WANTED[layerName] || !featSlices.length) continue;
 
-      const needName = layerName === 'place' || layerName === 'mountain_peak' || layerName === 'transportation_name' || layerName === 'park';
+      const needName = layerName === 'place' || layerName === 'mountain_peak' ||
+        layerName === 'transportation_name' || layerName === 'park' ||
+        layerName === 'poi' || layerName === 'water_name' || layerName === 'waterway';
       const feats = [];
 
       for (let fi = 0; fi < featSlices.length; fi += 2) {
@@ -5548,11 +5550,362 @@
     };
   }
 
+  /* ---------- Alpska Topo pure relief, contours & POI math ---------- */
+  const ALPTOPO_DEM_STOPS = [
+    [0.00, 223, 232, 208], // #dfe8d0
+    [0.16, 233, 238, 216], // #e9eed8
+    [0.32, 243, 239, 220], // #f3efdc
+    [0.52, 240, 230, 200], // #f0e6c8
+    [0.75, 237, 224, 190], // #ede0be
+    [1.00, 247, 244, 230]  // #f7f4e6
+  ];
+
+  function alpTopoHypsometricRgb(elevM, minM = 0, maxM = 2400) {
+    const e = Number.isFinite(elevM) ? elevM : 0;
+    const span = Math.max(1, maxM - minM);
+    const t = Math.max(0, Math.min(1, (e - minM) / span));
+    for (let i = 0; i < ALPTOPO_DEM_STOPS.length - 1; i++) {
+      const a = ALPTOPO_DEM_STOPS[i];
+      const b = ALPTOPO_DEM_STOPS[i + 1];
+      if (t <= b[0] || i === ALPTOPO_DEM_STOPS.length - 2) {
+        const f = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 0;
+        return [
+          Math.round(a[1] + (b[1] - a[1]) * f),
+          Math.round(a[2] + (b[2] - a[2]) * f),
+          Math.round(a[3] + (b[3] - a[3]) * f)
+        ];
+      }
+    }
+    return [243, 239, 220];
+  }
+
+  /**
+   * Computes pixel-accurate alpine raster relief stack:
+   * 1) DEM hypsometric ramp (#dfe8d0 -> #f7f4e6)
+   * 2) Blended NW(315°, 42°) 72% + GDAL multi-directional 28% hillshade (zFactor 1.55)
+   *    tinted #96834e / #c2b07c, Multiply at opacity 0.68
+   * 3) Slope shading (#9e8648, 16°..55°), Multiply at opacity 0.34
+   * Input elevGrid is (width + 2) * (height + 2) if padded, or width * height.
+   */
+  function computeAlpTopoReliefRgba(elevGrid, width, height, metersPerPx, outRgba, opts = {}) {
+    const w = Math.max(1, width | 0);
+    const h = Math.max(1, height | 0);
+    const out = outRgba || new Uint8ClampedArray(w * h * 4);
+    if (!elevGrid || elevGrid.length < w * h) return out;
+    const padded = elevGrid.length >= (w + 2) * (h + 2);
+    const stride = padded ? (w + 2) : w;
+    const ox = padded ? 1 : 0;
+    const oy = padded ? 1 : 0;
+
+    const cellM = Math.max(1, Number(metersPerPx) || 30);
+    const zFactor = opts.zFactor != null ? Number(opts.zFactor) : 1.55;
+    const hsOpacity = opts.hsOpacity != null ? Number(opts.hsOpacity) : 0.68;
+    const slopeOpacity = opts.slopeOpacity != null ? Number(opts.slopeOpacity) : 0.34;
+    const minM = opts.minElevM != null ? Number(opts.minElevM) : 0;
+    const maxM = opts.maxElevM != null ? Number(opts.maxElevM) : 2400;
+
+    // NW 315° azimuth, 42° altitude (standard GDAL trig in math-XY where +y is south on raster)
+    const altDir = 42 * Math.PI / 180;
+    const sinAltDir = Math.sin(altDir), cosAltDir = Math.cos(altDir);
+    const azDir = 315 * Math.PI / 180;
+    // Unit light vector pointing FROM surface TOWARD sun in (east=+x, south=+y, up=+z)
+    const lxDir = Math.sin(azDir) * cosAltDir;
+    const lyDir = -Math.cos(azDir) * cosAltDir;
+    const lzDir = sinAltDir;
+
+    // GDAL multi-directional 4 azimuths (225°, 270°, 315°, 360°) at 30° altitude
+    const sinAltMul = 0.5, cosAltMul = 0.8660254;
+    const azM = [225, 270, 315, 360].map(a => a * Math.PI / 180);
+    const lxM = azM.map(a => Math.sin(a) * cosAltMul);
+    const lyM = azM.map(a => -Math.cos(a) * cosAltMul);
+
+    // Warm sepia shadow colors: #96834e (150,131,78), #c2b07c (194,176,124), slope #9e8648 (158,134,72)
+    const shR1 = 150, shG1 = 131, shB1 = 78;
+    const shR2 = 194, shG2 = 176, shB2 = 124;
+    const slR = 158, slG = 134, slB = 72;
+
+    // Calibrated global hillshade shadow range [lo=42, hi=228] avoids per-tile seams
+    const hsLo = 42, hsSpan = 186;
+    const inv8Cell = 1 / (8 * cellM);
+    const RAD2DEG = 180 / Math.PI;
+
+    for (let y = 0; y < h; y++) {
+      const gy = y + oy;
+      const ym1 = padded ? (gy - 1) : Math.max(0, gy - 1);
+      const yp1 = padded ? (gy + 1) : Math.min(h - 1, gy + 1);
+      const rowM = ym1 * stride;
+      const rowC = gy * stride;
+      const rowP = yp1 * stride;
+
+      for (let x = 0; x < w; x++) {
+        const gx = x + ox;
+        const xm1 = padded ? (gx - 1) : Math.max(0, gx - 1);
+        const xp1 = padded ? (gx + 1) : Math.min(w - 1, gx + 1);
+
+        const z00 = elevGrid[rowM + xm1], z10 = elevGrid[rowM + gx], z20 = elevGrid[rowM + xp1];
+        const z01 = elevGrid[rowC + xm1], z11 = elevGrid[rowC + gx], z21 = elevGrid[rowC + xp1];
+        const z02 = elevGrid[rowP + xm1], z12 = elevGrid[rowP + gx], z22 = elevGrid[rowP + xp1];
+
+        // Horn 3x3 derivatives (dz/dx east, dz/dy south)
+        const dzdx = ((z20 + 2 * z21 + z22) - (z00 + 2 * z01 + z02)) * inv8Cell;
+        const dzdy = ((z02 + 2 * z12 + z22) - (z00 + 2 * z10 + z20)) * inv8Cell;
+
+        // True slope in degrees (for slope shading layer)
+        const gradTrue = Math.hypot(dzdx, dzdy);
+        const slopeDeg = Math.atan(gradTrue) * RAD2DEG;
+
+        // Exaggerated normal for hillshade (zFactor = 1.55)
+        const nx = -dzdx * zFactor;
+        const ny = -dzdy * zFactor;
+        const invLen = 1 / Math.hypot(nx, ny, 1);
+        const ux = nx * invLen, uy = ny * invLen, uz = invLen;
+
+        // 1) Classic NW 315°/42° hillshade (0..255)
+        let dotDir = ux * lxDir + uy * lyDir + uz * lzDir;
+        if (dotDir < 0) dotDir = 0;
+        const hsDir = dotDir * 255;
+
+        // 2) Multi-directional hillshade (GDAL 4-azimuth weighted)
+        let hsMul = 0;
+        if (gradTrue > 1e-6) {
+          // Aspect angle in clockwise-from-north radians matching azimuth convention
+          const aspect = Math.atan2(dzdx, -dzdy);
+          let wSum = 0;
+          for (let k = 0; k < 4; k++) {
+            const s = Math.sin(aspect - azM[k]);
+            const wk = s * s;
+            let dk = ux * lxM[k] + uy * lyM[k] + uz * sinAltMul;
+            if (dk < 0) dk = 0;
+            hsMul += wk * dk * 255;
+            wSum += wk;
+          }
+          hsMul = wSum > 1e-6 ? (hsMul / wSum) : (sinAltMul * 255);
+        } else {
+          hsMul = sinAltMul * 255;
+        }
+
+        const hs = Math.max(0, Math.min(255, 0.72 * hsDir + 0.28 * hsMul));
+
+        // Base DEM hypsometric RGB
+        const rgb = alpTopoHypsometricRgb(z11, minM, maxM);
+        let r = rgb[0], g = rgb[1], b = rgb[2];
+
+        // Composite warm sepia hillshade via Multiply (QGIS style_hillshade stops)
+        const tHs = Math.max(0, Math.min(1, (hs - hsLo) / hsSpan));
+        if (tHs < 0.80) {
+          let sr, sg, sb, sa;
+          if (tHs <= 0.25) {
+            const f = tHs / 0.25;
+            sr = shR1; sg = shG1; sb = shB1;
+            sa = (250 + (195 - 250) * f) / 255;
+          } else if (tHs <= 0.48) {
+            const f = (tHs - 0.25) / 0.23;
+            sr = shR1 + (shR2 - shR1) * f;
+            sg = shG1 + (shG2 - shG1) * f;
+            sb = shB1 + (shB2 - shB1) * f;
+            sa = (195 + (140 - 195) * f) / 255;
+          } else if (tHs <= 0.68) {
+            const f = (tHs - 0.48) / 0.20;
+            sr = shR2; sg = shG2; sb = shB2;
+            sa = (140 + (42 - 140) * f) / 255;
+          } else {
+            const f = (tHs - 0.68) / 0.12;
+            sr = shR2 + (255 - shR2) * f;
+            sg = shG2 + (255 - shG2) * f;
+            sb = shB2 + (255 - shB2) * f;
+            sa = (42 * (1 - f)) / 255;
+          }
+          const aEff = sa * hsOpacity;
+          const invA = 1 - aEff;
+          r = r * (invA + aEff * (sr / 255));
+          g = g * (invA + aEff * (sg / 255));
+          b = b * (invA + aEff * (sb / 255));
+        }
+
+        // Composite steep slope shading via Multiply (QGIS style_slope stops)
+        if (slopeDeg > 8) {
+          let slAlpha = 0;
+          if (slopeDeg <= 16) slAlpha = 35 * (slopeDeg - 8) / 8;
+          else if (slopeDeg <= 28) slAlpha = 35 + 60 * (slopeDeg - 16) / 12;
+          else if (slopeDeg <= 40) slAlpha = 95 + 55 * (slopeDeg - 28) / 12;
+          else if (slopeDeg <= 55) slAlpha = 150 + 55 * (slopeDeg - 40) / 15;
+          else slAlpha = 205;
+          const aEff = (slAlpha / 255) * slopeOpacity;
+          const invA = 1 - aEff;
+          r = r * (invA + aEff * (slR / 255));
+          g = g * (invA + aEff * (slG / 255));
+          b = b * (invA + aEff * (slB / 255));
+        }
+
+        const idx = (y * w + x) * 4;
+        out[idx] = r < 0 ? 0 : (r > 255 ? 255 : Math.round(r));
+        out[idx + 1] = g < 0 ? 0 : (g > 255 ? 255 : Math.round(g));
+        out[idx + 2] = b < 0 ? 0 : (b > 255 ? 255 : Math.round(b));
+        out[idx + 3] = 255;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Fast Marching Squares contour extractor at global elevation multiples.
+   * elevGrid has dimensions cols x rows covering [0..cols-1] x [0..rows-1].
+   * Returns { minor: number[], major: number[], labels: Array<{x,y,angleRad,elev}> }
+   * where minor/major are flat [x1, y1, x2, y2, ...] segment arrays in grid coords.
+   */
+  function extractDemContours(elevGrid, cols, rows, intervalM = 20, indexEveryM = 100) {
+    const minor = [];
+    const major = [];
+    const labels = [];
+    if (!elevGrid || cols < 2 || rows < 2 || intervalM <= 0) return { minor, major, labels };
+
+    let minE = Infinity, maxE = -Infinity;
+    const total = cols * rows;
+    for (let i = 0; i < total; i++) {
+      const v = elevGrid[i];
+      if (v < minE) minE = v;
+      if (v > maxE) maxE = v;
+    }
+    if (!Number.isFinite(minE) || !Number.isFinite(maxE) || maxE - minE < 0.5) {
+      return { minor, major, labels };
+    }
+
+    const firstLvl = Math.ceil(minE / intervalM) * intervalM;
+    const lastLvl = Math.floor(maxE / intervalM) * intervalM;
+    if (firstLvl > lastLvl) return { minor, major, labels };
+
+    // Edge lookup per 4-bit case (TL=8, TR=4, BR=2, BL=1), edges: 0=top, 1=right, 2=bottom, 3=left
+    const CASES = [
+      null,
+      [3, 2], [2, 1], [3, 1],
+      [0, 1], [0, 3, 2, 1], [0, 2], [0, 3],
+      [0, 3], [0, 2], [0, 1, 3, 2], [0, 1],
+      [3, 1], [2, 1], [3, 2], null
+    ];
+
+    const interp = (a, b, lvl) => {
+      const d = b - a;
+      if (Math.abs(d) < 1e-6) return 0.5;
+      const t = (lvl - a) / d;
+      return t < 0 ? 0 : (t > 1 ? 1 : t);
+    };
+
+    const marginX = Math.max(2, Math.floor(cols * 0.14));
+    const marginY = Math.max(2, Math.floor(rows * 0.14));
+
+    for (let lvl = firstLvl; lvl <= lastLvl; lvl += intervalM) {
+      if (lvl <= 0) continue; // skip sea-level shoreline noise
+      const isMajor = indexEveryM > 0 && Math.abs(lvl % indexEveryM) < 1e-6;
+      const target = isMajor ? major : minor;
+      let bestLbl = null;
+      let bestLblDist2 = Infinity;
+      const cxMid = (cols - 1) * 0.5;
+      const cyMid = (rows - 1) * 0.5;
+
+      for (let y = 0; y < rows - 1; y++) {
+        const r0 = y * cols;
+        const r1 = (y + 1) * cols;
+        for (let x = 0; x < cols - 1; x++) {
+          const tl = elevGrid[r0 + x];
+          const tr = elevGrid[r0 + x + 1];
+          const bl = elevGrid[r1 + x];
+          const br = elevGrid[r1 + x + 1];
+          const cMin = Math.min(tl, tr, bl, br);
+          const cMax = Math.max(tl, tr, bl, br);
+          if (lvl < cMin || lvl > cMax) continue;
+
+          const code = (tl >= lvl ? 8 : 0) | (tr >= lvl ? 4 : 0) | (br >= lvl ? 2 : 0) | (bl >= lvl ? 1 : 0);
+          const edges = CASES[code];
+          if (!edges) continue;
+
+          for (let ei = 0; ei < edges.length; ei += 2) {
+            const e1 = edges[ei], e2 = edges[ei + 1];
+            let x1, y1, x2, y2;
+            if (e1 === 0) { x1 = x + interp(tl, tr, lvl); y1 = y; }
+            else if (e1 === 1) { x1 = x + 1; y1 = y + interp(tr, br, lvl); }
+            else if (e1 === 2) { x1 = x + interp(bl, br, lvl); y1 = y + 1; }
+            else { x1 = x; y1 = y + interp(tl, bl, lvl); }
+
+            if (e2 === 0) { x2 = x + interp(tl, tr, lvl); y2 = y; }
+            else if (e2 === 1) { x2 = x + 1; y2 = y + interp(tr, br, lvl); }
+            else if (e2 === 2) { x2 = x + interp(bl, br, lvl); y2 = y + 1; }
+            else { x2 = x; y2 = y + interp(tl, bl, lvl); }
+
+            target.push(x1, y1, x2, y2);
+
+            if (isMajor && x >= marginX && x <= cols - 1 - marginX && y >= marginY && y <= rows - 1 - marginY) {
+              const mx = 0.5 * (x1 + x2);
+              const my = 0.5 * (y1 + y2);
+              const dx = x2 - x1, dy = y2 - y1;
+              if (dx * dx + dy * dy > 0.08) {
+                const d2 = (mx - cxMid) * (mx - cxMid) + (my - cyMid) * (my - cyMid);
+                if (d2 < bestLblDist2) {
+                  let ang = Math.atan2(dy, dx);
+                  if (ang > Math.PI / 2) ang -= Math.PI;
+                  else if (ang < -Math.PI / 2) ang += Math.PI;
+                  bestLblDist2 = d2;
+                  bestLbl = { x: mx, y: my, angleRad: ang, elev: Math.round(lvl) };
+                }
+              }
+            }
+          }
+        }
+      }
+      if (bestLbl) labels.push(bestLbl);
+    }
+
+    return { minor, major, labels };
+  }
+
+  /**
+   * Classifies OpenMapTiles POI properties into Alpska Topo hiking categories.
+   */
+  function classifyAlpTopoPoi(props) {
+    if (!props) return null;
+    const sub = String(props.subclass || '').toLowerCase();
+    const cls = String(props.class || '').toLowerCase();
+    if (sub === 'alpine_hut') return { key: 'planinarski_dom', rank: 6, minZ: 11 };
+    if (sub === 'wilderness_hut' || sub === 'shelter' || sub === 'lean_to' || sub === 'basic_hut') {
+      return { key: 'planinarska_koliba', rank: 5, minZ: 12 };
+    }
+    if (sub === 'camp_site' || sub === 'caravan_site' || cls === 'campsite') {
+      return { key: 'kamp', rank: 4, minZ: 12 };
+    }
+    if (sub === 'viewpoint') return { key: 'vidikovac', rank: 3, minZ: 12 };
+    if (sub === 'spring' || sub === 'drinking_water' || sub === 'water_well') {
+      return { key: 'izvor', rank: 2, minZ: 13 };
+    }
+    if (sub === 'guidepost' || sub === 'information') {
+      return { key: 'putokaz', rank: 1, minZ: 14 };
+    }
+    if (sub === 'waterfall') return { key: 'vodopad', rank: 4, minZ: 12 };
+    if (sub === 'parking' || cls === 'parking') return { key: 'parking', rank: 0, minZ: 14 };
+    if (sub === 'hospital' || sub === 'clinic' || cls === 'hospital') return { key: 'bolnica', rank: 2, minZ: 13 };
+    if (sub === 'fuel' || cls === 'fuel') return { key: 'gorivo', rank: 1, minZ: 14 };
+    if (sub === 'restaurant' || sub === 'cafe' || sub === 'fast_food' || sub === 'pub') {
+      return { key: 'restoran', rank: 0, minZ: 14 };
+    }
+    if (sub === 'hotel' || sub === 'guest_house' || sub === 'chalet' || sub === 'hostel' || cls === 'lodging') {
+      return { key: 'smjestaj', rank: 1, minZ: 13 };
+    }
+    if (sub === 'supermarket' || sub === 'convenience' || sub === 'bakery') {
+      return { key: 'market', rank: 0, minZ: 14 };
+    }
+    if (sub === 'place_of_worship' || sub === 'castle' || sub === 'monument' || sub === 'ruins' || sub === 'museum' || sub === 'attraction') {
+      return { key: 'znamenitost', rank: 2, minZ: 13 };
+    }
+    return null;
+  }
+
   return {
     normAngle180,
     normAngle360,
     shouldRestartGpsWatch,
     getTrailReturnPointer,
+    alpTopoHypsometricRgb,
+    computeAlpTopoReliefRgba,
+    extractDemContours,
+    classifyAlpTopoPoi,
     computeCompassCalibrationOffset,
     applyCompassHeading,
     calcDeviceOrientationHeading,
