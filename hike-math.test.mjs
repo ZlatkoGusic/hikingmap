@@ -2824,7 +2824,101 @@ test('Alpska Topo zoom typography: monotonic scaling across fractional zooms, Ci
   assert.equal(HikeMath.classifyAlpTopoPoi({ class: 'aerialway', subclass: 'station' })?.key, 'zicara');
   assert.equal(HikeMath.classifyAlpTopoPoi({ class: 'restaurant', subclass: 'restaurant' })?.showWhenUnnamed, false);
   assert.equal(HikeMath.classifyAlpTopoPoi({ class: 'drinking_water', subclass: 'drinking_water' })?.showWhenUnnamed, true);
+
+  // 9) Per-slot viewport vector resolution keeps 100% coverage during partial zoom loads + builds 1-tile prefetch ring
+  const cacheKeys = new Set(['14/9032/5968', '13/4516/2984']);
+  const slots = HikeMath.resolveViewportVectorSlots(9032, 9033, 5968, 5969, 14, k => cacheKeys.has(k));
+  assert.ok(slots.tiles.some(t => t.key === '14/9032/5968' && !t.isFallback), 'Loaded z=14 tile renders directly');
+  assert.ok(slots.tiles.some(t => t.key === '13/4516/2984' && t.isFallback), 'Missing sibling z=14 slots fall back to cached z=13 parent instead of blanking screen');
+  assert.equal(slots.missing.length, 3, '3 unloaded visible z=14 tiles queued for immediate fetch');
+  assert.equal(slots.prefetch.length, 12, '1-tile border ring around 2x2 viewport queues 12 prefetch tiles');
 });
+
+test('3D Terrain Relief math: free-mode-only gate, two-finger tilt vs pinch classifier, gimbal-free projection, and camera step', () => {
+  // 1) Free-mode-only predicate allows strictly clean map browsing and blocks nav, recording, tools, and overlays
+  const clean = {
+    navActive: false, recActive: false, mode: null, pickCb: false, markMode: false,
+    objPick: false, calOn: false, radOn: false, wxOn: false,
+    menuOpen: false, searchOpen: false, sheetOpen: false, dockOpen: false,
+    horizOpen: false, offOpen: false, oledOn: false
+  };
+  assert.equal(HikeMath.isTerrain3dFreeMode(clean), true);
+  assert.equal(HikeMath.isTerrain3dFreeMode({ ...clean, navActive: true }), false);
+  assert.equal(HikeMath.isTerrain3dFreeMode({ ...clean, recActive: true }), false);
+  assert.equal(HikeMath.isTerrain3dFreeMode({ ...clean, mode: 'route' }), false);
+  assert.equal(HikeMath.isTerrain3dFreeMode({ ...clean, menuOpen: true }), false);
+  assert.equal(HikeMath.isTerrain3dFreeMode({ ...clean, searchOpen: true }), false);
+  assert.equal(HikeMath.isTerrain3dFreeMode({ ...clean, horizOpen: true }), false);
+  assert.equal(HikeMath.isTerrain3dFreeMode({ ...clean, offOpen: true }), false);
+  assert.equal(HikeMath.isTerrain3dFreeMode({ ...clean, calOn: true }), false);
+
+  // 2) Two-finger gesture classifier: parallel vertical drag => tilt, spread/pinch => pinch
+  const tiltUp = HikeMath.classifyTwoFingerGesture(
+    { x: 140, y: 400 }, { x: 240, y: 405 },
+    { x: 142, y: 365 }, { x: 241, y: 368 }
+  );
+  assert.equal(tiltUp.kind, 'tilt');
+  assert.ok(tiltUp.avgDy < -30);
+
+  const pinchZoom = HikeMath.classifyTwoFingerGesture(
+    { x: 160, y: 400 }, { x: 220, y: 400 },
+    { x: 120, y: 390 }, { x: 260, y: 390 }
+  );
+  assert.equal(pinchZoom.kind, 'pinch');
+  assert.ok(pinchZoom.distRatio > 1.8);
+
+  const tinyJitter = HikeMath.classifyTwoFingerGesture(
+    { x: 160, y: 400 }, { x: 220, y: 400 },
+    { x: 161, y: 396 }, { x: 221, y: 396 }
+  );
+  assert.equal(tinyJitter.kind, 'undecided');
+
+  // 3) Gimbal-free camera projection: target projects to exact center, North peak projects above center when facing North
+  const matNorth = HikeMath.calcTerrain3dCameraMatrices(
+    { lat: 43.82, lon: 18.46, zoom: 13, pitchDeg: 52, bearingDeg: 0, targetX: 0, targetY: 900, targetZ: 0 },
+    { width: 1000, height: 800, fovDeg: 46 }
+  );
+  const centerProj = HikeMath.projectWorldTo3dScreen(0, 900, 0, matNorth.viewProj, 1000, 800);
+  assert.equal(centerProj.visible, true);
+  assert.ok(Math.abs(centerProj.x - 500) < 1 && Math.abs(centerProj.y - 400) < 1, 'target must project to screen center');
+
+  const northSummit = HikeMath.projectWorldTo3dScreen(0, 1627, -2000, matNorth.viewProj, 1000, 800);
+  const eastPoint = HikeMath.projectWorldTo3dScreen(1500, 900, 0, matNorth.viewProj, 1000, 800);
+  assert.equal(northSummit.visible, true);
+  assert.ok(northSummit.y < 360, 'north summit must appear in upper half when facing North');
+  assert.ok(eastPoint.x > 550, 'east point must appear to the right when facing North');
+
+  // Zero gimbal lock at pitch = 0 deg
+  const matTopDown = HikeMath.calcTerrain3dCameraMatrices(
+    { lat: 43.82, lon: 18.46, zoom: 13, pitchDeg: 0, bearingDeg: 0, targetX: 0, targetY: 0, targetZ: 0 },
+    { width: 800, height: 600, fovDeg: 46 }
+  );
+  const tdCenter = HikeMath.projectWorldTo3dScreen(0, 0, 0, matTopDown.viewProj, 800, 600);
+  assert.equal(tdCenter.visible, true);
+  assert.ok(Math.abs(tdCenter.x - 400) < 1 && Math.abs(tdCenter.y - 300) < 1);
+
+  // 4) Camera step clamps pitch, rotates bearing, pans north when dragging down, and auto-exits when flattened on release
+  const tilted = HikeMath.stepTerrain3dCamera(
+    { lat: 43.82, lon: 18.46, zoom: 13, pitchDeg: 40, bearingDeg: 0 },
+    { dPitchDeg: 50, dBearingDeg: -30, dZoom: 0.5, panPxX: 0, panPxY: 80, released: false }
+  );
+  assert.equal(tilted.pitchDeg, 68);
+  assert.equal(tilted.bearingDeg, 330);
+  assert.equal(tilted.zoom, 13.5);
+  assert.ok(tilted.lat > 43.82, 'dragging downward while facing North pans camera northward');
+  assert.equal(tilted.shouldExitTo2d, false);
+
+  const flatExit = HikeMath.stepTerrain3dCamera(
+    { lat: 43.82, lon: 18.46, zoom: 13, pitchDeg: 8, bearingDeg: 45 },
+    { dPitchDeg: -5, released: true }
+  );
+  assert.equal(flatExit.shouldExitTo2d, true);
+  assert.equal(flatExit.pitchDeg, 0);
+
+  // 5) Exaggeration tapers smoothly from regional to close trail zoom
+  assert.ok(HikeMath.calcTerrain3dExag(11) > HikeMath.calcTerrain3dExag(15.5));
+});
+
 
 
 

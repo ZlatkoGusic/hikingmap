@@ -717,19 +717,71 @@ function gAtRenderViewportLabels(layer) {
   const sc = HikeMath.calcScaleBar(centerLat, curZ, 90);
   const st = HikeMath.getAlpTopoZoomStyle(curZ, sc.meters);
 
-  // Deduplicate active source MVT tiles so overzoomed tiles (z=15..18) don't repeat features
+  // Compute visible MVT source tile bounds directly from viewport so labels load INSTANTLY
+  // across the entire screen (without waiting for slow DEM downloads or Leaflet idle-end!)
+  const wantSrcZ = Math.max(0, Math.min(14, Math.round(curZ)));
+  const bnd = m.getBounds();
+  const llToTile = (lat, lon, z) => {
+    const n = Math.pow(2, z);
+    const tx = Math.floor(((lon + 180) / 360) * n);
+    const latClamped = Math.max(-85.0511, Math.min(85.0511, lat));
+    const lr = latClamped * Math.PI / 180;
+    const ty = Math.floor((1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n);
+    return { x: tx, y: ty };
+  };
+  const nwTile = llToTile(bnd.getNorth(), bnd.getWest(), wantSrcZ);
+  const seTile = llToTile(bnd.getSouth(), bnd.getEast(), wantSrcZ);
+  const minTX = Math.min(nwTile.x, seTile.x);
+  const maxTX = Math.max(nwTile.x, seTile.x);
+  const minTY = Math.min(nwTile.y, seTile.y);
+  const maxTY = Math.max(nwTile.y, seTile.y);
+
+  const hasVecKey = (k) => (typeof gVecDecodedCache !== 'undefined' && gVecDecodedCache.has(k));
+  const resolved = HikeMath.resolveViewportVectorSlots(minTX, maxTX, minTY, maxTY, wantSrcZ, hasVecKey);
+
+  // Immediately fetch any missing visible MVT tiles (fast ~40ms, completely decoupled from DEM!)
+  if (resolved.missing.length && typeof gVecFetchDecodedTile === 'function') {
+    for (let i = 0; i < resolved.missing.length; i++) {
+      const mt = resolved.missing[i];
+      if (!layer._fetchingVec.has(mt.key)) {
+        layer._fetchingVec.add(mt.key);
+        gVecFetchDecodedTile(mt.z, mt.x, mt.y, false, 6000)
+          .then(dec => { if (dec && layer._map) layer._scheduleLabelDraw(); })
+          .catch(() => {})
+          .finally(() => layer._fetchingVec.delete(mt.key));
+      }
+    }
+  }
+  // Quietly prefetch 1-tile ring around viewport so panning glides labels in with ZERO pop-in
+  if (resolved.prefetch.length && typeof gVecFetchDecodedTile === 'function' && layer._fetchingVec.size < 16) {
+    const budget = Math.min(resolved.prefetch.length, 10);
+    for (let i = 0; i < budget; i++) {
+      const pt = resolved.prefetch[i];
+      if (!layer._fetchingVec.has(pt.key)) {
+        layer._fetchingVec.add(pt.key);
+        gVecFetchDecodedTile(pt.z, pt.x, pt.y, false, 6000)
+          .catch(() => {})
+          .finally(() => layer._fetchingVec.delete(pt.key));
+      }
+    }
+  }
+
   const srcTiles = new Map();
+  for (let i = 0; i < resolved.tiles.length; i++) {
+    const t = resolved.tiles[i];
+    const dec = gVecDecodedCache.get(t.key);
+    if (dec) srcTiles.set(t.key, { srcZ: t.z, srcX: t.x, srcY: t.y, decoded: dec });
+  }
+  // Also include any offline fallback tiles stored on _tileData if online slot wasn't resolved
   const contourEntries = [];
-  const wantTileZ = Math.max(0, Math.min(19, Math.round(curZ)));
   let bestZDiff = Infinity;
   for (const entry of layer._tileData.values()) {
     const d = Math.abs(entry.tileZ - curZ);
     if (d < bestZDiff) bestZDiff = d;
   }
   for (const entry of layer._tileData.values()) {
-    // Prefer tiles belonging to the current active zoom level so stale fade-out tiles don't leak labels
     if (Math.abs(entry.tileZ - curZ) > bestZDiff + 0.65) continue;
-    if (entry.decoded) {
+    if (entry.decoded && srcTiles.size === 0) {
       const sk = entry.srcZ + '/' + entry.srcX + '/' + entry.srcY;
       if (!srcTiles.has(sk)) srcTiles.set(sk, entry);
     }
@@ -748,11 +800,11 @@ function gAtRenderViewportLabels(layer) {
     ? (-mapRotDeg * Math.PI / 180)
     : 0;
 
-  // Screen-wide collision engine (zero tile-boundary clipping!)
+  // Screen-wide collision engine with smooth edge-gliding (labels enter/exit naturally across screen borders!)
   const boxes = [];
-  const canPlace = (x, y, w, h, pad = 3, ignoreIdx = -1, allowEdge = false) => {
+  const canPlace = (x, y, w, h, pad = 3, ignoreIdx = -1, allowEdge = true) => {
     if (!allowEdge && (x < 4 || y < 4 || x + w > W - 4 || y + h > H - 4)) return false;
-    if (allowEdge && (x + w < 0 || x > W || y + h < 0 || y > H)) return false;
+    if (allowEdge && (x + w < -8 || x > W + 8 || y + h < -8 || y > H + 8)) return false;
     for (let i = 0; i < boxes.length; i++) {
       if (i === ignoreIdx) continue;
       const b = boxes[i];
@@ -780,7 +832,7 @@ function gAtRenderViewportLabels(layer) {
     for (let i = 0; i < cands.length; i++) {
       const c = cands[i];
       const lx = c.cx - w / 2;
-      if (canPlace(lx, c.ty, w, h, pad, symIdx)) {
+      if (canPlace(lx, c.ty, w, h, pad, symIdx, true)) {
         reserveBox(lx, c.ty, w, h);
         return { cx: c.cx, ty: c.ty };
       }
@@ -837,7 +889,7 @@ function gAtRenderViewportLabels(layer) {
         // Skip points deep in the MVT tile buffer to reduce work
         if (pt[0] < -64 || pt[0] > ext + 64 || pt[1] < -64 || pt[1] > ext + 64) continue;
         const sp = projectTilePt(tz, tx + pt[0] / ext, ty + pt[1] / ext);
-        if (sp.x < -30 || sp.x > W + 30 || sp.y < -30 || sp.y > H + 30) continue;
+        if (sp.x < -70 || sp.x > W + 70 || sp.y < -50 || sp.y > H + 50) continue;
         const lbl = cleanLbl(f.props._label);
         if (!lbl) continue;
         rawPlaces.push({
@@ -902,7 +954,7 @@ function gAtRenderViewportLabels(layer) {
         if (!nm && eleNum == null) continue;
         const rank = Number(f.props.rank) || 99;
         const sp = projectTilePt(tz, tx + pt[0] / ext, ty + pt[1] / ext);
-        if (sp.x < 8 || sp.x > W - 8 || sp.y < 8 || sp.y > H - 8) continue;
+        if (sp.x < -60 || sp.x > W + 60 || sp.y < -50 || sp.y > H + 50) continue;
         const isTier1 = (eleNum != null && eleNum >= 1800) || (eleNum != null && eleNum >= 1550 && rank <= 2);
         rawPeaks.push({
           nm, eleNum, rank, isTier1, x: sp.x, y: sp.y,
@@ -925,7 +977,7 @@ function gAtRenderViewportLabels(layer) {
         const pt = f.rings[0];
         if (!pt || pt[0] < -32 || pt[0] > ext + 32 || pt[1] < -32 || pt[1] > ext + 32) continue;
         const sp = projectTilePt(tz, tx + pt[0] / ext, ty + pt[1] / ext);
-        if (sp.x < 10 || sp.x > W - 10 || sp.y < 10 || sp.y > H - 10) continue;
+        if (sp.x < -50 || sp.x > W + 50 || sp.y < -40 || sp.y > H + 40) continue;
         rawPois.push({
           cat, nm, x: sp.x, y: sp.y,
           dedupeKey: 'poi:' + cat.key + ':' + nm.toLowerCase()
@@ -1026,7 +1078,7 @@ function gAtRenderViewportLabels(layer) {
 
   // 1) GRADOVI & SELA (Countries, Cities, Towns, Villages — highest priority & largest font!)
   const primaryPlaces = rawPlaces.filter(p => p.prio <= 5);
-  primaryPlaces.sort((a, b) => (a.prio - b.prio) || (a.rank - b.rank));
+  primaryPlaces.sort((a, b) => (a.prio - b.prio) || (a.rank - b.rank) || a.dedupeKey.localeCompare(b.dedupeKey));
   drawPlaceGroup(HikeMath.dedupeViewportFeatures(primaryPlaces, 36));
 
   // 2) JEZERA — FIXED GEOGRAPHIC LAKE CENTER (never slides or follows viewport panning!)
@@ -1164,7 +1216,7 @@ function gAtRenderViewportLabels(layer) {
 
   // 3b) ZASEOCI & NASELJA (Hamlets & Suburbs — placed after dominant mountain summits)
   const secondaryPlaces = rawPlaces.filter(p => p.prio >= 6 && p.prio <= 7);
-  secondaryPlaces.sort((a, b) => (a.prio - b.prio) || (a.rank - b.rank));
+  secondaryPlaces.sort((a, b) => (a.prio - b.prio) || (a.rank - b.rank) || a.dedupeKey.localeCompare(b.dedupeKey));
   drawPlaceGroup(HikeMath.dedupeViewportFeatures(secondaryPlaces, 36));
 
   // 4) PLANINARSKI & OPĆI POI (Named POIs ALWAYS placed first with 8-direction labels so unnamed symbols never block names!)
@@ -1175,7 +1227,7 @@ function gAtRenderViewportLabels(layer) {
       if (it.cat.rank >= 4) return 2;          // Unnamed hiking symbol (spring, guidepost, hut, viewpoint)
       return 1;                                // Unnamed utility symbol (parking, fuel, hospital)
     };
-    rawPois.sort((a, b) => (poiGroup(b) - poiGroup(a)) || (b.cat.rank - a.cat.rank));
+    rawPois.sort((a, b) => (poiGroup(b) - poiGroup(a)) || (b.cat.rank - a.cat.rank) || a.dedupeKey.localeCompare(b.dedupeKey));
     const pois = HikeMath.dedupeViewportFeatures(rawPois, 16);
 
     for (let i = 0; i < pois.length; i++) {
@@ -1289,6 +1341,7 @@ const AlpTopoLayer = L.GridLayer.extend({
     L.GridLayer.prototype.initialize.call(this, options);
     this._tileData = new Map();
     this._lakeGeoClusters = new Map();
+    this._fetchingVec = new Set();
     this._labelCvs = null;
     this._labelRaf = 0;
   },
@@ -1319,7 +1372,6 @@ const AlpTopoLayer = L.GridLayer.extend({
     this._onTileUnload = (ev) => {
       if (ev && ev.coords) {
         this._tileData.delete(this._tileCoordsToKey(ev.coords));
-        this._scheduleLabelDraw();
       }
     };
     map.on('move zoom moveend zoomend viewreset resize', this._onMapRedraw);
@@ -1336,6 +1388,7 @@ const AlpTopoLayer = L.GridLayer.extend({
     this._labelCvs = null;
     this._tileData.clear();
     if (this._lakeGeoClusters) this._lakeGeoClusters.clear();
+    if (this._fetchingVec) this._fetchingVec.clear();
     L.GridLayer.prototype.onRemove.call(this, map);
   },
 
@@ -1370,6 +1423,11 @@ const AlpTopoLayer = L.GridLayer.extend({
               const hit = await gVecFetchDecodedTile(az, ax, ay, true);
               if (hit) { dec = hit; srcZ = az; srcX = ax; srcY = ay; break; }
             }
+          }
+          // Publish vector labels IMMEDIATELY without waiting for slow DEM download/shading!
+          if (dec && this._map) {
+            this._tileData.set(tileKey, { tileZ: z, srcZ, srcX, srcY, decoded: dec, contourLabels: null });
+            this._scheduleLabelDraw();
           }
           return dec;
         })();
@@ -1468,5 +1526,8 @@ const AlpTopoLayer = L.GridLayer.extend({
 
 const alptopo = new AlpTopoLayer({
   maxZoom: 19,
+  updateWhenIdle: false,
+  updateWhenZooming: false,
+  keepBuffer: 4,
   attribution: 'Alpska Topo · © OpenFreeMap · © OSM · AWS Terrarium DEM'
 });

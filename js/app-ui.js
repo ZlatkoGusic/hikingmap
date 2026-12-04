@@ -1289,6 +1289,7 @@ function gKbdRender() {
   el.innerHTML = out;
 }
 function gOpenSearch() {
+  if (typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive()) gTerrain3dExit(true);
   if (calOn) calToggle(false);
   sheet();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
@@ -1343,6 +1344,7 @@ function gApplyTheme(id, save = true) {
     drawProfile(lastProfData.el, lastProfData.totalDistM);
   }
   if (typeof gHorizOn !== 'undefined' && gHorizOn && typeof gHorizDraw === 'function') gHorizDraw(false);
+  if (typeof gTerrain3dRedrawTheme === 'function') gTerrain3dRedrawTheme();
   if ($('gMenu') && $('gMenu').classList.contains('on')) gMenuRender();
 }
 const gLayers = [
@@ -1627,15 +1629,18 @@ function gSyncTouchBar() {
         hasDrawings
       })
     : { kind: menuOpen ? 'back' : 'hidden', label: 'Nazad / Zatvori' };
+  const t3dOnNow = typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive();
   const backBtn = $('tBackBtn');
   if (backBtn) {
-    if (backBtn.dataset.state !== actSt.kind) backBtn.dataset.state = actSt.kind;
-    if (actSt.label && backBtn.getAttribute('aria-label') !== actSt.label) {
-      backBtn.setAttribute('aria-label', actSt.label);
-      backBtn.title = actSt.label;
+    const effKind = (t3dOnNow && actSt.kind === 'hidden') ? 'back' : actSt.kind;
+    const effLabel = (t3dOnNow && actSt.kind === 'hidden') ? 'Izađi iz 3D prikaza' : actSt.label;
+    if (backBtn.dataset.state !== effKind) backBtn.dataset.state = effKind;
+    if (effLabel && backBtn.getAttribute('aria-label') !== effLabel) {
+      backBtn.setAttribute('aria-label', effLabel);
+      backBtn.title = effLabel;
     }
   }
-  if (tb) tb.classList.toggle('has-back', actSt.kind !== 'hidden');
+  if (tb) tb.classList.toggle('has-back', actSt.kind !== 'hidden' || t3dOnNow);
   if (typeof updRotLabel === 'function') updRotLabel();
   const curMenuId = menuOpen && gStack.length ? gStack[0].id : '';
   const okBtn = $('tOkBtn');
@@ -2133,6 +2138,7 @@ function gMenuToggle(force) {
   }
   const open = !!force;
   if (open) {
+    if (typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive()) gTerrain3dExit(true);
     gNavRulerMode = false;
     if ($('sheet').style.display === 'block' && $('mkC') && mkDraft) {
       mkDraft.name = $('mkN') ? $('mkN').value : mkDraft.name;
@@ -2235,6 +2241,9 @@ function gKey(k, fast = false) {
   const shItems = gSheetItems();
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
   const shOpen = $('sheet').style.display === 'block' || (!sbOpen && shItems.length > 0);
+  if (typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive() && typeof gTerrain3dHandleKey === 'function') {
+    if (gTerrain3dHandleKey(k)) return;
+  }
   if (k === 'sos') { gHaptic('sos'); calTick(true); gMenuClose(); if (typeof gHorizOn !== 'undefined' && gHorizOn) gCloseHorizon(); if (typeof gOffFrameOn !== 'undefined' && gOffFrameOn) offCloseFrame(false); if (typeof gOffHubOn !== 'undefined' && gOffHubOn) offHubClose(); gObjPick = false; if (calOn) calToggle(false); sosOpen(); return; }
   if (k === 'menu') { gBeep(true); if (typeof gHorizOn !== 'undefined' && gHorizOn) gCloseHorizon(); if (typeof gOffFrameOn !== 'undefined' && gOffFrameOn) offCloseFrame(false); if (typeof gOffHubOn !== 'undefined' && gOffHubOn) offHubClose(); gMenuToggle(); return; }
   if (typeof gOffFrameOn !== 'undefined' && gOffFrameOn && !menuOpen && !shOpen && !sbOpen) {
@@ -2754,8 +2763,10 @@ function gTickHud() {
   const now = new Date();
   const clk = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
   if ($('gClk')) $('gClk').textContent = clk;
-  $('gAlt').textContent = '▲ ' + (meAlt != null ? Math.round(meAlt) + ' m' : '— m');
-  $('gHdgTop').textContent = gotOri || gpsMode ? brg(hdg) : '—°';
+  if (!(typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive())) {
+    $('gAlt').textContent = '▲ ' + (meAlt != null ? Math.round(meAlt) + ' m' : '— m');
+    $('gHdgTop').textContent = gotOri || gpsMode ? brg(hdg) : '—°';
+  }
   const bars = me ? (meAcc <= 8 ? 4 : meAcc <= 18 ? 3 : meAcc <= 40 ? 2 : 1) : 0;
   $('gSig').querySelectorAll('i').forEach((el, i) => el.classList.toggle('on', i < bars));
   $('gGpsTxt').textContent = me ? 'GPS ±' + Math.round(meAcc) + 'm' : 'GPS —';

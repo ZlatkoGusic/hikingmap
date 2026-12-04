@@ -411,38 +411,45 @@ function gVecDrawTileCanvas(cvs, layers, scale, offX, offY, dispZ) {
   }
 }
 
+const gVecPending = new Map();
 async function gVecFetchDecodedTile(z, x, y, cacheOnly = false, timeoutMs = 7500) {
   const key = z + '/' + x + '/' + y;
   if (gVecDecodedCache.has(key)) return gVecDecodedCache.get(key);
-  const tpl = await gGetOpenFreeMapTileTemplate();
-  const url = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
-  let buf = null, cache = null;
-  try {
-    if ('caches' in window) {
-      cache = await caches.open(G_MVT_CACHE_NAME);
-      const hit = await gMvtMatchCached(cache, url, z, x, y);
-      if (hit) buf = await hit.arrayBuffer();
-    }
-  } catch (e) {}
-  if (!buf && !cacheOnly && navigator.onLine !== false) {
+  if (!cacheOnly && gVecPending.has(key)) return gVecPending.get(key);
+  const task = (async () => {
+    const tpl = await gGetOpenFreeMapTileTemplate();
+    const url = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+    let buf = null, cache = null;
     try {
-      const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), timeoutMs);
-      const r = await fetch(url, { mode: 'cors', signal: ctrl.signal });
-      clearTimeout(tid);
-      if (r.ok) {
-        if (cache) cache.put(url, r.clone()).then(() => gMvtTrackPut(url)).catch(() => {});
-        buf = await r.arrayBuffer();
+      if ('caches' in window) {
+        cache = await caches.open(G_MVT_CACHE_NAME);
+        const hit = await gMvtMatchCached(cache, url, z, x, y);
+        if (hit) buf = await hit.arrayBuffer();
       }
     } catch (e) {}
-  }
-  if (!buf) return null;
-  const decoded = HikeMath.decodeMvtVectorTile(new Uint8Array(buf));
-  if (gVecDecodedCache.size > 72) {
-    gVecDecodedCache.delete(gVecDecodedCache.keys().next().value);
-  }
-  gVecDecodedCache.set(key, decoded);
-  return decoded;
+    if (!buf && !cacheOnly && navigator.onLine !== false) {
+      try {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+        const r = await fetch(url, { mode: 'cors', signal: ctrl.signal });
+        clearTimeout(tid);
+        if (r.ok) {
+          if (cache) cache.put(url, r.clone()).then(() => gMvtTrackPut(url)).catch(() => {});
+          buf = await r.arrayBuffer();
+        }
+      } catch (e) {}
+    }
+    if (!buf) return null;
+    const decoded = HikeMath.decodeMvtVectorTile(new Uint8Array(buf));
+    if (gVecDecodedCache.size > 140) {
+      gVecDecodedCache.delete(gVecDecodedCache.keys().next().value);
+    }
+    gVecDecodedCache.set(key, decoded);
+    return decoded;
+  })();
+  if (!cacheOnly) gVecPending.set(key, task);
+  try { return await task; }
+  finally { if (!cacheOnly) gVecPending.delete(key); }
 }
 
 const OfflineVecLayer = L.GridLayer.extend({

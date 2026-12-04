@@ -1,11 +1,11 @@
-const C = 'hike-v99';
+const C = 'hike-v101';
 const PRECACHE = [
   './', 'index.html', 'manifest.json', 'hike-math.js',
   'css/leaflet.css', 'css/base.css', 'css/overlays.css', 'css/features.css',
   'css/modern-ui.css', 'css/theme-core.css', 'css/theme-views.css',
   'css/architects-daughter-latin.woff2', 'css/architects-daughter-latin-ext.woff2',
   'js/leaflet.min.js', 'js/app-core.js', 'js/app-alptopo.js', 'js/app-search.js', 'js/app-offline.js',
-  'js/app-nav.js', 'js/app-ui.js', 'js/app-horizon.js', 'js/app-boot.js',
+  'js/app-nav.js', 'js/app-ui.js', 'js/app-horizon.js', 'js/app-terrain3d.js', 'js/app-boot.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'
 ];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => Promise.all(PRECACHE.map(u => c.add(u).catch(() => {}))))); self.skipWaiting(); });

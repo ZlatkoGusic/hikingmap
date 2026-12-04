@@ -41,7 +41,7 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /hike-v99/);
+    assert.match(body, /hike-v101/);
     assert.match(body, /css\/theme-core\.css/);
     assert.match(body, /css\/theme-views\.css/);
   });
@@ -69,7 +69,7 @@ test('Express static server routes', async (t) => {
       '/css/architects-daughter-latin.woff2', '/css/architects-daughter-latin-ext.woff2',
       '/js/leaflet.min.js', '/js/app-core.js', '/js/app-alptopo.js', '/js/app-search.js',
       '/js/app-offline.js', '/js/app-nav.js', '/js/app-ui.js',
-      '/js/app-horizon.js', '/js/app-boot.js',
+      '/js/app-horizon.js', '/js/app-terrain3d.js', '/js/app-boot.js',
       '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png',
       '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png'
     ]) {

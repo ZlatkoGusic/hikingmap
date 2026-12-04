@@ -6322,6 +6322,297 @@
     };
   }
 
+  /**
+   * Resolves which decoded MVT source tiles should render labels for the current viewport
+   * so the entire screen ALWAYS has labels immediately (zero blank regions during zoom/pan).
+   * - Uses exact cached tiles at `wantSrcZ` where available
+   * - Falls back per-slot to cached ancestor (zoom-in) or child (zoom-out) tiles for missing slots
+   * - Returns `missing` visible tiles to fetch immediately + a 1-tile `prefetch` ring around the viewport
+   */
+  function resolveViewportVectorSlots(minX, maxX, minY, maxY, wantSrcZ, hasKey) {
+    const z = Math.max(0, Math.min(14, Math.round(wantSrcZ || 0)));
+    const maxCoord = Math.pow(2, z) - 1;
+    const x0 = Math.max(0, Math.min(maxCoord, minX | 0));
+    const x1 = Math.max(x0, Math.min(maxCoord, maxX | 0));
+    const y0 = Math.max(0, Math.min(maxCoord, minY | 0));
+    const y1 = Math.max(y0, Math.min(maxCoord, maxY | 0));
+
+    const tiles = [];
+    const seenTile = new Set();
+    const missing = [];
+    const prefetch = [];
+    const pushTile = (tz, tx, ty, isFallback) => {
+      const k = tz + '/' + tx + '/' + ty;
+      if (seenTile.has(k)) return;
+      seenTile.add(k);
+      tiles.push({ z: tz, x: tx, y: ty, key: k, isFallback });
+    };
+
+    for (let tx = x0; tx <= x1; tx++) {
+      for (let ty = y0; ty <= y1; ty++) {
+        const k = z + '/' + tx + '/' + ty;
+        if (hasKey(k)) {
+          pushTile(z, tx, ty, false);
+        } else {
+          missing.push({ z, x: tx, y: ty, key: k });
+          // Per-slot ancestor fallback (e.g. zooming in from z-1 -> z)
+          let found = false;
+          for (let dz = 1; dz <= 3 && z - dz >= 0; dz++) {
+            const az = z - dz;
+            const ax = tx >> dz, ay = ty >> dz;
+            if (hasKey(az + '/' + ax + '/' + ay)) {
+              pushTile(az, ax, ay, true);
+              found = true;
+              break;
+            }
+          }
+          // Per-slot child fallback (e.g. zooming out from z+1 -> z)
+          if (!found && z < 14) {
+            const cz = z + 1;
+            const bx = tx * 2, by = ty * 2;
+            for (let dx = 0; dx <= 1; dx++) {
+              for (let dy = 0; dy <= 1; dy++) {
+                if (hasKey(cz + '/' + (bx + dx) + '/' + (by + dy))) {
+                  pushTile(cz, bx + dx, by + dy, true);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 1-tile prefetch border ring so panning glides smoothly with zero pop-in
+    const px0 = Math.max(0, x0 - 1), px1 = Math.min(maxCoord, x1 + 1);
+    const py0 = Math.max(0, y0 - 1), py1 = Math.min(maxCoord, y1 + 1);
+    for (let tx = px0; tx <= px1; tx++) {
+      for (let ty = py0; ty <= py1; ty++) {
+        if (tx >= x0 && tx <= x1 && ty >= y0 && ty <= y1) continue;
+        const k = z + '/' + tx + '/' + ty;
+        if (!hasKey(k)) prefetch.push({ z, x: tx, y: ty, key: k });
+      }
+    }
+
+    return { tiles, missing, prefetch };
+  }
+
+  /**
+   * Pure predicate verifying that the app is strictly in free browsing mode
+   * (no active navigation, recording, tools, calibration, or overlays) before
+   * allowing gesture-triggered 3D terrain relief mode.
+   */
+  function isTerrain3dFreeMode(st) {
+    if (!st || typeof st !== 'object') return false;
+    if (st.navActive || st.recActive) return false;
+    if (st.mode || st.pickCb || st.markMode || st.objPick) return false;
+    if (st.calOn || st.radOn || st.wxOn) return false;
+    if (st.menuOpen || st.searchOpen || st.sheetOpen || st.dockOpen) return false;
+    if (st.horizOpen || st.offOpen || st.oledOn) return false;
+    return true;
+  }
+
+  /**
+   * Classifies a two-finger touch movement as either a parallel vertical 'tilt'
+   * gesture (for entering/adjusting 3D pitch), a 'pinch' (zoom/twist), or
+   * 'undecided' (below threshold) so normal 2D pinch-zoom never triggers 3D.
+   */
+  function classifyTwoFingerGesture(p0a, p0b, p1a, p1b) {
+    if (!p0a || !p0b || !p1a || !p1b) {
+      return { kind: 'undecided', avgDy: 0, avgDx: 0, distRatio: 1, dAngDeg: 0 };
+    }
+    const d0 = Math.hypot(p0b.x - p0a.x, p0b.y - p0a.y);
+    const d1 = Math.hypot(p1b.x - p1a.x, p1b.y - p1a.y);
+    const distRatio = d0 > 4 ? (d1 / d0) : 1;
+    const dy0 = p1a.y - p0a.y;
+    const dy1 = p1b.y - p0b.y;
+    const dx0 = p1a.x - p0a.x;
+    const dx1 = p1b.x - p0b.x;
+    const avgDy = (dy0 + dy1) * 0.5;
+    const avgDx = (dx0 + dx1) * 0.5;
+    const a0 = Math.atan2(p0b.y - p0a.y, p0b.x - p0a.x);
+    const a1 = Math.atan2(p1b.y - p1a.y, p1b.x - p1a.x);
+    const dAngDeg = normAngle180(((a1 - a0) * 180) / Math.PI);
+
+    const sameVertDir = (dy0 * dy1) > 0;
+    const absDy = Math.abs(avgDy);
+    const absDx = Math.abs(avgDx);
+    const distDelta = Math.abs(distRatio - 1);
+
+    if (sameVertDir && absDy >= 12 && absDy >= absDx * 1.15 && distDelta <= 0.14 && Math.abs(dAngDeg) <= 15) {
+      return { kind: 'tilt', avgDy, avgDx, distRatio, dAngDeg };
+    }
+    if (distDelta >= 0.08 || Math.abs(dAngDeg) >= 12 || (absDx >= 18 && absDx > absDy * 1.4)) {
+      return { kind: 'pinch', avgDy, avgDx, distRatio, dAngDeg };
+    }
+    return { kind: 'undecided', avgDy, avgDx, distRatio, dAngDeg };
+  }
+
+  function t3dClamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+  /**
+   * Computes natural vertical relief exaggeration for 3D terrain by zoom level:
+   * stronger alpine presence at regional zooms, closer to 1:1 on close hiking trails.
+   */
+  function calcTerrain3dExag(zoom) {
+    const z = Number.isFinite(zoom) ? zoom : 13;
+    const t = t3dClamp((z - 10.5) / 5.5, 0, 1);
+    return +(1.58 - t * 0.40).toFixed(3);
+  }
+
+  /**
+   * Builds gimbal-free column-major WebGL view, projection, and viewProj 4x4 matrices
+   * in local ENU meters (+X East, +Y Up, +Z South) with exact 2D Leaflet ground scale
+   * continuity at pitch = 0 deg.
+   */
+  function calcTerrain3dCameraMatrices(cam, viewport) {
+    const lat = Number.isFinite(cam && cam.lat) ? cam.lat : 43.85;
+    const zoom = t3dClamp(Number.isFinite(cam && cam.zoom) ? cam.zoom : 13, 8.5, 18);
+    const pitchDeg = t3dClamp(Number.isFinite(cam && cam.pitchDeg) ? cam.pitchDeg : 45, 0, 72);
+    const bearingDeg = normAngle360(Number.isFinite(cam && cam.bearingDeg) ? cam.bearingDeg : 0);
+    const tx = Number.isFinite(cam && cam.targetX) ? cam.targetX : 0;
+    const ty = Number.isFinite(cam && cam.targetY) ? cam.targetY : 0;
+    const tz = Number.isFinite(cam && cam.targetZ) ? cam.targetZ : 0;
+
+    const width = Math.max(1, Number(viewport && viewport.width) || 390);
+    const height = Math.max(1, Number(viewport && viewport.height) || 844);
+    const fovDeg = t3dClamp(Number(viewport && viewport.fovDeg) || 46, 28, 70);
+    const fovRad = (fovDeg * Math.PI) / 180;
+    const aspect = width / height;
+
+    const cosLat = Math.max(0.15, Math.cos((lat * Math.PI) / 180));
+    const mpp = (156543.03392 * cosLat) / Math.pow(2, zoom);
+    const camDist = (height * 0.5 * mpp) / Math.tan(fovRad * 0.5);
+
+    const pRad = (pitchDeg * Math.PI) / 180;
+    const bRad = (bearingDeg * Math.PI) / 180;
+    const sinP = Math.sin(pRad), cosP = Math.cos(pRad);
+    const sinB = Math.sin(bRad), cosB = Math.cos(bRad);
+
+    // Camera eye sits behind target along -bearing and elevated by cos(pitch)
+    const eyeX = tx - sinB * camDist * sinP;
+    const eyeY = ty + camDist * cosP;
+    const eyeZ = tz + cosB * camDist * sinP;
+
+    // Analytical orthonormal camera basis (zero gimbal lock even at pitch = 0)
+    // Camera looks along forward = (sinB*sinP, -cosP, -cosB*sinP)
+    // zAxis points from target -> eye = -forward
+    const zx = -sinB * sinP, zy = cosP, zz = cosB * sinP;
+    // Screen-up in world space = (sinB*cosP, sinP, -cosB*cosP)
+    const ux = sinB * cosP, uy = sinP, uz = -cosB * cosP;
+    // Screen-right = cross(up, zAxis) = (cosB, 0, sinB)
+    const rx = cosB, ry = 0, rz = sinB;
+
+    // Column-major view matrix
+    const view = new Float32Array([
+      rx, ux, zx, 0,
+      ry, uy, zy, 0,
+      rz, uz, zz, 0,
+      -(rx * eyeX + ry * eyeY + rz * eyeZ),
+      -(ux * eyeX + uy * eyeY + uz * eyeZ),
+      -(zx * eyeX + zy * eyeY + zz * eyeZ),
+      1
+    ]);
+
+    const near = Math.max(12, camDist * 0.015);
+    const far = Math.max(32000, camDist * 30);
+    const f = 1 / Math.tan(fovRad * 0.5);
+    const nf = 1 / (near - far);
+
+    const proj = new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, 2 * far * near * nf, 0
+    ]);
+
+    // Column-major matrix multiply: viewProj = proj * view
+    const viewProj = new Float32Array(16);
+    for (let col = 0; col < 4; col++) {
+      const c = col * 4;
+      const v0 = view[c], v1 = view[c + 1], v2 = view[c + 2], v3 = view[c + 3];
+      viewProj[c]     = proj[0] * v0 + proj[4] * v1 + proj[8]  * v2 + proj[12] * v3;
+      viewProj[c + 1] = proj[1] * v0 + proj[5] * v1 + proj[9]  * v2 + proj[13] * v3;
+      viewProj[c + 2] = proj[2] * v0 + proj[6] * v1 + proj[10] * v2 + proj[14] * v3;
+      viewProj[c + 3] = proj[3] * v0 + proj[7] * v1 + proj[11] * v2 + proj[15] * v3;
+    }
+
+    return {
+      view, proj, viewProj,
+      eye: { x: eyeX, y: eyeY, z: eyeZ },
+      target: { x: tx, y: ty, z: tz },
+      right: { x: rx, y: ry, z: rz },
+      up: { x: ux, y: uy, z: uz },
+      forward: { x: -zx, y: -zy, z: -zz },
+      camDist, mpp, near, far, pitchDeg, bearingDeg, zoom
+    };
+  }
+
+  /**
+   * Projects a local ENU 3D world point (wx East, wy Up, wz South) through viewProj
+   * into CSS screen coordinates.
+   */
+  function projectWorldTo3dScreen(wx, wy, wz, viewProj, width, height) {
+    if (!viewProj || viewProj.length < 16) return { x: 0, y: 0, ndcZ: 2, depth: -1, visible: false };
+    const cx = viewProj[0] * wx + viewProj[4] * wy + viewProj[8]  * wz + viewProj[12];
+    const cy = viewProj[1] * wx + viewProj[5] * wy + viewProj[9]  * wz + viewProj[13];
+    const cz = viewProj[2] * wx + viewProj[6] * wy + viewProj[10] * wz + viewProj[14];
+    const cw = viewProj[3] * wx + viewProj[7] * wy + viewProj[11] * wz + viewProj[15];
+    if (cw <= 1e-4) return { x: 0, y: 0, ndcZ: 2, depth: cw, visible: false };
+    const ndcX = cx / cw;
+    const ndcY = cy / cw;
+    const ndcZ = cz / cw;
+    const x = (ndcX * 0.5 + 0.5) * width;
+    const y = (0.5 - ndcY * 0.5) * height;
+    const visible = ndcZ >= -1 && ndcZ <= 1 && ndcX >= -1.15 && ndcX <= 1.15 && ndcY >= -1.15 && ndcY <= 1.15;
+    return { x, y, ndcZ, depth: cw, visible };
+  }
+
+  /**
+   * Applies pitch, bearing, zoom, and bearing-aware ground pan deltas to a 3D camera
+   * state and signals clean exit back to 2D Leaflet when tilted flat (< 4.5 deg) on release.
+   */
+  function stepTerrain3dCamera(cam, delta) {
+    const lat0 = t3dClamp(Number.isFinite(cam && cam.lat) ? cam.lat : 43.85, -82, 82);
+    const lon0 = Number.isFinite(cam && cam.lon) ? cam.lon : 18.41;
+    const zoom0 = t3dClamp(Number.isFinite(cam && cam.zoom) ? cam.zoom : 13, 9.2, 17.2);
+    const pitch0 = t3dClamp(Number.isFinite(cam && cam.pitchDeg) ? cam.pitchDeg : 0, 0, 68);
+    const bearing0 = normAngle360(Number.isFinite(cam && cam.bearingDeg) ? cam.bearingDeg : 0);
+
+    const dPitch = Number(delta && delta.dPitchDeg) || 0;
+    const dBearing = Number(delta && delta.dBearingDeg) || 0;
+    const dZoom = Number(delta && delta.dZoom) || 0;
+    const panPxX = Number(delta && delta.panPxX) || 0;
+    const panPxY = Number(delta && delta.panPxY) || 0;
+    const released = !!(delta && delta.released);
+
+    let pitchDeg = t3dClamp(pitch0 + dPitch, 0, 68);
+    const bearingDeg = normAngle360(bearing0 + dBearing);
+    const zoom = t3dClamp(zoom0 + dZoom, 9.2, 17.2);
+
+    let lat = lat0;
+    let lon = lon0;
+    if (panPxX !== 0 || panPxY !== 0) {
+      const cosLat = Math.max(0.15, Math.cos((lat0 * Math.PI) / 180));
+      const mpp = (156543.03392 * cosLat) / Math.pow(2, zoom);
+      // Scale vertical drag gently with pitch foreshortening so terrain feels glued to finger/mouse
+      const pitchScale = 1 / Math.max(0.38, Math.cos((pitchDeg * Math.PI) / 180));
+      const dRightM = -panPxX * mpp * 1.08;
+      const dFwdM = panPxY * mpp * Math.min(2.2, pitchScale * 0.92);
+      const bRad = (bearingDeg * Math.PI) / 180;
+      const dEastM = dRightM * Math.cos(bRad) + dFwdM * Math.sin(bRad);
+      const dNorthM = -dRightM * Math.sin(bRad) + dFwdM * Math.cos(bRad);
+      lat = t3dClamp(lat0 + dNorthM / 111320, -82, 82);
+      lon = lon0 + dEastM / (111320 * cosLat);
+      if (lon > 180) lon -= 360;
+      if (lon < -180) lon += 360;
+    }
+
+    const shouldExitTo2d = released && pitchDeg < 4.5;
+    if (shouldExitTo2d) pitchDeg = 0;
+
+    return { lat, lon, zoom, pitchDeg, bearingDeg, shouldExitTo2d };
+  }
+
   return {
     normAngle180,
     normAngle360,
@@ -6338,6 +6629,13 @@
     computeLakeCenterLabel,
     computeFixedLakeAnchor,
     filterAlpTopoPeaksByScale,
+    resolveViewportVectorSlots,
+    isTerrain3dFreeMode,
+    classifyTwoFingerGesture,
+    calcTerrain3dExag,
+    calcTerrain3dCameraMatrices,
+    projectWorldTo3dScreen,
+    stepTerrain3dCamera,
     dedupeViewportFeatures,
     computeCompassCalibrationOffset,
     applyCompassHeading,
