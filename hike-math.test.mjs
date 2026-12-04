@@ -2692,6 +2692,65 @@ test('Alpska Topo relief math: hypsometric ramp, NW hillshade + slope darkening,
   assert.ok(anc && anc.x >= 14 && anc.x <= 242 && anc.y >= 14 && anc.y <= 242);
 });
 
+test('Alpska Topo zoom typography: monotonic scaling across fractional zooms, Cities/Villages > Peaks, zero peaks at >=10km scale, and single centered lake label', () => {
+  const zooms = [7, 8, 9, 9.5, 10, 10.7, 11.5, 12.3, 13, 13.85, 14.2, 15, 16, 17, 18];
+  const keys = ['cityPx', 'townPx', 'villagePx', 'hamletPx', 'lakePx', 'peakTier1Px', 'peakTier2Px', 'poiMajorPx', 'poiMinorPx', 'cityDotR', 'villageDotR', 'poiMajorIcon'];
+  let prev = null;
+  for (const z of zooms) {
+    const sc = HikeMath.calcScaleBar(43.85, z, 90);
+    const st = HikeMath.getAlpTopoZoomStyle(z, sc.meters);
+
+    // 1) Strict typographic hierarchy at EVERY zoom: City > Town > Village > Hamlet > Peak1 > Peak2
+    assert.ok(st.cityPx > st.townPx, `z=${z}: city (${st.cityPx}) > town (${st.townPx})`);
+    assert.ok(st.townPx > st.villagePx, `z=${z}: town (${st.townPx}) > village (${st.villagePx})`);
+    assert.ok(st.villagePx > st.hamletPx, `z=${z}: village (${st.villagePx}) > hamlet (${st.hamletPx})`);
+    assert.ok(st.hamletPx > st.peakTier1Px, `z=${z}: hamlet (${st.hamletPx}) > peakTier1 (${st.peakTier1Px})`);
+    assert.ok(st.peakTier1Px > st.peakTier2Px, `z=${z}: peakTier1 (${st.peakTier1Px}) > peakTier2 (${st.peakTier2Px})`);
+
+    // 2) Monotonic growth across zooms (NEVER shrinks when zooming in, even across 13.85 -> 14.2!)
+    if (prev) {
+      for (const k of keys) {
+        assert.ok(st[k] >= prev[k], `z=${z}: expected ${k} (${st[k]}) >= prev (${prev[k]})`);
+      }
+    }
+    prev = st;
+
+    // 3) Peaks strictly hidden when scale bar >= 10 km
+    if (sc.meters >= 10000) {
+      assert.equal(st.showPeaks, false, `Expected no peaks at ${sc.label} (z=${z})`);
+      assert.equal(st.peakTier, 0);
+    } else {
+      assert.equal(st.showPeaks, true, `Expected peaks visible at ${sc.label} (z=${z})`);
+      assert.ok(st.peakTier >= 1);
+    }
+  }
+
+  // 4) Single centered lake label across multi-tile samples (Blidinje) and curved reservoir medoid (stays on water!)
+  const blidinjeSamples = [
+    { x: 40, y: 310 }, { x: 110, y: 290 }, { x: 185, y: 270 }, { x: 186, y: 270 },
+    { x: 260, y: 250 }, { x: 330, y: 230 }
+  ];
+  const ctr = HikeMath.computeLakeCenterLabel(blidinjeSamples);
+  assert.ok(ctr && ctr.x >= 180 && ctr.x <= 265 && ctr.y >= 245 && ctr.y <= 275);
+
+  // Curved C-shaped reservoir: geometric mean is on dry land (160, 200), medoid snaps onto the curved water apex (100, 200)
+  const curvedLake = [
+    { x: 220, y: 100 }, { x: 120, y: 140 }, { x: 100, y: 200 }, { x: 120, y: 260 }, { x: 220, y: 300 }
+  ];
+  const curvedCtr = HikeMath.computeLakeCenterLabel(curvedLake);
+  assert.deepEqual(curvedCtr, { x: 100, y: 200 });
+
+  // 5) Viewport feature deduplication drops MVT tile-buffer duplicates within radius while preserving distinct peaks
+  const deduped = HikeMath.dedupeViewportFeatures([
+    { dedupeKey: 'pk:pločno', x: 150, y: 200, nm: 'Pločno' },
+    { dedupeKey: 'pk:pločno', x: 152, y: 201, nm: 'Pločno' }, // tile buffer duplicate -> drop
+    { dedupeKey: 'pk:kapci', x: 156, y: 205, nm: 'Kapci' },    // different key -> keep
+    { dedupeKey: 'pk:pločno', x: 300, y: 200, nm: 'Pločno' }  // far away -> keep
+  ], 18);
+  assert.equal(deduped.length, 3);
+});
+
+
 
 
 

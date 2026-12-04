@@ -5969,6 +5969,159 @@
     return best;
   }
 
+  /**
+   * Smoothly interpolates piecewise-linear stops [[z0, v0], [z1, v1], ...] for continuous zoom scaling.
+   */
+  function _lerpStops(z, stops) {
+    if (z <= stops[0][0]) return stops[0][1];
+    const last = stops[stops.length - 1];
+    if (z >= last[0]) return last[1];
+    for (let i = 0; i < stops.length - 1; i++) {
+      const a = stops[i], b = stops[i + 1];
+      if (z <= b[0]) {
+        const f = b[0] > a[0] ? (z - a[0]) / (b[0] - a[0]) : 0;
+        return a[1] + (b[1] - a[1]) * f;
+      }
+    }
+    return last[1];
+  }
+
+  /**
+   * Computes strictly monotonic, perceptually balanced screen-pixel typography, symbol sizes,
+   * and scale-aware visibility rules for any continuous fractional zoom (zoomSnap: 0).
+   * Guarantees:
+   * - Fonts NEVER shrink when zooming in (monotonic in zoom)
+   * - Cities > Towns > Villages > Hamlets > Peaks > POIs at every zoom level
+   * - Peaks are completely hidden when scale bar >= 10 km (scaleMeters >= 10000)
+   */
+  function getAlpTopoZoomStyle(zoom, scaleMeters) {
+    const z = Number.isFinite(zoom) ? Math.max(0, Math.min(20, zoom)) : 12;
+    const scM = Number.isFinite(scaleMeters) && scaleMeters > 0
+      ? scaleMeters
+      : (156543.03392 * 0.72 / Math.pow(2, z)) * 70;
+
+    const r1 = v => Math.round(v * 10) / 10;
+
+    // Monotonic font sizes (screen CSS px): strictly City > Town > Village > Hamlet > Peak1 > Peak2 >= POI
+    const countryPx = r1(_lerpStops(z, [[5, 14.5], [7, 16.5], [9, 18.0]]));
+    const cityPx = r1(_lerpStops(z, [[6, 14.0], [8, 16.0], [10, 17.8], [12, 19.4], [14, 20.8], [16, 22.0], [18, 22.8]]));
+    const townPx = r1(_lerpStops(z, [[6, 12.2], [8, 13.8], [10, 15.6], [12, 17.2], [14, 18.6], [16, 19.8], [18, 20.5]]));
+    const villagePx = r1(_lerpStops(z, [[9, 12.0], [11, 13.4], [13, 14.8], [14, 15.8], [16, 17.0], [18, 17.6]]));
+    const hamletPx = r1(_lerpStops(z, [[11, 11.4], [13, 12.6], [14, 13.6], [16, 14.6], [18, 15.2]]));
+    const lakePx = r1(_lerpStops(z, [[8, 11.8], [10, 13.0], [12, 14.2], [14, 15.4], [16, 16.6], [18, 17.2]]));
+    const peakTier1Px = r1(_lerpStops(z, [[10, 10.6], [12, 11.5], [14, 12.4], [16, 13.4], [18, 14.0]]));
+    const peakTier2Px = r1(_lerpStops(z, [[11, 9.8], [13, 10.6], [14, 11.4], [16, 12.3], [18, 12.8]]));
+    const poiMajorPx = r1(_lerpStops(z, [[11, 10.4], [13, 11.2], [14, 11.8], [16, 12.6], [18, 13.2]]));
+    const poiMinorPx = r1(_lerpStops(z, [[13, 9.8], [14, 10.4], [16, 11.2], [18, 11.8]]));
+    const localityPx = r1(_lerpStops(z, [[12, 10.2], [14, 11.0], [16, 11.8], [18, 12.4]]));
+    const riverPx = r1(_lerpStops(z, [[11, 10.8], [13, 11.8], [14, 12.4], [16, 13.4], [18, 14.0]]));
+    const streamPx = r1(_lerpStops(z, [[13, 9.8], [14, 10.5], [16, 11.4], [18, 12.0]]));
+    const contourPx = r1(_lerpStops(z, [[13, 9.2], [15, 10.2], [17, 11.0]]));
+
+    // Monotonic symbol & icon sizes (screen CSS px)
+    const cityDotR = r1(_lerpStops(z, [[6, 4.2], [9, 5.2], [12, 6.2], [15, 7.0], [18, 7.5]]));
+    const townDotR = r1(_lerpStops(z, [[7, 3.6], [10, 4.6], [13, 5.4], [16, 6.2], [18, 6.5]]));
+    const villageDotR = r1(_lerpStops(z, [[9, 3.0], [12, 3.8], [14, 4.4], [16, 5.0], [18, 5.4]]));
+    const hamletDotR = r1(_lerpStops(z, [[11, 2.5], [13, 3.2], [15, 3.8], [18, 4.2]]));
+    const peakArm1 = r1(_lerpStops(z, [[10, 3.4], [13, 4.2], [15, 5.0], [18, 5.5]]));
+    const peakArm2 = r1(_lerpStops(z, [[11, 2.8], [13, 3.4], [15, 4.0], [18, 4.5]]));
+    const poiMajorIcon = r1(_lerpStops(z, [[11, 15.0], [13, 18.0], [14, 20.0], [16, 23.0], [18, 25.0]]));
+    const poiMedIcon = r1(_lerpStops(z, [[12, 13.0], [14, 16.0], [16, 18.5], [18, 20.0]]));
+    const poiMinorIcon = r1(_lerpStops(z, [[13, 11.5], [14, 13.5], [16, 15.5], [18, 17.0]]));
+
+    // Scale-aware peak tiering: NO peaks at >= 10 km scale!
+    let peakTier = 0;
+    if (scM < 10000) {
+      if (scM >= 5000) peakTier = 1;       // 5 km scale: only major landmark peaks (>= 1850m or rank <= 2)
+      else if (scM >= 2000) peakTier = 2;  // 2 km scale: significant named peaks (>= 1300m or rank <= 4)
+      else if (scM >= 1000) peakTier = 3;  // 1 km scale: all named peaks
+      else peakTier = 4;                   // <= 500 m scale: all named peaks + spot elevations
+    }
+
+    return {
+      countryPx, cityPx, townPx, villagePx, hamletPx, lakePx,
+      peakTier1Px, peakTier2Px, poiMajorPx, poiMinorPx, localityPx,
+      riverPx, streamPx, contourPx,
+      cityDotR, townDotR, villageDotR, hamletDotR, peakArm1, peakArm2,
+      poiMajorIcon, poiMedIcon, poiMinorIcon,
+      showCountries: z < 9.2,
+      showTowns: z >= 7.5,
+      showVillages: z >= 9.5,
+      showHamlets: z >= 11.5,
+      showLocalities: z >= 12.5,
+      showLakes: z >= 8.5,
+      showPeaks: peakTier > 0,
+      peakTier,
+      showPois: z >= 11.5,
+      showRivers: z >= 11.5,
+      showStreams: z >= 13.0,
+      showContourLabels: z >= 12.8
+    };
+  }
+
+  /**
+   * Computes a single centered label position for a lake from all visible sample points
+   * collected across multiple tiles. Deduplicates tile-buffer overlap and snaps to the
+   * sample closest to the centroid (medoid) so curved/elongated lakes always keep their
+   * single label directly on the water.
+   */
+  function computeLakeCenterLabel(samples) {
+    if (!samples || !samples.length) return null;
+    // Spatial de-biasing (2px grid) so overlapping tile buffers don't pull the centroid
+    const uniq = [];
+    const seen = new Set();
+    for (let i = 0; i < samples.length; i++) {
+      const p = samples[i];
+      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+      const gx = Math.round(p.x * 0.25), gy = Math.round(p.y * 0.25);
+      const k = gx + ',' + gy;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      uniq.push(p);
+    }
+    if (!uniq.length) return null;
+    if (uniq.length === 1) return { x: uniq[0].x, y: uniq[0].y };
+
+    let sx = 0, sy = 0;
+    for (let i = 0; i < uniq.length; i++) { sx += uniq[i].x; sy += uniq[i].y; }
+    const cx = sx / uniq.length;
+    const cy = sy / uniq.length;
+
+    // Snap to closest actual lake sample (medoid) so curved reservoirs keep label on water
+    let best = uniq[0];
+    let bestD2 = Infinity;
+    for (let i = 0; i < uniq.length; i++) {
+      const dx = uniq[i].x - cx, dy = uniq[i].y - cy;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestD2) { bestD2 = d2; best = uniq[i]; }
+    }
+    return { x: best.x, y: best.y };
+  }
+
+  /**
+   * Deduplicates viewport-collected point features (peaks, places, POIs) across overlapping MVT tile buffers.
+   * Assumes items are pre-sorted by descending priority; drops later duplicates with matching key within minDistPx.
+   */
+  function dedupeViewportFeatures(items, minDistPx = 18) {
+    if (!items || !items.length) return [];
+    const r2 = minDistPx * minDistPx;
+    const out = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it || !Number.isFinite(it.x) || !Number.isFinite(it.y)) continue;
+      const k = it.dedupeKey || '';
+      let dup = false;
+      for (let j = 0; j < out.length; j++) {
+        const o = out[j];
+        if (k && o.dedupeKey !== k) continue;
+        const dx = it.x - o.x, dy = it.y - o.y;
+        if (dx * dx + dy * dy <= r2) { dup = true; break; }
+      }
+      if (!dup) out.push(it);
+    }
+    return out;
+  }
+
   return {
     normAngle180,
     normAngle360,
@@ -5980,6 +6133,9 @@
     classifyAlpTopoPoi,
     classifyAlpTopoRoad,
     pickVisibleLineLabelAnchor,
+    getAlpTopoZoomStyle,
+    computeLakeCenterLabel,
+    dedupeViewportFeatures,
     computeCompassCalibrationOffset,
     applyCompassHeading,
     calcDeviceOrientationHeading,

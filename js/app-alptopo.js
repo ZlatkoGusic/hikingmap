@@ -1,6 +1,8 @@
 // Hiking mapa — Alpska Topo Style Engine (Isolated Cartography Layer)
-// Renders warm alpine relief, 20m/100m contours, cased asphalt roads, dashed makadam tracks,
-// yellow+black-dotted hiking trails, crisp Architects Daughter labels (no text stroke), and hiking POIs.
+// Base tiles render alpine relief, 20m/100m contours, forests, water, cased asphalt roads,
+// dashed makadam tracks & yellow+black-dotted hiking trails.
+// Unified viewport label overlay renders ALL labels & symbols at native DPR with strictly monotonic
+// zoom-adaptive typography (zero fractional-zoom jumps, zero tile-edge clipping, single centered lake labels).
 
 const gAtDemElevCache = new Map();
 const gAtDemPending = new Map();
@@ -52,7 +54,6 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
   if (gAtDemPending.has(key)) return gAtDemPending.get(key);
 
   const task = (async () => {
-    // Reuse already-decoded RGBA tile from 2.5D Horizon if present
     if (typeof gDemTileCache !== 'undefined' && gDemTileCache.has(key)) {
       const px = gDemTileCache.get(key);
       if (px && px.length >= 256 * 256 * 4) {
@@ -103,7 +104,6 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
 }
 
 function gAtSampleBilinear(elev256, fx, fy) {
-  // Linearly extrapolate 1px outside [0, 255] so Horn 3x3 derivatives stay continuous across z=12 DEM seams
   if (fx < 0 || fx > 255 || fy < 0 || fy > 255) {
     const cx = fx < 0 ? 0 : (fx > 255 ? 255 : fx);
     const cy = fy < 0 ? 0 : (fy > 255 ? 255 : fy);
@@ -125,7 +125,6 @@ function gAtSampleBilinear(elev256, fx, fy) {
   return top + (bot - top) * ty;
 }
 
-// Gentle 1-pass separable smoothing (weight ~0.40) to eliminate SRTM stair-steps
 function gAtSmoothGrid(src, w, h, weight) {
   const tmp = new Float32Array(w * h);
   const dst = new Float32Array(w * h);
@@ -157,6 +156,15 @@ function gAtTileCenterLat(z, y) {
   return Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
 }
 
+// Convert tile-local normalized coordinate (tx + u, ty + v) at zoom tz to WGS84 [lat, lon]
+function gAtTileFracToLatLng(tz, fx, fy) {
+  const n = Math.pow(2, tz);
+  const lon = (fx / n) * 360 - 180;
+  const merc = Math.PI * (1 - (2 * fy) / n);
+  const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(merc) - Math.exp(-merc)));
+  return [lat, lon];
+}
+
 function gAtDrawPoiIcon(ctx, kind, x, y, sz) {
   ctx.save();
   ctx.translate(x, y);
@@ -167,7 +175,6 @@ function gAtDrawPoiIcon(ctx, kind, x, y, sz) {
   ctx.lineCap = 'round';
 
   if (kind === 'planinarski_dom') {
-    // Alpine hut: crisp white house with pitched roof & doorway, bold black stroke
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#000000';
     ctx.lineWidth = 4.6;
@@ -179,7 +186,6 @@ function gAtDrawPoiIcon(ctx, kind, x, y, sz) {
     ctx.fillStyle = '#1a1a1a';
     ctx.fillRect(26, 39, 12, 17);
   } else if (kind === 'planinarska_koliba') {
-    // Wilderness hut / shelter: white A-frame cabin with doorway
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#000000';
     ctx.lineWidth = 4.6;
@@ -189,7 +195,6 @@ function gAtDrawPoiIcon(ctx, kind, x, y, sz) {
     ctx.fillStyle = '#1a1a1a';
     ctx.fillRect(26, 40, 12, 16);
   } else if (kind === 'kamp') {
-    // Camp site: white tent with dark inner triangle doorway
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#000000';
     ctx.lineWidth = 4.6;
@@ -201,7 +206,6 @@ function gAtDrawPoiIcon(ctx, kind, x, y, sz) {
     ctx.moveTo(32, 30); ctx.lineTo(22, 56); ctx.lineTo(42, 56); ctx.closePath();
     ctx.fill();
   } else if (kind === 'vidikovac') {
-    // Viewpoint: crisp white eye almond with bold black pupil
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#000000';
     ctx.lineWidth = 4.6;
@@ -216,7 +220,6 @@ function gAtDrawPoiIcon(ctx, kind, x, y, sz) {
     ctx.arc(32, 32, 9.5, 0, Math.PI * 2);
     ctx.fill();
   } else if (kind === 'izvor') {
-    // Spring / drinking water: vivid water droplet with white outer rim + deep navy outline
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 8.5;
     ctx.beginPath();
@@ -238,7 +241,6 @@ function gAtDrawPoiIcon(ctx, kind, x, y, sz) {
     ctx.arc(25, 39, 4.2, 0, Math.PI * 2);
     ctx.fill();
   } else if (kind === 'putokaz') {
-    // Guidepost: brown post + bright yellow bidirectional trail sign arrows with white outer halo
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 10.5;
     ctx.strokeRect(28, 5, 8, 55);
@@ -262,7 +264,6 @@ function gAtDrawPoiIcon(ctx, kind, x, y, sz) {
     ctx.moveTo(28, 32); ctx.lineTo(10, 32); ctx.lineTo(2, 40.5); ctx.lineTo(10, 49); ctx.lineTo(28, 49); ctx.closePath();
     ctx.fill(); ctx.stroke();
   } else if (kind === 'vodopad') {
-    // Waterfall: vivid river-blue 5-point star with white rim
     ctx.fillStyle = '#2b84cc';
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 5.5;
@@ -318,7 +319,9 @@ function gAtWrapLines(txt, maxChars) {
   return lines.slice(0, 3);
 }
 
-function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
+// Draws ONLY base cartographic geometry onto the 256x256 tile canvas (all text & point symbols
+// render in the unified viewport label overlay for zero rubber-banding and zero tile-edge clipping).
+function gAtDrawBaseTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const S = 256;
   cvs.width = S * dpr;
@@ -327,7 +330,7 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
   if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  // 1) Base warm alpine parchment or shaded DEM relief (Hypsometric + NW/Multi Hillshade + Slope)
+  // 1) Base warm alpine parchment or shaded DEM relief
   if (demInfo && demInfo.rgba && demInfo.res) {
     const R = demInfo.res;
     const off = document.createElement('canvas');
@@ -360,7 +363,7 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
     }
   };
 
-  // 2) Soft Forest (#b8cf94, opacity 0.38) & Landcover over relief so hillshade shines through
+  // 2) Soft Forest (#b8cf94, opacity 0.38) & Landcover over relief
   if (hasVec && layers.landcover) {
     const lc = layers.landcover;
     const ext = lc.extent;
@@ -389,7 +392,6 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
     ctx.restore();
   }
 
-  // Subtle built-up residential tint & park tint
   if (hasVec && layers.landuse && dispZ >= 10) {
     const lu = layers.landuse;
     const ext = lu.extent;
@@ -443,24 +445,6 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
         ctx.lineTo(cnt.major[i + 2] * cScale, cnt.major[i + 3] * cScale);
       }
       ctx.stroke();
-    }
-
-    // 100m index contour elevation labels at z >= 13 (no stroke around letters)
-    if (dispZ >= 13 && cnt.labels.length) {
-      ctx.font = '700 10px ' + G_AT_FONT;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#6b5222';
-      for (let i = 0; i < cnt.labels.length; i++) {
-        const lb = cnt.labels[i];
-        const lx = lb.x * cScale;
-        const ly = lb.y * cScale;
-        ctx.save();
-        ctx.translate(lx, ly);
-        ctx.rotate(lb.angleRad);
-        ctx.fillText(String(lb.elev), 0, 0);
-        ctx.restore();
-      }
     }
     ctx.restore();
   }
@@ -579,7 +563,6 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Pass A: Makadam / Unpaved Tracks (#4a3c2c dashed outer + #f4efe1 light gravel core)
     if (tracks.length) {
       ctx.save();
       ctx.strokeStyle = '#4a3c2c';
@@ -594,7 +577,6 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
       ctx.restore();
     }
 
-    // Pass B: Urban Paved Footways / Pedestrian (neutral thin grey dash — NOT yellow hiking trail)
     if (footways.length) {
       ctx.save();
       ctx.strokeStyle = '#5a544d';
@@ -605,7 +587,6 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
       ctx.restore();
     }
 
-    // Pass C: Railways & Aerialways (Ski lifts / Cable cars)
     if (rails.length) {
       ctx.save();
       ctx.strokeStyle = '#2f2a26';
@@ -626,7 +607,6 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
       ctx.restore();
     }
 
-    // Pass D: Paved Asphalt Casings (local #4a4a4a, sec #2e2e2e, primary #242424, motorway #1d1d1d)
     if (locals.length) {
       ctx.strokeStyle = '#4a4a4a';
       ctx.lineWidth = 2.4 * zBoost;
@@ -648,7 +628,6 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
       for (let i = 0; i < motorways.length; i++) { traceRings(motorways[i].rings, ext, false); ctx.stroke(); }
     }
 
-    // Pass E: Paved Asphalt Fills (local #faf8f2, sec #ffffff, primary #e6ad3a gold, motorway #e08c28 amber)
     if (locals.length) {
       ctx.strokeStyle = '#faf8f2';
       ctx.lineWidth = 1.4 * zBoost;
@@ -670,7 +649,6 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
       for (let i = 0; i < motorways.length; i++) { traceRings(motorways[i].rings, ext, false); ctx.stroke(); }
     }
 
-    // Pass F: Hiking Trails — Yellow Highlight (#ffe531) with Crisp Black Dots (#111111)
     if (trails.length) {
       ctx.save();
       ctx.lineJoin = 'round';
@@ -689,11 +667,73 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
       ctx.restore();
     }
   }
+}
 
-  // 9) Collision-aware Labels (Architects Daughter, NO text stroke!) & Crisp Cartographic Symbols
+// Unified Screen-Space Label & Symbol Renderer (native DPR, continuous fractional zoom, zero tile clipping)
+function gAtRenderViewportLabels(layer) {
+  const m = layer._map;
+  const cvs = layer._labelCvs;
+  if (!m || !cvs) return;
+
+  const size = m.getSize();
+  const W = Math.max(1, size.x | 0);
+  const H = Math.max(1, size.y | 0);
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+  const topLeft = m.containerPointToLayerPoint([0, 0]);
+  L.DomUtil.setPosition(cvs, topLeft);
+
+  if (cvs.width !== W * dpr || cvs.height !== H * dpr) {
+    cvs.width = W * dpr;
+    cvs.height = H * dpr;
+    cvs.style.width = W + 'px';
+    cvs.style.height = H + 'px';
+  }
+  const ctx = cvs.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  const curZ = m.getZoom();
+  const centerLat = m.getCenter().lat;
+  const sc = HikeMath.calcScaleBar(centerLat, curZ, 90);
+  const st = HikeMath.getAlpTopoZoomStyle(curZ, sc.meters);
+
+  // Deduplicate active source MVT tiles so overzoomed tiles (z=15..18) don't repeat features
+  const srcTiles = new Map();
+  const contourEntries = [];
+  const wantTileZ = Math.max(0, Math.min(19, Math.round(curZ)));
+  let bestZDiff = Infinity;
+  for (const entry of layer._tileData.values()) {
+    const d = Math.abs(entry.tileZ - curZ);
+    if (d < bestZDiff) bestZDiff = d;
+  }
+  for (const entry of layer._tileData.values()) {
+    // Prefer tiles belonging to the current active zoom level so stale fade-out tiles don't leak labels
+    if (Math.abs(entry.tileZ - curZ) > bestZDiff + 0.65) continue;
+    if (entry.decoded) {
+      const sk = entry.srcZ + '/' + entry.srcX + '/' + entry.srcY;
+      if (!srcTiles.has(sk)) srcTiles.set(sk, entry);
+    }
+    if (st.showContourLabels && entry.contourLabels && entry.contourLabels.length) {
+      contourEntries.push(entry);
+    }
+  }
+  if (!srcTiles.size && !contourEntries.length) return;
+
+  const cleanLbl = raw => (typeof tr === 'function' ? tr(raw) : String(raw || '')).trim();
+  const projectTilePt = (tz, fx, fy) => {
+    const ll = gAtTileFracToLatLng(tz, fx, fy);
+    return m.latLngToContainerPoint(ll);
+  };
+  const rotRad = (typeof mapRotDeg === 'number' && Math.abs(mapRotDeg) > 0.5)
+    ? (-mapRotDeg * Math.PI / 180)
+    : 0;
+
+  // Screen-wide collision engine (zero tile-boundary clipping!)
   const boxes = [];
-  const canPlace = (x, y, w, h, pad = 2, ignoreIdx = -1) => {
-    if (x < 2 || y < 2 || x + w > S - 2 || y + h > S - 2) return false;
+  const canPlace = (x, y, w, h, pad = 3, ignoreIdx = -1) => {
+    if (x < 4 || y < 4 || x + w > W - 4 || y + h > H - 4) return false;
     for (let i = 0; i < boxes.length; i++) {
       if (i === ignoreIdx) continue;
       const b = boxes[i];
@@ -705,28 +745,32 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
     boxes.push([x, y, x + w, y + h]);
     return boxes.length - 1;
   };
-  // Ordered positions around point (Below, Above, Right, Left) with gentle tile-edge nudge
-  const placeAroundPoint = (px, py, radius, w, h, symIdx) => {
-    const gap = radius + 3;
-    const clampX = cx => Math.max(2 + w / 2, Math.min(S - 2 - w / 2, cx));
+  const placeAroundPoint = (px, py, radius, w, h, symIdx, pad = 3) => {
+    const gap = radius + 3.5;
     const cands = [
-      { cx: clampX(px), ty: py + gap },          // Bottom
-      { cx: clampX(px), ty: py - gap - h },      // Top
-      { cx: px + gap + w / 2, ty: py - h / 2 },  // Right
-      { cx: px - gap - w / 2, ty: py - h / 2 }   // Left
+      { cx: px, ty: py + gap },                 // Below
+      { cx: px, ty: py - gap - h },             // Above
+      { cx: px + gap + w / 2, ty: py - h / 2 }, // Right
+      { cx: px - gap - w / 2, ty: py - h / 2 }  // Left
     ];
     for (let i = 0; i < cands.length; i++) {
       const c = cands[i];
       const lx = c.cx - w / 2;
-      if (canPlace(lx, c.ty, w, h, 2, symIdx)) {
+      if (canPlace(lx, c.ty, w, h, pad, symIdx)) {
         reserveBox(lx, c.ty, w, h);
         return { cx: c.cx, ty: c.ty };
       }
     }
     return null;
   };
-  // Clean pure fillText — NO stroke/halo around letters
   const drawStackedText = (lines, cx, yStart, lineH, font, fillCol) => {
+    ctx.save();
+    if (rotRad) {
+      const midY = yStart + (lines.length * lineH) * 0.5;
+      ctx.translate(cx, midY);
+      ctx.rotate(rotRad);
+      ctx.translate(-cx, -midY);
+    }
     ctx.font = font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -734,254 +778,483 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
     for (let i = 0; i < lines.length; i++) {
       ctx.fillText(lines[i], cx, yStart + i * lineH);
     }
+    ctx.restore();
   };
-  const cleanLbl = raw => (typeof tr === 'function' ? tr(raw) : String(raw || '')).trim();
 
-  // 9a) Water / Lake Names FIRST (supports BOTH type=1 Points AND type=2 LineStrings like Blidinje/Jablaničko!)
-  if (layers.water_name && dispZ >= 9) {
-    const wn = layers.water_name;
-    const ext = wn.extent;
-    const seenWater = new Set();
-    for (let i = 0; i < wn.features.length; i++) {
-      const f = wn.features[i];
-      if (!f.props._label) continue;
-      const nm = cleanLbl(f.props._label).replace(/\s+Lake$/i, ' jezero');
-      if (!nm || seenWater.has(nm.toLowerCase())) continue;
+  // Collect all candidate features across visible tiles
+  const rawPlaces = [];
+  const lakeSamplesMap = new Map(); // normName -> { displayName, samples: [{x, y}] }
+  const rawPeaks = [];
+  const rawPois = [];
+  const rawRivers = [];
 
-      const font = 'italic 700 14px ' + G_AT_FONT;
-      const lineH = 15;
-      ctx.font = font;
+  const placePrio = { country: 1, state: 2, city: 3, town: 4, village: 5, suburb: 6, hamlet: 7, isolated_dwelling: 8, locality: 9 };
 
-      if (f.type === 1) {
+  for (const entry of srcTiles.values()) {
+    const layers = entry.decoded;
+    const tz = entry.srcZ, tx = entry.srcX, ty = entry.srcY;
+
+    // A) Places (Countries, Cities, Towns, Villages, Hamlets, Localities)
+    if (layers.place) {
+      const ext = layers.place.extent || 4096;
+      const feats = layers.place.features;
+      for (let i = 0; i < feats.length; i++) {
+        const f = feats[i];
+        if (f.type !== 1 || !f.props._label) continue;
+        const cls = f.props.class;
+        if (cls === 'country' && !st.showCountries) continue;
+        if (cls === 'state') continue;
+        if (cls === 'town' && !st.showTowns) continue;
+        if (cls === 'village' && !st.showVillages) continue;
+        if ((cls === 'hamlet' || cls === 'suburb') && !st.showHamlets) continue;
+        if ((cls === 'locality' || cls === 'isolated_dwelling' || !placePrio[cls]) && !st.showLocalities) continue;
         const pt = f.rings[0];
-        const x = toPx(ext, pt[0], offX);
-        const y = toPx(ext, pt[1], offY);
-        if (x < 4 || x > S - 4 || y < 4 || y > S - 4) continue;
-        const lines = gAtWrapLines(nm, 13);
-        let maxW = 0;
-        for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
-        const totH = lines.length * lineH;
-        const cx = Math.max(3 + maxW / 2, Math.min(S - 3 - maxW / 2, x));
-        const ty = Math.max(3, Math.min(S - 3 - totH, y - totH / 2));
-        if (!canPlace(cx - maxW / 2, ty, maxW, totH, 1)) continue;
-        reserveBox(cx - maxW / 2, ty, maxW, totH);
-        seenWater.add(nm.toLowerCase());
-        drawStackedText(lines, cx, ty, lineH, font, '#07305c');
-      } else if (f.type === 2) {
-        const anc = HikeMath.pickVisibleLineLabelAnchor(f.rings, ext, scale, offX, offY, S, 14);
-        if (!anc) continue;
-        const lines = gAtWrapLines(nm, 14);
-        let maxW = 0;
-        for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
-        const totH = lines.length * lineH;
-        const cx = Math.max(3 + maxW / 2, Math.min(S - 3 - maxW / 2, anc.x));
-        const ty = Math.max(3, Math.min(S - 3 - totH, anc.y - totH / 2));
-        if (!canPlace(cx - maxW / 2, ty, maxW, totH, 1)) continue;
-        reserveBox(cx - maxW / 2, ty, maxW, totH);
-        seenWater.add(nm.toLowerCase());
-        drawStackedText(lines, cx, ty, lineH, font, '#07305c');
+        if (!pt) continue;
+        // Skip points deep in the MVT tile buffer to reduce work
+        if (pt[0] < -64 || pt[0] > ext + 64 || pt[1] < -64 || pt[1] > ext + 64) continue;
+        const sp = projectTilePt(tz, tx + pt[0] / ext, ty + pt[1] / ext);
+        if (sp.x < -30 || sp.x > W + 30 || sp.y < -30 || sp.y > H + 30) continue;
+        const lbl = cleanLbl(f.props._label);
+        if (!lbl) continue;
+        rawPlaces.push({
+          cls, lbl, x: sp.x, y: sp.y,
+          prio: placePrio[cls] || 10,
+          rank: Number(f.props.rank) || 50,
+          dedupeKey: 'pl:' + lbl.toLowerCase()
+        });
+      }
+    }
+
+    // B) Lakes (water_name — collect ALL visible Point & LineString samples per lake name)
+    if (st.showLakes && layers.water_name) {
+      const ext = layers.water_name.extent || 4096;
+      const feats = layers.water_name.features;
+      for (let i = 0; i < feats.length; i++) {
+        const f = feats[i];
+        if (!f.props._label) continue;
+        const nm = cleanLbl(f.props._label).replace(/\s+Lake$/i, ' jezero');
+        if (!nm) continue;
+        const norm = nm.toLowerCase();
+        let rec = lakeSamplesMap.get(norm);
+        if (!rec) { rec = { displayName: nm, samples: [] }; lakeSamplesMap.set(norm, rec); }
+
+        if (f.type === 1) {
+          const pt = f.rings[0];
+          if (!pt) continue;
+          const sp = projectTilePt(tz, tx + pt[0] / ext, ty + pt[1] / ext);
+          if (sp.x >= 10 && sp.x <= W - 10 && sp.y >= 10 && sp.y <= H - 10) {
+            rec.samples.push({ x: sp.x, y: sp.y });
+          }
+        } else if (f.type === 2) {
+          for (let r = 0; r < f.rings.length; r++) {
+            const pts = f.rings[r];
+            if (!pts || pts.length < 2) continue;
+            for (let pi = 0; pi < pts.length; pi += 2) {
+              // Only sample vertices inside the tile interior [0..ext] so adjacent tiles don't duplicate buffer vertices
+              if (pts[pi] < 0 || pts[pi] > ext || pts[pi + 1] < 0 || pts[pi + 1] > ext) continue;
+              const sp = projectTilePt(tz, tx + pts[pi] / ext, ty + pts[pi + 1] / ext);
+              if (sp.x >= 16 && sp.x <= W - 16 && sp.y >= 16 && sp.y <= H - 16) {
+                rec.samples.push({ x: sp.x, y: sp.y });
+              }
+            }
+            // Also sample segment midpoints for long straight segments crossing the viewport
+            for (let pi = 0; pi + 2 < pts.length; pi += 2) {
+              const mx = 0.5 * (pts[pi] + pts[pi + 2]);
+              const my = 0.5 * (pts[pi + 1] + pts[pi + 3]);
+              if (mx < 0 || mx > ext || my < 0 || my > ext) continue;
+              const sp = projectTilePt(tz, tx + mx / ext, ty + my / ext);
+              if (sp.x >= 16 && sp.x <= W - 16 && sp.y >= 16 && sp.y <= H - 16) {
+                rec.samples.push({ x: sp.x, y: sp.y });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // C) Mountain Peaks (STRICTLY hidden when scale >= 10 km -> st.showPeaks === false!)
+    if (st.showPeaks && layers.mountain_peak) {
+      const ext = layers.mountain_peak.extent || 4096;
+      const feats = layers.mountain_peak.features;
+      for (let i = 0; i < feats.length; i++) {
+        const f = feats[i];
+        if (f.type !== 1) continue;
+        const pt = f.rings[0];
+        if (!pt || pt[0] < -32 || pt[0] > ext + 32 || pt[1] < -32 || pt[1] > ext + 32) continue;
+        const nm = cleanLbl(f.props._label);
+        const eleNum = f.props.ele != null && Number.isFinite(Number(f.props.ele)) ? Math.round(Number(f.props.ele)) : null;
+        if (!nm && eleNum == null) continue;
+        const rank = Number(f.props.rank) || 99;
+
+        // Progressive scale-based tier filtering
+        if (st.peakTier === 1) {
+          if (!nm || !((eleNum != null && eleNum >= 1850) || rank <= 2)) continue;
+        } else if (st.peakTier === 2) {
+          if (!nm || !((eleNum != null && eleNum >= 1300) || rank <= 4)) continue;
+        } else if (st.peakTier === 3) {
+          if (!nm) continue;
+        }
+
+        const sp = projectTilePt(tz, tx + pt[0] / ext, ty + pt[1] / ext);
+        if (sp.x < 8 || sp.x > W - 8 || sp.y < 8 || sp.y > H - 8) continue;
+        const isTier1 = (eleNum != null && eleNum >= 1850) || rank <= 2;
+        rawPeaks.push({
+          nm, eleNum, rank, isTier1, x: sp.x, y: sp.y,
+          dedupeKey: 'pk:' + (nm ? nm.toLowerCase() : ('e' + eleNum))
+        });
+      }
+    }
+
+    // D) Hiking POIs
+    if (st.showPois && layers.poi) {
+      const ext = layers.poi.extent || 4096;
+      const feats = layers.poi.features;
+      for (let i = 0; i < feats.length; i++) {
+        const f = feats[i];
+        if (f.type !== 1) continue;
+        const cat = HikeMath.classifyAlpTopoPoi(f.props);
+        if (!cat || curZ < cat.minZ - 0.35) continue;
+        const pt = f.rings[0];
+        if (!pt || pt[0] < -32 || pt[0] > ext + 32 || pt[1] < -32 || pt[1] > ext + 32) continue;
+        const sp = projectTilePt(tz, tx + pt[0] / ext, ty + pt[1] / ext);
+        if (sp.x < 10 || sp.x > W - 10 || sp.y < 10 || sp.y > H - 10) continue;
+        const nm = cleanLbl(f.props._label).replace(/\s+Lake$/i, ' jezero');
+        rawPois.push({
+          cat, nm, x: sp.x, y: sp.y,
+          dedupeKey: 'poi:' + cat.key + ':' + nm.toLowerCase()
+        });
+      }
+    }
+
+    // E) Waterways (River / Stream names)
+    if (st.showRivers && layers.waterway) {
+      const ext = layers.waterway.extent || 4096;
+      const feats = layers.waterway.features;
+      for (let i = 0; i < feats.length; i++) {
+        const f = feats[i];
+        if (f.type !== 2 || !f.props._label) continue;
+        const isRiver = f.props.class === 'river' || f.props.class === 'canal';
+        if (!isRiver && !st.showStreams) continue;
+        const nm = cleanLbl(f.props._label);
+        if (!nm) continue;
+        const pts = f.rings[0];
+        if (!pts || pts.length < 4) continue;
+        // Find best visible segment
+        let bestSeg = null, bestLen = 0;
+        for (let pi = 0; pi + 2 < pts.length; pi += 2) {
+          const p1 = projectTilePt(tz, tx + pts[pi] / ext, ty + pts[pi + 1] / ext);
+          const p2 = projectTilePt(tz, tx + pts[pi + 2] / ext, ty + pts[pi + 3] / ext);
+          const mx = 0.5 * (p1.x + p2.x), my = 0.5 * (p1.y + p2.y);
+          if (mx < 22 || mx > W - 22 || my < 18 || my > H - 18) continue;
+          const segLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+          if (segLen > bestLen) {
+            bestLen = segLen;
+            let ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+            if (ang > Math.PI / 2) ang -= Math.PI;
+            else if (ang < -Math.PI / 2) ang += Math.PI;
+            bestSeg = { x: mx, y: my, angleRad: ang, isRiver, nm };
+          }
+        }
+        if (bestSeg && bestLen >= 4) rawRivers.push(bestSeg);
       }
     }
   }
 
-  // 9b) Mountain Peaks: Bold Black '×' + deep forest green '#003300' stacked Name + ele m (no stroke)
-  if (layers.mountain_peak && dispZ >= 10) {
-    const mp = layers.mountain_peak;
-    const ext = mp.extent;
-    const sorted = mp.features.slice().sort((a, b) => {
-      const na = a.props._label ? 1 : 0, nb = b.props._label ? 1 : 0;
+  // ==================== PRIORITY RENDERING PASSES ====================
+  // 1) GRADOVI & SELA (Countries, Cities, Towns, Villages, Hamlets — ALWAYS highest priority & largest font!)
+  const majorPlaces = rawPlaces.filter(p => p.prio <= 7);
+  majorPlaces.sort((a, b) => (a.prio - b.prio) || (a.rank - b.rank));
+  const places = HikeMath.dedupeViewportFeatures(majorPlaces, 36);
+
+  for (let i = 0; i < places.length; i++) {
+    const p = places[i];
+    const isCountry = p.cls === 'country';
+    const isCity = p.cls === 'city';
+    const isTown = p.cls === 'town';
+    const isVillage = p.cls === 'village';
+
+    const pxSz = isCountry ? st.countryPx
+      : (isCity ? st.cityPx : (isTown ? st.townPx : (isVillage ? st.villagePx : st.hamletPx)));
+    const font = '700 ' + pxSz + 'px ' + G_AT_FONT;
+    const lblH = Math.ceil(pxSz * 1.15);
+    const dotR = isCountry ? 0
+      : (isCity ? st.cityDotR : (isTown ? st.townDotR : (isVillage ? st.villageDotR : st.hamletDotR)));
+
+    ctx.font = font;
+    const lines = gAtWrapLines(p.lbl, 16);
+    let maxW = 0;
+    for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
+    const totH = lines.length * lblH;
+
+    let symIdx = -1;
+    if (dotR > 0) {
+      if (!canPlace(p.x - dotR, p.y - dotR, dotR * 2, dotR * 2, 2)) continue;
+      symIdx = reserveBox(p.x - dotR, p.y - dotR, dotR * 2, dotR * 2);
+    }
+    const pos = dotR > 0
+      ? placeAroundPoint(p.x, p.y, dotR, maxW, totH, symIdx, 4)
+      : (canPlace(p.x - maxW / 2, p.y - totH / 2, maxW, totH, 6)
+        ? { cx: p.x, ty: p.y - totH / 2 }
+        : null);
+    if (!pos) continue;
+    if (dotR === 0) reserveBox(pos.cx - maxW / 2, pos.ty, maxW, totH);
+
+    if (dotR > 0) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, dotR, 0, Math.PI * 2);
+      ctx.fillStyle = (isCity || isTown) ? '#ffffd4' : '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = (isCity || isTown) ? 1.85 : 1.45;
+      ctx.stroke();
+      if (isCity) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(1.6, dotR * 0.30), 0, Math.PI * 2);
+        ctx.fillStyle = '#000000';
+        ctx.fill();
+      }
+    }
+    drawStackedText(lines, pos.cx, pos.ty, lblH, font, isCountry ? '#3b2e22' : '#000000');
+  }
+
+  // 2) JEZERA — EXACTLY ONE SINGLE CENTERED LABEL PER LAKE!
+  const drawnLakeLabels = [];
+  if (lakeSamplesMap.size) {
+    // Larger lakes (more sample points) get placed first
+    const lakes = Array.from(lakeSamplesMap.entries()).sort((a, b) => b[1].samples.length - a[1].samples.length);
+    const font = 'italic 700 ' + st.lakePx + 'px ' + G_AT_FONT;
+    const lineH = Math.ceil(st.lakePx * 1.12);
+    ctx.font = font;
+
+    for (let i = 0; i < lakes.length; i++) {
+      const [norm, rec] = lakes[i];
+      const ctr = HikeMath.computeLakeCenterLabel(rec.samples);
+      if (!ctr) continue;
+      const lines = gAtWrapLines(rec.displayName, 14);
+      let maxW = 0;
+      for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
+      const totH = lines.length * lineH;
+      const cx = Math.max(6 + maxW / 2, Math.min(W - 6 - maxW / 2, ctr.x));
+      const ty = Math.max(6, Math.min(H - 6 - totH, ctr.y - totH / 2));
+      if (!canPlace(cx - maxW / 2, ty, maxW, totH, 3)) continue;
+      reserveBox(cx - maxW / 2, ty, maxW, totH);
+      drawnLakeLabels.push({ norm, x: cx, y: ty + totH / 2 });
+      drawStackedText(lines, cx, ty, lineH, font, '#07305c');
+    }
+  }
+
+  // 3) PLANINSKI VRHOVI (Hidden at >= 10 km scale! Always smaller font than Cities/Towns/Villages!)
+  if (st.showPeaks && rawPeaks.length) {
+    rawPeaks.sort((a, b) => {
+      const na = a.nm ? 1 : 0, nb = b.nm ? 1 : 0;
       if (na !== nb) return nb - na;
-      const ea = Number(a.props.ele) || 0, eb = Number(b.props.ele) || 0;
-      const ra = Number(a.props.rank) || 99, rb = Number(b.props.rank) || 99;
-      if (ra !== rb) return ra - rb;
-      return eb - ea;
+      if (a.rank !== b.rank) return a.rank - b.rank;
+      return (b.eleNum || 0) - (a.eleNum || 0);
     });
-    for (let i = 0; i < sorted.length; i++) {
-      const f = sorted[i];
-      if (f.type !== 1) continue;
-      const pt = f.rings[0];
-      const x = toPx(ext, pt[0], offX);
-      const y = toPx(ext, pt[1], offY);
-      if (x < 6 || x > S - 6 || y < 6 || y > S - 6) continue;
-      const nm = cleanLbl(f.props._label);
-      const eleNum = f.props.ele != null && Number.isFinite(Number(f.props.ele)) ? Math.round(Number(f.props.ele)) : null;
-      if (!nm && eleNum == null) continue;
+    const peaks = HikeMath.dedupeViewportFeatures(rawPeaks, 22);
 
-      const isTier1 = (eleNum != null && eleNum >= 1850) || (Number(f.props.rank) || 99) <= 2;
-      const arm = isTier1 ? 4.8 : 3.8;
-      if (!canPlace(x - arm, y - arm, arm * 2, arm * 2, 1)) continue;
-      const symIdx = reserveBox(x - arm, y - arm, arm * 2, arm * 2);
+    for (let i = 0; i < peaks.length; i++) {
+      const pk = peaks[i];
+      const arm = pk.isTier1 ? st.peakArm1 : st.peakArm2;
+      if (!canPlace(pk.x - arm, pk.y - arm, arm * 2, arm * 2, 2)) continue;
+      const symIdx = reserveBox(pk.x - arm, pk.y - arm, arm * 2, arm * 2);
 
-      // Draw crisp black '×'
+      // Crisp black '×'
       ctx.save();
       ctx.strokeStyle = '#000000';
-      ctx.lineWidth = isTier1 ? 2.0 : 1.65;
+      ctx.lineWidth = pk.isTier1 ? 1.9 : 1.55;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(x - arm, y - arm); ctx.lineTo(x + arm, y + arm);
-      ctx.moveTo(x + arm, y - arm); ctx.lineTo(x - arm, y + arm);
+      ctx.moveTo(pk.x - arm, pk.y - arm); ctx.lineTo(pk.x + arm, pk.y + arm);
+      ctx.moveTo(pk.x + arm, pk.y - arm); ctx.lineTo(pk.x - arm, pk.y + arm);
       ctx.stroke();
       ctx.restore();
 
-      const lines = nm ? gAtWrapLines(nm, 13) : [];
-      if (eleNum != null) lines.push(eleNum + ' m');
-      const font = (isTier1 ? '700 13px ' : '700 11.5px ') + G_AT_FONT;
-      const lineH = isTier1 ? 14 : 12.5;
+      const lines = pk.nm ? gAtWrapLines(pk.nm, 14) : [];
+      if (pk.eleNum != null) lines.push(pk.eleNum + ' m');
+      const pxSz = pk.isTier1 ? st.peakTier1Px : st.peakTier2Px;
+      const font = '700 ' + pxSz + 'px ' + G_AT_FONT;
+      const lineH = Math.ceil(pxSz * 1.12);
       ctx.font = font;
       let maxW = 0;
       for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
-      const pos = placeAroundPoint(x, y, arm, maxW, lines.length * lineH, symIdx);
+      const pos = placeAroundPoint(pk.x, pk.y, arm, maxW, lines.length * lineH, symIdx, 3);
       if (pos) drawStackedText(lines, pos.cx, pos.ty, lineH, font, '#003300');
     }
   }
 
-  // 9c) Hiking POIs (Large crisp icons: Dom, Koliba, Izvor, Putokaz, Kamp, Vidikovac, Vodopad + Topo POIs)
-  if (layers.poi && dispZ >= 11) {
-    const poi = layers.poi;
-    const ext = poi.extent;
-    const items = [];
-    for (let i = 0; i < poi.features.length; i++) {
-      const f = poi.features[i];
-      if (f.type !== 1) continue;
-      const cat = HikeMath.classifyAlpTopoPoi(f.props);
-      if (!cat || dispZ < cat.minZ) continue;
-      const pt = f.rings[0];
-      const x = toPx(ext, pt[0], offX);
-      const y = toPx(ext, pt[1], offY);
-      if (x < 9 || x > S - 9 || y < 9 || y > S - 9) continue;
-      const nm = cleanLbl(f.props._label).replace(/\s+Lake$/i, ' jezero');
-      items.push({ f, cat, x, y, nm });
-    }
-    items.sort((a, b) => (b.cat.rank - a.cat.rank) || ((b.nm ? 1 : 0) - (a.nm ? 1 : 0)));
+  // 4) PLANINARSKI POI (Dom, Koliba, Izvor, Putokaz, Kamp, Vidikovac, Vodopad + Sekundarni POI)
+  if (st.showPois && rawPois.length) {
+    rawPois.sort((a, b) => (b.cat.rank - a.cat.rank) || ((b.nm ? 1 : 0) - (a.nm ? 1 : 0)));
+    const pois = HikeMath.dedupeViewportFeatures(rawPois, 18);
 
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i];
+    for (let i = 0; i < pois.length; i++) {
+      const it = pois[i];
       const isMajorHike = it.cat.rank >= 4;
-      const iconSz = isMajorHike ? 20 : (it.cat.rank >= 2 ? 16 : 14);
+      const iconSz = isMajorHike ? st.poiMajorIcon : (it.cat.rank >= 2 ? st.poiMedIcon : st.poiMinorIcon);
       const half = iconSz * 0.5;
-      if (!canPlace(it.x - half, it.y - half, iconSz, iconSz, 1)) continue;
+      if (!canPlace(it.x - half, it.y - half, iconSz, iconSz, 2)) continue;
       const symIdx = reserveBox(it.x - half, it.y - half, iconSz, iconSz);
       gAtDrawPoiIcon(ctx, it.cat.key, it.x, it.y, iconSz);
 
-      if (it.nm && (isMajorHike || dispZ >= 13)) {
-        const lines = gAtWrapLines(it.nm, 14);
-        const font = (isMajorHike ? '700 12px ' : '400 11px ') + G_AT_FONT;
-        const lineH = isMajorHike ? 13 : 12;
+      // Avoid duplicating a lake's exact name on a nearby viewpoint POI (e.g. "Prokoško Lake")
+      const skipDupLakeNm = it.nm && drawnLakeLabels.some(l =>
+        l.norm === it.nm.toLowerCase() && Math.hypot(l.x - it.x, l.y - it.y) < 110
+      );
+      if (it.nm && !skipDupLakeNm && (isMajorHike || curZ >= 13.0)) {
+        const lines = gAtWrapLines(it.nm, 15);
+        const pxSz = isMajorHike ? st.poiMajorPx : st.poiMinorPx;
+        const font = (isMajorHike ? '700 ' : '400 ') + pxSz + 'px ' + G_AT_FONT;
+        const lineH = Math.ceil(pxSz * 1.12);
         ctx.font = font;
         let maxW = 0;
         for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
         const col = (it.cat.key === 'izvor' || it.cat.key === 'vodopad') ? '#08416b' : '#111111';
-        const pos = placeAroundPoint(it.x, it.y, half, maxW, lines.length * lineH, symIdx);
+        const pos = placeAroundPoint(it.x, it.y, half, maxW, lines.length * lineH, symIdx, 3);
         if (pos) drawStackedText(lines, pos.cx, pos.ty, lineH, font, col);
       }
     }
   }
 
-  // 9d) Places: Larger Town (#ffffd4 dot r=6/5.2) & Village (#ffffff dot r=4.2/3.5) symbols + bold Architects Daughter
-  if (layers.place) {
-    const pl = layers.place;
-    const ext = pl.extent;
-    const prio = { country: 1, state: 2, city: 3, town: 4, village: 5, suburb: 6, hamlet: 7, isolated_dwelling: 8, locality: 9 };
-    const sorted = pl.features.slice().sort((a, b) => (prio[a.props.class] || 10) - (prio[b.props.class] || 10));
-    for (let i = 0; i < sorted.length; i++) {
-      const f = sorted[i];
-      if (f.type !== 1 || !f.props._label) continue;
-      const cls = f.props.class;
-      if (dispZ < 9 && cls !== 'country' && cls !== 'city' && cls !== 'town') continue;
-      if (dispZ >= 10 && cls === 'country') continue;
-      const pt = f.rings[0];
-      const x = toPx(ext, pt[0], offX);
-      const y = toPx(ext, pt[1], offY);
-      if (x < 7 || x > S - 7 || y < 7 || y > S - 7) continue;
-      const lbl = cleanLbl(f.props._label);
-
-      const isCity = cls === 'city';
-      const isTown = cls === 'town';
-      const isVillage = cls === 'village';
-      const isHamlet = cls === 'hamlet' || cls === 'suburb';
-      const isLoc = !isCity && !isTown && !isVillage && !isHamlet && cls !== 'country';
-
-      const font = isCity ? ('700 16px ' + G_AT_FONT)
-        : (isTown ? ('700 14.5px ' + G_AT_FONT)
-          : (isVillage ? ('700 13px ' + G_AT_FONT)
-            : (isHamlet ? ('700 12px ' + G_AT_FONT)
-              : (isLoc ? ('italic 400 11.5px ' + G_AT_FONT) : ('700 15px ' + G_AT_FONT)))));
-      const lblH = isCity ? 17 : (isTown ? 15.5 : (isVillage ? 14 : 13));
-      ctx.font = font;
-      const tw = ctx.measureText(lbl).width;
-      const dotR = isCity ? 6.0 : (isTown ? 5.2 : (isVillage ? 4.2 : (isHamlet ? 3.5 : 0)));
-
-      let symIdx = -1;
-      if (dotR > 0) {
-        if (!canPlace(x - dotR, y - dotR, dotR * 2, dotR * 2, 1)) continue;
-        symIdx = reserveBox(x - dotR, y - dotR, dotR * 2, dotR * 2);
-      }
-      const pos = dotR > 0
-        ? placeAroundPoint(x, y, dotR, tw, lblH, symIdx)
-        : (canPlace(Math.max(2, Math.min(S - 2 - tw, x - tw / 2)), y - lblH * 0.5, tw, lblH, 2)
-          ? { cx: Math.max(2 + tw / 2, Math.min(S - 2 - tw / 2, x)), ty: y - lblH * 0.5 }
-          : null);
-      if (!pos) continue;
-      if (dotR === 0) reserveBox(pos.cx - tw / 2, pos.ty, tw, lblH);
-
-      if (dotR > 0) {
-        ctx.beginPath();
-        ctx.arc(x, y, dotR, 0, Math.PI * 2);
-        ctx.fillStyle = (isCity || isTown) ? '#ffffd4' : '#ffffff';
-        ctx.fill();
-        ctx.strokeStyle = '#000000';
-        ctx.lineWidth = (isCity || isTown) ? 1.8 : 1.4;
-        ctx.stroke();
-        if (isCity) {
-          ctx.beginPath();
-          ctx.arc(x, y, 1.8, 0, Math.PI * 2);
-          ctx.fillStyle = '#000000';
-          ctx.fill();
-        }
-      }
-      drawStackedText([lbl], pos.cx, pos.ty, lblH, font, isLoc ? '#2e261c' : '#000000');
+  // 5) LOKALITETI (italic subtle brown)
+  const locPlaces = rawPlaces.filter(p => p.prio > 7);
+  if (locPlaces.length) {
+    const locs = HikeMath.dedupeViewportFeatures(locPlaces, 40);
+    const font = 'italic 400 ' + st.localityPx + 'px ' + G_AT_FONT;
+    const lineH = Math.ceil(st.localityPx * 1.12);
+    ctx.font = font;
+    for (let i = 0; i < locs.length; i++) {
+      const p = locs[i];
+      const lines = gAtWrapLines(p.lbl, 15);
+      let maxW = 0;
+      for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
+      const totH = lines.length * lineH;
+      if (!canPlace(p.x - maxW / 2, p.y - totH / 2, maxW, totH, 4)) continue;
+      reserveBox(p.x - maxW / 2, p.y - totH / 2, maxW, totH);
+      drawStackedText(lines, p.x, p.y - totH / 2, lineH, font, '#2e261c');
     }
   }
 
-  // 9e) River / Stream Names (italic deep blue Architects Daughter, no stroke)
-  if (layers.waterway && dispZ >= 12) {
-    const ww = layers.waterway;
-    const ext = ww.extent;
-    const seenWw = new Set();
-    for (let i = 0; i < ww.features.length; i++) {
-      const f = ww.features[i];
-      if (f.type !== 2 || !f.props._label) continue;
-      const nm = cleanLbl(f.props._label);
-      if (!nm || seenWw.has(nm.toLowerCase())) continue;
-      const anc = HikeMath.pickVisibleLineLabelAnchor(f.rings, ext, scale, offX, offY, S, 18);
-      if (!anc) continue;
-      const isRiver = f.props.class === 'river' || f.props.class === 'canal';
-      const font = (isRiver ? 'italic 700 12px ' : 'italic 400 10.5px ') + G_AT_FONT;
+  // 6) RIJEKE & POTOCI (deduplicated per name with generous spacing)
+  if (rawRivers.length) {
+    rawRivers.sort((a, b) => (b.isRiver ? 1 : 0) - (a.isRiver ? 1 : 0));
+    const placedByName = new Map();
+    for (let i = 0; i < rawRivers.length; i++) {
+      const rv = rawRivers[i];
+      const key = rv.nm.toLowerCase();
+      const prevs = placedByName.get(key) || [];
+      if (prevs.some(p => Math.hypot(p.x - rv.x, p.y - rv.y) < 160)) continue;
+      const pxSz = rv.isRiver ? st.riverPx : st.streamPx;
+      const font = (rv.isRiver ? 'italic 700 ' : 'italic 400 ') + pxSz + 'px ' + G_AT_FONT;
       ctx.font = font;
-      const tw = ctx.measureText(nm).width;
-      if (!canPlace(anc.x - tw / 2, anc.y - 6, tw, 12, 2)) continue;
-      reserveBox(anc.x - tw / 2, anc.y - 6, tw, 12);
-      seenWw.add(nm.toLowerCase());
+      const tw = ctx.measureText(rv.nm).width;
+      const th = Math.ceil(pxSz * 1.15);
+      if (!canPlace(rv.x - tw / 2, rv.y - th / 2, tw, th, 4)) continue;
+      reserveBox(rv.x - tw / 2, rv.y - th / 2, tw, th);
+      prevs.push({ x: rv.x, y: rv.y });
+      placedByName.set(key, prevs);
+
       ctx.save();
-      ctx.translate(anc.x, anc.y);
-      ctx.rotate(anc.angleRad);
+      ctx.translate(rv.x, rv.y);
+      ctx.rotate(rv.angleRad);
       ctx.font = font;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = isRiver ? '#07305c' : '#0f4980';
-      ctx.fillText(nm, 0, 0);
+      ctx.fillStyle = rv.isRiver ? '#07305c' : '#0f4980';
+      ctx.fillText(rv.nm, 0, 0);
       ctx.restore();
+    }
+  }
+
+  // 7) 100m IZOHIPSE BROJEVI (only in open space — never collide with cities, lakes, peaks, or POIs!)
+  if (st.showContourLabels && contourEntries.length) {
+    const font = '700 ' + st.contourPx + 'px ' + G_AT_FONT;
+    ctx.font = font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#6b5222';
+    const th = Math.ceil(st.contourPx * 1.1);
+    for (let ei = 0; ei < contourEntries.length; ei++) {
+      const lbs = contourEntries[ei].contourLabels;
+      for (let i = 0; i < lbs.length; i++) {
+        const lb = lbs[i];
+        const sp = m.latLngToContainerPoint([lb.lat, lb.lon]);
+        if (sp.x < 14 || sp.x > W - 14 || sp.y < 14 || sp.y > H - 14) continue;
+        const txt = String(lb.elev);
+        const tw = ctx.measureText(txt).width;
+        if (!canPlace(sp.x - tw / 2, sp.y - th / 2, tw, th, 6)) continue;
+        reserveBox(sp.x - tw / 2, sp.y - th / 2, tw, th);
+        ctx.save();
+        ctx.translate(sp.x, sp.y);
+        ctx.rotate(lb.angleRad);
+        ctx.fillText(txt, 0, 0);
+        ctx.restore();
+      }
     }
   }
 }
 
 const AlpTopoLayer = L.GridLayer.extend({
+  initialize(options) {
+    L.GridLayer.prototype.initialize.call(this, options);
+    this._tileData = new Map();
+    this._labelCvs = null;
+    this._labelRaf = 0;
+  },
+
+  _scheduleLabelDraw() {
+    if (!this._map || !this._labelCvs) return;
+    if (this._labelRaf) return;
+    this._labelRaf = requestAnimationFrame(() => {
+      this._labelRaf = 0;
+      gAtRenderViewportLabels(this);
+    });
+  },
+
+  onAdd(map) {
+    L.GridLayer.prototype.onAdd.call(this, map);
+    const pane = map.getPanes().overlayPane;
+    const cvs = document.createElement('canvas');
+    cvs.className = 'alptopo-labels';
+    cvs.style.position = 'absolute';
+    cvs.style.top = '0';
+    cvs.style.left = '0';
+    cvs.style.pointerEvents = 'none';
+    cvs.style.zIndex = '350';
+    pane.appendChild(cvs);
+    this._labelCvs = cvs;
+
+    this._onMapRedraw = () => this._scheduleLabelDraw();
+    this._onTileUnload = (ev) => {
+      if (ev && ev.coords) {
+        this._tileData.delete(this._tileCoordsToKey(ev.coords));
+        this._scheduleLabelDraw();
+      }
+    };
+    map.on('move zoom moveend zoomend viewreset resize', this._onMapRedraw);
+    this.on('tileunload', this._onTileUnload);
+    gAtFontReady.then(() => this._scheduleLabelDraw());
+    this._scheduleLabelDraw();
+  },
+
+  onRemove(map) {
+    if (this._labelRaf) { cancelAnimationFrame(this._labelRaf); this._labelRaf = 0; }
+    if (this._onMapRedraw) map.off('move zoom moveend zoomend viewreset resize', this._onMapRedraw);
+    if (this._onTileUnload) this.off('tileunload', this._onTileUnload);
+    if (this._labelCvs && this._labelCvs.parentNode) this._labelCvs.parentNode.removeChild(this._labelCvs);
+    this._labelCvs = null;
+    this._tileData.clear();
+    L.GridLayer.prototype.onRemove.call(this, map);
+  },
+
   createTile(coords, done) {
     const cvs = document.createElement('canvas');
     cvs.width = 256;
     cvs.height = 256;
     cvs.style.width = '256px';
     cvs.style.height = '256px';
+    const tileKey = this._tileCoordsToKey(coords);
+
     (async () => {
       try {
         const z = coords.z;
@@ -1032,7 +1305,6 @@ const AlpTopoLayer = L.GridLayer.extend({
           const baseDemX = subX * tileSpanInDemPx;
           const baseDemY = subY * tileSpanInDemPx;
 
-          // Sample padded relief grid (R=128 -> 130x130) for crisp hillshade + slope
           const R = 128;
           const padW = R + 2;
           const padGrid = new Float32Array(padW * padW);
@@ -1051,7 +1323,6 @@ const AlpTopoLayer = L.GridLayer.extend({
           const metersPerPx = metersPerTile / R;
           const rgba = HikeMath.computeAlpTopoReliefRgba(smoothRelief, R, R, metersPerPx);
 
-          // Sample exact-edge (C x C) grid [0..tileSpanInDemPx] for seamless 20m/100m contours
           let contours = null;
           const C = 65;
           if (z >= 11) {
@@ -1072,12 +1343,29 @@ const AlpTopoLayer = L.GridLayer.extend({
           return { rgba, res: R, contours, cCols: C };
         })();
 
-        const [decoded, demInfo] = await Promise.all([vecPromise, demPromise, gAtFontReady]);
+        const [decoded, demInfo] = await Promise.all([vecPromise, demPromise]);
         const dz = z - srcZ;
         const scale = Math.pow(2, dz);
         const subX = coords.x - (srcX << dz);
         const subY = coords.y - (srcY << dz);
-        gAtDrawTileCanvas(cvs, decoded, demInfo, scale, subX * 256, subY * 256, z);
+        gAtDrawBaseTileCanvas(cvs, decoded, demInfo, scale, subX * 256, subY * 256, z);
+
+        // Convert contour labels to geographic coords for crisp screen-space overlay rendering
+        let contourLabels = null;
+        if (demInfo && demInfo.contours && demInfo.contours.labels && demInfo.contours.labels.length) {
+          const denom = demInfo.cCols - 1;
+          contourLabels = demInfo.contours.labels.map(lb => {
+            const ll = gAtTileFracToLatLng(z, coords.x + lb.x / denom, coords.y + lb.y / denom);
+            return { lat: ll[0], lon: ll[1], angleRad: lb.angleRad, elev: lb.elev };
+          });
+        }
+
+        if (this._map) {
+          this._tileData.set(tileKey, {
+            tileZ: z, srcZ, srcX, srcY, decoded, contourLabels
+          });
+          this._scheduleLabelDraw();
+        }
       } catch (e) {}
       done(null, cvs);
     })();
