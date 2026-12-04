@@ -6063,15 +6063,15 @@
       showPois: z >= 11.5,
       showRivers: z >= 11.5,
       showStreams: z >= 13.0,
-      showContourLabels: scM < 1000 && z >= 13.5
+      showContourLabels: scM < 2000 && z >= 12.8
     };
   }
 
   /**
    * Computes scale-aware contour extraction & stroke styling for Alpska Topo tiles.
-   * From 1 km scale and wider (scaleMeters >= 1000, tileZ <= 13), contours are reduced to
-   * barely noticeable 100m whisper lines (no 20m clutter, ultra-low opacity & thin stroke).
-   * At <= 500 m scale (tileZ >= 14), full crisp 20m minor & 100m index hiking contours appear.
+   * - >= 2 km scale (tileZ <= 12): barely noticeable ("jedva primjetne") 100m whisper lines.
+   * - 1 km scale (tileZ === 13): gently visible softer 20m minor & 100m index contours.
+   * - <= 500 m scale (tileZ >= 14): full crisp 20m minor & 100m index hiking contours.
    */
   function getAlpTopoContourStyle(tileZ, scaleMeters) {
     const z = Number.isFinite(tileZ) ? tileZ : 12;
@@ -6085,23 +6085,24 @@
         minorAlpha: 0, minorWidth: 0, majorAlpha: 0, majorWidth: 0
       };
     }
-    if (scM >= 1000 || z <= 13) {
-      // Barely noticeable ("jedva primjetne") 100m-only contours at 1 km and wider
+    if (scM >= 2000 || z <= 12) {
+      // Barely noticeable ("od 2km jedva primjetne") 100m-only contours
       if (z <= 11) {
         return {
           enabled: true, intervalM: 100, majorIntervalM: 100,
-          minorAlpha: 0, minorWidth: 0, majorAlpha: 0.11, majorWidth: 0.45
-        };
-      }
-      if (z <= 12) {
-        return {
-          enabled: true, intervalM: 100, majorIntervalM: 100,
-          minorAlpha: 0, minorWidth: 0, majorAlpha: 0.15, majorWidth: 0.50
+          minorAlpha: 0, minorWidth: 0, majorAlpha: 0.10, majorWidth: 0.42
         };
       }
       return {
         enabled: true, intervalM: 100, majorIntervalM: 100,
-        minorAlpha: 0, minorWidth: 0, majorAlpha: 0.20, majorWidth: 0.58
+        minorAlpha: 0, minorWidth: 0, majorAlpha: 0.14, majorWidth: 0.48
+      };
+    }
+    if (scM >= 1000 || z <= 13) {
+      // Gently visible 20m + 100m contours at 1 km scale
+      return {
+        enabled: true, intervalM: 20, majorIntervalM: 100,
+        minorAlpha: 0.34, minorWidth: 0.44, majorAlpha: 0.56, majorWidth: 0.92
       };
     }
     if (z <= 14) {
