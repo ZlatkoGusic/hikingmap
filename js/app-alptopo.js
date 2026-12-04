@@ -415,18 +415,19 @@ function gAtDrawBaseTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
     ctx.restore();
   }
 
-  // 3) 20m Thin (#b59b63) & 100m Index (#876d38) Contours directly from DEM
+  // 3) Scale-aware DEM Contours (barely noticeable from 1km+, crisp 20m/100m at <=500m)
   if (demInfo && demInfo.contours) {
     const cnt = demInfo.contours;
+    const cSt = demInfo.contourStyle || HikeMath.getAlpTopoContourStyle(dispZ);
     const cScale = S / (demInfo.cCols - 1);
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    if (cnt.minor.length) {
-      ctx.globalAlpha = 0.85;
+    if (cnt.minor.length && cSt.minorAlpha > 0 && cSt.minorWidth > 0) {
+      ctx.globalAlpha = cSt.minorAlpha;
       ctx.strokeStyle = '#b59b63';
-      ctx.lineWidth = dispZ >= 14 ? 0.72 : 0.55;
+      ctx.lineWidth = cSt.minorWidth;
       ctx.beginPath();
       for (let i = 0; i < cnt.minor.length; i += 4) {
         ctx.moveTo(cnt.minor[i] * cScale, cnt.minor[i + 1] * cScale);
@@ -435,10 +436,10 @@ function gAtDrawBaseTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
       ctx.stroke();
     }
 
-    if (cnt.major.length) {
-      ctx.globalAlpha = 0.92;
+    if (cnt.major.length && cSt.majorAlpha > 0 && cSt.majorWidth > 0) {
+      ctx.globalAlpha = cSt.majorAlpha;
       ctx.strokeStyle = '#876d38';
-      ctx.lineWidth = dispZ >= 14 ? 1.38 : (dispZ >= 12 ? 1.18 : 0.95);
+      ctx.lineWidth = cSt.majorWidth;
       ctx.beginPath();
       for (let i = 0; i < cnt.major.length; i += 4) {
         ctx.moveTo(cnt.major[i] * cScale, cnt.major[i + 1] * cScale);
@@ -1325,7 +1326,9 @@ const AlpTopoLayer = L.GridLayer.extend({
 
           let contours = null;
           const C = 65;
-          if (z >= 11) {
+          const tileScaleM = HikeMath.calcScaleBar(latRad * 180 / Math.PI, z, 90).meters;
+          const contourStyle = HikeMath.getAlpTopoContourStyle(z, tileScaleM);
+          if (contourStyle.enabled) {
             const cGrid = new Float32Array(C * C);
             const cStep = tileSpanInDemPx / (C - 1);
             for (let cy = 0; cy < C; cy++) {
@@ -1336,11 +1339,10 @@ const AlpTopoLayer = L.GridLayer.extend({
               }
             }
             const smoothCnt = gAtSmoothGrid(cGrid, C, C, 0.25);
-            const intervalM = z >= 12 ? 20 : 100;
-            contours = HikeMath.extractDemContours(smoothCnt, C, C, intervalM, 100);
+            contours = HikeMath.extractDemContours(smoothCnt, C, C, contourStyle.intervalM, contourStyle.majorIntervalM);
           }
 
-          return { rgba, res: R, contours, cCols: C };
+          return { rgba, res: R, contours, contourStyle, cCols: C };
         })();
 
         const [decoded, demInfo] = await Promise.all([vecPromise, demPromise]);

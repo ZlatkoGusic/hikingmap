@@ -6055,7 +6055,56 @@
       showPois: z >= 11.5,
       showRivers: z >= 11.5,
       showStreams: z >= 13.0,
-      showContourLabels: z >= 12.8
+      showContourLabels: scM < 1000 && z >= 13.5
+    };
+  }
+
+  /**
+   * Computes scale-aware contour extraction & stroke styling for Alpska Topo tiles.
+   * From 1 km scale and wider (scaleMeters >= 1000, tileZ <= 13), contours are reduced to
+   * barely noticeable 100m whisper lines (no 20m clutter, ultra-low opacity & thin stroke).
+   * At <= 500 m scale (tileZ >= 14), full crisp 20m minor & 100m index hiking contours appear.
+   */
+  function getAlpTopoContourStyle(tileZ, scaleMeters) {
+    const z = Number.isFinite(tileZ) ? tileZ : 12;
+    const scM = Number.isFinite(scaleMeters) && scaleMeters > 0
+      ? scaleMeters
+      : calcScaleBar(44, z, 90).meters;
+
+    if (z < 11 || scM >= 5000) {
+      return {
+        enabled: false, intervalM: 100, majorIntervalM: 100,
+        minorAlpha: 0, minorWidth: 0, majorAlpha: 0, majorWidth: 0
+      };
+    }
+    if (scM >= 1000 || z <= 13) {
+      // Barely noticeable ("jedva primjetne") 100m-only contours at 1 km and wider
+      if (z <= 11) {
+        return {
+          enabled: true, intervalM: 100, majorIntervalM: 100,
+          minorAlpha: 0, minorWidth: 0, majorAlpha: 0.11, majorWidth: 0.45
+        };
+      }
+      if (z <= 12) {
+        return {
+          enabled: true, intervalM: 100, majorIntervalM: 100,
+          minorAlpha: 0, minorWidth: 0, majorAlpha: 0.15, majorWidth: 0.50
+        };
+      }
+      return {
+        enabled: true, intervalM: 100, majorIntervalM: 100,
+        minorAlpha: 0, minorWidth: 0, majorAlpha: 0.20, majorWidth: 0.58
+      };
+    }
+    if (z <= 14) {
+      return {
+        enabled: true, intervalM: 20, majorIntervalM: 100,
+        minorAlpha: 0.72, minorWidth: 0.65, majorAlpha: 0.86, majorWidth: 1.28
+      };
+    }
+    return {
+      enabled: true, intervalM: 20, majorIntervalM: 100,
+      minorAlpha: 0.78, minorWidth: 0.72, majorAlpha: 0.90, majorWidth: 1.35
     };
   }
 
@@ -6134,6 +6183,7 @@
     classifyAlpTopoRoad,
     pickVisibleLineLabelAnchor,
     getAlpTopoZoomStyle,
+    getAlpTopoContourStyle,
     computeLakeCenterLabel,
     dedupeViewportFeatures,
     computeCompassCalibrationOffset,

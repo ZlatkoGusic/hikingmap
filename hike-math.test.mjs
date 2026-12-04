@@ -2728,7 +2728,29 @@ test('Alpska Topo zoom typography: monotonic scaling across fractional zooms, Ci
       assert.ok(st.poiMedIcon >= 20, `Expected larger medium POI icons (>=20px) at ${sc.label}, got ${st.poiMedIcon}`);
       assert.ok(st.poiMinorIcon >= 16.5, `Expected larger minor POI icons (>=16.5px) at ${sc.label}, got ${st.poiMinorIcon}`);
     }
+    if (sc.meters >= 1000) {
+      assert.equal(st.showContourLabels, false, `Expected no contour labels at ${sc.label} (z=${z})`);
+    }
   }
+
+  // 3b) Contours are barely noticeable from 1 km scale outwards (z <= 13) and crisp 20m/100m at <= 500 m (z >= 14)
+  for (const tz of [11, 12, 13]) {
+    const sc = HikeMath.calcScaleBar(43.85, tz, 90);
+    const cs = HikeMath.getAlpTopoContourStyle(tz, sc.meters);
+    assert.equal(cs.enabled, true);
+    assert.equal(cs.intervalM, 100, `z=${tz} (${sc.label}) should skip 20m minor contours`);
+    assert.equal(cs.minorAlpha, 0);
+    assert.ok(cs.majorAlpha > 0 && cs.majorAlpha <= 0.22, `z=${tz} (${sc.label}) majorAlpha=${cs.majorAlpha} should be barely noticeable`);
+    assert.ok(cs.majorWidth <= 0.6, `z=${tz} (${sc.label}) majorWidth=${cs.majorWidth} should be whisper-thin`);
+  }
+  for (const tz of [14, 15, 16]) {
+    const sc = HikeMath.calcScaleBar(43.85, tz, 90);
+    const cs = HikeMath.getAlpTopoContourStyle(tz, sc.meters);
+    assert.equal(cs.enabled, true);
+    assert.equal(cs.intervalM, 20);
+    assert.ok(cs.minorAlpha >= 0.7 && cs.majorAlpha >= 0.85);
+  }
+  assert.equal(HikeMath.getAlpTopoContourStyle(10, 5000).enabled, false);
 
   // 4) Single centered lake label across multi-tile samples (Blidinje) and curved reservoir medoid (stays on water!)
   const blidinjeSamples = [
