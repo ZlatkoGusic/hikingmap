@@ -16,8 +16,8 @@
   let gl = null, isWebGL2 = false, isSoftwareGl = false;
   let skyProg = null, terProg = null;
   let skyVbo = null, terVbo = null, terIbo = null, terIndexCount = 0;
-  let terTex = null, terAnisoExt = null, terMaxAniso = 1;
-  let texCanvas = null, texCtx = null;
+  let outerTex = null, innerTex = null, terAnisoExt = null, terMaxAniso = 1;
+  let outerCanvas = null, outerCtx = null, innerCanvas = null, innerCtx = null;
   let rafId = 0, pendingRender = false, afterDrawLock = false;
   let guardTimer = 0, rebuildTimer = 0;
 
@@ -36,17 +36,28 @@
     lon: 0,
     zoom: 0,
     layerIdx: -1,
+    layerStyle: { id: 'alptopo', baseHex: '#f3efdc', reliefStrength: 0.32, bakedHillshade: true, useVector: true },
     halfSpanM: 6000,
-    gridN: 113,
+    innerHalfM: 2200,
+    innerScale: 2.7,
+    innerReady: false,
+    innerTileZ: 14,
+    outerTileZ: 12,
+    gridN: 129,
     elevGrid: null,      // Float32Array(gridN * gridN)
     minElevM: 0,
     maxElevM: 1000,
     centerElevM: 500,
     exag: 1.35,
     demReady: false,
+    hasTexture: false,
     texTilesDrawn: 0,
+    innerTilesDrawn: 0,
+    outerTilesDrawn: 0,
+    contoursDrawn: 0,
     buildSeq: 0,
-    labels: []           // Cached 3D feature labels in patch
+    labels: [],          // Cached 3D feature labels in patch
+    pois: []             // Cached 3D POI symbols + labels in patch (Alpska Topo)
   };
 
   // Gesture state
@@ -187,8 +198,16 @@
   `;
 
   const TER_FS = `
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
     precision mediump float;
-    uniform sampler2D uMapTex;
+    #endif
+    uniform sampler2D uOuterTex;
+    uniform sampler2D uInnerTex;
+    uniform float uInnerScale;
+    uniform float uInnerReady;
+    uniform float uReliefStrength;
     uniform vec3 uSunDir;
     uniform vec3 uFogColor;
     uniform float uFogStart;
@@ -199,13 +218,25 @@
     varying float vDist;
     varying float vEdgeFade;
     void main() {
-      vec3 texCol = texture2D(uMapTex, vUv).rgb;
+      vec3 outerCol = texture2D(uOuterTex, vUv).rgb;
+      vec3 texCol = outerCol;
+      if (uInnerReady > 0.5) {
+        vec2 innerUv = (vUv - vec2(0.5)) * uInnerScale + vec2(0.5);
+        float edgeDist = max(abs(innerUv.x - 0.5), abs(innerUv.y - 0.5));
+        if (edgeDist < 0.5) {
+          vec3 innerCol = texture2D(uInnerTex, clamp(innerUv, 0.0005, 0.9995)).rgb;
+          float blend = 1.0 - smoothstep(0.41, 0.495, edgeDist);
+          texCol = mix(outerCol, innerCol, blend);
+        }
+      }
       vec3 n = normalize(vNorm);
       float ndl = clamp(dot(n, uSunDir), 0.0, 1.0);
-      // Crisp sculptural NW alpine sun + cool sky ambient in shaded valleys
-      vec3 lit = mix(vec3(0.74, 0.80, 0.91), vec3(1.18, 1.14, 1.06), ndl);
+      // Sculptural NW alpine sun + subtle cool sky ambient, scaled cleanly per layer
+      // so baked-hillshade maps (Alpska Topo / Topo) preserve authentic colors & contours.
+      vec3 rawLit = mix(vec3(0.76, 0.81, 0.90), vec3(1.16, 1.13, 1.06), ndl);
       float slope = 1.0 - clamp(n.y, 0.0, 1.0);
-      lit += vec3(0.08, 0.06, 0.03) * slope * ndl;
+      rawLit += vec3(0.06, 0.05, 0.02) * slope * ndl;
+      vec3 lit = mix(vec3(1.0), rawLit, uReliefStrength);
       vec3 col = texCol * lit;
       if (uNight > 0.5) {
         col = col * vec3(0.62, 0.68, 0.80);
@@ -213,7 +244,7 @@
       // Smooth aerial perspective fog + circular perimeter fade into horizon sky
       float distFog = clamp((vDist - uFogStart) / max(1.0, uFogEnd - uFogStart), 0.0, 1.0);
       distFog = distFog * distFog * (3.0 - 2.0 * distFog);
-      float fogAmt = clamp(max(distFog * 0.85, vEdgeFade), 0.0, 1.0);
+      float fogAmt = clamp(max(distFog * 0.84, vEdgeFade), 0.0, 1.0);
       col = mix(col, uFogColor, fogAmt);
       gl_FragColor = vec4(col, 1.0);
     }
@@ -288,7 +319,7 @@
 
       terAnisoExt = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
       if (terAnisoExt) {
-        terMaxAniso = Math.min(8, gl.getParameter(terAnisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1);
+        terMaxAniso = Math.min(16, gl.getParameter(terAnisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1);
       }
 
       skyProg = linkProgram(SKY_VS, SKY_FS);
@@ -315,7 +346,11 @@
         aUv: gl.getAttribLocation(terProg, 'aUv'),
         uViewProj: gl.getUniformLocation(terProg, 'uViewProj'),
         uEyePos: gl.getUniformLocation(terProg, 'uEyePos'),
-        uMapTex: gl.getUniformLocation(terProg, 'uMapTex'),
+        uOuterTex: gl.getUniformLocation(terProg, 'uOuterTex'),
+        uInnerTex: gl.getUniformLocation(terProg, 'uInnerTex'),
+        uInnerScale: gl.getUniformLocation(terProg, 'uInnerScale'),
+        uInnerReady: gl.getUniformLocation(terProg, 'uInnerReady'),
+        uReliefStrength: gl.getUniformLocation(terProg, 'uReliefStrength'),
         uSunDir: gl.getUniformLocation(terProg, 'uSunDir'),
         uFogColor: gl.getUniformLocation(terProg, 'uFogColor'),
         uFogStart: gl.getUniformLocation(terProg, 'uFogStart'),
@@ -329,19 +364,29 @@
 
       terVbo = gl.createBuffer();
       terIbo = gl.createBuffer();
-      terTex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, terTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      // 1x1 alpine seed texture
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([212, 224, 206, 255]));
 
-      texCanvas = document.createElement('canvas');
-      texCanvas.width = 1024;
-      texCanvas.height = 1024;
-      texCtx = texCanvas.getContext('2d');
+      const initRingTex = () => {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([243, 239, 220, 255]));
+        return tex;
+      };
+      outerTex = initRingTex();
+      innerTex = initRingTex();
+
+      outerCanvas = document.createElement('canvas');
+      outerCanvas.width = isSoftwareGl ? 512 : 1024;
+      outerCanvas.height = outerCanvas.width;
+      outerCtx = outerCanvas.getContext('2d');
+
+      innerCanvas = document.createElement('canvas');
+      innerCanvas.width = isSoftwareGl ? 1024 : 2048;
+      innerCanvas.height = innerCanvas.width;
+      innerCtx = innerCanvas.getContext('2d');
 
       glCvs.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
@@ -371,13 +416,13 @@
     return { w, h, glDpr, hudDpr };
   }
 
-  /* ---------- Terrain Heightfield + Draped Map Texture Builder ---------- */
-  function uploadTextureCanvas() {
-    if (!gl || !terTex || !texCanvas) return;
-    gl.bindTexture(gl.TEXTURE_2D, terTex);
+  /* ---------- Terrain Heightfield + Dual-Ring Draped Map Texture Builder ---------- */
+  function uploadRingTexture(tex, cvs) {
+    if (!gl || !tex || !cvs) return;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     try {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, texCanvas);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cvs);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -389,35 +434,21 @@
     }
   }
 
-  function paintHypsometricFallbackTexture() {
-    if (!texCtx || !patch.elevGrid) return;
-    const S = 256;
-    const N = patch.gridN;
-    const g = patch.elevGrid;
-    const tmp = document.createElement('canvas');
-    tmp.width = S; tmp.height = S;
-    const tctx = tmp.getContext('2d');
-    const img = tctx.createImageData(S, S);
-    const d = img.data;
-    const hasRamp = typeof HikeMath !== 'undefined' && typeof HikeMath.alpTopoHypsometricRgb === 'function';
-    for (let py = 0; py < S; py++) {
-      const fy = (py / (S - 1)) * (N - 1);
-      const y0 = fy | 0, y1 = y0 < N - 1 ? y0 + 1 : N - 1, ty = fy - y0;
-      const r0 = y0 * N, r1 = y1 * N;
-      for (let px = 0; px < S; px++) {
-        const fx = (px / (S - 1)) * (N - 1);
-        const x0 = fx | 0, x1 = x0 < N - 1 ? x0 + 1 : N - 1, tx = fx - x0;
-        const top = g[r0 + x0] + (g[r0 + x1] - g[r0 + x0]) * tx;
-        const bot = g[r1 + x0] + (g[r1 + x1] - g[r1 + x0]) * tx;
-        const el = top + (bot - top) * ty;
-        const rgb = hasRamp ? HikeMath.alpTopoHypsometricRgb(el) : [208, 222, 198];
-        const idx = (py * S + px) * 4;
-        d[idx] = rgb[0]; d[idx + 1] = rgb[1]; d[idx + 2] = rgb[2]; d[idx + 3] = 255;
-      }
+  function clearTexturesForLayer(baseHex, outerSize, innerSize) {
+    const fill = baseHex || '#f3efdc';
+    if (outerCanvas && outerCtx) {
+      if (outerCanvas.width !== outerSize) { outerCanvas.width = outerSize; outerCanvas.height = outerSize; }
+      outerCtx.fillStyle = fill;
+      outerCtx.fillRect(0, 0, outerCanvas.width, outerCanvas.height);
+      uploadRingTexture(outerTex, outerCanvas);
     }
-    tctx.putImageData(img, 0, 0);
-    texCtx.drawImage(tmp, 0, 0, texCanvas.width, texCanvas.height);
-    uploadTextureCanvas();
+    if (innerCanvas && innerCtx) {
+      if (innerCanvas.width !== innerSize) { innerCanvas.width = innerSize; innerCanvas.height = innerSize; }
+      innerCtx.fillStyle = fill;
+      innerCtx.fillRect(0, 0, innerCanvas.width, innerCanvas.height);
+      uploadRingTexture(innerTex, innerCanvas);
+    }
+    patch.innerReady = false;
   }
 
   function uploadTerrainMesh() {
@@ -559,25 +590,47 @@
     const camDist = (h * 0.5 * mpp) / Math.tan((FOV_DEG * 0.5) * DEG);
     const halfSpanM = Math.max(3600, Math.min(34000, Math.round(camDist * 2.25)));
     const curLayIdx = typeof gLayIdx !== 'undefined' ? gLayIdx : 4;
+    const layerStyle = (typeof HikeMath !== 'undefined' && HikeMath.getTerrain3dLayerStyle)
+      ? HikeMath.getTerrain3dLayerStyle(curLayIdx)
+      : { id: 'alptopo', baseHex: '#f3efdc', reliefStrength: 0.32, bakedHillshade: true, useVector: true };
 
     if (!force && patch.elevGrid && patch.layerIdx === curLayIdx) {
       const loc = geoToLocal(cam.lat, cam.lon);
       const drift = Math.hypot(loc.wx, loc.wz);
       const zoomDiff = Math.abs(cam.zoom - patch.zoom);
-      if (drift < patch.halfSpanM * 0.22 && zoomDiff < 0.72) return;
+      if (drift < Math.min(patch.innerHalfM * 0.32, patch.halfSpanM * 0.22) && zoomDiff < 0.65) return;
     }
 
+    const lod = (typeof HikeMath !== 'undefined' && HikeMath.calcTerrain3dLodPlan)
+      ? HikeMath.calcTerrain3dLodPlan(cam.zoom, cam.lat, halfSpanM, isSoftwareGl)
+      : { innerHalfM: Math.round(halfSpanM * 0.4), innerScale: 2.5, innerTileZ: Math.max(10, Math.min(15, Math.round(cam.zoom))), outerTileZ: Math.max(9, Math.min(13, Math.round(cam.zoom) - 2)), innerTexSize: isSoftwareGl ? 1024 : 2048, outerTexSize: isSoftwareGl ? 512 : 1024, innerDpr: isSoftwareGl ? 1.5 : 2, outerDpr: 1, demZ: 12 };
+
+    const layerChanged = patch.layerIdx !== curLayIdx;
     const seq = ++patch.buildSeq;
-    const N = isSoftwareGl ? 89 : 113;
+    const N = isSoftwareGl ? 97 : 129;
     patch.lat = cam.lat;
     patch.lon = cam.lon;
     patch.zoom = cam.zoom;
     patch.layerIdx = curLayIdx;
+    patch.layerStyle = layerStyle;
     patch.halfSpanM = halfSpanM;
+    patch.innerHalfM = lod.innerHalfM;
+    patch.innerScale = lod.innerScale;
+    patch.innerTileZ = lod.innerTileZ;
+    patch.outerTileZ = lod.outerTileZ;
     patch.gridN = N;
     patch.exag = (typeof HikeMath !== 'undefined' && HikeMath.calcTerrain3dExag) ? HikeMath.calcTerrain3dExag(cam.zoom) : 1.35;
     patch.demReady = false;
     patch.texTilesDrawn = 0;
+    patch.innerTilesDrawn = 0;
+    patch.outerTilesDrawn = 0;
+    patch.contoursDrawn = 0;
+
+    // Never mix styles across layers: immediately wipe stale textures to the active layer's neutral fill
+    if (layerChanged || !patch.hasTexture) {
+      clearTexturesForLayer(layerStyle.baseHex, lod.outerTexSize, lod.innerTexSize);
+      patch.hasTexture = false;
+    }
 
     // Immediate flat placeholder only if we have zero mesh yet
     if (!patch.elevGrid || patch.elevGrid.length !== N * N) {
@@ -586,11 +639,10 @@
       patch.minElevM = patch.centerElevM || 500;
       patch.maxElevM = patch.minElevM + 100;
       uploadTerrainMesh();
-      paintHypsometricFallbackTexture();
       requestRender();
     }
 
-    // 1) Fetch Terrarium DEM tiles covering patch bounding box
+    // 1) Fetch Terrarium DEM tiles covering patch bounding box at full LOD precision
     const dLat = halfSpanM / 111320;
     const dLon = halfSpanM / (111320 * cosLat);
     const latN = Math.min(MAX_LAT, patch.lat + dLat);
@@ -598,7 +650,7 @@
     const lonW = patch.lon - dLon;
     const lonE = patch.lon + dLon;
 
-    const demZ = Math.max(9, Math.min(12, Math.round(cam.zoom) - 2));
+    const demZ = lod.demZ;
     const maxDemCoord = (1 << demZ) - 1;
     const tNW = mercatorTileCoords(latN, lonW, demZ);
     const tSE = mercatorTileCoords(latS, lonE, demZ);
@@ -657,7 +709,7 @@
     }
 
     if (hasDem && typeof gAtSmoothGrid === 'function') {
-      const smoothed = gAtSmoothGrid(grid, N, N, 0.28);
+      const smoothed = gAtSmoothGrid(grid, N, N, 0.22);
       patch.elevGrid = smoothed;
     } else {
       patch.elevGrid = grid;
@@ -668,112 +720,114 @@
     patch.demReady = hasDem;
 
     uploadTerrainMesh();
-    paintHypsometricFallbackTexture();
-    collectPatch3dLabels(latN, latS, lonW, lonE, Math.max(9, Math.min(14, Math.round(cam.zoom))));
+    collectPatch3dLabels(latN, latS, lonW, lonE, Math.min(14, lod.innerTileZ), curLayIdx);
     requestRender();
 
-    // 2) Composite draped map texture from the active map layer + harvest 3D labels
-    await compositeDrapedMapTexture(seq, latN, latS, lonW, lonE, curLayIdx);
+    // 2) Composite dual-ring draped map textures (1:1 foreground inner ring FIRST, then wide outer horizon ring)
+    await compositeDualRingTextures(seq, latN, latS, lonW, lonE, curLayIdx, layerStyle, lod);
   }
 
-  async function compositeDrapedMapTexture(seq, latN, latS, lonW, lonE, layIdx) {
-    if (!active || seq !== patch.buildSeq || !texCtx) return;
-    const S = texCanvas.width;
-    const half = patch.halfSpanM;
+  async function renderRingTiles(seq, ringHalfM, reqTileZ, ringSize, ringDpr, layIdx, layerStyle, scaleM) {
+    if (!active || seq !== patch.buildSeq) return null;
     const cosLat = Math.max(0.15, Math.cos(patch.lat * DEG));
+    const dLat = ringHalfM / 111320;
+    const dLon = ringHalfM / (111320 * cosLat);
+    const latN = Math.min(MAX_LAT, patch.lat + dLat);
+    const latS = Math.max(-MAX_LAT, patch.lat - dLat);
+    const lonW = patch.lon - dLon;
+    const lonE = patch.lon + dLon;
 
-    // Pick a crisp tile zoom so we cover the patch with ~4x4 to 6x6 tiles (1024px texture)
-    const patchWorldPx = (2 * half) / ((156543.03392 * cosLat) / Math.pow(2, cam.zoom));
-    let tileZ = Math.round(cam.zoom - Math.log2(Math.max(1, patchWorldPx / 1024)));
-    tileZ = Math.max(9, Math.min(15, tileZ));
-    const maxTile = (1 << tileZ) - 1;
-    const tNW = mercatorTileCoords(latN, lonW, tileZ);
-    const tSE = mercatorTileCoords(latS, lonE, tileZ);
-    const x0 = Math.max(0, Math.floor(tNW.x));
-    const x1 = Math.min(maxTile, Math.floor(tSE.x));
-    const y0 = Math.max(0, Math.floor(tNW.y));
-    const y1 = Math.min(maxTile, Math.floor(tSE.y));
+    let tileZ = Math.max(9, Math.min(15, reqTileZ));
+    const calcBounds = (z) => {
+      const maxT = (1 << z) - 1;
+      const tNW = mercatorTileCoords(latN, lonW, z);
+      const tSE = mercatorTileCoords(latS, lonE, z);
+      return {
+        x0: Math.max(0, Math.floor(tNW.x)),
+        x1: Math.min(maxT, Math.floor(tSE.x)),
+        y0: Math.max(0, Math.floor(tNW.y)),
+        y1: Math.min(maxT, Math.floor(tSE.y))
+      };
+    };
 
-    const maxTiles = 49;
-    if ((x1 - x0 + 1) * (y1 - y0 + 1) > maxTiles) {
-      tileZ = Math.max(9, tileZ - 1);
+    let b = calcBounds(tileZ);
+    while ((b.x1 - b.x0 + 1) * (b.y1 - b.y0 + 1) > 36 && tileZ > 9) {
+      tileZ--;
+      b = calcBounds(tileZ);
     }
 
-    const txNW = mercatorTileCoords(latN, lonW, tileZ);
-    const txSE = mercatorTileCoords(latS, lonE, tileZ);
-    const bx0 = Math.max(0, Math.floor(txNW.x));
-    const bx1 = Math.min((1 << tileZ) - 1, Math.floor(txSE.x));
-    const by0 = Math.max(0, Math.floor(txNW.y));
-    const by1 = Math.min((1 << tileZ) - 1, Math.floor(txSE.y));
+    const stageCvs = document.createElement('canvas');
+    stageCvs.width = ringSize;
+    stageCvs.height = ringSize;
+    const stageCtx = stageCvs.getContext('2d');
+    if (!stageCtx) return null;
+    stageCtx.fillStyle = layerStyle.baseHex;
+    stageCtx.fillRect(0, 0, ringSize, ringSize);
+    stageCtx.imageSmoothingEnabled = true;
+    stageCtx.imageSmoothingQuality = 'high';
 
-    const drawTileToPatch = (srcEl, tx, ty) => {
-      const b = tileBoundsLatLon(tx, ty, tileZ);
-      const nw = geoToLocal(b.latN, b.lonW);
-      const se = geoToLocal(b.latS, b.lonE);
-      const u0 = (nw.wx / (2 * half)) + 0.5;
-      const v0 = (nw.wz / (2 * half)) + 0.5;
-      const u1 = (se.wx / (2 * half)) + 0.5;
-      const v1 = (se.wz / (2 * half)) + 0.5;
-      const dx = u0 * S, dy = v0 * S;
-      const dw = (u1 - u0) * S, dh = (v1 - v0) * S;
+    const drawTileToStage = (srcEl, tx, ty) => {
+      const tb = tileBoundsLatLon(tx, ty, tileZ);
+      const nw = geoToLocal(tb.latN, tb.lonW);
+      const se = geoToLocal(tb.latS, tb.lonE);
+      const u0 = (nw.wx / (2 * ringHalfM)) + 0.5;
+      const v0 = (nw.wz / (2 * ringHalfM)) + 0.5;
+      const u1 = (se.wx / (2 * ringHalfM)) + 0.5;
+      const v1 = (se.wz / (2 * ringHalfM)) + 0.5;
+      const dx = u0 * ringSize, dy = v0 * ringSize;
+      const dw = (u1 - u0) * ringSize, dh = (v1 - v0) * ringSize;
       if (dw > 0.5 && dh > 0.5) {
-        texCtx.drawImage(srcEl, dx - 0.5, dy - 0.5, dw + 1, dh + 1);
+        stageCtx.drawImage(srcEl, dx - 0.5, dy - 0.5, dw + 1, dh + 1);
       }
     };
 
-    const jobs = [];
     const vecTileZ = Math.min(14, tileZ);
-    const scratch = document.createElement('canvas');
-    scratch.width = 256;
-    scratch.height = 256;
-
     const useVectorAlps = (layIdx === 4 || layIdx === 1);
-    const demTexZ = Math.max(9, Math.min(12, tileZ));
+    let tilesDrawn = 0;
+    let contoursCount = 0;
+    const jobs = [];
 
-    for (let tx = bx0; tx <= bx1; tx++) {
-      for (let ty = by0; ty <= by1; ty++) {
+    for (let tx = b.x0; tx <= b.x1; tx++) {
+      for (let ty = b.y0; ty <= b.y1; ty++) {
         jobs.push((async () => {
           if (!active || seq !== patch.buildSeq) return;
           if (useVectorAlps && typeof gVecFetchDecodedTile === 'function') {
             const dz = tileZ - vecTileZ;
             const scale = 1 << dz;
-            const sx = tx >> dz, sy = ty >> dz;
-            const offX = (tx - sx * scale) * 256;
-            const offY = (ty - sy * scale) * 256;
-            const layers = await gVecFetchDecodedTile(vecTileZ, sx, sy, false, 6500);
+            let srcZ = vecTileZ, sx = tx >> dz, sy = ty >> dz;
+            let layers = await gVecFetchDecodedTile(srcZ, sx, sy, false, 6500);
+            // Offline ancestor fallback matching 2D AlpTopoLayer
+            if (!layers && srcZ > 10) {
+              for (let az = Math.min(srcZ - 1, 12); az >= 10; az--) {
+                const ax = tx >> (tileZ - az), ay = ty >> (tileZ - az);
+                const hit = await gVecFetchDecodedTile(az, ax, ay, true);
+                if (hit) { layers = hit; srcZ = az; sx = ax; sy = ay; break; }
+              }
+            }
             if (!active || seq !== patch.buildSeq) return;
+            const finalDz = tileZ - srcZ;
+            const finalScale = 1 << finalDz;
+            const offX = (tx - (sx << finalDz)) * 256;
+            const offY = (ty - (sy << finalDz)) * 256;
+
             const tileCvs = document.createElement('canvas');
-            tileCvs.width = 256;
-            tileCvs.height = 256;
+            tileCvs.width = Math.round(256 * ringDpr);
+            tileCvs.height = Math.round(256 * ringDpr);
             if (layIdx === 4 && typeof gAtDrawBaseTileCanvas === 'function') {
               let demInfo = null;
-              if (typeof gAtFetchDemTile === 'function') {
-                const ddz = Math.max(0, tileZ - demTexZ);
-                const dScale = 1 << ddz;
-                const dtx = tx >> ddz, dty = ty >> ddz;
-                const elev = await gAtFetchDemTile(demTexZ, dtx, dty, false);
-                if (elev) {
-                  const midLat = (tileBoundsLatLon(tx, ty, tileZ).latN + tileBoundsLatLon(tx, ty, tileZ).latS) * 0.5;
-                  demInfo = {
-                    elev,
-                    subOffX: (tx - dtx * dScale) / dScale,
-                    subOffY: (ty - dty * dScale) / dScale,
-                    subScale: dScale,
-                    mpp: (156543.03392 * Math.cos(midLat * DEG)) / Math.pow(2, tileZ)
-                  };
-                }
+              if (typeof gAtBuildTileDemInfo === 'function') {
+                demInfo = await gAtBuildTileDemInfo(tileZ, tx, ty, scaleM);
               }
               if (!active || seq !== patch.buildSeq) return;
-              gAtDrawBaseTileCanvas(tileCvs, layers, demInfo, scale, offX, offY, tileZ);
+              if (demInfo && demInfo.contours && (demInfo.contours.minor.length || demInfo.contours.major.length)) {
+                contoursCount++;
+              }
+              gAtDrawBaseTileCanvas(tileCvs, layers, demInfo, finalScale, offX, offY, tileZ, ringDpr);
             } else if (typeof gVecDrawTileCanvas === 'function') {
-              gVecDrawTileCanvas(tileCvs, layers, scale, offX, offY, tileZ);
+              gVecDrawTileCanvas(tileCvs, layers, finalScale, offX, offY, tileZ);
             }
-            drawTileToPatch(tileCvs, tx, ty);
-            patch.texTilesDrawn++;
-            if (patch.texTilesDrawn % 4 === 0) {
-              uploadTextureCanvas();
-              requestRender();
-            }
+            drawTileToStage(tileCvs, tx, ty);
+            tilesDrawn++;
           } else {
             // Raster layers: Satelit (3), Topo (0), Street (2)
             let url = '';
@@ -785,7 +839,6 @@
             } else {
               url = 'https://tile.openstreetmap.org/' + tileZ + '/' + tx + '/' + ty + '.png';
             }
-            // Check IndexedDB offline cache first for topo/street
             let img = null;
             if ((layIdx === 0 || layIdx === 2) && typeof dbGet === 'function') {
               try {
@@ -800,12 +853,8 @@
             if (!img) img = await loadCorsImage(url, 6500);
             if (!active || seq !== patch.buildSeq) return;
             if (img) {
-              drawTileToPatch(img, tx, ty);
-              patch.texTilesDrawn++;
-              if (patch.texTilesDrawn % 4 === 0) {
-                uploadTextureCanvas();
-                requestRender();
-              }
+              drawTileToStage(img, tx, ty);
+              tilesDrawn++;
             }
           }
         })());
@@ -813,15 +862,93 @@
     }
 
     await Promise.all(jobs);
-    if (!active || seq !== patch.buildSeq) return;
-    uploadTextureCanvas();
-    collectPatch3dLabels(latN, latS, lonW, lonE, vecTileZ);
+    if (!active || seq !== patch.buildSeq) return null;
+    return { canvas: stageCvs, tileZ, tilesDrawn, contoursCount };
+  }
+
+  async function compositeDualRingTextures(seq, latN, latS, lonW, lonE, layIdx, layerStyle, lod) {
+    if (!active || seq !== patch.buildSeq || !innerCtx || !outerCtx) return;
+
+    // Exact 2D scale-bar meters so Alpska Topo contours & detail match 2D 1:1
+    const camScaleM = (typeof HikeMath !== 'undefined' && HikeMath.calcScaleBar)
+      ? HikeMath.calcScaleBar(patch.lat, cam.zoom, 90).meters
+      : 500;
+
+    // Step A: Build crisp 1:1 foreground inner ring FIRST (instant cache hit from 2D Alpska Topo!)
+    const innerRes = await renderRingTiles(
+      seq,
+      lod.innerHalfM,
+      lod.innerTileZ,
+      lod.innerTexSize,
+      lod.innerDpr,
+      layIdx,
+      layerStyle,
+      camScaleM
+    );
+    if (!active || seq !== patch.buildSeq || !innerRes) return;
+
+    if (innerCanvas.width !== lod.innerTexSize) {
+      innerCanvas.width = lod.innerTexSize;
+      innerCanvas.height = lod.innerTexSize;
+    }
+    innerCtx.drawImage(innerRes.canvas, 0, 0);
+    uploadRingTexture(innerTex, innerCanvas);
+    patch.innerTileZ = innerRes.tileZ;
+    patch.innerTilesDrawn = innerRes.tilesDrawn;
+    patch.contoursDrawn = innerRes.contoursCount;
+    patch.texTilesDrawn = innerRes.tilesDrawn;
+    patch.innerReady = innerRes.tilesDrawn > 0;
+    patch.hasTexture = true;
+
+    // Also stamp the crisp inner ring cleanly into outerCanvas so foreground never flashes while outer loads
+    if (outerCanvas.width !== lod.outerTexSize) {
+      outerCanvas.width = lod.outerTexSize;
+      outerCanvas.height = lod.outerTexSize;
+    }
+    outerCtx.fillStyle = layerStyle.baseHex;
+    outerCtx.fillRect(0, 0, outerCanvas.width, outerCanvas.height);
+    const frac = 1 / Math.max(1, patch.innerScale);
+    const ox = (0.5 - frac * 0.5) * outerCanvas.width;
+    const ow = frac * outerCanvas.width;
+    outerCtx.drawImage(innerCanvas, ox, ox, ow, ow);
+    uploadRingTexture(outerTex, outerCanvas);
+
+    // Refresh 3D labels + POIs immediately from loaded inner foreground vector tiles
+    collectPatch3dLabels(latN, latS, lonW, lonE, Math.min(14, innerRes.tileZ), layIdx);
+    requestRender();
+
+    // Step B: Build wide outer horizon ring cleanly on isolated staging canvas
+    const outerScaleM = (typeof HikeMath !== 'undefined' && HikeMath.calcScaleBar)
+      ? HikeMath.calcScaleBar(patch.lat, lod.outerTileZ, 90).meters
+      : 2000;
+    const outerRes = await renderRingTiles(
+      seq,
+      patch.halfSpanM,
+      lod.outerTileZ,
+      lod.outerTexSize,
+      lod.outerDpr,
+      layIdx,
+      layerStyle,
+      outerScaleM
+    );
+    if (!active || seq !== patch.buildSeq || !outerRes) return;
+
+    outerCtx.drawImage(outerRes.canvas, 0, 0);
+    uploadRingTexture(outerTex, outerCanvas);
+    patch.outerTileZ = outerRes.tileZ;
+    patch.outerTilesDrawn = outerRes.tilesDrawn;
+    patch.contoursDrawn += outerRes.contoursCount;
+    patch.texTilesDrawn = patch.innerTilesDrawn + outerRes.tilesDrawn;
+    collectPatch3dLabels(latN, latS, lonW, lonE, Math.min(14, innerRes.tileZ), layIdx);
     requestRender();
   }
 
-  /* ---------- Harvest 3D Mountain Peaks, Cities, Villages & Lakes ---------- */
-  function collectPatch3dLabels(latN, latS, lonW, lonE, vecTileZ) {
+  /* ---------- Harvest 3D Mountain Peaks, Cities, Villages, Lakes & Alpska Topo POIs ---------- */
+  function collectPatch3dLabels(latN, latS, lonW, lonE, vecTileZ, layIdx) {
     const out = [];
+    const rawPeaks = [];
+    const rawPois = [];
+    const lakeSamples = new Map();
     const seen = new Set();
 
     const addItem = (kind, name, lat, lon, eleM, priority, fontTier) => {
@@ -845,6 +972,33 @@
         fontTier
       });
     };
+
+    const addPeak = (name, lat, lon, eleM, rank) => {
+      if (!name || lat < latS || lat > latN || lon < lonW || lon > lonE) return;
+      const key = 'peak:' + name.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      const loc = geoToLocal(lat, lon);
+      const terrainElev = samplePatchElevM(loc.wx, loc.wz);
+      const useElev = (eleM != null && Number.isFinite(eleM) && eleM > 0) ? Math.max(eleM, terrainElev) : terrainElev;
+      rawPeaks.push({
+        nm: name,
+        eleNum: (eleM != null && Number.isFinite(eleM) && eleM > 0) ? eleM : Math.round(terrainElev),
+        rank: Number.isFinite(rank) ? rank : 3,
+        x: loc.wx / 25,
+        y: loc.wz / 25,
+        lat,
+        lon,
+        wx: loc.wx,
+        wz: loc.wz,
+        elevM: useElev,
+        eleDisp: (eleM != null && Number.isFinite(eleM) && eleM > 0) ? Math.round(eleM) : null
+      });
+    };
+
+    const curLay = Number.isFinite(layIdx) ? layIdx : patch.layerIdx;
+    const wantPois = (curLay === 4 && cam.zoom >= 13.0 && typeof HikeMath !== 'undefined' && typeof HikeMath.classifyAlpTopoPoi === 'function');
+    const seenPois = new Set();
 
     // 1) Harvest from already-decoded OpenFreeMap MVT vector tiles in gVecDecodedCache
     if (typeof gVecDecodedCache !== 'undefined' && gVecDecodedCache && gVecDecodedCache.size > 0) {
@@ -875,7 +1029,6 @@
           let layers = gVecDecodedCache.get(zUse + '/' + tx + '/' + ty);
           let lz = zUse, lx = tx, ly = ty;
           if (!layers && zUse > 10) {
-            // Try parent tile
             const pKey = (zUse - 1) + '/' + (tx >> 1) + '/' + (ty >> 1);
             layers = gVecDecodedCache.get(pKey);
             if (layers) { lz = zUse - 1; lx = tx >> 1; ly = ty >> 1; }
@@ -890,9 +1043,9 @@
               const nm = pickName(f.props);
               if (!nm) continue;
               const ele = Number(f.props && f.props.ele);
+              const rank = Number(f.props && f.props.rank);
               const g = toGeo(lx, ly, lz, ext, f.rings[0][0], f.rings[0][1]);
-              const prio = 2000 + (Number.isFinite(ele) ? ele : 600);
-              addItem('peak', nm, g.lat, g.lon, Number.isFinite(ele) ? ele : null, prio, 'peak');
+              addPeak(nm, g.lat, g.lon, Number.isFinite(ele) ? ele : null, Number.isFinite(rank) ? rank : 3);
             }
           }
 
@@ -912,7 +1065,7 @@
             }
           }
 
-          // Lakes
+          // Lakes (aggregate samples by name -> single fixed geographic center!)
           if (layers.water_name && layers.water_name.features) {
             const ext = layers.water_name.extent || 4096;
             for (const f of layers.water_name.features) {
@@ -920,24 +1073,94 @@
               const nm = pickName(f.props);
               if (!nm) continue;
               const g = toGeo(lx, ly, lz, ext, f.rings[0][0], f.rings[0][1]);
-              addItem('water', nm, g.lat, g.lon, null, 2800, 'water');
+              if (g.lat < latS || g.lat > latN || g.lon < lonW || g.lon > lonE) continue;
+              const lKey = nm.toLowerCase();
+              let entry = lakeSamples.get(lKey);
+              if (!entry) { entry = { name: nm, pts: [] }; lakeSamples.set(lKey, entry); }
+              entry.pts.push({ lat: g.lat, lon: g.lon, isPoint: f.type === 1 });
+            }
+          }
+
+          // Alpska Topo POIs (prioritize mountain/hiking POIs in 3D so urban clutter never crowds peaks)
+          if (wantPois && layers.poi && layers.poi.features) {
+            const ext = layers.poi.extent || 4096;
+            const hikePoiSet = new Set([
+              'planinarski_dom', 'planinarska_koliba', 'izvor', 'vidikovac',
+              'putokaz', 'vodopad', 'kamp', 'zicara', 'pecina', 'parking'
+            ]);
+            for (const f of layers.poi.features) {
+              if (!f.rings || !f.rings[0] || f.rings[0].length < 2) continue;
+              const cat = HikeMath.classifyAlpTopoPoi(f.props);
+              if (!cat) continue;
+              if (!hikePoiSet.has(cat.key) && cam.zoom < 15.2) continue;
+              const nm = pickName(f.props);
+              if (!nm && !cat.showWhenUnnamed) continue;
+              const g = toGeo(lx, ly, lz, ext, f.rings[0][0], f.rings[0][1]);
+              if (g.lat < latS || g.lat > latN || g.lon < lonW || g.lon > lonE) continue;
+              const loc = geoToLocal(g.lat, g.lon);
+              if (Math.abs(loc.wx) > patch.innerHalfM * 0.95 || Math.abs(loc.wz) > patch.innerHalfM * 0.95) continue;
+              const pKey = cat.key + ':' + Math.round(loc.wx / 60) + ':' + Math.round(loc.wz / 60);
+              if (seenPois.has(pKey)) continue;
+              seenPois.add(pKey);
+              const boost = (cat.key === 'planinarski_dom' || cat.key === 'izvor' || cat.key === 'vidikovac' || cat.key === 'vodopad') ? 0 : 2;
+              rawPois.push({
+                poiKind: cat.key,
+                name: nm || cat.fallbackLabel || '',
+                color: cat.color || '#1f2933',
+                prio: (Number.isFinite(cat.prio) ? cat.prio : 5) + boost,
+                wx: loc.wx,
+                wz: loc.wz,
+                elevM: samplePatchElevM(loc.wx, loc.wz)
+              });
             }
           }
         }
       }
     }
 
+    // Add single centered label per lake
+    for (const entry of lakeSamples.values()) {
+      const anchor = (typeof HikeMath !== 'undefined' && HikeMath.computeFixedLakeAnchor)
+        ? HikeMath.computeFixedLakeAnchor(entry.pts, null)
+        : entry.pts[0];
+      if (anchor) addItem('water', entry.name, anchor.lat, anchor.lon, null, 2900, 'water');
+    }
+
     // 2) Curated regional peaks fallback (works 100% offline even before vector tiles load!)
     if (typeof HikeMath !== 'undefined' && Array.isArray(HikeMath.BALKAN_PEAKS)) {
       for (const p of HikeMath.BALKAN_PEAKS) {
         if (p.lat >= latS && p.lat <= latN && p.lng >= lonW && p.lng <= lonE) {
-          addItem('peak', p.name, p.lat, p.lng, p.ele, 2300 + (p.ele || 1000), 'peak');
+          addPeak(p.name, p.lat, p.lng, p.ele, 1);
         }
       }
     }
 
+    // Apply exact scale-based highest-peak prominence filter matching 2D Alpska Topo
+    const camScaleM = (typeof HikeMath !== 'undefined' && HikeMath.calcScaleBar)
+      ? HikeMath.calcScaleBar(patch.lat, cam.zoom, 90).meters
+      : 1000;
+    const keptPeaks = (typeof HikeMath !== 'undefined' && HikeMath.filterAlpTopoPeaksByScale)
+      ? HikeMath.filterAlpTopoPeaksByScale(rawPeaks, camScaleM)
+      : rawPeaks;
+    for (const pk of keptPeaks) {
+      out.push({
+        kind: 'peak',
+        name: pk.nm,
+        lat: pk.lat,
+        lon: pk.lon,
+        wx: pk.wx,
+        wz: pk.wz,
+        elevM: pk.elevM,
+        eleDisp: pk.eleDisp,
+        priority: 2000 + (pk.eleNum || 600),
+        fontTier: 'peak'
+      });
+    }
+
     out.sort((a, b) => b.priority - a.priority);
+    rawPois.sort((a, b) => a.prio - b.prio);
     patch.labels = out;
+    patch.pois = rawPois;
   }
 
   /* ---------- Render Frame (WebGL Sky + Terrain + 2D Crisp 3D HUD) ---------- */
@@ -1005,15 +1228,22 @@
       const tu = terProg._u;
       gl.uniformMatrix4fv(tu.uViewProj, false, mats.viewProj);
       gl.uniform3f(tu.uEyePos, mats.eye.x, mats.eye.y, mats.eye.z);
+      gl.uniform1f(tu.uInnerScale, patch.innerScale || 2.5);
+      gl.uniform1f(tu.uInnerReady, patch.innerReady ? 1.0 : 0.0);
+      gl.uniform1f(tu.uReliefStrength, patch.layerStyle ? patch.layerStyle.reliefStrength : 0.32);
       gl.uniform3fv(tu.uSunDir, sunDir);
       gl.uniform3fv(tu.uFogColor, fogColor);
-      gl.uniform1f(tu.uFogStart, mats.camDist * 1.15);
-      gl.uniform1f(tu.uFogEnd, Math.max(patch.halfSpanM * 1.45, mats.camDist * 3.1));
+      gl.uniform1f(tu.uFogStart, mats.camDist * 1.25);
+      gl.uniform1f(tu.uFogEnd, Math.max(patch.halfSpanM * 1.48, mats.camDist * 3.15));
       gl.uniform1f(tu.uNight, isNight ? 1.0 : 0.0);
 
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, terTex);
-      gl.uniform1i(tu.uMapTex, 0);
+      gl.bindTexture(gl.TEXTURE_2D, outerTex);
+      gl.uniform1i(tu.uOuterTex, 0);
+
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, innerTex);
+      gl.uniform1i(tu.uInnerTex, 1);
 
       gl.bindBuffer(gl.ARRAY_BUFFER, terVbo);
       gl.enableVertexAttribArray(tu.aPos);
@@ -1028,8 +1258,8 @@
       gl.disable(gl.CULL_FACE);
     }
 
-    // 3) Crisp native-DPR 3D overlay (routes, tracks, GPS beacon, 3D summit & place labels)
-    const drawnLabels = renderHudOverlay(mats, w, h, hudDpr, isNight);
+    // 3) Crisp native-DPR 3D overlay (routes, tracks, GPS beacon, 3D summit/place labels & Alpska Topo POIs)
+    const hudStats = renderHudOverlay(mats, w, h, hudDpr, isNight);
 
     // Update top HUD heading & altitude readout cleanly
     const hdgEl = document.getElementById('gHdgTop');
@@ -1045,9 +1275,18 @@
       lat: +cam.lat.toFixed(5),
       lon: +cam.lon.toFixed(5),
       zoom: +cam.zoom.toFixed(2),
+      layerIdx: patch.layerIdx,
+      layerId: patch.layerStyle ? patch.layerStyle.id : 'alptopo',
       demReady: patch.demReady,
+      innerReady: patch.innerReady,
+      innerTileZ: patch.innerTileZ,
+      outerTileZ: patch.outerTileZ,
+      innerTilesDrawn: patch.innerTilesDrawn,
+      outerTilesDrawn: patch.outerTilesDrawn,
+      contoursDrawn: patch.contoursDrawn,
       texTilesDrawn: patch.texTilesDrawn,
-      labelCount: drawnLabels,
+      labelCount: hudStats.labels,
+      poiCount: hudStats.pois,
       isSoftwareGl
     };
   }
@@ -1157,8 +1396,16 @@
     };
 
     let drawn = 0;
-    const maxLabels = w < 520 ? 18 : 28;
+    let poisDrawn = 0;
+    const maxLabels = w < 520 ? 18 : 26;
     const maxDepth = Math.max(patch.halfSpanM * 1.4, mats.camDist * 2.8);
+    const camScaleM = (typeof HikeMath !== 'undefined' && HikeMath.calcScaleBar)
+      ? HikeMath.calcScaleBar(cam.lat, cam.zoom, 90).meters
+      : 500;
+    const zStyle = (typeof HikeMath !== 'undefined' && HikeMath.getAlpTopoZoomStyle)
+      ? HikeMath.getAlpTopoZoomStyle(cam.zoom, camScaleM)
+      : null;
+    const darkBg = isNight || patch.layerIdx === 3;
 
     for (let i = 0; i < patch.labels.length && drawn < maxLabels; i++) {
       const it = patch.labels[i];
@@ -1168,11 +1415,19 @@
       if (sp.x < 34 || sp.x > w - 34 || sp.y < 48 || sp.y > h - 68) continue;
 
       const depthT = Math.max(0, Math.min(1, (sp.depth - mats.camDist * 0.55) / (maxDepth * 0.72)));
-      const alpha = Math.max(0.45, 1 - depthT * 0.52);
+      const alpha = Math.max(0.55, 1 - depthT * 0.42);
 
       const isPeak = it.kind === 'peak';
       const isWater = it.kind === 'water';
-      const fSize = it.fontTier === 'city' ? 16 : it.fontTier === 'town' ? 14.5 : it.fontTier === 'village' ? 13 : isWater ? 13 : 12.2;
+      let rawSize = 12.5;
+      if (it.fontTier === 'city') rawSize = (zStyle && zStyle.cityPx) ? Math.min(18.5, zStyle.cityPx * 0.88) : 16.5;
+      else if (it.fontTier === 'town') rawSize = (zStyle && zStyle.townPx) ? Math.min(16.5, zStyle.townPx * 0.88) : 15;
+      else if (it.fontTier === 'village') rawSize = (zStyle && zStyle.villagePx) ? Math.min(14.5, zStyle.villagePx * 0.9) : 13.5;
+      else if (it.fontTier === 'hamlet') rawSize = (zStyle && zStyle.hamletPx) ? Math.min(13, zStyle.hamletPx * 0.9) : 12;
+      else if (isWater) rawSize = (zStyle && zStyle.lakePx) ? Math.min(14.5, zStyle.lakePx * 0.9) : 13.5;
+      else if (isPeak) rawSize = (zStyle && zStyle.peakTier1Px) ? zStyle.peakTier1Px : 12.4;
+      const fSize = Number.isFinite(rawSize) ? Math.max(10.5, Math.min(19, rawSize)) : 12.5;
+
       const weight = (it.fontTier === 'city' || it.fontTier === 'town' || isPeak) ? '700' : '600';
       const italic = isWater ? 'italic ' : '';
       let text = it.name;
@@ -1181,16 +1436,17 @@
         text = it.name.endsWith(eleStr) ? (it.name + ' m') : (it.name + ' ' + eleStr + ' m');
       }
 
-      hudCtx.font = italic + weight + ' ' + fSize + 'px ' + fontFamily;
+      hudCtx.font = italic + weight + ' ' + fSize.toFixed(1) + 'px ' + fontFamily;
       const tw = hudCtx.measureText(text).width;
-      const pinH = isPeak ? 22 : (isWater ? 4 : 10);
+      const pinH = isPeak ? 20 : (isWater ? 4 : 9);
       const lx = sp.x;
       const ly = sp.y - pinH;
 
-      const bx0 = lx - tw * 0.5 - 6;
-      const bx1 = lx + tw * 0.5 + 6;
-      const by0 = ly - fSize - 3;
-      const by1 = ly + 5;
+      const bx0 = lx - tw * 0.5 - 8;
+      const bx1 = lx + tw * 0.5 + 8;
+      const by0 = ly - fSize - 5;
+      const by1 = sp.y + 4;
+      if (!Number.isFinite(bx0) || !Number.isFinite(by0)) continue;
       if (bx0 < 8 || bx1 > w - 8 || by0 < 38 || by1 > h - 66) continue;
       if (collides(bx0, by0, bx1, by1)) continue;
       boxes.push([bx0, by0, bx1, by1]);
@@ -1201,11 +1457,10 @@
       hudCtx.textBaseline = 'bottom';
 
       if (isPeak) {
-        // Vertical alpine summit leader stem + crisp summit triangle
         hudCtx.beginPath();
         hudCtx.moveTo(sp.x, sp.y - 2);
         hudCtx.lineTo(sp.x, ly + 3);
-        hudCtx.strokeStyle = isNight ? 'rgba(226, 232, 240, 0.72)' : 'rgba(30, 41, 59, 0.58)';
+        hudCtx.strokeStyle = darkBg ? 'rgba(241, 245, 249, 0.80)' : 'rgba(30, 41, 59, 0.58)';
         hudCtx.lineWidth = 1.25;
         hudCtx.stroke();
 
@@ -1214,33 +1469,82 @@
         hudCtx.lineTo(sp.x - 4.2, sp.y + 0.8);
         hudCtx.lineTo(sp.x + 4.2, sp.y + 0.8);
         hudCtx.closePath();
-        hudCtx.fillStyle = isNight ? '#f8fafc' : '#26211c';
+        hudCtx.fillStyle = darkBg ? '#ffffff' : '#26211c';
         hudCtx.fill();
       } else if (!isWater) {
         hudCtx.beginPath();
-        hudCtx.arc(sp.x, sp.y, it.fontTier === 'city' ? 3.4 : 2.5, 0, Math.PI * 2);
-        hudCtx.fillStyle = isNight ? '#f8fafc' : '#1f2933';
+        hudCtx.arc(sp.x, sp.y, it.fontTier === 'city' ? 3.8 : 2.8, 0, Math.PI * 2);
+        hudCtx.fillStyle = darkBg ? '#ffffff' : '#1f2933';
         hudCtx.fill();
-        hudCtx.strokeStyle = isNight ? '#0f172a' : 'rgba(255,255,255,0.85)';
-        hudCtx.lineWidth = 1.2;
+        hudCtx.strokeStyle = darkBg ? '#0f172a' : 'rgba(255,255,255,0.88)';
+        hudCtx.lineWidth = 1.25;
         hudCtx.stroke();
       }
 
       // Clean stroke-free legibility with soft luminance shadow
-      hudCtx.shadowColor = isNight ? 'rgba(0, 0, 0, 0.85)' : 'rgba(255, 255, 255, 0.92)';
-      hudCtx.shadowBlur = 4;
+      hudCtx.shadowColor = darkBg ? 'rgba(0, 0, 0, 0.92)' : 'rgba(255, 255, 255, 0.94)';
+      hudCtx.shadowBlur = darkBg ? 5 : 4;
       hudCtx.shadowOffsetX = 0;
       hudCtx.shadowOffsetY = 0;
       hudCtx.fillStyle = isWater
-        ? (isNight ? '#93c5fd' : '#165a8a')
+        ? (darkBg ? '#93c5fd' : '#165a8a')
         : isPeak
-          ? (isNight ? '#f1f5f9' : '#2c221b')
-          : (isNight ? '#ffffff' : '#141a20');
+          ? (darkBg ? '#f8fafc' : '#2c221b')
+          : (darkBg ? '#ffffff' : '#141a20');
       hudCtx.fillText(text, lx, ly);
       hudCtx.restore();
       drawn++;
     }
-    return drawn;
+
+    // Alpska Topo 3D POI symbols + labels in foreground (matching 2D Alpska Topo icon scale)
+    if (patch.layerIdx === 4 && patch.pois && patch.pois.length > 0 && typeof gAtDrawPoiIcon === 'function') {
+      const baseIcon = (zStyle && Number.isFinite(zStyle.poiMedIcon)) ? zStyle.poiMedIcon * 0.82 : (camScaleM <= 500 ? 18 : 15);
+      const poiFontPx = (zStyle && Number.isFinite(zStyle.poiMajorPx)) ? Math.min(12, zStyle.poiMajorPx) : 11.2;
+      const maxPois = w < 520 ? 10 : 16;
+      const maxPoiDepth = Math.min(maxDepth, mats.camDist * 1.55);
+
+      for (let i = 0; i < patch.pois.length && poisDrawn < maxPois; i++) {
+        const p = patch.pois[i];
+        const wy = (p.elevM + 4) * exag;
+        const sp = HikeMath.projectWorldTo3dScreen(p.wx, wy, p.wz, vp, w, h);
+        if (!sp.visible || sp.depth > maxPoiDepth) continue;
+        if (sp.x < 28 || sp.x > w - 28 || sp.y < 52 || sp.y > h - 74) continue;
+
+        const dRatio = Math.max(0, Math.min(1, sp.depth / maxPoiDepth));
+        const iconSz = Math.round(Math.max(13, Math.min(22, baseIcon * (1.04 - dRatio * 0.28))));
+        if (!Number.isFinite(iconSz) || iconSz < 10) continue;
+
+        const halfI = iconSz * 0.55 + 5;
+        let bx0 = sp.x - halfI, bx1 = sp.x + halfI, by0 = sp.y - halfI, by1 = sp.y + halfI;
+        const hasTxt = !!(p.name && p.name.length > 0);
+        if (hasTxt) {
+          hudCtx.font = '600 ' + poiFontPx.toFixed(1) + 'px ' + fontFamily;
+          const tw = hudCtx.measureText(p.name).width;
+          bx0 = Math.min(bx0, sp.x - tw * 0.5 - 5);
+          bx1 = Math.max(bx1, sp.x + tw * 0.5 + 5);
+          by1 = Math.max(by1, sp.y + halfI + poiFontPx + 4);
+        }
+        if (bx0 < 8 || bx1 > w - 8 || by0 < 40 || by1 > h - 66) continue;
+        if (collides(bx0, by0, bx1, by1)) continue;
+        boxes.push([bx0, by0, bx1, by1]);
+
+        hudCtx.save();
+        gAtDrawPoiIcon(hudCtx, p.poiKind, sp.x, sp.y, iconSz);
+        if (hasTxt) {
+          hudCtx.font = '600 ' + poiFontPx.toFixed(1) + 'px ' + fontFamily;
+          hudCtx.textAlign = 'center';
+          hudCtx.textBaseline = 'top';
+          hudCtx.shadowColor = darkBg ? 'rgba(0, 0, 0, 0.9)' : 'rgba(255, 255, 255, 0.94)';
+          hudCtx.shadowBlur = 3.5;
+          hudCtx.fillStyle = darkBg ? '#f8fafc' : '#1f2933';
+          hudCtx.fillText(p.name, sp.x, sp.y + iconSz * 0.54 + 1);
+        }
+        hudCtx.restore();
+        poisDrawn++;
+      }
+    }
+
+    return { labels: drawn, pois: poisDrawn };
   }
 
   let dirtyRender = false;

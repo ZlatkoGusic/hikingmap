@@ -2917,6 +2917,34 @@ test('3D Terrain Relief math: free-mode-only gate, two-finger tilt vs pinch clas
 
   // 5) Exaggeration tapers smoothly from regional to close trail zoom
   assert.ok(HikeMath.calcTerrain3dExag(11) > HikeMath.calcTerrain3dExag(15.5));
+
+  // 6) Dual-ring LOD planner keeps exact 1:1 foreground zoom (no resolution drop!) with bounded tile counts
+  const lod14Gpu = HikeMath.calcTerrain3dLodPlan(14.0, 43.82, 7200, false);
+  assert.equal(lod14Gpu.innerTileZ, 14, 'z=14 2D view must keep exact z=14 inner foreground tiles in 3D');
+  assert.equal(lod14Gpu.innerTexSize, 2048);
+  assert.equal(lod14Gpu.innerDpr, 2);
+  assert.ok(lod14Gpu.outerTileZ < lod14Gpu.innerTileZ, 'outer horizon ring uses regional zoom');
+  assert.ok(lod14Gpu.innerScale > 1.5 && lod14Gpu.innerScale < 5.0, 'inner ring covers crisp foreground patch');
+  assert.equal(lod14Gpu.demZ, 12, 'z=14 uses full z=12 Terrarium DEM precision');
+
+  const lod15Sw = HikeMath.calcTerrain3dLodPlan(15.2, 43.82, 4500, true);
+  assert.equal(lod15Sw.innerTileZ, 15, 'z=15 hiking view preserves full z=15 foreground detail');
+  assert.equal(lod15Sw.innerTexSize, 1024, 'software WebGL uses 1024px power-of-two inner ring');
+  assert.equal(lod15Sw.outerTexSize, 512);
+
+  // 7) Per-layer 3D style isolation: baked-hillshade layers use gentle relief boost and unique neutral base fills
+  const sAlp = HikeMath.getTerrain3dLayerStyle(4);
+  const sTopo = HikeMath.getTerrain3dLayerStyle(0);
+  const sSat = HikeMath.getTerrain3dLayerStyle(3);
+  const sVec = HikeMath.getTerrain3dLayerStyle(1);
+  assert.equal(sAlp.id, 'alptopo');
+  assert.equal(sAlp.bakedHillshade, true);
+  assert.ok(sAlp.reliefStrength <= 0.4, 'Alpska Topo keeps authentic cartographic palette without heavy double shading');
+  assert.equal(sTopo.bakedHillshade, true);
+  assert.equal(sSat.bakedHillshade, false);
+  assert.ok(sSat.reliefStrength > sAlp.reliefStrength * 2.2, 'Satelit gets strong directional 3D sunlight');
+  assert.notEqual(sAlp.baseHex, sSat.baseHex);
+  assert.notEqual(sAlp.baseHex, sVec.baseHex);
 });
 
 

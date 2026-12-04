@@ -6613,6 +6613,81 @@
     return { lat, lon, zoom, pitchDeg, bearingDeg, shouldExitTo2d };
   }
 
+  /**
+   * Computes a concentric dual-ring LOD plan for the 3D WebGL terrain engine:
+   * - Inner detail ring renders at exact 1:1 2D zoom (innerTileZ = round(camZoom), up to z=15)
+   *   with bounded tile count (<= 5x5) into a crisp 2048px GPU texture (1024px SW).
+   * - Outer horizon ring covers the full terrain patch cleanly with <= 5x5 tiles so distant
+   *   mountain ranges stretch smoothly into atmospheric fog without dropping foreground detail.
+   */
+  function calcTerrain3dLodPlan(camZoom, latDeg, halfSpanM, isSoftwareGl) {
+    const z = t3dClamp(Number.isFinite(camZoom) ? camZoom : 13, 9.2, 17.2);
+    const lat = t3dClamp(Number.isFinite(latDeg) ? latDeg : 43.85, -82, 82);
+    const half = Math.max(1200, Number.isFinite(halfSpanM) ? halfSpanM : 6000);
+    const cosLat = Math.max(0.15, Math.cos((lat * Math.PI) / 180));
+
+    // Exact 1:1 foreground zoom matching 2D map (clamped to [10..15] for crisp hiking detail & fast load)
+    const innerTileZ = Math.max(10, Math.min(15, Math.round(z)));
+    const innerTileSpanM = (156543.03392 * cosLat / Math.pow(2, innerTileZ)) * 256;
+
+    // Cover ~3.76 tiles across (strictly <= 5x5 = 25 tiles) so innerTileZ never steps down
+    const idealInnerHalfM = Math.round(innerTileSpanM * 1.88);
+    const innerHalfM = Math.max(
+      Math.min(half * 0.90, Math.round(innerTileSpanM * 1.35)),
+      Math.min(half * 0.78, idealInnerHalfM)
+    );
+    const innerScale = half / Math.max(1, innerHalfM);
+
+    // Outer horizon ring stays within 1-2 zoom steps of innerTileZ with bounded tile count
+    const desiredOuterTileSpanM = (2 * half) / 4.2;
+    let outerTileZ = Math.round(Math.log2((156543.03392 * cosLat * 256) / Math.max(1, desiredOuterTileSpanM)));
+    outerTileZ = Math.max(9, Math.min(innerTileZ, outerTileZ));
+    if (innerScale >= 1.45 && outerTileZ >= innerTileZ && innerTileZ > 9) {
+      outerTileZ = innerTileZ - 1;
+    }
+
+    // Terrarium DEM mesh zoom (z=12 for close/mid mountain detail, tapering down at wide regional zooms)
+    const demZ = Math.max(9, Math.min(12, innerTileZ - 1));
+
+    const innerTexSize = isSoftwareGl ? 1024 : 2048;
+    const outerTexSize = isSoftwareGl ? 512 : 1024;
+    const innerDpr = isSoftwareGl ? 1.5 : 2;
+    const outerDpr = 1;
+
+    return {
+      innerHalfM,
+      innerScale,
+      innerTileZ,
+      outerTileZ,
+      innerTexSize,
+      outerTexSize,
+      innerDpr,
+      outerDpr,
+      demZ
+    };
+  }
+
+  /**
+   * Returns isolated per-layer rendering parameters for 3D terrain draping so layers
+   * never mix styles or double-shade baked hillshade maps (Alpska Topo / OpenTopoMap).
+   */
+  function getTerrain3dLayerStyle(layIdx) {
+    switch (Number(layIdx)) {
+      case 4:
+        return { id: 'alptopo', baseHex: '#f3efdc', reliefStrength: 0.32, bakedHillshade: true, useVector: true };
+      case 1:
+        return { id: 'vektor', baseHex: '#eef1e9', reliefStrength: 0.82, bakedHillshade: false, useVector: true };
+      case 0:
+        return { id: 'topo', baseHex: '#e6ece3', reliefStrength: 0.35, bakedHillshade: true, useVector: false };
+      case 2:
+        return { id: 'street', baseHex: '#ebeef0', reliefStrength: 0.80, bakedHillshade: false, useVector: false };
+      case 3:
+        return { id: 'satelit', baseHex: '#2f3c31', reliefStrength: 0.95, bakedHillshade: false, useVector: false };
+      default:
+        return { id: 'alptopo', baseHex: '#f3efdc', reliefStrength: 0.32, bakedHillshade: true, useVector: true };
+    }
+  }
+
   return {
     normAngle180,
     normAngle360,
@@ -6636,6 +6711,8 @@
     calcTerrain3dCameraMatrices,
     projectWorldTo3dScreen,
     stepTerrain3dCamera,
+    calcTerrain3dLodPlan,
+    getTerrain3dLayerStyle,
     dedupeViewportFeatures,
     computeCompassCalibrationOffset,
     applyCompassHeading,

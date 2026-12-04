@@ -6,6 +6,7 @@
 
 const gAtDemElevCache = new Map();
 const gAtDemPending = new Map();
+const gAtDemInfoCache = new Map();
 let gAtDemCvs = null, gAtDemCtx = null;
 
 const G_AT_FONT = '"Architects Daughter", cursive, sans-serif';
@@ -101,6 +102,75 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
   gAtDemPending.set(key, task);
   try { return await task; }
   finally { gAtDemPending.delete(key); }
+}
+
+async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters) {
+  if (z < 7) return null;
+  const latRad = gAtTileCenterLat(z, ty);
+  const tileScaleM = (Number.isFinite(optScaleMeters) && optScaleMeters > 0)
+    ? optScaleMeters
+    : HikeMath.calcScaleBar(latRad * 180 / Math.PI, z, 90).meters;
+  const contourStyle = HikeMath.getAlpTopoContourStyle(z, tileScaleM);
+  const cacheKey = z + '/' + tx + '/' + ty + '/' + (contourStyle.enabled ? (contourStyle.intervalM + ':' + contourStyle.minorAlpha.toFixed(2)) : '0');
+  if (gAtDemInfoCache.has(cacheKey)) return gAtDemInfoCache.get(cacheKey);
+
+  let dZ = Math.min(z, 12);
+  let dX = tx >> (z - dZ);
+  let dY = ty >> (z - dZ);
+  let elev256 = await gAtFetchDemTile(dZ, dX, dY, false);
+  if (!elev256 && dZ > 10) {
+    const ax = tx >> (z - 10);
+    const ay = ty >> (z - 10);
+    const hit = await gAtFetchDemTile(10, ax, ay, true);
+    if (hit) { elev256 = hit; dZ = 10; dX = ax; dY = ay; }
+  }
+  if (!elev256) return null;
+
+  const dz = z - dZ;
+  const demScale = Math.pow(2, dz);
+  const subX = tx - (dX << dz);
+  const subY = ty - (dY << dz);
+  const tileSpanInDemPx = 256 / demScale;
+  const baseDemX = subX * tileSpanInDemPx;
+  const baseDemY = subY * tileSpanInDemPx;
+
+  const R = 128;
+  const padW = R + 2;
+  const padGrid = new Float32Array(padW * padW);
+  const step = tileSpanInDemPx / R;
+  for (let py = 0; py < padW; py++) {
+    const fy = baseDemY + (py - 0.5) * step;
+    const row = py * padW;
+    for (let px = 0; px < padW; px++) {
+      const fx = baseDemX + (px - 0.5) * step;
+      padGrid[row + px] = gAtSampleBilinear(elev256, fx, fy);
+    }
+  }
+  const smoothRelief = gAtSmoothGrid(padGrid, padW, padW, 0.40);
+  const metersPerTile = (156543.03392 * Math.cos(latRad) / Math.pow(2, z)) * 256;
+  const metersPerPx = metersPerTile / R;
+  const rgba = HikeMath.computeAlpTopoReliefRgba(smoothRelief, R, R, metersPerPx);
+
+  let contours = null;
+  const C = 65;
+  if (contourStyle.enabled) {
+    const cGrid = new Float32Array(C * C);
+    const cStep = tileSpanInDemPx / (C - 1);
+    for (let cy = 0; cy < C; cy++) {
+      const fy = baseDemY + cy * cStep;
+      const row = cy * C;
+      for (let cx = 0; cx < C; cx++) {
+        cGrid[row + cx] = gAtSampleBilinear(elev256, baseDemX + cx * cStep, fy);
+      }
+    }
+    const smoothCnt = gAtSmoothGrid(cGrid, C, C, 0.25);
+    contours = HikeMath.extractDemContours(smoothCnt, C, C, contourStyle.intervalM, contourStyle.majorIntervalM);
+  }
+
+  const info = { rgba, res: R, contours, contourStyle, cCols: C };
+  if (gAtDemInfoCache.size >= 96) gAtDemInfoCache.delete(gAtDemInfoCache.keys().next().value);
+  gAtDemInfoCache.set(cacheKey, info);
+  return info;
 }
 
 function gAtSampleBilinear(elev256, fx, fy) {
@@ -338,11 +408,11 @@ function gAtWrapLines(txt, maxChars) {
 
 // Draws ONLY base cartographic geometry onto the 256x256 tile canvas (all text & point symbols
 // render in the unified viewport label overlay for zero rubber-banding and zero tile-edge clipping).
-function gAtDrawBaseTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+function gAtDrawBaseTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ, optDpr) {
+  const dpr = (Number.isFinite(optDpr) && optDpr > 0) ? Math.min(2, optDpr) : Math.min(2, window.devicePixelRatio || 1);
   const S = 256;
-  cvs.width = S * dpr;
-  cvs.height = S * dpr;
+  cvs.width = Math.round(S * dpr);
+  cvs.height = Math.round(S * dpr);
   const ctx = cvs.getContext('2d');
   if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1432,67 +1502,8 @@ const AlpTopoLayer = L.GridLayer.extend({
           return dec;
         })();
 
-        // 2) Fetch Terrarium DEM tile (z <= 12 matches offline country DEM cache & Horizon)
-        const demPromise = (async () => {
-          if (z < 7) return null;
-          let dZ = Math.min(z, 12);
-          let dX = coords.x >> (z - dZ);
-          let dY = coords.y >> (z - dZ);
-          let elev256 = await gAtFetchDemTile(dZ, dX, dY, false);
-          if (!elev256 && dZ > 10) {
-            const ax = coords.x >> (z - 10);
-            const ay = coords.y >> (z - 10);
-            const hit = await gAtFetchDemTile(10, ax, ay, true);
-            if (hit) { elev256 = hit; dZ = 10; dX = ax; dY = ay; }
-          }
-          if (!elev256) return null;
-
-          const dz = z - dZ;
-          const demScale = Math.pow(2, dz);
-          const subX = coords.x - (dX << dz);
-          const subY = coords.y - (dY << dz);
-          const tileSpanInDemPx = 256 / demScale;
-          const baseDemX = subX * tileSpanInDemPx;
-          const baseDemY = subY * tileSpanInDemPx;
-
-          const R = 128;
-          const padW = R + 2;
-          const padGrid = new Float32Array(padW * padW);
-          const step = tileSpanInDemPx / R;
-          for (let py = 0; py < padW; py++) {
-            const fy = baseDemY + (py - 0.5) * step;
-            const row = py * padW;
-            for (let px = 0; px < padW; px++) {
-              const fx = baseDemX + (px - 0.5) * step;
-              padGrid[row + px] = gAtSampleBilinear(elev256, fx, fy);
-            }
-          }
-          const smoothRelief = gAtSmoothGrid(padGrid, padW, padW, 0.40);
-          const latRad = gAtTileCenterLat(z, coords.y);
-          const metersPerTile = (156543.03392 * Math.cos(latRad) / Math.pow(2, z)) * 256;
-          const metersPerPx = metersPerTile / R;
-          const rgba = HikeMath.computeAlpTopoReliefRgba(smoothRelief, R, R, metersPerPx);
-
-          let contours = null;
-          const C = 65;
-          const tileScaleM = HikeMath.calcScaleBar(latRad * 180 / Math.PI, z, 90).meters;
-          const contourStyle = HikeMath.getAlpTopoContourStyle(z, tileScaleM);
-          if (contourStyle.enabled) {
-            const cGrid = new Float32Array(C * C);
-            const cStep = tileSpanInDemPx / (C - 1);
-            for (let cy = 0; cy < C; cy++) {
-              const fy = baseDemY + cy * cStep;
-              const row = cy * C;
-              for (let cx = 0; cx < C; cx++) {
-                cGrid[row + cx] = gAtSampleBilinear(elev256, baseDemX + cx * cStep, fy);
-              }
-            }
-            const smoothCnt = gAtSmoothGrid(cGrid, C, C, 0.25);
-            contours = HikeMath.extractDemContours(smoothCnt, C, C, contourStyle.intervalM, contourStyle.majorIntervalM);
-          }
-
-          return { rgba, res: R, contours, contourStyle, cCols: C };
-        })();
+        // 2) Fetch & compute shared Terrarium DEM relief + contours (cached for instant 2D/3D handoff)
+        const demPromise = gAtBuildTileDemInfo(z, coords.x, coords.y);
 
         const [decoded, demInfo] = await Promise.all([vecPromise, demPromise]);
         const dz = z - srcZ;
