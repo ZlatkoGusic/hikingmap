@@ -2715,13 +2715,18 @@ test('Alpska Topo zoom typography: monotonic scaling across fractional zooms, Ci
     }
     prev = st;
 
-    // 3) Peaks strictly hidden when scale bar >= 10 km
+    // 3) Peaks strictly hidden when scale bar >= 10 km; POI icons clearly larger at <= 500 m scale
     if (sc.meters >= 10000) {
       assert.equal(st.showPeaks, false, `Expected no peaks at ${sc.label} (z=${z})`);
       assert.equal(st.peakTier, 0);
     } else {
       assert.equal(st.showPeaks, true, `Expected peaks visible at ${sc.label} (z=${z})`);
       assert.ok(st.peakTier >= 1);
+    }
+    if (sc.meters <= 500) {
+      assert.ok(st.poiMajorIcon >= 24, `Expected larger major POI icons (>=24px) at ${sc.label}, got ${st.poiMajorIcon}`);
+      assert.ok(st.poiMedIcon >= 20, `Expected larger medium POI icons (>=20px) at ${sc.label}, got ${st.poiMedIcon}`);
+      assert.ok(st.poiMinorIcon >= 16.5, `Expected larger minor POI icons (>=16.5px) at ${sc.label}, got ${st.poiMinorIcon}`);
     }
   }
 

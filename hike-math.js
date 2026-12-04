@@ -6025,9 +6025,9 @@
     const hamletDotR = r1(_lerpStops(z, [[11, 2.5], [13, 3.2], [15, 3.8], [18, 4.2]]));
     const peakArm1 = r1(_lerpStops(z, [[10, 3.4], [13, 4.2], [15, 5.0], [18, 5.5]]));
     const peakArm2 = r1(_lerpStops(z, [[11, 2.8], [13, 3.4], [15, 4.0], [18, 4.5]]));
-    const poiMajorIcon = r1(_lerpStops(z, [[11, 15.0], [13, 18.0], [14, 20.0], [16, 23.0], [18, 25.0]]));
-    const poiMedIcon = r1(_lerpStops(z, [[12, 13.0], [14, 16.0], [16, 18.5], [18, 20.0]]));
-    const poiMinorIcon = r1(_lerpStops(z, [[13, 11.5], [14, 13.5], [16, 15.5], [18, 17.0]]));
+    const poiMajorIcon = r1(_lerpStops(z, [[11, 15.0], [12.5, 18.5], [13.5, 24.0], [14.5, 27.0], [16, 30.0], [18, 33.0]]));
+    const poiMedIcon = r1(_lerpStops(z, [[12, 13.5], [13.0, 16.5], [13.5, 20.0], [14.5, 22.5], [16, 25.0], [18, 27.0]]));
+    const poiMinorIcon = r1(_lerpStops(z, [[13, 12.5], [13.5, 16.5], [14.5, 18.5], [16, 21.0], [18, 23.0]]));
 
     // Scale-aware peak tiering: NO peaks at >= 10 km scale!
     let peakTier = 0;
