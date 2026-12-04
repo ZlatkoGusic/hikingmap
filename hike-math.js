@@ -6437,11 +6437,14 @@
     const absDy = Math.abs(avgDy);
     const absDx = Math.abs(avgDx);
     const distDelta = Math.abs(distRatio - 1);
+    const distPxDelta = Math.abs(d1 - d0);
 
-    if (sameVertDir && absDy >= 12 && absDy >= absDx * 1.15 && distDelta <= 0.14 && Math.abs(dAngDeg) <= 15) {
+    // Parallel vertical two-finger drag -> tilt into 3D (forgiving of slight natural finger drift on mobile)
+    if (sameVertDir && absDy >= 10 && absDy >= absDx * 0.95 && distDelta <= 0.22 && distPxDelta <= 28 && Math.abs(dAngDeg) <= 22) {
       return { kind: 'tilt', avgDy, avgDx, distRatio, dAngDeg };
     }
-    if (distDelta >= 0.08 || Math.abs(dAngDeg) >= 12 || (absDx >= 18 && absDx > absDy * 1.4)) {
+    // Deliberate pinch zoom or horizontal two-finger twist -> let Leaflet pinch/zoom handle it
+    if ((distDelta >= 0.16 && distPxDelta >= 16) || (Math.abs(dAngDeg) >= 20 && absDy < 14) || (absDx >= 22 && absDx > absDy * 1.5)) {
       return { kind: 'pinch', avgDy, avgDx, distRatio, dAngDeg };
     }
     return { kind: 'undecided', avgDy, avgDx, distRatio, dAngDeg };

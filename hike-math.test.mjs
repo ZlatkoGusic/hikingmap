@@ -2852,13 +2852,21 @@ test('3D Terrain Relief math: free-mode-only gate, two-finger tilt vs pinch clas
   assert.equal(HikeMath.isTerrain3dFreeMode({ ...clean, offOpen: true }), false);
   assert.equal(HikeMath.isTerrain3dFreeMode({ ...clean, calOn: true }), false);
 
-  // 2) Two-finger gesture classifier: parallel vertical drag => tilt, spread/pinch => pinch
+  // 2) Two-finger gesture classifier: parallel vertical drag (including natural slight finger drift) => tilt, deliberate spread/pinch => pinch
   const tiltUp = HikeMath.classifyTwoFingerGesture(
     { x: 140, y: 400 }, { x: 240, y: 405 },
     { x: 142, y: 365 }, { x: 241, y: 368 }
   );
   assert.equal(tiltUp.kind, 'tilt');
   assert.ok(tiltUp.avgDy < -30);
+
+  // Natural mobile upward swipe with ~12% finger spread and slight tilt still classifies as tilt
+  const naturalTiltUp = HikeMath.classifyTwoFingerGesture(
+    { x: 140, y: 420 }, { x: 240, y: 425 },
+    { x: 134, y: 385 }, { x: 246, y: 392 }
+  );
+  assert.equal(naturalTiltUp.kind, 'tilt');
+  assert.ok(naturalTiltUp.avgDy < -30);
 
   const pinchZoom = HikeMath.classifyTwoFingerGesture(
     { x: 160, y: 400 }, { x: 220, y: 400 },

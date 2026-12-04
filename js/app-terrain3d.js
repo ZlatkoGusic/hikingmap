@@ -19,7 +19,10 @@
   let outerTex = null, innerTex = null, terAnisoExt = null, terMaxAniso = 1;
   let outerCanvas = null, outerCtx = null, innerCanvas = null, innerCtx = null;
   let rafId = 0, pendingRender = false, afterDrawLock = false;
-  let guardTimer = 0, rebuildTimer = 0;
+  let guardTimer = 0, rebuildTimer = 0, revealTimer = 0;
+  let savedLeafletDrag = false, savedLeafletTouchZoom = false;
+  let suppressCtxUntil = 0, swapCount = 0;
+  let inFlightJob = null;
 
   // Camera state (synced to Leaflet center/zoom on entry and exit)
   const cam = {
@@ -101,11 +104,15 @@
   }
 
   /* ---------- Geo <-> Local ENU meters relative to patch origin ---------- */
-  function geoToLocal(lat, lon) {
-    const cosLat = Math.max(0.15, Math.cos(patch.lat * DEG));
-    const wx = (lon - patch.lon) * 111320 * cosLat;
-    const wz = -(lat - patch.lat) * 111320; // North is -Z, South is +Z
+  function geoToLocalFor(lat, lon, originLat, originLon) {
+    const cosLat = Math.max(0.15, Math.cos(originLat * DEG));
+    const wx = (lon - originLon) * 111320 * cosLat;
+    const wz = -(lat - originLat) * 111320; // North is -Z, South is +Z
     return { wx, wz };
+  }
+
+  function geoToLocal(lat, lon) {
+    return geoToLocalFor(lat, lon, patch.lat, patch.lon);
   }
 
   function localToGeo(wx, wz) {
@@ -115,10 +122,10 @@
     return { lat, lon };
   }
 
-  function samplePatchElevM(wx, wz) {
-    if (!patch.elevGrid) return patch.centerElevM || 0;
-    const N = patch.gridN;
-    const half = patch.halfSpanM;
+  function sampleElevFrom(grid, gridN, halfSpanM, wx, wz, fallbackElev = 0) {
+    if (!grid) return fallbackElev;
+    const N = gridN;
+    const half = halfSpanM;
     const u = (wx / (2 * half)) + 0.5;
     const v = (wz / (2 * half)) + 0.5;
     const fx = Math.max(0, Math.min(N - 1, u * (N - 1)));
@@ -127,11 +134,14 @@
     const x1 = x0 < N - 1 ? x0 + 1 : N - 1;
     const y1 = y0 < N - 1 ? y0 + 1 : N - 1;
     const tx = fx - x0, ty = fy - y0;
-    const g = patch.elevGrid;
     const r0 = y0 * N, r1 = y1 * N;
-    const top = g[r0 + x0] + (g[r0 + x1] - g[r0 + x0]) * tx;
-    const bot = g[r1 + x0] + (g[r1 + x1] - g[r1 + x0]) * tx;
+    const top = grid[r0 + x0] + (grid[r0 + x1] - grid[r0 + x0]) * tx;
+    const bot = grid[r1 + x0] + (grid[r1 + x1] - grid[r1 + x0]) * tx;
     return top + (bot - top) * ty;
+  }
+
+  function samplePatchElevM(wx, wz) {
+    return sampleElevFrom(patch.elevGrid, patch.gridN, patch.halfSpanM, wx, wz, patch.centerElevM || 0);
   }
 
   /* ---------- WebGL Shaders & Setup ---------- */
@@ -434,23 +444,6 @@
     }
   }
 
-  function clearTexturesForLayer(baseHex, outerSize, innerSize) {
-    const fill = baseHex || '#f3efdc';
-    if (outerCanvas && outerCtx) {
-      if (outerCanvas.width !== outerSize) { outerCanvas.width = outerSize; outerCanvas.height = outerSize; }
-      outerCtx.fillStyle = fill;
-      outerCtx.fillRect(0, 0, outerCanvas.width, outerCanvas.height);
-      uploadRingTexture(outerTex, outerCanvas);
-    }
-    if (innerCanvas && innerCtx) {
-      if (innerCanvas.width !== innerSize) { innerCanvas.width = innerSize; innerCanvas.height = innerSize; }
-      innerCtx.fillStyle = fill;
-      innerCtx.fillRect(0, 0, innerCanvas.width, innerCanvas.height);
-      uploadRingTexture(innerTex, innerCanvas);
-    }
-    patch.innerReady = false;
-  }
-
   function uploadTerrainMesh() {
     if (!gl || !terVbo || !terIbo || !patch.elevGrid) return;
     const N = patch.gridN;
@@ -582,75 +575,15 @@
     });
   }
 
-  async function buildPatch(force = false) {
-    if (!active || !gl) return;
-    const h = wrapEl ? wrapEl.clientHeight || window.innerHeight : window.innerHeight;
-    const cosLat = Math.max(0.15, Math.cos(cam.lat * DEG));
-    const mpp = (156543.03392 * cosLat) / Math.pow(2, cam.zoom);
-    const camDist = (h * 0.5 * mpp) / Math.tan((FOV_DEG * 0.5) * DEG);
-    const halfSpanM = Math.max(3600, Math.min(34000, Math.round(camDist * 2.25)));
-    const curLayIdx = typeof gLayIdx !== 'undefined' ? gLayIdx : 4;
-    const layerStyle = (typeof HikeMath !== 'undefined' && HikeMath.getTerrain3dLayerStyle)
-      ? HikeMath.getTerrain3dLayerStyle(curLayIdx)
-      : { id: 'alptopo', baseHex: '#f3efdc', reliefStrength: 0.32, bakedHillshade: true, useVector: true };
-
-    if (!force && patch.elevGrid && patch.layerIdx === curLayIdx) {
-      const loc = geoToLocal(cam.lat, cam.lon);
-      const drift = Math.hypot(loc.wx, loc.wz);
-      const zoomDiff = Math.abs(cam.zoom - patch.zoom);
-      if (drift < Math.min(patch.innerHalfM * 0.32, patch.halfSpanM * 0.22) && zoomDiff < 0.65) return;
-    }
-
-    const lod = (typeof HikeMath !== 'undefined' && HikeMath.calcTerrain3dLodPlan)
-      ? HikeMath.calcTerrain3dLodPlan(cam.zoom, cam.lat, halfSpanM, isSoftwareGl)
-      : { innerHalfM: Math.round(halfSpanM * 0.4), innerScale: 2.5, innerTileZ: Math.max(10, Math.min(15, Math.round(cam.zoom))), outerTileZ: Math.max(9, Math.min(13, Math.round(cam.zoom) - 2)), innerTexSize: isSoftwareGl ? 1024 : 2048, outerTexSize: isSoftwareGl ? 512 : 1024, innerDpr: isSoftwareGl ? 1.5 : 2, outerDpr: 1, demZ: 12 };
-
-    const layerChanged = patch.layerIdx !== curLayIdx;
-    const seq = ++patch.buildSeq;
-    const N = isSoftwareGl ? 97 : 129;
-    patch.lat = cam.lat;
-    patch.lon = cam.lon;
-    patch.zoom = cam.zoom;
-    patch.layerIdx = curLayIdx;
-    patch.layerStyle = layerStyle;
-    patch.halfSpanM = halfSpanM;
-    patch.innerHalfM = lod.innerHalfM;
-    patch.innerScale = lod.innerScale;
-    patch.innerTileZ = lod.innerTileZ;
-    patch.outerTileZ = lod.outerTileZ;
-    patch.gridN = N;
-    patch.exag = (typeof HikeMath !== 'undefined' && HikeMath.calcTerrain3dExag) ? HikeMath.calcTerrain3dExag(cam.zoom) : 1.35;
-    patch.demReady = false;
-    patch.texTilesDrawn = 0;
-    patch.innerTilesDrawn = 0;
-    patch.outerTilesDrawn = 0;
-    patch.contoursDrawn = 0;
-
-    // Never mix styles across layers: immediately wipe stale textures to the active layer's neutral fill
-    if (layerChanged || !patch.hasTexture) {
-      clearTexturesForLayer(layerStyle.baseHex, lod.outerTexSize, lod.innerTexSize);
-      patch.hasTexture = false;
-    }
-
-    // Immediate flat placeholder only if we have zero mesh yet
-    if (!patch.elevGrid || patch.elevGrid.length !== N * N) {
-      patch.elevGrid = new Float32Array(N * N);
-      patch.elevGrid.fill(patch.centerElevM || 500);
-      patch.minElevM = patch.centerElevM || 500;
-      patch.maxElevM = patch.minElevM + 100;
-      uploadTerrainMesh();
-      requestRender();
-    }
-
-    // 1) Fetch Terrarium DEM tiles covering patch bounding box at full LOD precision
+  async function buildDemStage(seq, originLat, originLon, halfSpanM, N, demZ) {
+    const cosLat = Math.max(0.15, Math.cos(originLat * DEG));
     const dLat = halfSpanM / 111320;
     const dLon = halfSpanM / (111320 * cosLat);
-    const latN = Math.min(MAX_LAT, patch.lat + dLat);
-    const latS = Math.max(-MAX_LAT, patch.lat - dLat);
-    const lonW = patch.lon - dLon;
-    const lonE = patch.lon + dLon;
+    const latN = Math.min(MAX_LAT, originLat + dLat);
+    const latS = Math.max(-MAX_LAT, originLat - dLat);
+    const lonW = originLon - dLon;
+    const lonE = originLon + dLon;
 
-    const demZ = lod.demZ;
     const maxDemCoord = (1 << demZ) - 1;
     const tNW = mercatorTileCoords(latN, lonW, demZ);
     const tSE = mercatorTileCoords(latS, lonE, demZ);
@@ -673,16 +606,15 @@
       }
     }
     await Promise.all(demJobs);
-    if (!active || seq !== patch.buildSeq) return;
+    if (!active || seq !== patch.buildSeq) return null;
 
-    // Sample DEM into gridN x gridN heightfield
     const grid = new Float32Array(N * N);
     let minE = Infinity, maxE = -Infinity;
     const hasDem = demMap.size > 0;
     const nDem = Math.pow(2, demZ);
     for (let j = 0; j < N; j++) {
       const wz = ((j / (N - 1)) - 0.5) * 2 * halfSpanM;
-      const gLat = Math.max(-MAX_LAT, Math.min(MAX_LAT, patch.lat - wz / 111320));
+      const gLat = Math.max(-MAX_LAT, Math.min(MAX_LAT, originLat - wz / 111320));
       const rad = gLat * DEG;
       const tyF = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) * 0.5 * nDem;
       const ty = Math.max(0, Math.min(maxDemCoord, Math.floor(tyF)));
@@ -690,7 +622,7 @@
 
       for (let i = 0; i < N; i++) {
         const wx = ((i / (N - 1)) - 0.5) * 2 * halfSpanM;
-        const gLon = patch.lon + wx / (111320 * cosLat);
+        const gLon = originLon + wx / (111320 * cosLat);
         const txF = ((gLon + 180) / 360) * nDem;
         const tx = Math.max(0, Math.min(maxDemCoord, Math.floor(txF)));
         const px = (txF - tx) * 255;
@@ -708,34 +640,24 @@
       }
     }
 
-    if (hasDem && typeof gAtSmoothGrid === 'function') {
-      const smoothed = gAtSmoothGrid(grid, N, N, 0.22);
-      patch.elevGrid = smoothed;
-    } else {
-      patch.elevGrid = grid;
-    }
-    patch.minElevM = Number.isFinite(minE) ? minE : 0;
-    patch.maxElevM = Number.isFinite(maxE) ? maxE : 500;
-    patch.centerElevM = samplePatchElevM(0, 0);
-    patch.demReady = hasDem;
-
-    uploadTerrainMesh();
-    collectPatch3dLabels(latN, latS, lonW, lonE, Math.min(14, lod.innerTileZ), curLayIdx);
-    requestRender();
-
-    // 2) Composite dual-ring draped map textures (1:1 foreground inner ring FIRST, then wide outer horizon ring)
-    await compositeDualRingTextures(seq, latN, latS, lonW, lonE, curLayIdx, layerStyle, lod);
+    const finalGrid = (hasDem && typeof gAtSmoothGrid === 'function')
+      ? gAtSmoothGrid(grid, N, N, 0.22)
+      : grid;
+    const minElevM = Number.isFinite(minE) ? minE : 0;
+    const maxElevM = Number.isFinite(maxE) ? maxE : 500;
+    const centerElevM = sampleElevFrom(finalGrid, N, halfSpanM, 0, 0, 500);
+    return { elevGrid: finalGrid, minElevM, maxElevM, centerElevM, demReady: hasDem, latN, latS, lonW, lonE };
   }
 
-  async function renderRingTiles(seq, ringHalfM, reqTileZ, ringSize, ringDpr, layIdx, layerStyle, scaleM) {
+  async function renderRingTiles(seq, originLat, originLon, ringHalfM, reqTileZ, ringSize, ringDpr, layIdx, layerStyle, scaleM) {
     if (!active || seq !== patch.buildSeq) return null;
-    const cosLat = Math.max(0.15, Math.cos(patch.lat * DEG));
+    const cosLat = Math.max(0.15, Math.cos(originLat * DEG));
     const dLat = ringHalfM / 111320;
     const dLon = ringHalfM / (111320 * cosLat);
-    const latN = Math.min(MAX_LAT, patch.lat + dLat);
-    const latS = Math.max(-MAX_LAT, patch.lat - dLat);
-    const lonW = patch.lon - dLon;
-    const lonE = patch.lon + dLon;
+    const latN = Math.min(MAX_LAT, originLat + dLat);
+    const latS = Math.max(-MAX_LAT, originLat - dLat);
+    const lonW = originLon - dLon;
+    const lonE = originLon + dLon;
 
     let tileZ = Math.max(9, Math.min(15, reqTileZ));
     const calcBounds = (z) => {
@@ -768,8 +690,8 @@
 
     const drawTileToStage = (srcEl, tx, ty) => {
       const tb = tileBoundsLatLon(tx, ty, tileZ);
-      const nw = geoToLocal(tb.latN, tb.lonW);
-      const se = geoToLocal(tb.latS, tb.lonE);
+      const nw = geoToLocalFor(tb.latN, tb.lonW, originLat, originLon);
+      const se = geoToLocalFor(tb.latS, tb.lonE, originLat, originLon);
       const u0 = (nw.wx / (2 * ringHalfM)) + 0.5;
       const v0 = (nw.wz / (2 * ringHalfM)) + 0.5;
       const u1 = (se.wx / (2 * ringHalfM)) + 0.5;
@@ -793,7 +715,6 @@
           if (!active || seq !== patch.buildSeq) return;
           if (useVectorAlps && typeof gVecFetchDecodedTile === 'function') {
             const dz = tileZ - vecTileZ;
-            const scale = 1 << dz;
             let srcZ = vecTileZ, sx = tx >> dz, sy = ty >> dz;
             let layers = await gVecFetchDecodedTile(srcZ, sx, sy, false, 6500);
             // Offline ancestor fallback matching 2D AlpTopoLayer
@@ -866,81 +787,174 @@
     return { canvas: stageCvs, tileZ, tilesDrawn, contoursCount };
   }
 
-  async function compositeDualRingTextures(seq, latN, latS, lonW, lonE, layIdx, layerStyle, lod) {
-    if (!active || seq !== patch.buildSeq || !innerCtx || !outerCtx) return;
+  function reveal3dViewport() {
+    clearTimeout(revealTimer);
+    revealTimer = 0;
+    if (active && wrapEl && !wrapEl.classList.contains('t3d-ready')) {
+      wrapEl.classList.add('t3d-ready');
+    }
+  }
+
+  async function buildPatch(force = false) {
+    if (!active || !gl) return;
+    const h = wrapEl ? wrapEl.clientHeight || window.innerHeight : window.innerHeight;
+    const jobLat = cam.lat;
+    const jobLon = cam.lon;
+    const jobZoom = cam.zoom;
+    const cosLat = Math.max(0.15, Math.cos(jobLat * DEG));
+    const mpp = (156543.03392 * cosLat) / Math.pow(2, jobZoom);
+    const camDist = (h * 0.5 * mpp) / Math.tan((FOV_DEG * 0.5) * DEG);
+    const halfSpanM = Math.max(3600, Math.min(34000, Math.round(camDist * 2.25)));
+    const curLayIdx = typeof gLayIdx !== 'undefined' ? gLayIdx : 4;
+    const layerStyle = (typeof HikeMath !== 'undefined' && HikeMath.getTerrain3dLayerStyle)
+      ? HikeMath.getTerrain3dLayerStyle(curLayIdx)
+      : { id: 'alptopo', baseHex: '#f3efdc', reliefStrength: 0.32, bakedHillshade: true, useVector: true };
+
+    if (!force && patch.hasTexture && patch.elevGrid && patch.layerIdx === curLayIdx) {
+      const loc = geoToLocal(jobLat, jobLon);
+      const drift = Math.hypot(loc.wx, loc.wz);
+      const zoomDiff = Math.abs(jobZoom - patch.zoom);
+      if (drift < Math.min(patch.innerHalfM * 0.32, patch.halfSpanM * 0.22) && zoomDiff < 0.65) return;
+    }
+
+    const lod = (typeof HikeMath !== 'undefined' && HikeMath.calcTerrain3dLodPlan)
+      ? HikeMath.calcTerrain3dLodPlan(jobZoom, jobLat, halfSpanM, isSoftwareGl)
+      : { innerHalfM: Math.round(halfSpanM * 0.4), innerScale: 2.5, innerTileZ: Math.max(10, Math.min(15, Math.round(jobZoom))), outerTileZ: Math.max(9, Math.min(13, Math.round(jobZoom) - 2)), innerTexSize: isSoftwareGl ? 1024 : 2048, outerTexSize: isSoftwareGl ? 512 : 1024, innerDpr: isSoftwareGl ? 1.5 : 2, outerDpr: 1, demZ: 12 };
+
+    // Do not cancel an identical in-flight build (e.g., mouseup right after entering 3D)
+    if (!force && inFlightJob && inFlightJob.layerIdx === curLayIdx) {
+      const fLoc = geoToLocalFor(jobLat, jobLon, inFlightJob.lat, inFlightJob.lon);
+      const fDrift = Math.hypot(fLoc.wx, fLoc.wz);
+      const fZoomDiff = Math.abs(jobZoom - inFlightJob.zoom);
+      if (fDrift < Math.min(lod.innerHalfM * 0.28, halfSpanM * 0.2) && fZoomDiff < 0.45) return;
+    }
+
+    const isColdOrSwitch = (!patch.hasTexture || !patch.elevGrid || patch.layerIdx !== curLayIdx);
+    const seq = ++patch.buildSeq;
+    inFlightJob = { seq, lat: jobLat, lon: jobLon, zoom: jobZoom, layerIdx: curLayIdx };
+    const N = isSoftwareGl ? 97 : 129;
+    const jobExag = (typeof HikeMath !== 'undefined' && HikeMath.calcTerrain3dExag) ? HikeMath.calcTerrain3dExag(jobZoom) : 1.35;
 
     // Exact 2D scale-bar meters so Alpska Topo contours & detail match 2D 1:1
     const camScaleM = (typeof HikeMath !== 'undefined' && HikeMath.calcScaleBar)
-      ? HikeMath.calcScaleBar(patch.lat, cam.zoom, 90).meters
+      ? HikeMath.calcScaleBar(jobLat, jobZoom, 90).meters
       : 500;
-
-    // Step A: Build crisp 1:1 foreground inner ring FIRST (instant cache hit from 2D Alpska Topo!)
-    const innerRes = await renderRingTiles(
-      seq,
-      lod.innerHalfM,
-      lod.innerTileZ,
-      lod.innerTexSize,
-      lod.innerDpr,
-      layIdx,
-      layerStyle,
-      camScaleM
-    );
-    if (!active || seq !== patch.buildSeq || !innerRes) return;
-
-    if (innerCanvas.width !== lod.innerTexSize) {
-      innerCanvas.width = lod.innerTexSize;
-      innerCanvas.height = lod.innerTexSize;
-    }
-    innerCtx.drawImage(innerRes.canvas, 0, 0);
-    uploadRingTexture(innerTex, innerCanvas);
-    patch.innerTileZ = innerRes.tileZ;
-    patch.innerTilesDrawn = innerRes.tilesDrawn;
-    patch.contoursDrawn = innerRes.contoursCount;
-    patch.texTilesDrawn = innerRes.tilesDrawn;
-    patch.innerReady = innerRes.tilesDrawn > 0;
-    patch.hasTexture = true;
-
-    // Also stamp the crisp inner ring cleanly into outerCanvas so foreground never flashes while outer loads
-    if (outerCanvas.width !== lod.outerTexSize) {
-      outerCanvas.width = lod.outerTexSize;
-      outerCanvas.height = lod.outerTexSize;
-    }
-    outerCtx.fillStyle = layerStyle.baseHex;
-    outerCtx.fillRect(0, 0, outerCanvas.width, outerCanvas.height);
-    const frac = 1 / Math.max(1, patch.innerScale);
-    const ox = (0.5 - frac * 0.5) * outerCanvas.width;
-    const ow = frac * outerCanvas.width;
-    outerCtx.drawImage(innerCanvas, ox, ox, ow, ow);
-    uploadRingTexture(outerTex, outerCanvas);
-
-    // Refresh 3D labels + POIs immediately from loaded inner foreground vector tiles
-    collectPatch3dLabels(latN, latS, lonW, lonE, Math.min(14, innerRes.tileZ), layIdx);
-    requestRender();
-
-    // Step B: Build wide outer horizon ring cleanly on isolated staging canvas
     const outerScaleM = (typeof HikeMath !== 'undefined' && HikeMath.calcScaleBar)
-      ? HikeMath.calcScaleBar(patch.lat, lod.outerTileZ, 90).meters
+      ? HikeMath.calcScaleBar(jobLat, lod.outerTileZ, 90).meters
       : 2000;
-    const outerRes = await renderRingTiles(
-      seq,
-      patch.halfSpanM,
-      lod.outerTileZ,
-      lod.outerTexSize,
-      lod.outerDpr,
-      layIdx,
-      layerStyle,
-      outerScaleM
-    );
-    if (!active || seq !== patch.buildSeq || !outerRes) return;
 
-    outerCtx.drawImage(outerRes.canvas, 0, 0);
-    uploadRingTexture(outerTex, outerCanvas);
-    patch.outerTileZ = outerRes.tileZ;
-    patch.outerTilesDrawn = outerRes.tilesDrawn;
-    patch.contoursDrawn += outerRes.contoursCount;
-    patch.texTilesDrawn = patch.innerTilesDrawn + outerRes.tilesDrawn;
-    collectPatch3dLabels(latN, latS, lonW, lonE, Math.min(14, innerRes.tileZ), layIdx);
-    requestRender();
+    // Double-buffered staging: build DEM + inner ring + outer ring COMPLETELY OFF-SCREEN
+    // without ever mutating the live patch origin, mesh, or GPU textures!
+    const demPromise = buildDemStage(seq, jobLat, jobLon, halfSpanM, N, lod.demZ);
+    const innerPromise = renderRingTiles(
+      seq, jobLat, jobLon, lod.innerHalfM, lod.innerTileZ,
+      lod.innerTexSize, lod.innerDpr, curLayIdx, layerStyle, camScaleM
+    );
+    const outerPromise = renderRingTiles(
+      seq, jobLat, jobLon, halfSpanM, lod.outerTileZ,
+      lod.outerTexSize, lod.outerDpr, curLayIdx, layerStyle, outerScaleM
+    );
+
+    const commitPatchState = (demRes, innerRes, outerRes) => {
+      patch.lat = jobLat;
+      patch.lon = jobLon;
+      patch.zoom = jobZoom;
+      patch.layerIdx = curLayIdx;
+      patch.layerStyle = layerStyle;
+      patch.halfSpanM = halfSpanM;
+      patch.innerHalfM = lod.innerHalfM;
+      patch.innerScale = lod.innerScale;
+      patch.gridN = N;
+      patch.exag = jobExag;
+      patch.elevGrid = demRes.elevGrid;
+      patch.minElevM = demRes.minElevM;
+      patch.maxElevM = demRes.maxElevM;
+      patch.centerElevM = demRes.centerElevM;
+      patch.demReady = demRes.demReady;
+
+      uploadTerrainMesh();
+
+      if (innerCanvas && innerCtx && innerRes) {
+        if (innerCanvas.width !== lod.innerTexSize) {
+          innerCanvas.width = lod.innerTexSize;
+          innerCanvas.height = lod.innerTexSize;
+        }
+        innerCtx.drawImage(innerRes.canvas, 0, 0);
+        uploadRingTexture(innerTex, innerCanvas);
+        patch.innerTileZ = innerRes.tileZ;
+        patch.innerTilesDrawn = innerRes.tilesDrawn;
+        patch.innerReady = innerRes.tilesDrawn > 0;
+      }
+
+      if (outerCanvas && outerCtx) {
+        if (outerCanvas.width !== lod.outerTexSize) {
+          outerCanvas.width = lod.outerTexSize;
+          outerCanvas.height = lod.outerTexSize;
+        }
+        if (outerRes) {
+          outerCtx.drawImage(outerRes.canvas, 0, 0);
+          patch.outerTileZ = outerRes.tileZ;
+          patch.outerTilesDrawn = outerRes.tilesDrawn;
+        } else {
+          // Stamp crisp inner foreground into outer while outer horizon ring finishes
+          outerCtx.fillStyle = layerStyle.baseHex;
+          outerCtx.fillRect(0, 0, outerCanvas.width, outerCanvas.height);
+          const frac = 1 / Math.max(1, patch.innerScale);
+          const ox = (0.5 - frac * 0.5) * outerCanvas.width;
+          const ow = frac * outerCanvas.width;
+          if (innerCanvas) outerCtx.drawImage(innerCanvas, ox, ox, ow, ow);
+          patch.outerTileZ = lod.outerTileZ;
+          patch.outerTilesDrawn = 0;
+        }
+        uploadRingTexture(outerTex, outerCanvas);
+      }
+
+      patch.hasTexture = true;
+      patch.contoursDrawn = (innerRes ? innerRes.contoursCount : 0) + (outerRes ? outerRes.contoursCount : 0);
+      patch.texTilesDrawn = (innerRes ? innerRes.tilesDrawn : 0) + (outerRes ? outerRes.tilesDrawn : 0);
+      swapCount++;
+      collectPatch3dLabels(demRes.latN, demRes.latS, demRes.lonW, demRes.lonE, Math.min(14, patch.innerTileZ), curLayIdx);
+    };
+
+    try {
+      if (isColdOrSwitch) {
+        // Cold entry or layer switch: wait for real DEM + crisp foreground ring before revealing!
+        const [demRes, innerRes] = await Promise.all([demPromise, innerPromise]);
+        if (!active || seq !== patch.buildSeq || !demRes || !innerRes) return;
+
+        commitPatchState(demRes, innerRes, null);
+        reveal3dViewport();
+        renderNow();
+
+        // Finish wide horizon ring seamlessly in background
+        const outerRes = await outerPromise;
+        if (!active || seq !== patch.buildSeq || !outerRes) return;
+        if (outerCanvas && outerCtx) {
+          if (outerCanvas.width !== lod.outerTexSize) {
+            outerCanvas.width = lod.outerTexSize;
+            outerCanvas.height = lod.outerTexSize;
+          }
+          outerCtx.drawImage(outerRes.canvas, 0, 0);
+          uploadRingTexture(outerTex, outerCanvas);
+        }
+        patch.outerTileZ = outerRes.tileZ;
+        patch.outerTilesDrawn = outerRes.tilesDrawn;
+        patch.contoursDrawn = patch.contoursDrawn + outerRes.contoursCount;
+        patch.texTilesDrawn = patch.innerTilesDrawn + outerRes.tilesDrawn;
+        collectPatch3dLabels(demRes.latN, demRes.latS, demRes.lonW, demRes.lonE, Math.min(14, patch.innerTileZ), curLayIdx);
+        requestRender();
+      } else {
+        // Live pan/zoom rebuild: keep old patch 100% stable until ALL THREE buffers are ready,
+        // then atomically swap mesh + innerTex + outerTex + labels in ONE synchronous frame!
+        const [demRes, innerRes, outerRes] = await Promise.all([demPromise, innerPromise, outerPromise]);
+        if (!active || seq !== patch.buildSeq || !demRes || !innerRes || !outerRes) return;
+
+        commitPatchState(demRes, innerRes, outerRes);
+        requestRender();
+      }
+    } finally {
+      if (inFlightJob && inFlightJob.seq === seq) inFlightJob = null;
+    }
   }
 
   /* ---------- Harvest 3D Mountain Peaks, Cities, Villages, Lakes & Alpska Topo POIs ---------- */
@@ -1270,11 +1284,15 @@
     // Expose inspection state for automated tests (never visible in UI)
     window.__terrain3dState = {
       active: true,
+      readyVisible: !!(wrapEl && wrapEl.classList.contains('t3d-ready')),
       pitchDeg: +cam.pitchDeg.toFixed(1),
       bearingDeg: +cam.bearingDeg.toFixed(1),
       lat: +cam.lat.toFixed(5),
       lon: +cam.lon.toFixed(5),
       zoom: +cam.zoom.toFixed(2),
+      patchLat: +patch.lat.toFixed(5),
+      patchLon: +patch.lon.toFixed(5),
+      swapCount,
       layerIdx: patch.layerIdx,
       layerId: patch.layerStyle ? patch.layerStyle.id : 'alptopo',
       demReady: patch.demReady,
@@ -1592,11 +1610,25 @@
     });
   }
 
-  function schedulePatchCheck() {
+  function schedulePatchCheck(immediate = false) {
     clearTimeout(rebuildTimer);
+    const dragging = !!(t3dMouseDrag || t3dTouchDrag);
+    if (dragging && !immediate) {
+      // Calm mid-drag throttle: only trigger off-screen rebuild if drifted far past center
+      rebuildTimer = setTimeout(() => {
+        if (!active || !patch.hasTexture) return;
+        const loc = geoToLocal(cam.lat, cam.lon);
+        const drift = Math.hypot(loc.wx, loc.wz);
+        const zoomDiff = Math.abs(cam.zoom - patch.zoom);
+        if (drift > Math.min(patch.innerHalfM * 0.48, patch.halfSpanM * 0.34) || zoomDiff > 0.95) {
+          buildPatch(false);
+        }
+      }, 480);
+      return;
+    }
     rebuildTimer = setTimeout(() => {
       if (active) buildPatch(false);
-    }, 140);
+    }, immediate ? 110 : 180);
   }
 
   /* ---------- Enter / Exit 3D Lifecycle ---------- */
@@ -1612,10 +1644,31 @@
     cam.pitchDeg = Math.max(6, Math.min(68, initialPitchDeg));
     cam.bearingDeg = (typeof mapAng !== 'undefined' && Number.isFinite(mapAng)) ? HikeMath.normAngle360(-mapAng) : 0;
 
+    // Suspend Leaflet pan/pinch handlers while 3D is active so 2D map never fights underneath
+    if (typeof map !== 'undefined' && map) {
+      if (typeof map._stop === 'function') map._stop();
+      savedLeafletDrag = !!(map.dragging && typeof map.dragging.enabled === 'function' && map.dragging.enabled());
+      savedLeafletTouchZoom = !!(map.touchZoom && typeof map.touchZoom.enabled === 'function' && map.touchZoom.enabled());
+      if (savedLeafletDrag && typeof map.dragging.disable === 'function') map.dragging.disable();
+      if (savedLeafletTouchZoom && typeof map.touchZoom.disable === 'function') map.touchZoom.disable();
+    }
+
     // Disable GPS follow lock so free 3D exploration doesn't fight GPS recenter
     if (typeof locLock !== 'undefined') locLock = false;
 
+    const curLayIdx = typeof gLayIdx !== 'undefined' ? gLayIdx : 4;
+    let warmHit = false;
+    if (patch.hasTexture && patch.elevGrid && patch.layerIdx === curLayIdx) {
+      const loc = geoToLocal(cam.lat, cam.lon);
+      const drift = Math.hypot(loc.wx, loc.wz);
+      const zoomDiff = Math.abs(cam.zoom - patch.zoom);
+      if (drift < Math.min(patch.innerHalfM * 0.28, patch.halfSpanM * 0.18) && zoomDiff < 0.45) {
+        warmHit = true;
+      }
+    }
+
     active = true;
+    wrapEl.classList.remove('t3d-ready');
     wrapEl.style.display = 'block';
     document.body.dataset.terrain3d = 'on';
     document.body.classList.add('terrain3d-on');
@@ -1628,8 +1681,33 @@
       if (active && !isFreeMode()) exit3d(true);
     }, 300);
 
-    buildPatch(true);
-    requestRender();
+    clearTimeout(revealTimer);
+    if (warmHit) {
+      // Instant zero-flash re-entry using warm GPU mesh & textures (non-blocking coalesced rAF)
+      requestRender();
+      requestAnimationFrame(() => reveal3dViewport());
+    } else {
+      // Offline/slow-network safety reveal after 900ms if tiles aren't cached yet
+      revealTimer = setTimeout(() => {
+        if (!active) return;
+        if (!patch.elevGrid) {
+          const N = isSoftwareGl ? 97 : 129;
+          patch.lat = cam.lat;
+          patch.lon = cam.lon;
+          patch.zoom = cam.zoom;
+          patch.layerIdx = curLayIdx;
+          patch.gridN = N;
+          patch.elevGrid = new Float32Array(N * N);
+          patch.elevGrid.fill(patch.centerElevM || 500);
+          patch.minElevM = 400;
+          patch.maxElevM = 600;
+          uploadTerrainMesh();
+        }
+        renderNow();
+        reveal3dViewport();
+      }, 900);
+      buildPatch(true);
+    }
     return true;
   }
 
@@ -1638,33 +1716,47 @@
     active = false;
     clearInterval(guardTimer);
     clearTimeout(rebuildTimer);
+    clearTimeout(revealTimer);
+    revealTimer = 0;
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     pendingRender = false;
     dirtyRender = false;
     afterDrawLock = false;
+    inFlightJob = null;
     t3dMouseDrag = null;
     t3dTouchDrag = null;
     mapMouseTilt = null;
     mapTouchTrack = null;
 
-    if (wrapEl) wrapEl.style.display = 'none';
+    if (wrapEl) {
+      wrapEl.classList.remove('t3d-ready');
+      wrapEl.style.display = 'none';
+    }
     document.body.dataset.terrain3d = 'off';
     document.body.classList.remove('terrain3d-on');
 
-    if (syncToMap && typeof map !== 'undefined' && map) {
-      map.setView([cam.lat, cam.lon], Math.round(cam.zoom * 2) / 2, { animate: false });
-      if (typeof updScale === 'function') updScale();
+    if (typeof map !== 'undefined' && map) {
+      if (savedLeafletDrag && map.dragging && typeof map.dragging.enable === 'function') map.dragging.enable();
+      if (savedLeafletTouchZoom && map.touchZoom && typeof map.touchZoom.enable === 'function') map.touchZoom.enable();
+      if (syncToMap) {
+        map.setView([cam.lat, cam.lon], cam.zoom, { animate: false });
+        if (typeof updScale === 'function') updScale();
+      }
     }
     if (typeof gUpdateCross === 'function') gUpdateCross();
     if (typeof gTickHud === 'function') gTickHud();
 
     window.__terrain3dState = {
       active: false,
+      readyVisible: false,
       pitchDeg: 0,
       bearingDeg: 0,
       lat: +cam.lat.toFixed(5),
       lon: +cam.lon.toFixed(5),
       zoom: +cam.zoom.toFixed(2),
+      patchLat: +patch.lat.toFixed(5),
+      patchLon: +patch.lon.toFixed(5),
+      swapCount,
       demReady: patch.demReady,
       texTilesDrawn: patch.texTilesDrawn,
       labelCount: 0,
@@ -1684,7 +1776,7 @@
       return;
     }
     requestRender();
-    schedulePatchCheck();
+    schedulePatchCheck(false);
   }
 
   /* ---------- Interactive Controls Inside 3D Viewport ---------- */
@@ -1692,14 +1784,14 @@
     el.addEventListener('contextmenu', (e) => { if (active) e.preventDefault(); });
     el.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
 
-    // Mouse controls inside 3D: Left = Pan, Middle or Right = Pitch Tilt + Bearing Orbit
+    // Mouse controls inside 3D: Left = Pan, Right / Middle / Ctrl+Left = Pitch Tilt + Bearing Orbit
     el.addEventListener('mousedown', (e) => {
       if (!active) return;
-      if (e.button === 1 || e.button === 2) {
+      if (e.button === 1 || e.button === 2 || (e.button === 0 && e.ctrlKey)) {
         e.preventDefault();
-        t3dMouseDrag = { kind: 'orbit', x: e.clientX, y: e.clientY };
+        t3dMouseDrag = { kind: 'orbit', x: e.clientX, y: e.clientY, button: e.button };
       } else if (e.button === 0) {
-        t3dMouseDrag = { kind: 'pan', x: e.clientX, y: e.clientY };
+        t3dMouseDrag = { kind: 'pan', x: e.clientX, y: e.clientY, button: 0 };
       }
     });
 
@@ -1720,8 +1812,11 @@
     window.addEventListener('mouseup', () => {
       if (active && t3dMouseDrag) {
         const wasOrbit = t3dMouseDrag.kind === 'orbit';
+        const wasRight = t3dMouseDrag.button === 2;
         t3dMouseDrag = null;
+        if (wasRight) suppressCtxUntil = performance.now() + 350;
         if (wasOrbit) applyCameraStep({ released: true });
+        if (active) schedulePatchCheck(true);
       }
     });
 
@@ -1732,7 +1827,9 @@
       applyCameraStep({ dZoom: dz });
     }, { passive: false });
 
-    // Touch controls inside 3D: 1-finger pan, 2-finger pinch + twist + parallel vertical tilt
+    // Touch controls inside 3D:
+    // touchstart on #t3dWrap, while touchmove/touchend/touchcancel live on window (capture)
+    // so a 2-finger drag that began on #map continues tilting seamlessly without lifting fingers!
     el.addEventListener('touchstart', (e) => {
       if (!active) return;
       e.preventDefault();
@@ -1751,9 +1848,10 @@
       }
     }, { passive: false });
 
-    el.addEventListener('touchmove', (e) => {
+    window.addEventListener('touchmove', (e) => {
       if (!active || !t3dTouchDrag) return;
       e.preventDefault();
+      e.stopPropagation();
       if (e.touches.length === 1 && t3dTouchDrag.mode === 'pan') {
         const dx = e.touches[0].clientX - t3dTouchDrag.x;
         const dy = e.touches[0].clientY - t3dTouchDrag.y;
@@ -1774,8 +1872,8 @@
         const dMidY = midY - t3dTouchDrag.midY;
         const dyA = a.clientY - t3dTouchDrag.ay;
         const dyB = b.clientY - t3dTouchDrag.by;
-        const parallelVert = (dyA * dyB) > 0 && Math.abs(dZoom) < 0.08;
-        const dPitch = parallelVert ? (-dMidY * 0.34) : 0;
+        const parallelVert = (dyA * dyB) > 0 && Math.abs(dZoom) < 0.14;
+        const dPitch = parallelVert ? (-dMidY * 0.36) : 0;
 
         t3dTouchDrag.ax = a.clientX; t3dTouchDrag.ay = a.clientY;
         t3dTouchDrag.bx = b.clientX; t3dTouchDrag.by = b.clientY;
@@ -1785,18 +1883,21 @@
 
         applyCameraStep({ dZoom, dBearingDeg: -dAng * 0.85, dPitchDeg: dPitch });
       }
-    }, { passive: false });
+    }, { capture: true, passive: false });
 
-    el.addEventListener('touchend', (e) => {
-      if (!active) return;
+    const finish3dTouch = (e) => {
+      if (!active || !t3dTouchDrag) return;
       if (e.touches.length === 0) {
-        const wasTwo = t3dTouchDrag && t3dTouchDrag.mode === 'two';
+        const wasTwo = t3dTouchDrag.mode === 'two';
         t3dTouchDrag = null;
         if (wasTwo) applyCameraStep({ released: true });
+        if (active) schedulePatchCheck(true);
       } else if (e.touches.length === 1) {
         t3dTouchDrag = { mode: 'pan', x: e.touches[0].clientX, y: e.touches[0].clientY };
       }
-    });
+    };
+    window.addEventListener('touchend', finish3dTouch, { capture: true, passive: true });
+    window.addEventListener('touchcancel', finish3dTouch, { capture: true, passive: true });
   }
 
   /* ---------- Free-Mode Entry Gestures on 2D Leaflet #map ---------- */
@@ -1804,17 +1905,39 @@
     const mapEl = document.getElementById('map');
     if (!mapEl) return;
 
-    // 1) PC: Middle mouse button drag UP/sideways enters real 3D terrain (free mode only)
+    // 1) PC: Right-click drag, Middle-mouse drag, or Ctrl+Left drag enters real 3D terrain (free mode only)
     mapEl.addEventListener('auxclick', (e) => {
       if (e.button === 1 && isFreeMode()) e.preventDefault();
     }, true);
 
+    mapEl.addEventListener('contextmenu', (e) => {
+      if (active || isFreeMode() || performance.now() < suppressCtxUntil) {
+        e.preventDefault();
+      }
+    }, true);
+
+    window.addEventListener('contextmenu', (e) => {
+      if (active || performance.now() < suppressCtxUntil) {
+        e.preventDefault();
+      }
+    }, true);
+
     mapEl.addEventListener('mousedown', (e) => {
-      if (active || e.button !== 1) return;
-      if (!isFreeMode()) return;
+      if (active) return;
+      const isTiltBtn = (e.button === 1) || (e.button === 2) || (e.button === 0 && e.ctrlKey);
+      if (!isTiltBtn || !isFreeMode()) return;
       e.preventDefault();
       e.stopPropagation();
-      mapMouseTilt = { startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY, accPitch: 0, accBearing: 0 };
+      mapMouseTilt = {
+        button: e.button,
+        startX: e.clientX,
+        startY: e.clientY,
+        lastX: e.clientX,
+        lastY: e.clientY,
+        accPitch: 0,
+        accBearing: 0,
+        moved: false
+      };
     }, true);
 
     window.addEventListener('mousemove', (e) => {
@@ -1825,13 +1948,17 @@
       mapMouseTilt.lastY = e.clientY;
 
       if (!active) {
-        mapMouseTilt.accPitch = Math.max(0, Math.min(68, mapMouseTilt.accPitch - dy * 0.36));
+        const distFromStart = Math.hypot(e.clientX - mapMouseTilt.startX, e.clientY - mapMouseTilt.startY);
+        if (distFromStart >= 6) mapMouseTilt.moved = true;
+        mapMouseTilt.accPitch = Math.max(0, Math.min(68, mapMouseTilt.accPitch - dy * 0.42));
         mapMouseTilt.accBearing += dx * 0.34;
-        if (mapMouseTilt.accPitch >= 5 || Math.abs(e.clientY - mapMouseTilt.startY) >= 14) {
-          const p0 = Math.max(10, mapMouseTilt.accPitch);
+        if (mapMouseTilt.accPitch >= 5 || distFromStart >= 11) {
+          if (mapMouseTilt.button === 2) suppressCtxUntil = performance.now() + 500;
+          const p0 = Math.max(14, mapMouseTilt.accPitch);
+          const btn = mapMouseTilt.button;
           if (enter3d(p0)) {
             cam.bearingDeg = HikeMath.normAngle360(cam.bearingDeg + mapMouseTilt.accBearing);
-            t3dMouseDrag = { kind: 'orbit', x: e.clientX, y: e.clientY };
+            t3dMouseDrag = { kind: 'orbit', x: e.clientX, y: e.clientY, button: btn };
             mapMouseTilt = null;
             requestRender();
           } else {
@@ -1842,7 +1969,10 @@
     }, true);
 
     window.addEventListener('mouseup', (e) => {
-      if (mapMouseTilt && e.button === 1) {
+      if (mapMouseTilt && e.button === mapMouseTilt.button) {
+        if (mapMouseTilt.button === 2 && mapMouseTilt.moved) {
+          suppressCtxUntil = performance.now() + 350;
+        }
         mapMouseTilt = null;
       }
     }, true);
@@ -1871,11 +2001,11 @@
         mapTouchTrack.decided = 'pinch';
         return;
       }
-      if (res.kind === 'tilt' && res.avgDy < -12) {
-        // Two fingers dragged upward in parallel -> enter real 3D terrain!
+      if (res.kind === 'tilt' && res.avgDy <= -10) {
+        // Two fingers dragged upward in parallel -> enter real 3D terrain and hand off seamlessly!
         e.preventDefault();
         e.stopPropagation();
-        const initPitch = Math.max(12, Math.min(62, -res.avgDy * 0.42));
+        const initPitch = Math.max(12, Math.min(62, -res.avgDy * 0.45));
         if (enter3d(initPitch)) {
           const dist = Math.hypot(p1b.x - p1a.x, p1b.y - p1a.y);
           const ang = Math.atan2(p1b.y - p1a.y, p1b.x - p1a.x);
