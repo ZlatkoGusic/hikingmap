@@ -5748,6 +5748,65 @@
   }
 
   /**
+   * C1-continuous Catmull-Rom bicubic elevation sampler on a 256x256 DEM tile.
+   * Eliminates blocky checkerboard hillshade pixels and kinked contours at 100m/50m zoom (z >= 15)
+   * where bilinear interpolation produces discontinuous slope jumps across DEM texel boundaries.
+   */
+  function sampleDemBicubic(elev256, fx, fy) {
+    if (!elev256 || elev256.length < 65536) return 0;
+    // Linear extrapolation outside [0..255] for tile border padding
+    if (fx < 0 || fx > 255 || fy < 0 || fy > 255) {
+      const cx = fx < 0 ? 0 : (fx > 255 ? 255 : fx);
+      const cy = fy < 0 ? 0 : (fy > 255 ? 255 : fy);
+      const x0 = cx | 0, y0 = cy | 0;
+      const x1 = x0 < 255 ? x0 + 1 : 255;
+      const y1 = y0 < 255 ? y0 + 1 : 255;
+      const tx = cx - x0, ty = cy - y0;
+      const r0 = y0 * 256, r1 = y1 * 256;
+      const e0 = (elev256[r0 + x0] + (elev256[r0 + x1] - elev256[r0 + x0]) * tx) * (1 - ty) +
+                 (elev256[r1 + x0] + (elev256[r1 + x1] - elev256[r1 + x0]) * tx) * ty;
+      let dx = 0, dy = 0;
+      if (fx < 0) dx = (elev256[r0] - elev256[r0 + 1]) * (-fx);
+      else if (fx > 255) dx = (elev256[r0 + 255] - elev256[r0 + 254]) * (fx - 255);
+      if (fy < 0) dy = (elev256[x0] - elev256[256 + x0]) * (-fy);
+      else if (fy > 255) dy = (elev256[255 * 256 + x0] - elev256[254 * 256 + x0]) * (fy - 255);
+      return e0 + dx + dy;
+    }
+
+    const ix = fx >= 255 ? 254 : (fx | 0);
+    const iy = fy >= 255 ? 254 : (fy | 0);
+    const tx = fx - ix;
+    const ty = fy - iy;
+
+    const xm1 = ix > 0 ? ix - 1 : 0;
+    const x0 = ix;
+    const x1 = ix + 1;
+    const x2 = ix + 2 <= 255 ? ix + 2 : 255;
+
+    const ym1 = (iy > 0 ? iy - 1 : 0) * 256;
+    const y0 = iy * 256;
+    const y1 = (iy + 1) * 256;
+    const y2 = (iy + 2 <= 255 ? iy + 2 : 255) * 256;
+
+    const tx2 = tx * tx, tx3 = tx2 * tx;
+    const w0x = -0.5 * tx + tx2 - 0.5 * tx3;
+    const w1x = 1.0 - 2.5 * tx2 + 1.5 * tx3;
+    const w2x = 0.5 * tx + 2.0 * tx2 - 1.5 * tx3;
+    const w3x = -0.5 * tx2 + 0.5 * tx3;
+
+    const c0 = w0x * elev256[ym1 + xm1] + w1x * elev256[ym1 + x0] + w2x * elev256[ym1 + x1] + w3x * elev256[ym1 + x2];
+    const c1 = w0x * elev256[y0  + xm1] + w1x * elev256[y0  + x0] + w2x * elev256[y0  + x1] + w3x * elev256[y0  + x2];
+    const c2 = w0x * elev256[y1  + xm1] + w1x * elev256[y1  + x0] + w2x * elev256[y1  + x1] + w3x * elev256[y1  + x2];
+    const c3 = w0x * elev256[y2  + xm1] + w1x * elev256[y2  + x0] + w2x * elev256[y2  + x1] + w3x * elev256[y2  + x2];
+
+    const ty2 = ty * ty, ty3 = ty2 * ty;
+    return (-0.5 * ty + ty2 - 0.5 * ty3) * c0 +
+           (1.0 - 2.5 * ty2 + 1.5 * ty3) * c1 +
+           (0.5 * ty + 2.0 * ty2 - 1.5 * ty3) * c2 +
+           (-0.5 * ty2 + 0.5 * ty3) * c3;
+  }
+
+  /**
    * Fast Marching Squares contour extractor at global elevation multiples.
    * elevGrid has dimensions cols x rows covering [0..cols-1] x [0..rows-1].
    * Returns { minor: number[], major: number[], labels: Array<{x,y,angleRad,elev}> }
@@ -6010,32 +6069,34 @@
 
     const r1 = v => Math.round(v * 10) / 10;
 
-    // Monotonic font sizes (screen CSS px): strictly City > Town > Village > Hamlet > Peak1 > Peak2 >= POI
-    const countryPx = r1(_lerpStops(z, [[5, 14.5], [7, 16.5], [9, 18.0]]));
-    const cityPx = r1(_lerpStops(z, [[6, 14.0], [8, 16.0], [10, 17.8], [12, 19.4], [14, 20.8], [16, 22.0], [18, 22.8]]));
-    const townPx = r1(_lerpStops(z, [[6, 12.2], [8, 13.8], [10, 15.6], [12, 17.2], [14, 18.6], [16, 19.8], [18, 20.5]]));
-    const villagePx = r1(_lerpStops(z, [[9, 12.0], [11, 13.4], [13, 14.8], [14, 15.8], [16, 17.0], [18, 17.6]]));
-    const hamletPx = r1(_lerpStops(z, [[11, 11.4], [13, 12.6], [14, 13.6], [16, 14.6], [18, 15.2]]));
-    const lakePx = r1(_lerpStops(z, [[8, 11.8], [10, 13.0], [12, 14.2], [14, 15.4], [16, 16.6], [18, 17.2]]));
-    const peakTier1Px = r1(_lerpStops(z, [[10, 10.6], [12, 11.5], [14, 12.4], [16, 13.4], [18, 14.0]]));
-    const peakTier2Px = r1(_lerpStops(z, [[11, 9.8], [13, 10.6], [14, 11.4], [16, 12.3], [18, 12.8]]));
-    const poiMajorPx = r1(_lerpStops(z, [[11, 10.4], [13, 11.2], [14, 11.8], [16, 12.6], [18, 13.2]]));
-    const poiMinorPx = r1(_lerpStops(z, [[13, 9.8], [14, 10.4], [16, 11.2], [18, 11.8]]));
-    const localityPx = r1(_lerpStops(z, [[12, 10.2], [14, 11.0], [16, 11.8], [18, 12.4]]));
-    const riverPx = r1(_lerpStops(z, [[11, 10.8], [13, 11.8], [14, 12.4], [16, 13.4], [18, 14.0]]));
-    const streamPx = r1(_lerpStops(z, [[13, 9.8], [14, 10.5], [16, 11.4], [18, 12.0]]));
-    const contourPx = r1(_lerpStops(z, [[13, 9.2], [15, 10.2], [17, 11.0]]));
+    // Monotonic font sizes (screen CSS px):
+    // Cities & villages almost doubled for effortless readability; peaks promoted to bold town/village scale
+    // while strictly preserving City > Town > Village > Hamlet > Peak1 > Peak2 >= POI at every zoom.
+    const countryPx = r1(_lerpStops(z, [[5, 22.0], [7, 25.5], [9, 28.5]]));
+    const cityPx = r1(_lerpStops(z, [[6, 24.0], [8, 28.0], [10, 31.5], [12, 34.5], [14, 37.0], [16, 39.5], [18, 41.0]]));
+    const townPx = r1(_lerpStops(z, [[6, 21.0], [8, 24.5], [10, 27.5], [12, 30.5], [14, 33.0], [16, 35.0], [18, 36.5]]));
+    const villagePx = r1(_lerpStops(z, [[9, 20.0], [11, 23.0], [13, 25.5], [14, 27.5], [16, 29.5], [18, 31.0]]));
+    const hamletPx = r1(_lerpStops(z, [[10, 17.5], [11, 18.5], [13, 20.5], [14, 22.0], [16, 24.0], [18, 25.5]]));
+    const lakePx = r1(_lerpStops(z, [[8, 14.5], [10, 16.5], [12, 18.2], [14, 19.8], [16, 21.4], [18, 22.4]]));
+    const peakTier1Px = r1(_lerpStops(z, [[10, 16.5], [12, 18.0], [14, 19.8], [16, 21.5], [18, 22.8]]));
+    const peakTier2Px = r1(_lerpStops(z, [[11, 14.5], [13, 16.0], [14, 17.5], [16, 19.2], [18, 20.5]]));
+    const poiMajorPx = r1(_lerpStops(z, [[11, 11.4], [13, 12.4], [14, 13.2], [16, 14.2], [18, 15.0]]));
+    const poiMinorPx = r1(_lerpStops(z, [[13, 10.6], [14, 11.4], [16, 12.2], [18, 13.0]]));
+    const localityPx = r1(_lerpStops(z, [[12, 11.6], [14, 12.8], [16, 13.8], [18, 14.6]]));
+    const riverPx = r1(_lerpStops(z, [[11, 12.0], [13, 13.2], [14, 14.0], [16, 15.2], [18, 16.0]]));
+    const streamPx = r1(_lerpStops(z, [[13, 10.6], [14, 11.5], [16, 12.5], [18, 13.2]]));
+    const contourPx = r1(_lerpStops(z, [[13, 9.6], [15, 10.6], [17, 11.4]]));
 
-    // Monotonic symbol & icon sizes (screen CSS px)
-    const cityDotR = r1(_lerpStops(z, [[6, 4.2], [9, 5.2], [12, 6.2], [15, 7.0], [18, 7.5]]));
-    const townDotR = r1(_lerpStops(z, [[7, 3.6], [10, 4.6], [13, 5.4], [16, 6.2], [18, 6.5]]));
-    const villageDotR = r1(_lerpStops(z, [[9, 3.0], [12, 3.8], [14, 4.4], [16, 5.0], [18, 5.4]]));
-    const hamletDotR = r1(_lerpStops(z, [[11, 2.5], [13, 3.2], [15, 3.8], [18, 4.2]]));
-    const peakArm1 = r1(_lerpStops(z, [[10, 3.4], [13, 4.2], [15, 5.0], [18, 5.5]]));
-    const peakArm2 = r1(_lerpStops(z, [[11, 2.8], [13, 3.4], [15, 4.0], [18, 4.5]]));
-    const poiMajorIcon = r1(_lerpStops(z, [[11, 15.0], [12.5, 18.5], [13.5, 24.0], [14.5, 27.0], [16, 30.0], [18, 33.0]]));
-    const poiMedIcon = r1(_lerpStops(z, [[12, 13.5], [13.0, 16.5], [13.5, 20.0], [14.5, 22.5], [16, 25.0], [18, 27.0]]));
-    const poiMinorIcon = r1(_lerpStops(z, [[13, 12.5], [13.5, 16.5], [14.5, 18.5], [16, 21.0], [18, 23.0]]));
+    // Monotonic symbol & icon sizes (screen CSS px) scaled harmoniously with bold typography
+    const cityDotR = r1(_lerpStops(z, [[6, 5.2], [9, 6.4], [12, 7.6], [15, 8.6], [18, 9.2]]));
+    const townDotR = r1(_lerpStops(z, [[7, 4.4], [10, 5.6], [13, 6.6], [16, 7.6], [18, 8.2]]));
+    const villageDotR = r1(_lerpStops(z, [[9, 3.6], [12, 4.6], [14, 5.4], [16, 6.2], [18, 6.8]]));
+    const hamletDotR = r1(_lerpStops(z, [[11, 3.0], [13, 3.8], [15, 4.5], [18, 5.0]]));
+    const peakArm1 = r1(_lerpStops(z, [[10, 4.4], [13, 5.4], [15, 6.4], [18, 7.2]]));
+    const peakArm2 = r1(_lerpStops(z, [[11, 3.6], [13, 4.4], [15, 5.2], [18, 5.8]]));
+    const poiMajorIcon = r1(_lerpStops(z, [[11, 15.5], [12.5, 19.0], [13.5, 24.5], [14.5, 27.5], [16, 30.5], [18, 33.5]]));
+    const poiMedIcon = r1(_lerpStops(z, [[12, 14.0], [13.0, 17.0], [13.5, 20.5], [14.5, 23.0], [16, 25.5], [18, 27.5]]));
+    const poiMinorIcon = r1(_lerpStops(z, [[13, 12.8], [13.5, 16.8], [14.5, 19.0], [16, 21.5], [18, 23.5]]));
 
     // Scale-aware peak tiering: NO peaks at >= 10 km scale!
     let peakTier = 0;
@@ -6629,20 +6690,23 @@
     const half = Math.max(1200, Number.isFinite(halfSpanM) ? halfSpanM : 6000);
     const cosLat = Math.max(0.15, Math.cos((lat * Math.PI) / 180));
 
-    // Exact 1:1 foreground zoom matching 2D map (clamped to [10..15] for crisp hiking detail & fast load)
-    const innerTileZ = Math.max(10, Math.min(15, Math.round(z)));
+    // Exact 1:1 foreground zoom matching 2D map (up to z=16 on desktop GPU for tack-sharp 100m trails)
+    const maxInnerZ = isSoftwareGl ? 15 : 16;
+    const innerTileZ = Math.max(10, Math.min(maxInnerZ, Math.round(z + 0.15)));
     const innerTileSpanM = (156543.03392 * cosLat / Math.pow(2, innerTileZ)) * 256;
 
-    // Cover ~3.76 tiles across (strictly <= 5x5 = 25 tiles) so innerTileZ never steps down
-    const idealInnerHalfM = Math.round(innerTileSpanM * 1.88);
+    // Cover ~2.90 tiles across (strictly <= 4x4 = 16 tiles!) so 2048px GPU innerTex is
+    // razor-sharp supersampled (ZERO blur!) while loading ~45% faster than a 5x5 grid.
+    const idealInnerHalfM = Math.round(innerTileSpanM * 1.45);
     const innerHalfM = Math.max(
-      Math.min(half * 0.90, Math.round(innerTileSpanM * 1.35)),
+      Math.min(half * 0.90, Math.round(innerTileSpanM * 1.22)),
       Math.min(half * 0.78, idealInnerHalfM)
     );
     const innerScale = half / Math.max(1, innerHalfM);
 
-    // Outer horizon ring stays within 1-2 zoom steps of innerTileZ with bounded tile count
-    const desiredOuterTileSpanM = (2 * half) / 4.2;
+    // Outer horizon ring: keep crisp 2048px texture on PC GPU (4x pixel density vs old 1024px!)
+    // so mid-ground slopes outside the inner ring never turn blurry.
+    const desiredOuterTileSpanM = (2 * half) / 3.8;
     let outerTileZ = Math.round(Math.log2((156543.03392 * cosLat * 256) / Math.max(1, desiredOuterTileSpanM)));
     outerTileZ = Math.max(9, Math.min(innerTileZ, outerTileZ));
     if (innerScale >= 1.45 && outerTileZ >= innerTileZ && innerTileZ > 9) {
@@ -6653,9 +6717,9 @@
     const demZ = Math.max(9, Math.min(12, innerTileZ - 1));
 
     const innerTexSize = isSoftwareGl ? 1024 : 2048;
-    const outerTexSize = isSoftwareGl ? 512 : 1024;
+    const outerTexSize = isSoftwareGl ? 512 : 2048;
     const innerDpr = isSoftwareGl ? 1.5 : 2;
-    const outerDpr = 1;
+    const outerDpr = isSoftwareGl ? 1 : 1.5;
 
     return {
       innerHalfM,
@@ -6698,6 +6762,7 @@
     getTrailReturnPointer,
     alpTopoHypsometricRgb,
     computeAlpTopoReliefRgba,
+    sampleDemBicubic,
     extractDemContours,
     classifyAlpTopoPoi,
     classifyAlpTopoRoad,

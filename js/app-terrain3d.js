@@ -21,8 +21,21 @@
   let rafId = 0, pendingRender = false, afterDrawLock = false;
   let guardTimer = 0, rebuildTimer = 0, revealTimer = 0;
   let savedLeafletDrag = false, savedLeafletTouchZoom = false;
-  let suppressCtxUntil = 0, swapCount = 0;
+  let suppressCtxUntil = 0, swapCount = 0, baseTileCacheHits = 0;
   let inFlightJob = null;
+  const hudTextWidthCache = new Map();
+  const yieldFrameSlice = () => new Promise(r => setTimeout(r, 0));
+
+  function measureHudText(font, text) {
+    const key = font + '|' + text;
+    const hit = hudTextWidthCache.get(key);
+    if (hit !== undefined) return hit;
+    hudCtx.font = font;
+    const w = hudCtx.measureText(text).width;
+    if (hudTextWidthCache.size >= 900) hudTextWidthCache.delete(hudTextWidthCache.keys().next().value);
+    hudTextWidthCache.set(key, w);
+    return w;
+  }
 
   // Camera state (synced to Leaflet center/zoom on entry and exit)
   const cam = {
@@ -388,13 +401,14 @@
       outerTex = initRingTex();
       innerTex = initRingTex();
 
+      const maxGpuTex = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048, 2048);
       outerCanvas = document.createElement('canvas');
-      outerCanvas.width = isSoftwareGl ? 512 : 1024;
+      outerCanvas.width = isSoftwareGl ? 512 : maxGpuTex;
       outerCanvas.height = outerCanvas.width;
       outerCtx = outerCanvas.getContext('2d');
 
       innerCanvas = document.createElement('canvas');
-      innerCanvas.width = isSoftwareGl ? 1024 : 2048;
+      innerCanvas.width = isSoftwareGl ? 1024 : maxGpuTex;
       innerCanvas.height = innerCanvas.width;
       innerCtx = innerCanvas.getContext('2d');
 
@@ -628,7 +642,9 @@
         const px = (txF - tx) * 255;
         const tile = demMap.get(tx + '/' + ty);
         let el = 0;
-        if (tile && typeof gAtSampleBilinear === 'function') {
+        if (tile && typeof HikeMath !== 'undefined' && typeof HikeMath.sampleDemBicubic === 'function') {
+          el = HikeMath.sampleDemBicubic(tile, px, py);
+        } else if (tile && typeof gAtSampleBilinear === 'function') {
           el = gAtSampleBilinear(tile, px, py);
         } else if (tile) {
           el = tile[(py | 0) * 256 + (px | 0)] || 0;
@@ -649,7 +665,7 @@
     return { elevGrid: finalGrid, minElevM, maxElevM, centerElevM, demReady: hasDem, latN, latS, lonW, lonE };
   }
 
-  async function renderRingTiles(seq, originLat, originLon, ringHalfM, reqTileZ, ringSize, ringDpr, layIdx, layerStyle, scaleM) {
+  async function renderRingTiles(seq, originLat, originLon, ringHalfM, reqTileZ, ringSize, ringDpr, layIdx, layerStyle, scaleM, isBackground = false) {
     if (!active || seq !== patch.buildSeq) return null;
     const cosLat = Math.max(0.15, Math.cos(originLat * DEG));
     const dLat = ringHalfM / 111320;
@@ -659,7 +675,7 @@
     const lonW = originLon - dLon;
     const lonE = originLon + dLon;
 
-    let tileZ = Math.max(9, Math.min(15, reqTileZ));
+    let tileZ = Math.max(9, Math.min(16, reqTileZ));
     const calcBounds = (z) => {
       const maxT = (1 << z) - 1;
       const tNW = mercatorTileCoords(latN, lonW, z);
@@ -707,84 +723,140 @@
     const useVectorAlps = (layIdx === 4 || layIdx === 1);
     let tilesDrawn = 0;
     let contoursCount = 0;
-    const jobs = [];
-
+    let cacheHits = 0;
+    const coordsList = [];
     for (let tx = b.x0; tx <= b.x1; tx++) {
       for (let ty = b.y0; ty <= b.y1; ty++) {
-        jobs.push((async () => {
-          if (!active || seq !== patch.buildSeq) return;
-          if (useVectorAlps && typeof gVecFetchDecodedTile === 'function') {
-            const dz = tileZ - vecTileZ;
-            let srcZ = vecTileZ, sx = tx >> dz, sy = ty >> dz;
-            let layers = await gVecFetchDecodedTile(srcZ, sx, sy, false, 6500);
-            // Offline ancestor fallback matching 2D AlpTopoLayer
-            if (!layers && srcZ > 10) {
-              for (let az = Math.min(srcZ - 1, 12); az >= 10; az--) {
-                const ax = tx >> (tileZ - az), ay = ty >> (tileZ - az);
-                const hit = await gVecFetchDecodedTile(az, ax, ay, true);
-                if (hit) { layers = hit; srcZ = az; sx = ax; sy = ay; break; }
-              }
-            }
-            if (!active || seq !== patch.buildSeq) return;
-            const finalDz = tileZ - srcZ;
-            const finalScale = 1 << finalDz;
-            const offX = (tx - (sx << finalDz)) * 256;
-            const offY = (ty - (sy << finalDz)) * 256;
-
-            const tileCvs = document.createElement('canvas');
-            tileCvs.width = Math.round(256 * ringDpr);
-            tileCvs.height = Math.round(256 * ringDpr);
-            if (layIdx === 4 && typeof gAtDrawBaseTileCanvas === 'function') {
-              let demInfo = null;
-              if (typeof gAtBuildTileDemInfo === 'function') {
-                demInfo = await gAtBuildTileDemInfo(tileZ, tx, ty, scaleM);
-              }
-              if (!active || seq !== patch.buildSeq) return;
-              if (demInfo && demInfo.contours && (demInfo.contours.minor.length || demInfo.contours.major.length)) {
-                contoursCount++;
-              }
-              gAtDrawBaseTileCanvas(tileCvs, layers, demInfo, finalScale, offX, offY, tileZ, ringDpr);
-            } else if (typeof gVecDrawTileCanvas === 'function') {
-              gVecDrawTileCanvas(tileCvs, layers, finalScale, offX, offY, tileZ);
-            }
-            drawTileToStage(tileCvs, tx, ty);
-            tilesDrawn++;
-          } else {
-            // Raster layers: Satelit (3), Topo (0), Street (2)
-            let url = '';
-            if (layIdx === 3) {
-              url = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + tileZ + '/' + ty + '/' + tx;
-            } else if (layIdx === 0) {
-              const sub = ['a', 'b', 'c'][(tx + ty) % 3];
-              url = 'https://' + sub + '.tile.opentopomap.org/' + tileZ + '/' + tx + '/' + ty + '.png';
-            } else {
-              url = 'https://tile.openstreetmap.org/' + tileZ + '/' + tx + '/' + ty + '.png';
-            }
-            let img = null;
-            if ((layIdx === 0 || layIdx === 2) && typeof dbGet === 'function') {
-              try {
-                const blob = await dbGet('tiles', (layIdx === 0 ? 'topo' : 'street') + '/' + tileZ + '/' + tx + '/' + ty);
-                if (blob) {
-                  const bUrl = URL.createObjectURL(blob);
-                  img = await loadCorsImage(bUrl, 3000);
-                  URL.revokeObjectURL(bUrl);
-                }
-              } catch (e) {}
-            }
-            if (!img) img = await loadCorsImage(url, 6500);
-            if (!active || seq !== patch.buildSeq) return;
-            if (img) {
-              drawTileToStage(img, tx, ty);
-              tilesDrawn++;
-            }
-          }
-        })());
+        coordsList.push([tx, ty]);
       }
     }
 
-    await Promise.all(jobs);
+    // Cooperative frame-paced budget so background ring builds NEVER drop WebGL FPS!
+    const sliceBudgetMs = isBackground ? 7 : 14;
+    let sliceStart = performance.now();
+    const maybeYield = async () => {
+      if (performance.now() - sliceStart >= sliceBudgetMs) {
+        await yieldFrameSlice();
+        sliceStart = performance.now();
+      }
+    };
+
+    const processTile = async (tx, ty) => {
+      if (!active || seq !== patch.buildSeq) return;
+      if (useVectorAlps && typeof gVecFetchDecodedTile === 'function') {
+        // Fast path: reuse already-rendered 2D Alpska Topo base tile canvas in ~0.2 ms!
+        if (layIdx === 4 && typeof gAtLookupBaseTileCanvas === 'function') {
+          let cached = gAtLookupBaseTileCanvas(tileZ, tx, ty, ringDpr, scaleM);
+          if (!cached) cached = gAtLookupBaseTileCanvas(tileZ, tx, ty, 2, scaleM);
+          if (!cached && ringDpr <= 1.55) cached = gAtLookupBaseTileCanvas(tileZ, tx, ty, 1.5, scaleM);
+          if (!cached) cached = gAtLookupBaseTileCanvas(tileZ, tx, ty, ringDpr, null);
+          if (!cached && ringDpr <= 1.55) cached = gAtLookupBaseTileCanvas(tileZ, tx, ty, 1.5, null);
+          if (!cached && ringDpr <= 1.25) cached = gAtLookupBaseTileCanvas(tileZ, tx, ty, 1, null);
+          if (cached) {
+            drawTileToStage(cached, tx, ty);
+            tilesDrawn++;
+            cacheHits++;
+            baseTileCacheHits++;
+            if (typeof HikeMath !== 'undefined' && HikeMath.getAlpTopoContourStyle) {
+              const cs = HikeMath.getAlpTopoContourStyle(tileZ, scaleM);
+              if (cs && cs.enabled) contoursCount++;
+            }
+            await maybeYield();
+            return;
+          }
+        }
+
+        const dz = tileZ - vecTileZ;
+        let srcZ = vecTileZ, sx = tx >> dz, sy = ty >> dz;
+        let layers = await gVecFetchDecodedTile(srcZ, sx, sy, false, 6500);
+        // Offline ancestor fallback matching 2D AlpTopoLayer
+        if (!layers && srcZ > 10) {
+          for (let az = Math.min(srcZ - 1, 12); az >= 10; az--) {
+            const ax = tx >> (tileZ - az), ay = ty >> (tileZ - az);
+            const hit = await gVecFetchDecodedTile(az, ax, ay, true);
+            if (hit) { layers = hit; srcZ = az; sx = ax; sy = ay; break; }
+          }
+        }
+        if (!active || seq !== patch.buildSeq) return;
+        const finalDz = tileZ - srcZ;
+        const finalScale = 1 << finalDz;
+        const offX = (tx - (sx << finalDz)) * 256;
+        const offY = (ty - (sy << finalDz)) * 256;
+
+        let demInfo = null;
+        if (layIdx === 4 && typeof gAtBuildTileDemInfo === 'function') {
+          demInfo = await gAtBuildTileDemInfo(tileZ, tx, ty, scaleM);
+        }
+        if (!active || seq !== patch.buildSeq) return;
+        await maybeYield();
+        if (!active || seq !== patch.buildSeq) return;
+
+        const tileCvs = document.createElement('canvas');
+        tileCvs.width = Math.round(256 * ringDpr);
+        tileCvs.height = Math.round(256 * ringDpr);
+        if (layIdx === 4 && typeof gAtDrawBaseTileCanvas === 'function') {
+          if (demInfo && demInfo.contours && (demInfo.contours.minor.length || demInfo.contours.major.length)) {
+            contoursCount++;
+          }
+          gAtDrawBaseTileCanvas(tileCvs, layers, demInfo, finalScale, offX, offY, tileZ, ringDpr);
+          if (typeof gAtStoreBaseTileCanvas === 'function') {
+            gAtStoreBaseTileCanvas(tileZ, tx, ty, ringDpr, scaleM, tileCvs);
+          }
+        } else if (typeof gVecDrawTileCanvas === 'function') {
+          gVecDrawTileCanvas(tileCvs, layers, finalScale, offX, offY, tileZ);
+        }
+        drawTileToStage(tileCvs, tx, ty);
+        tilesDrawn++;
+        await maybeYield();
+      } else {
+        // Raster layers: Satelit (3), Topo (0), Street (2)
+        let url = '';
+        if (layIdx === 3) {
+          url = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + tileZ + '/' + ty + '/' + tx;
+        } else if (layIdx === 0) {
+          const sub = ['a', 'b', 'c'][(tx + ty) % 3];
+          url = 'https://' + sub + '.tile.opentopomap.org/' + tileZ + '/' + tx + '/' + ty + '.png';
+        } else {
+          url = 'https://tile.openstreetmap.org/' + tileZ + '/' + tx + '/' + ty + '.png';
+        }
+        let img = null;
+        if ((layIdx === 0 || layIdx === 2) && typeof dbGet === 'function') {
+          try {
+            const blob = await dbGet('tiles', (layIdx === 0 ? 'topo' : 'street') + '/' + tileZ + '/' + tx + '/' + ty);
+            if (blob) {
+              const bUrl = URL.createObjectURL(blob);
+              img = await loadCorsImage(bUrl, 3000);
+              URL.revokeObjectURL(bUrl);
+            }
+          } catch (e) {}
+        }
+        if (!img) img = await loadCorsImage(url, 6500);
+        if (!active || seq !== patch.buildSeq) return;
+        if (img) {
+          drawTileToStage(img, tx, ty);
+          tilesDrawn++;
+          await maybeYield();
+        }
+      }
+    };
+
+    // Bounded worker pool prevents CPU/network spikes while panning or loading wide outer rings
+    const concurrency = isBackground ? 3 : 6;
+    let cursor = 0;
+    const workers = [];
+    for (let w = 0; w < Math.min(concurrency, coordsList.length); w++) {
+      workers.push((async () => {
+        while (cursor < coordsList.length) {
+          if (!active || seq !== patch.buildSeq) return;
+          const idx = cursor++;
+          await processTile(coordsList[idx][0], coordsList[idx][1]);
+        }
+      })());
+    }
+
+    await Promise.all(workers);
     if (!active || seq !== patch.buildSeq) return null;
-    return { canvas: stageCvs, tileZ, tilesDrawn, contoursCount };
+    return { canvas: stageCvs, tileZ, tilesDrawn, contoursCount, cacheHits };
   }
 
   function reveal3dViewport() {
@@ -845,14 +917,13 @@
 
     // Double-buffered staging: build DEM + inner ring + outer ring COMPLETELY OFF-SCREEN
     // without ever mutating the live patch origin, mesh, or GPU textures!
+    // On cold entry, prioritize ONLY DEM + crisp foreground inner ring FIRST so PC 3D opens
+    // fast and razor-sharp, then fill the wide 2048px outer horizon ring cleanly in background!
     const demPromise = buildDemStage(seq, jobLat, jobLon, halfSpanM, N, lod.demZ);
     const innerPromise = renderRingTiles(
       seq, jobLat, jobLon, lod.innerHalfM, lod.innerTileZ,
-      lod.innerTexSize, lod.innerDpr, curLayIdx, layerStyle, camScaleM
-    );
-    const outerPromise = renderRingTiles(
-      seq, jobLat, jobLon, halfSpanM, lod.outerTileZ,
-      lod.outerTexSize, lod.outerDpr, curLayIdx, layerStyle, outerScaleM
+      lod.innerTexSize, lod.innerDpr, curLayIdx, layerStyle, camScaleM,
+      !isColdOrSwitch
     );
 
     const commitPatchState = (demRes, innerRes, outerRes) => {
@@ -918,7 +989,7 @@
 
     try {
       if (isColdOrSwitch) {
-        // Cold entry or layer switch: wait for real DEM + crisp foreground ring before revealing!
+        // Cold entry or layer switch: wait for real DEM + crisp foreground ring BEFORE starting outer ring!
         const [demRes, innerRes] = await Promise.all([demPromise, innerPromise]);
         if (!active || seq !== patch.buildSeq || !demRes || !innerRes) return;
 
@@ -926,8 +997,12 @@
         reveal3dViewport();
         renderNow();
 
-        // Finish wide horizon ring seamlessly in background
-        const outerRes = await outerPromise;
+        // Now quietly build the crisp wide horizon ring with frame-paced yielding (zero stutter!)
+        const outerRes = await renderRingTiles(
+          seq, jobLat, jobLon, halfSpanM, lod.outerTileZ,
+          lod.outerTexSize, lod.outerDpr, curLayIdx, layerStyle, outerScaleM,
+          true
+        );
         if (!active || seq !== patch.buildSeq || !outerRes) return;
         if (outerCanvas && outerCtx) {
           if (outerCanvas.width !== lod.outerTexSize) {
@@ -946,6 +1021,11 @@
       } else {
         // Live pan/zoom rebuild: keep old patch 100% stable until ALL THREE buffers are ready,
         // then atomically swap mesh + innerTex + outerTex + labels in ONE synchronous frame!
+        const outerPromise = renderRingTiles(
+          seq, jobLat, jobLon, halfSpanM, lod.outerTileZ,
+          lod.outerTexSize, lod.outerDpr, curLayIdx, layerStyle, outerScaleM,
+          true
+        );
         const [demRes, innerRes, outerRes] = await Promise.all([demPromise, innerPromise, outerPromise]);
         if (!active || seq !== patch.buildSeq || !demRes || !innerRes || !outerRes) return;
 
@@ -1171,8 +1251,8 @@
       });
     }
 
-    out.sort((a, b) => b.priority - a.priority);
-    rawPois.sort((a, b) => a.prio - b.prio);
+    out.sort((a, b) => (b.priority - a.priority) || a.name.localeCompare(b.name));
+    rawPois.sort((a, b) => (a.prio - b.prio) || a.name.localeCompare(b.name));
     patch.labels = out;
     patch.pois = rawPois;
   }
@@ -1293,6 +1373,7 @@
       patchLat: +patch.lat.toFixed(5),
       patchLon: +patch.lon.toFixed(5),
       swapCount,
+      baseTileCacheHits,
       layerIdx: patch.layerIdx,
       layerId: patch.layerStyle ? patch.layerStyle.id : 'alptopo',
       demReady: patch.demReady,
@@ -1301,6 +1382,8 @@
       outerTileZ: patch.outerTileZ,
       innerTilesDrawn: patch.innerTilesDrawn,
       outerTilesDrawn: patch.outerTilesDrawn,
+      outerTexSize: outerCanvas ? outerCanvas.width : 0,
+      innerTexSize: innerCanvas ? innerCanvas.width : 0,
       contoursDrawn: patch.contoursDrawn,
       texTilesDrawn: patch.texTilesDrawn,
       labelCount: hudStats.labels,
@@ -1425,6 +1508,8 @@
       : null;
     const darkBg = isNight || patch.layerIdx === 3;
 
+    const snapHud = (v) => Math.round(v * dpr) / dpr;
+
     for (let i = 0; i < patch.labels.length && drawn < maxLabels; i++) {
       const it = patch.labels[i];
       const wy = it.elevM * exag;
@@ -1433,20 +1518,20 @@
       if (sp.x < 34 || sp.x > w - 34 || sp.y < 48 || sp.y > h - 68) continue;
 
       const depthT = Math.max(0, Math.min(1, (sp.depth - mats.camDist * 0.55) / (maxDepth * 0.72)));
-      const alpha = Math.max(0.55, 1 - depthT * 0.42);
+      const alpha = Math.max(0.58, 1 - depthT * 0.38);
 
       const isPeak = it.kind === 'peak';
       const isWater = it.kind === 'water';
-      let rawSize = 12.5;
-      if (it.fontTier === 'city') rawSize = (zStyle && zStyle.cityPx) ? Math.min(18.5, zStyle.cityPx * 0.88) : 16.5;
-      else if (it.fontTier === 'town') rawSize = (zStyle && zStyle.townPx) ? Math.min(16.5, zStyle.townPx * 0.88) : 15;
-      else if (it.fontTier === 'village') rawSize = (zStyle && zStyle.villagePx) ? Math.min(14.5, zStyle.villagePx * 0.9) : 13.5;
-      else if (it.fontTier === 'hamlet') rawSize = (zStyle && zStyle.hamletPx) ? Math.min(13, zStyle.hamletPx * 0.9) : 12;
-      else if (isWater) rawSize = (zStyle && zStyle.lakePx) ? Math.min(14.5, zStyle.lakePx * 0.9) : 13.5;
-      else if (isPeak) rawSize = (zStyle && zStyle.peakTier1Px) ? zStyle.peakTier1Px : 12.4;
-      const fSize = Number.isFinite(rawSize) ? Math.max(10.5, Math.min(19, rawSize)) : 12.5;
+      let rawSize = 15.5;
+      if (it.fontTier === 'city') rawSize = (zStyle && zStyle.cityPx) ? Math.min(34, zStyle.cityPx * 0.84) : 26;
+      else if (it.fontTier === 'town') rawSize = (zStyle && zStyle.townPx) ? Math.min(30, zStyle.townPx * 0.84) : 23;
+      else if (it.fontTier === 'village') rawSize = (zStyle && zStyle.villagePx) ? Math.min(26, zStyle.villagePx * 0.84) : 20;
+      else if (it.fontTier === 'hamlet') rawSize = (zStyle && zStyle.hamletPx) ? Math.min(21, zStyle.hamletPx * 0.84) : 16.5;
+      else if (isWater) rawSize = (zStyle && zStyle.lakePx) ? Math.min(21, zStyle.lakePx * 0.88) : 17;
+      else if (isPeak) rawSize = (zStyle && zStyle.peakTier1Px) ? Math.min(21.5, zStyle.peakTier1Px * 0.92) : 16.5;
+      const fSize = Number.isFinite(rawSize) ? Math.max(12.5, Math.min(34, rawSize)) : 15.5;
 
-      const weight = (it.fontTier === 'city' || it.fontTier === 'town' || isPeak) ? '700' : '600';
+      const weight = (it.fontTier === 'city' || it.fontTier === 'town' || it.fontTier === 'village' || isPeak) ? '700' : '600';
       const italic = isWater ? 'italic ' : '';
       let text = it.name;
       if (isPeak && it.eleDisp) {
@@ -1454,16 +1539,18 @@
         text = it.name.endsWith(eleStr) ? (it.name + ' m') : (it.name + ' ' + eleStr + ' m');
       }
 
-      hudCtx.font = italic + weight + ' ' + fSize.toFixed(1) + 'px ' + fontFamily;
-      const tw = hudCtx.measureText(text).width;
-      const pinH = isPeak ? 20 : (isWater ? 4 : 9);
-      const lx = sp.x;
-      const ly = sp.y - pinH;
+      const fontStr = italic + weight + ' ' + fSize.toFixed(1) + 'px ' + fontFamily;
+      const tw = measureHudText(fontStr, text);
+      const pinH = isPeak ? 22 : (isWater ? 4 : 11);
+      const sx = snapHud(sp.x);
+      const sy = snapHud(sp.y);
+      const lx = sx;
+      const ly = snapHud(sy - pinH);
 
       const bx0 = lx - tw * 0.5 - 8;
       const bx1 = lx + tw * 0.5 + 8;
       const by0 = ly - fSize - 5;
-      const by1 = sp.y + 4;
+      const by1 = sy + 4;
       if (!Number.isFinite(bx0) || !Number.isFinite(by0)) continue;
       if (bx0 < 8 || bx1 > w - 8 || by0 < 38 || by1 > h - 66) continue;
       if (collides(bx0, by0, bx1, by1)) continue;
@@ -1471,44 +1558,46 @@
 
       hudCtx.save();
       hudCtx.globalAlpha = alpha;
+      hudCtx.font = fontStr;
       hudCtx.textAlign = 'center';
       hudCtx.textBaseline = 'bottom';
 
       if (isPeak) {
         hudCtx.beginPath();
-        hudCtx.moveTo(sp.x, sp.y - 2);
-        hudCtx.lineTo(sp.x, ly + 3);
+        hudCtx.moveTo(sx, sy - 2);
+        hudCtx.lineTo(sx, ly + 3);
         hudCtx.strokeStyle = darkBg ? 'rgba(241, 245, 249, 0.80)' : 'rgba(30, 41, 59, 0.58)';
-        hudCtx.lineWidth = 1.25;
+        hudCtx.lineWidth = 1.4;
         hudCtx.stroke();
 
         hudCtx.beginPath();
-        hudCtx.moveTo(sp.x, sp.y - 6.5);
-        hudCtx.lineTo(sp.x - 4.2, sp.y + 0.8);
-        hudCtx.lineTo(sp.x + 4.2, sp.y + 0.8);
+        hudCtx.moveTo(sx, sy - 7.5);
+        hudCtx.lineTo(sx - 5.0, sy + 1.0);
+        hudCtx.lineTo(sx + 5.0, sy + 1.0);
         hudCtx.closePath();
         hudCtx.fillStyle = darkBg ? '#ffffff' : '#26211c';
         hudCtx.fill();
       } else if (!isWater) {
+        const dotR = it.fontTier === 'city' ? 5.2 : (it.fontTier === 'town' ? 4.4 : 3.6);
         hudCtx.beginPath();
-        hudCtx.arc(sp.x, sp.y, it.fontTier === 'city' ? 3.8 : 2.8, 0, Math.PI * 2);
+        hudCtx.arc(sx, sy, dotR, 0, Math.PI * 2);
         hudCtx.fillStyle = darkBg ? '#ffffff' : '#1f2933';
         hudCtx.fill();
-        hudCtx.strokeStyle = darkBg ? '#0f172a' : 'rgba(255,255,255,0.88)';
-        hudCtx.lineWidth = 1.25;
+        hudCtx.strokeStyle = darkBg ? '#0f172a' : 'rgba(255,255,255,0.92)';
+        hudCtx.lineWidth = 1.5;
         hudCtx.stroke();
       }
 
       // Clean stroke-free legibility with soft luminance shadow
-      hudCtx.shadowColor = darkBg ? 'rgba(0, 0, 0, 0.92)' : 'rgba(255, 255, 255, 0.94)';
-      hudCtx.shadowBlur = darkBg ? 5 : 4;
+      hudCtx.shadowColor = darkBg ? 'rgba(0, 0, 0, 0.92)' : 'rgba(255, 255, 255, 0.96)';
+      hudCtx.shadowBlur = darkBg ? 6 : 5;
       hudCtx.shadowOffsetX = 0;
       hudCtx.shadowOffsetY = 0;
       hudCtx.fillStyle = isWater
         ? (darkBg ? '#93c5fd' : '#165a8a')
         : isPeak
-          ? (darkBg ? '#f8fafc' : '#2c221b')
-          : (darkBg ? '#ffffff' : '#141a20');
+          ? (darkBg ? '#f8fafc' : '#1b3a1b')
+          : (darkBg ? '#ffffff' : '#11161c');
       hudCtx.fillText(text, lx, ly);
       hudCtx.restore();
       drawn++;
@@ -1516,8 +1605,9 @@
 
     // Alpska Topo 3D POI symbols + labels in foreground (matching 2D Alpska Topo icon scale)
     if (patch.layerIdx === 4 && patch.pois && patch.pois.length > 0 && typeof gAtDrawPoiIcon === 'function') {
-      const baseIcon = (zStyle && Number.isFinite(zStyle.poiMedIcon)) ? zStyle.poiMedIcon * 0.82 : (camScaleM <= 500 ? 18 : 15);
-      const poiFontPx = (zStyle && Number.isFinite(zStyle.poiMajorPx)) ? Math.min(12, zStyle.poiMajorPx) : 11.2;
+      const baseIcon = (zStyle && Number.isFinite(zStyle.poiMedIcon)) ? zStyle.poiMedIcon * 0.84 : (camScaleM <= 500 ? 18 : 15);
+      const poiFontPx = (zStyle && Number.isFinite(zStyle.poiMajorPx)) ? Math.min(13, zStyle.poiMajorPx) : 11.8;
+      const poiFontStr = '600 ' + poiFontPx.toFixed(1) + 'px ' + fontFamily;
       const maxPois = w < 520 ? 10 : 16;
       const maxPoiDepth = Math.min(maxDepth, mats.camDist * 1.55);
 
@@ -1532,30 +1622,30 @@
         const iconSz = Math.round(Math.max(13, Math.min(22, baseIcon * (1.04 - dRatio * 0.28))));
         if (!Number.isFinite(iconSz) || iconSz < 10) continue;
 
+        const sx = snapHud(sp.x), sy = snapHud(sp.y);
         const halfI = iconSz * 0.55 + 5;
-        let bx0 = sp.x - halfI, bx1 = sp.x + halfI, by0 = sp.y - halfI, by1 = sp.y + halfI;
+        let bx0 = sx - halfI, bx1 = sx + halfI, by0 = sy - halfI, by1 = sy + halfI;
         const hasTxt = !!(p.name && p.name.length > 0);
         if (hasTxt) {
-          hudCtx.font = '600 ' + poiFontPx.toFixed(1) + 'px ' + fontFamily;
-          const tw = hudCtx.measureText(p.name).width;
-          bx0 = Math.min(bx0, sp.x - tw * 0.5 - 5);
-          bx1 = Math.max(bx1, sp.x + tw * 0.5 + 5);
-          by1 = Math.max(by1, sp.y + halfI + poiFontPx + 4);
+          const tw = measureHudText(poiFontStr, p.name);
+          bx0 = Math.min(bx0, sx - tw * 0.5 - 5);
+          bx1 = Math.max(bx1, sx + tw * 0.5 + 5);
+          by1 = Math.max(by1, sy + halfI + poiFontPx + 4);
         }
         if (bx0 < 8 || bx1 > w - 8 || by0 < 40 || by1 > h - 66) continue;
         if (collides(bx0, by0, bx1, by1)) continue;
         boxes.push([bx0, by0, bx1, by1]);
 
         hudCtx.save();
-        gAtDrawPoiIcon(hudCtx, p.poiKind, sp.x, sp.y, iconSz);
+        gAtDrawPoiIcon(hudCtx, p.poiKind, sx, sy, iconSz);
         if (hasTxt) {
-          hudCtx.font = '600 ' + poiFontPx.toFixed(1) + 'px ' + fontFamily;
+          hudCtx.font = poiFontStr;
           hudCtx.textAlign = 'center';
           hudCtx.textBaseline = 'top';
           hudCtx.shadowColor = darkBg ? 'rgba(0, 0, 0, 0.9)' : 'rgba(255, 255, 255, 0.94)';
           hudCtx.shadowBlur = 3.5;
           hudCtx.fillStyle = darkBg ? '#f8fafc' : '#1f2933';
-          hudCtx.fillText(p.name, sp.x, sp.y + iconSz * 0.54 + 1);
+          hudCtx.fillText(p.name, sx, snapHud(sy + iconSz * 0.54 + 1));
         }
         hudCtx.restore();
         poisDrawn++;
@@ -1703,8 +1793,8 @@
           patch.maxElevM = 600;
           uploadTerrainMesh();
         }
-        renderNow();
         reveal3dViewport();
+        renderNow();
       }, 900);
       buildPatch(true);
     }

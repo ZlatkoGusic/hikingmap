@@ -2733,6 +2733,14 @@ test('Alpska Topo zoom typography: monotonic scaling across fractional zooms, Ci
     }
   }
 
+  // 2b) Enlarged readability check: peaks promoted to bold village size, cities/villages nearly doubled
+  const st14 = HikeMath.getAlpTopoZoomStyle(14, 500);
+  assert.ok(st14.cityPx >= 33, `Expected doubled city font (>=33px) at z=14, got ${st14.cityPx}`);
+  assert.ok(st14.townPx >= 29, `Expected doubled town font (>=29px) at z=14, got ${st14.townPx}`);
+  assert.ok(st14.villagePx >= 25, `Expected doubled village font (>=25px) at z=14, got ${st14.villagePx}`);
+  assert.ok(st14.peakTier1Px >= 19, `Expected promoted peak font (>=19px) at z=14, got ${st14.peakTier1Px}`);
+  assert.ok(st14.peakTier2Px >= 17, `Expected promoted minor peak font (>=17px) at z=14, got ${st14.peakTier2Px}`);
+
   // 3b) Contours are barely noticeable from 2 km outwards (z <= 12), gently visible at 1 km (z=13), and crisp at <= 500 m (z >= 14)
   for (const tz of [11, 12]) {
     const sc = HikeMath.calcScaleBar(43.85, tz, 90);
@@ -2926,14 +2934,20 @@ test('3D Terrain Relief math: free-mode-only gate, two-finger tilt vs pinch clas
   // 5) Exaggeration tapers smoothly from regional to close trail zoom
   assert.ok(HikeMath.calcTerrain3dExag(11) > HikeMath.calcTerrain3dExag(15.5));
 
-  // 6) Dual-ring LOD planner keeps exact 1:1 foreground zoom (no resolution drop!) with bounded tile counts
+  // 6) Dual-ring LOD planner keeps exact 1:1 foreground zoom (no resolution drop!) with sharp 2048px desktop rings
   const lod14Gpu = HikeMath.calcTerrain3dLodPlan(14.0, 43.82, 7200, false);
   assert.equal(lod14Gpu.innerTileZ, 14, 'z=14 2D view must keep exact z=14 inner foreground tiles in 3D');
   assert.equal(lod14Gpu.innerTexSize, 2048);
+  assert.equal(lod14Gpu.outerTexSize, 2048, 'PC GPU outer ring uses 2048px to eliminate horizon blur');
   assert.equal(lod14Gpu.innerDpr, 2);
+  assert.equal(lod14Gpu.outerDpr, 1.5);
   assert.ok(lod14Gpu.outerTileZ < lod14Gpu.innerTileZ, 'outer horizon ring uses regional zoom');
   assert.ok(lod14Gpu.innerScale > 1.5 && lod14Gpu.innerScale < 5.0, 'inner ring covers crisp foreground patch');
   assert.equal(lod14Gpu.demZ, 12, 'z=14 uses full z=12 Terrarium DEM precision');
+
+  const lod16Gpu = HikeMath.calcTerrain3dLodPlan(16.0, 43.82, 4200, false);
+  assert.equal(lod16Gpu.innerTileZ, 16, 'PC GPU z=16 hiking zoom preserves full z=16 foreground detail');
+  assert.equal(lod16Gpu.innerTexSize, 2048);
 
   const lod15Sw = HikeMath.calcTerrain3dLodPlan(15.2, 43.82, 4500, true);
   assert.equal(lod15Sw.innerTileZ, 15, 'z=15 hiking view preserves full z=15 foreground detail');
@@ -2953,6 +2967,34 @@ test('3D Terrain Relief math: free-mode-only gate, two-finger tilt vs pinch clas
   assert.ok(sSat.reliefStrength > sAlp.reliefStrength * 2.2, 'Satelit gets strong directional 3D sunlight');
   assert.notEqual(sAlp.baseHex, sSat.baseHex);
   assert.notEqual(sAlp.baseHex, sVec.baseHex);
+});
+
+test('DEM Catmull-Rom bicubic interpolation: exact node values, C1 slope continuity across DEM cells, and safe border extrapolation', () => {
+  const elev = new Float32Array(256 * 256);
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 256; x++) {
+      elev[y * 256 + x] = 1000 + 80 * Math.sin(x * 0.35) * Math.cos(y * 0.25);
+    }
+  }
+  // 1) Exact match on integer DEM nodes
+  for (const [nx, ny] of [[0, 0], [50, 80], [128, 128], [255, 255]]) {
+    const v = HikeMath.sampleDemBicubic(elev, nx, ny);
+    assert.ok(Math.abs(v - elev[ny * 256 + nx]) < 1e-4, `Exact node (${nx},${ny}) mismatch`);
+  }
+  // 2) C1 derivative continuity across integer DEM cell boundary x=50 (eliminates 100m hillshade checkerboard blocks!)
+  const eps = 1e-3;
+  const vMid = HikeMath.sampleDemBicubic(elev, 50, 80.35);
+  const vLeft = HikeMath.sampleDemBicubic(elev, 50 - eps, 80.35);
+  const vRight = HikeMath.sampleDemBicubic(elev, 50 + eps, 80.35);
+  const dLeft = (vMid - vLeft) / eps;
+  const dRight = (vRight - vMid) / eps;
+  assert.ok(Math.abs(dRight - dLeft) < 0.05, `Expected C1 smooth slope across DEM boundary, got jump ${Math.abs(dRight - dLeft)}`);
+
+  // 3) Smooth finite extrapolation outside [0..255]
+  for (const [ox, oy] of [[-0.5, 40], [255.5, 40], [40, -0.5], [40, 255.5]]) {
+    const v = HikeMath.sampleDemBicubic(elev, ox, oy);
+    assert.ok(Number.isFinite(v), `Border sample (${ox},${oy}) must be finite`);
+  }
 });
 
 
