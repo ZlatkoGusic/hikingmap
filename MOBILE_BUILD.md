@@ -10,7 +10,7 @@ Dovoljno je uploadovati sljedeće fajlove i foldere na GitHub repozitorij (GitHu
 - `manifest.json`
 - `sw.js`
 - `hike-math.js`
-- `css/` (`leaflet.css`, `base.css`, `overlays.css`, `features.css`, `modern-ui.css`, `theme-core.css`, `theme-views.css`)
+- `css/` (`leaflet.css`, `base.css`, `overlays.css`, `features.css`, `modern-ui.css`, `theme-core.css`, `theme-views.css`, `architects-daughter-latin.woff2`, `architects-daughter-latin-ext.woff2`)
 - `js/` (`leaflet.min.js`, `app-core.js`, `app-alptopo.js`, `app-search.js`, `app-offline.js`, `app-nav.js`, `app-ui.js`, `app-horizon.js`, `app-boot.js`)
 - `icons/` (`icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`)
 

@@ -2657,16 +2657,41 @@ test('Alpska Topo relief math: hypsometric ramp, NW hillshade + slope darkening,
   assert.ok(cnt.major.length > 0, 'Expected 100m index contour segments');
   assert.ok(cnt.labels.some(l => l.elev === 1600), 'Expected 1600m index contour label');
 
-  // 4) POI classifier maps alpine hiking categories cleanly
+  // 4) POI classifier maps alpine hiking categories cleanly and prioritizes izvor & putokaz
   assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'alpine_hut' }).key, 'planinarski_dom');
   assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'shelter' }).key, 'planinarska_koliba');
   assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'camp_site' }).key, 'kamp');
   assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'viewpoint' }).key, 'vidikovac');
-  assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'spring' }).key, 'izvor');
-  assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'guidepost' }).key, 'putokaz');
+  const izvor = HikeMath.classifyAlpTopoPoi({ class: 'drinking_water', subclass: 'drinking_water' });
+  assert.equal(izvor.key, 'izvor');
+  assert.ok(izvor.rank >= 4);
+  const putokaz = HikeMath.classifyAlpTopoPoi({ class: 'information', subclass: 'guidepost' });
+  assert.equal(putokaz.key, 'putokaz');
+  assert.ok(putokaz.rank >= 4);
   assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'waterfall' }).key, 'vodopad');
   assert.equal(HikeMath.classifyAlpTopoPoi({ subclass: 'unknown_thing' }), null);
+
+  // 5) Road/track/trail classifier separates hiking trails, makadam (including unpaved minor), paved asphalt & urban footways
+  assert.equal(HikeMath.classifyAlpTopoRoad({ class: 'path', subclass: 'path' }), 'trail');
+  assert.equal(HikeMath.classifyAlpTopoRoad({ class: 'path', subclass: 'footway', surface: 'unpaved' }), 'trail');
+  assert.equal(HikeMath.classifyAlpTopoRoad({ class: 'path', subclass: 'footway', surface: 'paved' }), 'footway');
+  assert.equal(HikeMath.classifyAlpTopoRoad({ class: 'path', subclass: 'pedestrian' }), 'footway');
+  assert.equal(HikeMath.classifyAlpTopoRoad({ class: 'path', subclass: 'platform' }), null);
+  assert.equal(HikeMath.classifyAlpTopoRoad({ class: 'track' }), 'track');
+  assert.equal(HikeMath.classifyAlpTopoRoad({ class: 'minor', surface: 'unpaved' }), 'track');
+  assert.equal(HikeMath.classifyAlpTopoRoad({ class: 'secondary', surface: 'unpaved' }), 'track');
+  assert.equal(HikeMath.classifyAlpTopoRoad({ class: 'minor', surface: 'paved' }), 'local');
+  assert.equal(HikeMath.classifyAlpTopoRoad({ class: 'secondary', surface: 'paved' }), 'secondary');
+  assert.equal(HikeMath.classifyAlpTopoRoad({ class: 'primary' }), 'primary');
+  assert.equal(HikeMath.classifyAlpTopoRoad({ class: 'motorway' }), 'motorway');
+  assert.equal(HikeMath.classifyAlpTopoRoad({ class: 'aerialway' }), 'aerialway');
+
+  // 6) Visible LineString anchor locates elongated lake labels inside the tile even when endpoints sit in MVT buffer
+  const lakeLine = [[5328, -48, 3200, 1200, 1800, 2200, -400, 3600]];
+  const anc = HikeMath.pickVisibleLineLabelAnchor(lakeLine, 4096, 1, 0, 0, 256, 14);
+  assert.ok(anc && anc.x >= 14 && anc.x <= 242 && anc.y >= 14 && anc.y <= 242);
 });
+
 
 
 

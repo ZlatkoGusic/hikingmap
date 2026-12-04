@@ -1,10 +1,22 @@
 // Hiking mapa — Alpska Topo Style Engine (Isolated Cartography Layer)
-// Renders warm alpine relief, 20m/100m contours, cased roads, highlighted hiking trails & POIs globally (online + offline)
-// using cached AWS Terrarium DEM tiles ('hike-dem-v1') and OpenFreeMap MVT vector tiles ('hike-mvt-v1').
+// Renders warm alpine relief, 20m/100m contours, cased asphalt roads, dashed makadam tracks,
+// yellow+black-dotted hiking trails, crisp Architects Daughter labels (no text stroke), and hiking POIs.
 
 const gAtDemElevCache = new Map();
 const gAtDemPending = new Map();
 let gAtDemCvs = null, gAtDemCtx = null;
+
+const G_AT_FONT = '"Architects Daughter", cursive, sans-serif';
+const gAtFontReady = (typeof document !== 'undefined' && document.fonts && typeof document.fonts.load === 'function')
+  ? Promise.race([
+      Promise.all([
+        document.fonts.load('400 14px "Architects Daughter"', 'ČĆŽŠĐčćžšđA'),
+        document.fonts.load('700 14px "Architects Daughter"', 'ČĆŽŠĐčćžšđA'),
+        document.fonts.load('italic 700 14px "Architects Daughter"', 'ČĆŽŠĐčćžšđA')
+      ]).catch(() => {}),
+      new Promise(r => setTimeout(r, 900))
+    ])
+  : Promise.resolve();
 
 function gAtDecodeTerrariumBlob(blob) {
   return new Promise(resolve => {
@@ -155,97 +167,108 @@ function gAtDrawPoiIcon(ctx, kind, x, y, sz) {
   ctx.lineCap = 'round';
 
   if (kind === 'planinarski_dom') {
-    // Alpine hut: white house with pitched roof & doorway, crisp black stroke
+    // Alpine hut: crisp white house with pitched roof & doorway, bold black stroke
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 4.2;
+    ctx.lineWidth = 4.6;
     ctx.beginPath();
-    ctx.moveTo(7, 32); ctx.lineTo(32, 9); ctx.lineTo(57, 32);
-    ctx.lineTo(50, 32); ctx.lineTo(50, 55); ctx.lineTo(14, 55); ctx.lineTo(14, 32);
+    ctx.moveTo(6, 32); ctx.lineTo(32, 8); ctx.lineTo(58, 32);
+    ctx.lineTo(51, 32); ctx.lineTo(51, 56); ctx.lineTo(13, 56); ctx.lineTo(13, 32);
     ctx.closePath();
     ctx.fill(); ctx.stroke();
-    ctx.fillRect(27, 39, 10, 16);
-    ctx.strokeRect(27, 39, 10, 16);
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(26, 39, 12, 17);
   } else if (kind === 'planinarska_koliba') {
     // Wilderness hut / shelter: white A-frame cabin with doorway
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 4.2;
+    ctx.lineWidth = 4.6;
     ctx.beginPath();
-    ctx.moveTo(8, 55); ctx.lineTo(32, 12); ctx.lineTo(56, 55); ctx.closePath();
+    ctx.moveTo(7, 56); ctx.lineTo(32, 10); ctx.lineTo(57, 56); ctx.closePath();
     ctx.fill(); ctx.stroke();
-    ctx.fillRect(27, 40, 10, 15);
-    ctx.strokeRect(27, 40, 10, 15);
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(26, 40, 12, 16);
   } else if (kind === 'kamp') {
     // Camp site: white tent with dark inner triangle doorway
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 4.2;
+    ctx.lineWidth = 4.6;
     ctx.beginPath();
-    ctx.moveTo(5, 55); ctx.lineTo(32, 11); ctx.lineTo(59, 55); ctx.closePath();
+    ctx.moveTo(4, 56); ctx.lineTo(32, 10); ctx.lineTo(60, 56); ctx.closePath();
     ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#1a1a1a';
     ctx.beginPath();
-    ctx.moveTo(32, 30); ctx.lineTo(23, 55); ctx.lineTo(41, 55); ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    ctx.moveTo(32, 30); ctx.lineTo(22, 56); ctx.lineTo(42, 56); ctx.closePath();
+    ctx.fill();
   } else if (kind === 'vidikovac') {
-    // Viewpoint: white eye almond with solid black pupil
+    // Viewpoint: crisp white eye almond with bold black pupil
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 4.2;
+    ctx.lineWidth = 4.6;
     ctx.beginPath();
-    ctx.moveTo(4, 32);
-    ctx.quadraticCurveTo(32, 8, 60, 32);
-    ctx.quadraticCurveTo(32, 56, 4, 32);
+    ctx.moveTo(3, 32);
+    ctx.quadraticCurveTo(32, 6, 61, 32);
+    ctx.quadraticCurveTo(32, 58, 3, 32);
     ctx.closePath();
     ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#000000';
     ctx.beginPath();
-    ctx.arc(32, 32, 8.5, 0, Math.PI * 2);
+    ctx.arc(32, 32, 9.5, 0, Math.PI * 2);
     ctx.fill();
   } else if (kind === 'izvor') {
-    // Spring / drinking water: pale-blue droplet with crisp navy outline
-    ctx.fillStyle = '#dff3ff';
-    ctx.strokeStyle = '#0a4c7a';
-    ctx.lineWidth = 4.4;
-    ctx.beginPath();
-    ctx.moveTo(32, 6);
-    ctx.bezierCurveTo(32, 6, 14, 28, 14, 41);
-    ctx.arc(32, 41, 18, Math.PI, 0, true);
-    ctx.bezierCurveTo(50, 28, 32, 6, 32, 6);
-    ctx.closePath();
-    ctx.fill(); ctx.stroke();
-  } else if (kind === 'putokaz') {
-    // Guidepost: brown post + bright yellow bidirectional trail sign arrows with white halo
+    // Spring / drinking water: vivid water droplet with white outer rim + deep navy outline
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 10;
-    ctx.strokeRect(28, 6, 8, 54);
+    ctx.lineWidth = 8.5;
     ctx.beginPath();
-    ctx.moveTo(36, 12); ctx.lineTo(54, 12); ctx.lineTo(61, 20); ctx.lineTo(54, 28); ctx.lineTo(36, 28); ctx.closePath();
-    ctx.moveTo(28, 32); ctx.lineTo(10, 32); ctx.lineTo(3, 40); ctx.lineTo(10, 48); ctx.lineTo(28, 48); ctx.closePath();
+    ctx.moveTo(32, 5);
+    ctx.bezierCurveTo(32, 5, 13, 28, 13, 41);
+    ctx.arc(32, 41, 19, Math.PI, 0, true);
+    ctx.bezierCurveTo(51, 28, 32, 5, 32, 5);
+    ctx.closePath();
+    ctx.stroke();
+
+    ctx.fillStyle = '#8ad2ff';
+    ctx.strokeStyle = '#08416b';
+    ctx.lineWidth = 4.6;
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(25, 39, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === 'putokaz') {
+    // Guidepost: brown post + bright yellow bidirectional trail sign arrows with white outer halo
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 10.5;
+    ctx.strokeRect(28, 5, 8, 55);
+    ctx.beginPath();
+    ctx.moveTo(36, 11); ctx.lineTo(54, 11); ctx.lineTo(62, 19.5); ctx.lineTo(54, 28); ctx.lineTo(36, 28); ctx.closePath();
+    ctx.moveTo(28, 32); ctx.lineTo(10, 32); ctx.lineTo(2, 40.5); ctx.lineTo(10, 49); ctx.lineTo(28, 49); ctx.closePath();
     ctx.stroke();
 
     ctx.fillStyle = '#6d4c41';
-    ctx.strokeStyle = '#2b1b15';
-    ctx.lineWidth = 3;
-    ctx.fillRect(28, 6, 8, 54);
-    ctx.strokeRect(28, 6, 8, 54);
+    ctx.strokeStyle = '#221510';
+    ctx.lineWidth = 3.4;
+    ctx.fillRect(28, 5, 8, 55);
+    ctx.strokeRect(28, 5, 8, 55);
 
     ctx.fillStyle = '#ffd400';
-    ctx.lineWidth = 3.2;
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.moveTo(36, 12); ctx.lineTo(54, 12); ctx.lineTo(61, 20); ctx.lineTo(54, 28); ctx.lineTo(36, 28); ctx.closePath();
+    ctx.moveTo(36, 11); ctx.lineTo(54, 11); ctx.lineTo(62, 19.5); ctx.lineTo(54, 28); ctx.lineTo(36, 28); ctx.closePath();
     ctx.fill(); ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(28, 32); ctx.lineTo(10, 32); ctx.lineTo(3, 40); ctx.lineTo(10, 48); ctx.lineTo(28, 48); ctx.closePath();
+    ctx.moveTo(28, 32); ctx.lineTo(10, 32); ctx.lineTo(2, 40.5); ctx.lineTo(10, 49); ctx.lineTo(28, 49); ctx.closePath();
     ctx.fill(); ctx.stroke();
   } else if (kind === 'vodopad') {
-    // Waterfall: river-blue 5-point star with white outline
-    ctx.fillStyle = '#3a8fd0';
+    // Waterfall: vivid river-blue 5-point star with white rim
+    ctx.fillStyle = '#2b84cc';
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 4.5;
+    ctx.lineWidth = 5.5;
     ctx.beginPath();
     for (let i = 0; i < 10; i++) {
-      const r = (i % 2 === 0) ? 24 : 10;
+      const r = (i % 2 === 0) ? 26 : 11;
       const a = -Math.PI / 2 + i * Math.PI / 5;
       const px = 32 + Math.cos(a) * r;
       const py = 32 + Math.sin(a) * r;
@@ -256,28 +279,28 @@ function gAtDrawPoiIcon(ctx, kind, x, y, sz) {
   } else if (kind === 'parking') {
     ctx.fillStyle = '#1e5aa8';
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.roundRect(10, 10, 44, 44, 10); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = 4.5;
+    ctx.beginPath(); ctx.roundRect(8, 8, 48, 48, 10); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ffffff';
-    ctx.font = '700 34px system-ui, sans-serif';
+    ctx.font = '700 36px system-ui, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('P', 32, 34);
   } else if (kind === 'bolnica') {
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#c4161c';
-    ctx.lineWidth = 4.5;
-    ctx.beginPath(); ctx.arc(32, 32, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(32, 32, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#c4161c';
-    ctx.fillRect(27, 17, 10, 30);
-    ctx.fillRect(17, 27, 30, 10);
+    ctx.fillRect(26, 15, 12, 34);
+    ctx.fillRect(15, 26, 34, 12);
   } else {
     const col = kind === 'znamenitost' ? '#6b4423' : (kind === 'smjestaj' ? '#1e5aa8' : '#3a3228');
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = col;
-    ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(32, 32, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = 5.5;
+    ctx.beginPath(); ctx.arc(32, 32, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = col;
-    ctx.beginPath(); ctx.arc(32, 32, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(32, 32, 7, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }
@@ -422,11 +445,12 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
       ctx.stroke();
     }
 
-    // 100m index contour elevation labels at z >= 13
+    // 100m index contour elevation labels at z >= 13 (no stroke around letters)
     if (dispZ >= 13 && cnt.labels.length) {
-      ctx.font = '600 8px system-ui, -apple-system, sans-serif';
+      ctx.font = '700 10px ' + G_AT_FONT;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#6b5222';
       for (let i = 0; i < cnt.labels.length; i++) {
         const lb = cnt.labels[i];
         const lx = lb.x * cScale;
@@ -434,10 +458,6 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
         ctx.save();
         ctx.translate(lx, ly);
         ctx.rotate(lb.angleRad);
-        ctx.strokeStyle = 'rgba(243,239,220,0.88)';
-        ctx.lineWidth = 2.6;
-        ctx.strokeText(String(lb.elev), 0, 0);
-        ctx.fillStyle = '#6f5728';
         ctx.fillText(String(lb.elev), 0, 0);
         ctx.restore();
       }
@@ -491,7 +511,7 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
       const isRiver = cls === 'river' || cls === 'canal';
       if (!isRiver && dispZ < 11) continue;
       ctx.strokeStyle = isRiver ? '#2e82c4' : '#3a8fd0';
-      ctx.lineWidth = isRiver ? (dispZ >= 13 ? 2.2 : 1.5) : (dispZ >= 13 ? 1.1 : 0.75);
+      ctx.lineWidth = isRiver ? (dispZ >= 13 ? 2.3 : 1.55) : (dispZ >= 13 ? 1.15 : 0.8);
       traceRings(f.rings, ext, false);
       ctx.stroke();
     }
@@ -532,117 +552,145 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
     ctx.restore();
   }
 
-  // 8) Cased Roads, Dashed Tracks & Yellow-Highlighted Hiking Trails
+  // 8) Roads (Asphalt), Makadam Tracks, Urban Footways & Yellow+Black-Dotted Hiking Trails
   if (layers.transportation) {
     const trp = layers.transportation;
     const ext = trp.extent;
-    const tracks = [], locals = [], secs = [], majors = [], trails = [], rails = [];
+    const tracks = [], locals = [], secs = [], primaries = [], motorways = [];
+    const trails = [], footways = [], rails = [], aerials = [];
+
     for (let i = 0; i < trp.features.length; i++) {
       const f = trp.features[i];
       if (f.type !== 2) continue;
-      const cls = f.props.class;
-      if (cls === 'path' || cls === 'footway' || cls === 'bridleway' || cls === 'steps' || cls === 'cycleway' || cls === 'pedestrian') {
-        if (dispZ >= 11) trails.push(f);
-      } else if (cls === 'track') {
-        if (dispZ >= 10) tracks.push(f);
-      } else if (cls === 'rail' || cls === 'transit') {
-        if (dispZ >= 10) rails.push(f);
-      } else if (cls === 'motorway' || cls === 'trunk' || cls === 'primary') {
-        majors.push(f);
-      } else if (cls === 'secondary' || cls === 'tertiary') {
-        if (dispZ >= 8) secs.push(f);
-      } else if (cls === 'minor' || cls === 'service' || cls === 'unclassified' || cls === 'residential' || cls === 'living_street') {
-        if (dispZ >= 11) locals.push(f);
-      }
+      const kind = HikeMath.classifyAlpTopoRoad(f.props);
+      if (!kind) continue;
+      if (kind === 'trail') { if (dispZ >= 11) trails.push(f); }
+      else if (kind === 'footway') { if (dispZ >= 13) footways.push(f); }
+      else if (kind === 'track') { if (dispZ >= 10) tracks.push(f); }
+      else if (kind === 'rail') { if (dispZ >= 10) rails.push(f); }
+      else if (kind === 'aerialway') { if (dispZ >= 12) aerials.push(f); }
+      else if (kind === 'motorway') motorways.push(f);
+      else if (kind === 'primary') primaries.push(f);
+      else if (kind === 'secondary') { if (dispZ >= 8) secs.push(f); }
+      else if (kind === 'local') { if (dispZ >= 11) locals.push(f); }
     }
 
-    const zBoost = dispZ >= 15 ? 1.32 : (dispZ >= 13 ? 1.12 : (dispZ <= 9 ? 0.75 : 1.0));
+    const zBoost = dispZ >= 15 ? 1.32 : (dispZ >= 13 ? 1.12 : (dispZ <= 9 ? 0.78 : 1.0));
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Pass A: Tracks / Makadam (#4a3c2c dashed outer + #f4efe1 inner fill)
+    // Pass A: Makadam / Unpaved Tracks (#4a3c2c dashed outer + #f4efe1 light gravel core)
     if (tracks.length) {
       ctx.save();
       ctx.strokeStyle = '#4a3c2c';
-      ctx.lineWidth = 1.95 * zBoost;
+      ctx.lineWidth = 2.55 * zBoost;
       ctx.lineCap = 'butt';
-      ctx.setLineDash([5.0, 2.2]);
+      ctx.setLineDash([5.5, 2.5]);
       for (let i = 0; i < tracks.length; i++) { traceRings(tracks[i].rings, ext, false); ctx.stroke(); }
       ctx.setLineDash([]);
       ctx.strokeStyle = '#f4efe1';
-      ctx.lineWidth = 0.92 * zBoost;
+      ctx.lineWidth = 1.25 * zBoost;
       for (let i = 0; i < tracks.length; i++) { traceRings(tracks[i].rings, ext, false); ctx.stroke(); }
       ctx.restore();
     }
 
-    // Pass B: Railways
-    if (rails.length) {
+    // Pass B: Urban Paved Footways / Pedestrian (neutral thin grey dash — NOT yellow hiking trail)
+    if (footways.length) {
       ctx.save();
-      ctx.strokeStyle = '#3b3530';
-      ctx.lineWidth = 1.4 * zBoost;
-      for (let i = 0; i < rails.length; i++) { traceRings(rails[i].rings, ext, false); ctx.stroke(); }
-      ctx.strokeStyle = '#faf8f2';
-      ctx.lineWidth = 0.9 * zBoost;
-      ctx.setLineDash([4, 4]);
-      for (let i = 0; i < rails.length; i++) { traceRings(rails[i].rings, ext, false); ctx.stroke(); }
+      ctx.strokeStyle = '#5a544d';
+      ctx.lineWidth = 1.1 * zBoost;
+      ctx.lineCap = 'butt';
+      ctx.setLineDash([2.8, 2.4]);
+      for (let i = 0; i < footways.length; i++) { traceRings(footways[i].rings, ext, false); ctx.stroke(); }
       ctx.restore();
     }
 
-    // Pass C: Road Casings (local #4a4a4a, sec #303030, major #262626)
+    // Pass C: Railways & Aerialways (Ski lifts / Cable cars)
+    if (rails.length) {
+      ctx.save();
+      ctx.strokeStyle = '#2f2a26';
+      ctx.lineWidth = 1.55 * zBoost;
+      for (let i = 0; i < rails.length; i++) { traceRings(rails[i].rings, ext, false); ctx.stroke(); }
+      ctx.strokeStyle = '#faf8f2';
+      ctx.lineWidth = 0.95 * zBoost;
+      ctx.setLineDash([4.5, 4.5]);
+      for (let i = 0; i < rails.length; i++) { traceRings(rails[i].rings, ext, false); ctx.stroke(); }
+      ctx.restore();
+    }
+    if (aerials.length) {
+      ctx.save();
+      ctx.strokeStyle = '#222222';
+      ctx.lineWidth = 1.15 * zBoost;
+      ctx.setLineDash([7, 3]);
+      for (let i = 0; i < aerials.length; i++) { traceRings(aerials[i].rings, ext, false); ctx.stroke(); }
+      ctx.restore();
+    }
+
+    // Pass D: Paved Asphalt Casings (local #4a4a4a, sec #2e2e2e, primary #242424, motorway #1d1d1d)
     if (locals.length) {
       ctx.strokeStyle = '#4a4a4a';
-      ctx.lineWidth = 2.15 * zBoost;
+      ctx.lineWidth = 2.4 * zBoost;
       for (let i = 0; i < locals.length; i++) { traceRings(locals[i].rings, ext, false); ctx.stroke(); }
     }
     if (secs.length) {
-      ctx.strokeStyle = '#303030';
-      ctx.lineWidth = 3.15 * zBoost;
+      ctx.strokeStyle = '#2e2e2e';
+      ctx.lineWidth = 3.5 * zBoost;
       for (let i = 0; i < secs.length; i++) { traceRings(secs[i].rings, ext, false); ctx.stroke(); }
     }
-    if (majors.length) {
-      ctx.strokeStyle = '#262626';
-      ctx.lineWidth = 4.35 * zBoost;
-      for (let i = 0; i < majors.length; i++) { traceRings(majors[i].rings, ext, false); ctx.stroke(); }
+    if (primaries.length) {
+      ctx.strokeStyle = '#242424';
+      ctx.lineWidth = 4.5 * zBoost;
+      for (let i = 0; i < primaries.length; i++) { traceRings(primaries[i].rings, ext, false); ctx.stroke(); }
+    }
+    if (motorways.length) {
+      ctx.strokeStyle = '#1d1d1d';
+      ctx.lineWidth = 5.2 * zBoost;
+      for (let i = 0; i < motorways.length; i++) { traceRings(motorways[i].rings, ext, false); ctx.stroke(); }
     }
 
-    // Pass D: Road Fills (local #faf8f2, sec #ffffff, major #d99b38 amber-gold)
+    // Pass E: Paved Asphalt Fills (local #faf8f2, sec #ffffff, primary #e6ad3a gold, motorway #e08c28 amber)
     if (locals.length) {
       ctx.strokeStyle = '#faf8f2';
-      ctx.lineWidth = 1.2 * zBoost;
+      ctx.lineWidth = 1.4 * zBoost;
       for (let i = 0; i < locals.length; i++) { traceRings(locals[i].rings, ext, false); ctx.stroke(); }
     }
     if (secs.length) {
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.9 * zBoost;
+      ctx.lineWidth = 2.2 * zBoost;
       for (let i = 0; i < secs.length; i++) { traceRings(secs[i].rings, ext, false); ctx.stroke(); }
     }
-    if (majors.length) {
-      ctx.strokeStyle = '#d99b38';
-      ctx.lineWidth = 2.8 * zBoost;
-      for (let i = 0; i < majors.length; i++) { traceRings(majors[i].rings, ext, false); ctx.stroke(); }
+    if (primaries.length) {
+      ctx.strokeStyle = '#e6ad3a';
+      ctx.lineWidth = 2.9 * zBoost;
+      for (let i = 0; i < primaries.length; i++) { traceRings(primaries[i].rings, ext, false); ctx.stroke(); }
+    }
+    if (motorways.length) {
+      ctx.strokeStyle = '#e08c28';
+      ctx.lineWidth = 3.4 * zBoost;
+      for (let i = 0; i < motorways.length; i++) { traceRings(motorways[i].rings, ext, false); ctx.stroke(); }
     }
 
-    // Pass E: Alpine Hiking Trails (Yellow Highlight #ffe531 + Black Dash #111111)
+    // Pass F: Hiking Trails — Yellow Highlight (#ffe531) with Crisp Black Dots (#111111)
     if (trails.length) {
       ctx.save();
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
-      ctx.globalAlpha = 0.84;
+      ctx.globalAlpha = 0.90;
       ctx.strokeStyle = '#ffe531';
-      ctx.lineWidth = 3.05 * zBoost;
+      ctx.lineWidth = 4.0 * zBoost;
       for (let i = 0; i < trails.length; i++) { traceRings(trails[i].rings, ext, false); ctx.stroke(); }
 
       ctx.globalAlpha = 1.0;
       ctx.strokeStyle = '#111111';
-      ctx.lineWidth = 1.12 * zBoost;
-      ctx.lineCap = 'butt';
-      ctx.setLineDash([5.0, 2.6]);
+      ctx.lineWidth = 1.85 * zBoost;
+      ctx.lineCap = 'round';
+      ctx.setLineDash([0.5, 4.5 * zBoost]);
       for (let i = 0; i < trails.length; i++) { traceRings(trails[i].rings, ext, false); ctx.stroke(); }
       ctx.restore();
     }
   }
 
-  // 9) Collision-aware Labels & Cartographic Symbols (separate symbol vs label check so labels never collide with own icon)
+  // 9) Collision-aware Labels (Architects Daughter, NO text stroke!) & Crisp Cartographic Symbols
   const boxes = [];
   const canPlace = (x, y, w, h, pad = 2, ignoreIdx = -1) => {
     if (x < 2 || y < 2 || x + w > S - 2 || y + h > S - 2) return false;
@@ -659,10 +707,10 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
   };
   // Ordered positions around point (Below, Above, Right, Left) with gentle tile-edge nudge
   const placeAroundPoint = (px, py, radius, w, h, symIdx) => {
-    const gap = radius + 2.5;
+    const gap = radius + 3;
     const clampX = cx => Math.max(2 + w / 2, Math.min(S - 2 - w / 2, cx));
     const cands = [
-      { cx: clampX(px), ty: py + gap },          // Bottom (centered, nudged inside tile)
+      { cx: clampX(px), ty: py + gap },          // Bottom
       { cx: clampX(px), ty: py - gap - h },      // Top
       { cx: px + gap + w / 2, ty: py - h / 2 },  // Right
       { cx: px - gap - w / 2, ty: py - h / 2 }   // Left
@@ -677,29 +725,72 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
     }
     return null;
   };
-  const drawStackedHalo = (lines, cx, yStart, lineH, font, fillCol, haloCol) => {
+  // Clean pure fillText — NO stroke/halo around letters
+  const drawStackedText = (lines, cx, yStart, lineH, font, fillCol) => {
     ctx.font = font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = haloCol || 'rgba(246,241,228,0.90)';
-    ctx.lineWidth = 2.8;
     ctx.fillStyle = fillCol;
     for (let i = 0; i < lines.length; i++) {
-      const ly = yStart + i * lineH;
-      ctx.strokeText(lines[i], cx, ly);
-      ctx.fillText(lines[i], cx, ly);
+      ctx.fillText(lines[i], cx, yStart + i * lineH);
     }
   };
   const cleanLbl = raw => (typeof tr === 'function' ? tr(raw) : String(raw || '')).trim();
 
-  // 9a) Mountain Peaks: Black '×' (cross2) + deep forest green '#003300' stacked Name + ele m
+  // 9a) Water / Lake Names FIRST (supports BOTH type=1 Points AND type=2 LineStrings like Blidinje/Jablaničko!)
+  if (layers.water_name && dispZ >= 9) {
+    const wn = layers.water_name;
+    const ext = wn.extent;
+    const seenWater = new Set();
+    for (let i = 0; i < wn.features.length; i++) {
+      const f = wn.features[i];
+      if (!f.props._label) continue;
+      const nm = cleanLbl(f.props._label).replace(/\s+Lake$/i, ' jezero');
+      if (!nm || seenWater.has(nm.toLowerCase())) continue;
+
+      const font = 'italic 700 14px ' + G_AT_FONT;
+      const lineH = 15;
+      ctx.font = font;
+
+      if (f.type === 1) {
+        const pt = f.rings[0];
+        const x = toPx(ext, pt[0], offX);
+        const y = toPx(ext, pt[1], offY);
+        if (x < 4 || x > S - 4 || y < 4 || y > S - 4) continue;
+        const lines = gAtWrapLines(nm, 13);
+        let maxW = 0;
+        for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
+        const totH = lines.length * lineH;
+        const cx = Math.max(3 + maxW / 2, Math.min(S - 3 - maxW / 2, x));
+        const ty = Math.max(3, Math.min(S - 3 - totH, y - totH / 2));
+        if (!canPlace(cx - maxW / 2, ty, maxW, totH, 1)) continue;
+        reserveBox(cx - maxW / 2, ty, maxW, totH);
+        seenWater.add(nm.toLowerCase());
+        drawStackedText(lines, cx, ty, lineH, font, '#07305c');
+      } else if (f.type === 2) {
+        const anc = HikeMath.pickVisibleLineLabelAnchor(f.rings, ext, scale, offX, offY, S, 14);
+        if (!anc) continue;
+        const lines = gAtWrapLines(nm, 14);
+        let maxW = 0;
+        for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
+        const totH = lines.length * lineH;
+        const cx = Math.max(3 + maxW / 2, Math.min(S - 3 - maxW / 2, anc.x));
+        const ty = Math.max(3, Math.min(S - 3 - totH, anc.y - totH / 2));
+        if (!canPlace(cx - maxW / 2, ty, maxW, totH, 1)) continue;
+        reserveBox(cx - maxW / 2, ty, maxW, totH);
+        seenWater.add(nm.toLowerCase());
+        drawStackedText(lines, cx, ty, lineH, font, '#07305c');
+      }
+    }
+  }
+
+  // 9b) Mountain Peaks: Bold Black '×' + deep forest green '#003300' stacked Name + ele m (no stroke)
   if (layers.mountain_peak && dispZ >= 10) {
     const mp = layers.mountain_peak;
     const ext = mp.extent;
     const sorted = mp.features.slice().sort((a, b) => {
       const na = a.props._label ? 1 : 0, nb = b.props._label ? 1 : 0;
-      if (na !== nb) return nb - na; // Named peaks always beat unnamed spot elevations
+      if (na !== nb) return nb - na;
       const ea = Number(a.props.ele) || 0, eb = Number(b.props.ele) || 0;
       const ra = Number(a.props.rank) || 99, rb = Number(b.props.rank) || 99;
       if (ra !== rb) return ra - rb;
@@ -711,72 +802,40 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
       const pt = f.rings[0];
       const x = toPx(ext, pt[0], offX);
       const y = toPx(ext, pt[1], offY);
-      if (x < 5 || x > S - 5 || y < 5 || y > S - 5) continue;
+      if (x < 6 || x > S - 6 || y < 6 || y > S - 6) continue;
       const nm = cleanLbl(f.props._label);
       const eleNum = f.props.ele != null && Number.isFinite(Number(f.props.ele)) ? Math.round(Number(f.props.ele)) : null;
       if (!nm && eleNum == null) continue;
 
       const isTier1 = (eleNum != null && eleNum >= 1850) || (Number(f.props.rank) || 99) <= 2;
-      const arm = isTier1 ? 3.5 : 2.7;
+      const arm = isTier1 ? 4.8 : 3.8;
       if (!canPlace(x - arm, y - arm, arm * 2, arm * 2, 1)) continue;
       const symIdx = reserveBox(x - arm, y - arm, arm * 2, arm * 2);
 
-      // Draw crisp black '×' with parchment halo
+      // Draw crisp black '×'
       ctx.save();
-      ctx.strokeStyle = 'rgba(246,241,228,0.88)';
-      ctx.lineWidth = 3.0;
-      ctx.beginPath();
-      ctx.moveTo(x - arm, y - arm); ctx.lineTo(x + arm, y + arm);
-      ctx.moveTo(x + arm, y - arm); ctx.lineTo(x - arm, y + arm);
-      ctx.stroke();
       ctx.strokeStyle = '#000000';
-      ctx.lineWidth = isTier1 ? 1.55 : 1.25;
+      ctx.lineWidth = isTier1 ? 2.0 : 1.65;
+      ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(x - arm, y - arm); ctx.lineTo(x + arm, y + arm);
       ctx.moveTo(x + arm, y - arm); ctx.lineTo(x - arm, y + arm);
       ctx.stroke();
       ctx.restore();
 
-      const lines = nm ? gAtWrapLines(nm, 12) : [];
+      const lines = nm ? gAtWrapLines(nm, 13) : [];
       if (eleNum != null) lines.push(eleNum + ' m');
-      const font = isTier1 ? '700 9.6px system-ui, -apple-system, sans-serif' : '600 8.6px system-ui, -apple-system, sans-serif';
-      const lineH = isTier1 ? 10.6 : 9.6;
+      const font = (isTier1 ? '700 13px ' : '700 11.5px ') + G_AT_FONT;
+      const lineH = isTier1 ? 14 : 12.5;
       ctx.font = font;
       let maxW = 0;
       for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
       const pos = placeAroundPoint(x, y, arm, maxW, lines.length * lineH, symIdx);
-      if (pos) drawStackedHalo(lines, pos.cx, pos.ty, lineH, font, '#003300');
+      if (pos) drawStackedText(lines, pos.cx, pos.ty, lineH, font, '#003300');
     }
   }
 
-  // 9b) Water Names (Bold Italic Deep Navy #08335e / #0d3e70)
-  if (layers.water_name && dispZ >= 10) {
-    const wn = layers.water_name;
-    const ext = wn.extent;
-    for (let i = 0; i < wn.features.length; i++) {
-      const f = wn.features[i];
-      if (f.type !== 1 || !f.props._label) continue;
-      const pt = f.rings[0];
-      const x = toPx(ext, pt[0], offX);
-      const y = toPx(ext, pt[1], offY);
-      if (x < 6 || x > S - 6 || y < 6 || y > S - 6) continue;
-      const nm = cleanLbl(f.props._label).replace(/\s+Lake$/i, ' jezero');
-      const lines = gAtWrapLines(nm, 12);
-      const font = 'italic 700 9.8px Georgia, "Times New Roman", serif';
-      const lineH = 10.6;
-      ctx.font = font;
-      let maxW = 0;
-      for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
-      const totH = lines.length * lineH;
-      const cx = Math.max(2 + maxW / 2, Math.min(S - 2 - maxW / 2, x));
-      const ty = Math.max(2, Math.min(S - 2 - totH, y - totH / 2));
-      if (!canPlace(cx - maxW / 2, ty, maxW, totH, 1)) continue;
-      reserveBox(cx - maxW / 2, ty, maxW, totH);
-      drawStackedHalo(lines, cx, ty, lineH, font, '#08335e', 'rgba(232,244,252,0.88)');
-    }
-  }
-
-  // 9c) Alpine Hiking POIs (Dom, Koliba, Kamp, Vidikovac, Izvor, Putokaz, Vodopad + Topo POIs)
+  // 9c) Hiking POIs (Large crisp icons: Dom, Koliba, Izvor, Putokaz, Kamp, Vidikovac, Vodopad + Topo POIs)
   if (layers.poi && dispZ >= 11) {
     const poi = layers.poi;
     const ext = poi.extent;
@@ -789,9 +848,8 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
       const pt = f.rings[0];
       const x = toPx(ext, pt[0], offX);
       const y = toPx(ext, pt[1], offY);
-      if (x < 7 || x > S - 7 || y < 7 || y > S - 7) continue;
+      if (x < 9 || x > S - 9 || y < 9 || y > S - 9) continue;
       const nm = cleanLbl(f.props._label).replace(/\s+Lake$/i, ' jezero');
-      if (cat.key === 'putokaz' && !nm) continue;
       items.push({ f, cat, x, y, nm });
     }
     items.sort((a, b) => (b.cat.rank - a.cat.rank) || ((b.nm ? 1 : 0) - (a.nm ? 1 : 0)));
@@ -799,27 +857,27 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       const isMajorHike = it.cat.rank >= 4;
-      const iconSz = isMajorHike ? 13 : (it.cat.rank >= 2 ? 11.5 : 9.5);
+      const iconSz = isMajorHike ? 20 : (it.cat.rank >= 2 ? 16 : 14);
       const half = iconSz * 0.5;
       if (!canPlace(it.x - half, it.y - half, iconSz, iconSz, 1)) continue;
       const symIdx = reserveBox(it.x - half, it.y - half, iconSz, iconSz);
       gAtDrawPoiIcon(ctx, it.cat.key, it.x, it.y, iconSz);
 
       if (it.nm && (isMajorHike || dispZ >= 13)) {
-        const lines = gAtWrapLines(it.nm, 13);
-        const font = isMajorHike ? '700 8.8px system-ui, -apple-system, sans-serif' : '600 8.2px system-ui, -apple-system, sans-serif';
-        const lineH = isMajorHike ? 9.8 : 9.2;
+        const lines = gAtWrapLines(it.nm, 14);
+        const font = (isMajorHike ? '700 12px ' : '400 11px ') + G_AT_FONT;
+        const lineH = isMajorHike ? 13 : 12;
         ctx.font = font;
         let maxW = 0;
         for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
-        const col = (it.cat.key === 'izvor' || it.cat.key === 'vodopad') ? '#0d3e70' : '#111111';
+        const col = (it.cat.key === 'izvor' || it.cat.key === 'vodopad') ? '#08416b' : '#111111';
         const pos = placeAroundPoint(it.x, it.y, half, maxW, lines.length * lineH, symIdx);
-        if (pos) drawStackedHalo(lines, pos.cx, pos.ty, lineH, font, col);
+        if (pos) drawStackedText(lines, pos.cx, pos.ty, lineH, font, col);
       }
     }
   }
 
-  // 9d) Places: Towns (#ffffe0 dot + bold #000), Villages (#fff dot + #000), Localities (italic #3a3228)
+  // 9d) Places: Larger Town (#ffffd4 dot r=6/5.2) & Village (#ffffff dot r=4.2/3.5) symbols + bold Architects Daughter
   if (layers.place) {
     const pl = layers.place;
     const ext = pl.extent;
@@ -834,18 +892,24 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
       const pt = f.rings[0];
       const x = toPx(ext, pt[0], offX);
       const y = toPx(ext, pt[1], offY);
-      if (x < 6 || x > S - 6 || y < 6 || y > S - 6) continue;
+      if (x < 7 || x > S - 7 || y < 7 || y > S - 7) continue;
       const lbl = cleanLbl(f.props._label);
 
-      const isTown = cls === 'city' || cls === 'town';
-      const isVillage = cls === 'village' || cls === 'hamlet' || cls === 'suburb';
-      const isLoc = !isTown && !isVillage && cls !== 'country';
-      const font = isTown ? '700 11px system-ui, -apple-system, sans-serif'
-        : (isVillage ? '600 9.6px system-ui, -apple-system, sans-serif'
-          : (isLoc ? 'italic 600 8.8px Georgia, serif' : '700 11.5px system-ui, sans-serif'));
+      const isCity = cls === 'city';
+      const isTown = cls === 'town';
+      const isVillage = cls === 'village';
+      const isHamlet = cls === 'hamlet' || cls === 'suburb';
+      const isLoc = !isCity && !isTown && !isVillage && !isHamlet && cls !== 'country';
+
+      const font = isCity ? ('700 16px ' + G_AT_FONT)
+        : (isTown ? ('700 14.5px ' + G_AT_FONT)
+          : (isVillage ? ('700 13px ' + G_AT_FONT)
+            : (isHamlet ? ('700 12px ' + G_AT_FONT)
+              : (isLoc ? ('italic 400 11.5px ' + G_AT_FONT) : ('700 15px ' + G_AT_FONT)))));
+      const lblH = isCity ? 17 : (isTown ? 15.5 : (isVillage ? 14 : 13));
       ctx.font = font;
       const tw = ctx.measureText(lbl).width;
-      const dotR = isTown ? 3.2 : (isVillage ? 2.2 : 0);
+      const dotR = isCity ? 6.0 : (isTown ? 5.2 : (isVillage ? 4.2 : (isHamlet ? 3.5 : 0)));
 
       let symIdx = -1;
       if (dotR > 0) {
@@ -853,27 +917,33 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
         symIdx = reserveBox(x - dotR, y - dotR, dotR * 2, dotR * 2);
       }
       const pos = dotR > 0
-        ? placeAroundPoint(x, y, dotR, tw, 11.5, symIdx)
-        : (canPlace(Math.max(2, Math.min(S - 2 - tw, x - tw / 2)), y - 6, tw, 11.5, 2)
-          ? { cx: Math.max(2 + tw / 2, Math.min(S - 2 - tw / 2, x)), ty: y - 6 }
+        ? placeAroundPoint(x, y, dotR, tw, lblH, symIdx)
+        : (canPlace(Math.max(2, Math.min(S - 2 - tw, x - tw / 2)), y - lblH * 0.5, tw, lblH, 2)
+          ? { cx: Math.max(2 + tw / 2, Math.min(S - 2 - tw / 2, x)), ty: y - lblH * 0.5 }
           : null);
       if (!pos) continue;
-      if (dotR === 0) reserveBox(pos.cx - tw / 2, pos.ty, tw, 11.5);
+      if (dotR === 0) reserveBox(pos.cx - tw / 2, pos.ty, tw, lblH);
 
       if (dotR > 0) {
         ctx.beginPath();
         ctx.arc(x, y, dotR, 0, Math.PI * 2);
-        ctx.fillStyle = isTown ? '#ffffe0' : '#ffffff';
+        ctx.fillStyle = (isCity || isTown) ? '#ffffd4' : '#ffffff';
         ctx.fill();
         ctx.strokeStyle = '#000000';
-        ctx.lineWidth = isTown ? 1.2 : 0.9;
+        ctx.lineWidth = (isCity || isTown) ? 1.8 : 1.4;
         ctx.stroke();
+        if (isCity) {
+          ctx.beginPath();
+          ctx.arc(x, y, 1.8, 0, Math.PI * 2);
+          ctx.fillStyle = '#000000';
+          ctx.fill();
+        }
       }
-      drawStackedHalo([lbl], pos.cx, pos.ty, 11, font, isLoc ? '#3a3228' : '#000000');
+      drawStackedText([lbl], pos.cx, pos.ty, lblH, font, isLoc ? '#2e261c' : '#000000');
     }
   }
 
-  // 9e) River / Stream Names (italic deep blue #0d3e70 along named waterways at z >= 12)
+  // 9e) River / Stream Names (italic deep blue Architects Daughter, no stroke)
   if (layers.waterway && dispZ >= 12) {
     const ww = layers.waterway;
     const ext = ww.extent;
@@ -882,36 +952,23 @@ function gAtDrawTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ) {
       const f = ww.features[i];
       if (f.type !== 2 || !f.props._label) continue;
       const nm = cleanLbl(f.props._label);
-      if (!nm || seenWw.has(nm)) continue;
-      const pts = f.rings[0];
-      if (!pts || pts.length < 4) continue;
-      const mi = Math.floor((pts.length / 2) / 2) * 2;
-      const x1 = toPx(ext, pts[Math.max(0, mi - 2)], offX);
-      const y1 = toPx(ext, pts[Math.max(0, mi - 2) + 1], offY);
-      const x2 = toPx(ext, pts[Math.min(pts.length - 2, mi)], offX);
-      const y2 = toPx(ext, pts[Math.min(pts.length - 2, mi) + 1], offY);
-      const mx = 0.5 * (x1 + x2), my = 0.5 * (y1 + y2);
-      if (mx < 18 || mx > S - 18 || my < 14 || my > S - 14) continue;
+      if (!nm || seenWw.has(nm.toLowerCase())) continue;
+      const anc = HikeMath.pickVisibleLineLabelAnchor(f.rings, ext, scale, offX, offY, S, 18);
+      if (!anc) continue;
       const isRiver = f.props.class === 'river' || f.props.class === 'canal';
-      const font = isRiver ? 'italic 700 9px Georgia, serif' : 'italic 600 8px Georgia, serif';
+      const font = (isRiver ? 'italic 700 12px ' : 'italic 400 10.5px ') + G_AT_FONT;
       ctx.font = font;
       const tw = ctx.measureText(nm).width;
-      if (!canPlace(mx - tw / 2, my - 5, tw, 10, 2)) continue;
-      reserveBox(mx - tw / 2, my - 5, tw, 10);
-      seenWw.add(nm);
-      let ang = Math.atan2(y2 - y1, x2 - x1);
-      if (ang > Math.PI / 2) ang -= Math.PI;
-      else if (ang < -Math.PI / 2) ang += Math.PI;
+      if (!canPlace(anc.x - tw / 2, anc.y - 6, tw, 12, 2)) continue;
+      reserveBox(anc.x - tw / 2, anc.y - 6, tw, 12);
+      seenWw.add(nm.toLowerCase());
       ctx.save();
-      ctx.translate(mx, my);
-      ctx.rotate(ang);
+      ctx.translate(anc.x, anc.y);
+      ctx.rotate(anc.angleRad);
       ctx.font = font;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.strokeStyle = 'rgba(246,241,228,0.88)';
-      ctx.lineWidth = 2.6;
-      ctx.strokeText(nm, 0, 0);
-      ctx.fillStyle = isRiver ? '#073059' : '#154c82';
+      ctx.fillStyle = isRiver ? '#07305c' : '#0f4980';
       ctx.fillText(nm, 0, 0);
       ctx.restore();
     }
@@ -1015,7 +1072,7 @@ const AlpTopoLayer = L.GridLayer.extend({
           return { rgba, res: R, contours, cCols: C };
         })();
 
-        const [decoded, demInfo] = await Promise.all([vecPromise, demPromise]);
+        const [decoded, demInfo] = await Promise.all([vecPromise, demPromise, gAtFontReady]);
         const dz = z - srcZ;
         const scale = Math.pow(2, dz);
         const subX = coords.x - (srcX << dz);

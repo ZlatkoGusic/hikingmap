@@ -5868,33 +5868,105 @@
     if (sub === 'wilderness_hut' || sub === 'shelter' || sub === 'lean_to' || sub === 'basic_hut') {
       return { key: 'planinarska_koliba', rank: 5, minZ: 12 };
     }
+    if (sub === 'spring' || sub === 'drinking_water' || sub === 'water_well' || sub === 'fountain' || sub === 'water_tap' || cls === 'drinking_water') {
+      return { key: 'izvor', rank: 5, minZ: 12 };
+    }
+    if (sub === 'guidepost' || sub === 'route_marker' || (sub === 'information' && cls === 'information')) {
+      return { key: 'putokaz', rank: 4, minZ: 13 };
+    }
     if (sub === 'camp_site' || sub === 'caravan_site' || cls === 'campsite') {
       return { key: 'kamp', rank: 4, minZ: 12 };
     }
-    if (sub === 'viewpoint') return { key: 'vidikovac', rank: 3, minZ: 12 };
-    if (sub === 'spring' || sub === 'drinking_water' || sub === 'water_well') {
-      return { key: 'izvor', rank: 2, minZ: 13 };
-    }
-    if (sub === 'guidepost' || sub === 'information') {
-      return { key: 'putokaz', rank: 1, minZ: 14 };
-    }
     if (sub === 'waterfall') return { key: 'vodopad', rank: 4, minZ: 12 };
-    if (sub === 'parking' || cls === 'parking') return { key: 'parking', rank: 0, minZ: 14 };
+    if (sub === 'viewpoint') return { key: 'vidikovac', rank: 4, minZ: 12 };
     if (sub === 'hospital' || sub === 'clinic' || cls === 'hospital') return { key: 'bolnica', rank: 2, minZ: 13 };
+    if (sub === 'place_of_worship' || sub === 'castle' || sub === 'monument' || sub === 'ruins' || sub === 'museum' || sub === 'attraction') {
+      return { key: 'znamenitost', rank: 2, minZ: 13 };
+    }
+    if (sub === 'hotel' || sub === 'guest_house' || sub === 'chalet' || sub === 'hostel' || sub === 'motel' || cls === 'lodging') {
+      return { key: 'smjestaj', rank: 1, minZ: 13 };
+    }
     if (sub === 'fuel' || cls === 'fuel') return { key: 'gorivo', rank: 1, minZ: 14 };
+    if (sub === 'parking' || cls === 'parking') return { key: 'parking', rank: 0, minZ: 14 };
     if (sub === 'restaurant' || sub === 'cafe' || sub === 'fast_food' || sub === 'pub') {
       return { key: 'restoran', rank: 0, minZ: 14 };
-    }
-    if (sub === 'hotel' || sub === 'guest_house' || sub === 'chalet' || sub === 'hostel' || cls === 'lodging') {
-      return { key: 'smjestaj', rank: 1, minZ: 13 };
     }
     if (sub === 'supermarket' || sub === 'convenience' || sub === 'bakery') {
       return { key: 'market', rank: 0, minZ: 14 };
     }
-    if (sub === 'place_of_worship' || sub === 'castle' || sub === 'monument' || sub === 'ruins' || sub === 'museum' || sub === 'attraction') {
-      return { key: 'znamenitost', rank: 2, minZ: 13 };
+    return null;
+  }
+
+  /**
+   * Classifies OpenMapTiles transportation features accurately into alpine road/track/trail categories.
+   * Respects both `class`, `subclass`, and `surface` so unpaved gravel roads render as makadam
+   * and urban paved sidewalks/platforms don't render as yellow mountain hiking trails.
+   */
+  function classifyAlpTopoRoad(props) {
+    if (!props) return null;
+    const cls = String(props.class || '').toLowerCase();
+    const sub = String(props.subclass || '').toLowerCase();
+    const surf = String(props.surface || '').toLowerCase();
+    const isUnpaved = surf === 'unpaved' || surf === 'gravel' || surf === 'dirt' || surf === 'ground' || surf === 'compacted' || surf === 'grass';
+
+    if (cls === 'path') {
+      if (sub === 'platform') return null;
+      if (sub === 'path' || sub === 'bridleway' || sub === 'via_ferrata' || sub === '') return 'trail';
+      if ((sub === 'footway' || sub === 'steps') && isUnpaved) return 'trail';
+      if (sub === 'footway' || sub === 'pedestrian' || sub === 'steps' || sub === 'cycleway') return 'footway';
+      return 'trail';
+    }
+    if (cls === 'bridleway') return 'trail';
+    if (cls === 'footway' || cls === 'steps' || cls === 'cycleway' || cls === 'pedestrian') {
+      return isUnpaved ? 'trail' : 'footway';
+    }
+    if (cls === 'track') return 'track';
+    if (cls === 'rail' || cls === 'transit') return 'rail';
+    if (cls === 'aerialway') return 'aerialway';
+    if (cls === 'motorway' || cls === 'trunk') return 'motorway';
+    if (cls === 'primary') return 'primary';
+    if (cls === 'secondary' || cls === 'tertiary') return isUnpaved ? 'track' : 'secondary';
+    if (cls === 'minor' || cls === 'service' || cls === 'unclassified' || cls === 'residential' || cls === 'living_street') {
+      return isUnpaved ? 'track' : 'local';
     }
     return null;
+  }
+
+  /**
+   * Finds a visible interior midpoint and readable angle along an MVT LineString
+   * (used for elongated lake `water_name` centerlines and river/stream labels).
+   */
+  function pickVisibleLineLabelAnchor(rings, extent, scale, offX, offY, tileSize = 256, pad = 16) {
+    if (!rings || !rings.length || !extent) return null;
+    const toPx = (v, off) => (v / extent) * tileSize * scale - off;
+    const midTile = tileSize * 0.5;
+    let best = null;
+    let bestScore = -Infinity;
+
+    for (let r = 0; r < rings.length; r++) {
+      const pts = rings[r];
+      if (!pts || pts.length < 4) continue;
+      for (let i = 0; i + 2 < pts.length; i += 2) {
+        const x1 = toPx(pts[i], offX), y1 = toPx(pts[i + 1], offY);
+        const x2 = toPx(pts[i + 2], offX), y2 = toPx(pts[i + 3], offY);
+        const mx = 0.5 * (x1 + x2), my = 0.5 * (y1 + y2);
+        if (mx < pad || mx > tileSize - pad || my < pad || my > tileSize - pad) continue;
+        const dx = x2 - x1, dy = y2 - y1;
+        const segLen = Math.hypot(dx, dy);
+        if (segLen < 1.5) continue;
+        // Prefer segments closer to tile center with meaningful length
+        const distCenter = Math.hypot(mx - midTile, my - midTile);
+        const score = Math.min(segLen, 45) - distCenter * 0.35;
+        if (score > bestScore) {
+          let ang = Math.atan2(dy, dx);
+          if (ang > Math.PI / 2) ang -= Math.PI;
+          else if (ang < -Math.PI / 2) ang += Math.PI;
+          bestScore = score;
+          best = { x: mx, y: my, angleRad: ang };
+        }
+      }
+    }
+    return best;
   }
 
   return {
@@ -5906,6 +5978,8 @@
     computeAlpTopoReliefRgba,
     extractDemContours,
     classifyAlpTopoPoi,
+    classifyAlpTopoRoad,
+    pickVisibleLineLabelAnchor,
     computeCompassCalibrationOffset,
     applyCompassHeading,
     calcDeviceOrientationHeading,
