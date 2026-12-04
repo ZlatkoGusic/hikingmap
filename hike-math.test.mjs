@@ -2775,6 +2775,47 @@ test('Alpska Topo zoom typography: monotonic scaling across fractional zooms, Ci
     { dedupeKey: 'pk:pločno', x: 300, y: 200, nm: 'Pločno' }  // far away -> keep
   ], 18);
   assert.equal(deduped.length, 3);
+
+  // 6) Scale-based highest-peak filter keeps ONLY dominant high summits at 5km/2km/1km and reveals lower ones at <=500m
+  const samplePeaks = [
+    { nm: 'Mala Kapa', eleNum: 897, rank: 1, x: 100, y: 100 },
+    { nm: 'Vidikovac', eleNum: 1169, rank: 2, x: 130, y: 120 },
+    { nm: 'Bijela stijena', eleNum: 1428, rank: 2, x: 150, y: 140 },
+    { nm: 'Trebević', eleNum: 1627, rank: 3, x: 160, y: 150 },
+    { nm: 'Bjelašnica', eleNum: 2067, rank: 1, x: 320, y: 260 },
+    { nm: '', eleNum: 1990, rank: 4, x: 330, y: 265 }
+  ];
+  assert.equal(HikeMath.filterAlpTopoPeaksByScale(samplePeaks, 10000).length, 0);
+  const at5km = HikeMath.filterAlpTopoPeaksByScale(samplePeaks, 5000);
+  assert.deepEqual(at5km.map(p => p.nm), ['Bjelašnica', 'Trebević']);
+  const at2km = HikeMath.filterAlpTopoPeaksByScale(samplePeaks, 2000);
+  assert.deepEqual(at2km.map(p => p.nm), ['Bjelašnica', 'Trebević']); // Bijela stijena suppressed by taller Trebević within 78px, Mala Kapa/Vidikovac below 1200m
+  const at1km = HikeMath.filterAlpTopoPeaksByScale(samplePeaks, 1000);
+  assert.ok(at1km.some(p => p.nm === 'Trebević') && !at1km.some(p => p.nm === ''));
+  const at200m = HikeMath.filterAlpTopoPeaksByScale(samplePeaks, 200);
+  assert.ok(at200m.some(p => p.nm === 'Mala Kapa') && at200m.some(p => p.nm === 'Vidikovac'));
+
+  // 7) Fixed geographic lake anchor never drifts when edge tiles unload during map panning
+  const fullBlidinje = [
+    { lat: 43.600, lon: 17.480, isPoint: false },
+    { lat: 43.608, lon: 17.495, isPoint: false },
+    { lat: 43.616, lon: 17.510, isPoint: false }
+  ];
+  const locked = HikeMath.computeFixedLakeAnchor(fullBlidinje, null);
+  assert.ok(locked && Math.abs(locked.lat - 43.608) < 0.002 && Math.abs(locked.lon - 17.495) < 0.002);
+  // Pan map so only eastern half remains loaded -> anchor MUST stay locked at the true center!
+  const pannedHalf = [
+    { lat: 43.612, lon: 17.503, isPoint: false },
+    { lat: 43.616, lon: 17.510, isPoint: false }
+  ];
+  const afterPan = HikeMath.computeFixedLakeAnchor(pannedHalf, locked);
+  assert.deepEqual(afterPan, locked);
+
+  // 8) Expanded POI classification catches mosques/churches, aerialway stations, caves, and unnamed-dot suppression
+  assert.equal(HikeMath.classifyAlpTopoPoi({ class: 'place_of_worship', subclass: 'muslim' })?.key, 'znamenitost');
+  assert.equal(HikeMath.classifyAlpTopoPoi({ class: 'aerialway', subclass: 'station' })?.key, 'zicara');
+  assert.equal(HikeMath.classifyAlpTopoPoi({ class: 'restaurant', subclass: 'restaurant' })?.showWhenUnnamed, false);
+  assert.equal(HikeMath.classifyAlpTopoPoi({ class: 'drinking_water', subclass: 'drinking_water' })?.showWhenUnnamed, true);
 });
 
 

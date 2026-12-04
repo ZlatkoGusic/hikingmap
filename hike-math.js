@@ -5864,35 +5864,43 @@
     if (!props) return null;
     const sub = String(props.subclass || '').toLowerCase();
     const cls = String(props.class || '').toLowerCase();
-    if (sub === 'alpine_hut') return { key: 'planinarski_dom', rank: 6, minZ: 11 };
+    if (sub === 'alpine_hut') return { key: 'planinarski_dom', rank: 6, minZ: 11, showWhenUnnamed: true };
     if (sub === 'wilderness_hut' || sub === 'shelter' || sub === 'lean_to' || sub === 'basic_hut') {
-      return { key: 'planinarska_koliba', rank: 5, minZ: 12 };
+      return { key: 'planinarska_koliba', rank: 5, minZ: 12, showWhenUnnamed: true };
     }
     if (sub === 'spring' || sub === 'drinking_water' || sub === 'water_well' || sub === 'fountain' || sub === 'water_tap' || cls === 'drinking_water') {
-      return { key: 'izvor', rank: 5, minZ: 12 };
+      return { key: 'izvor', rank: 5, minZ: 12, showWhenUnnamed: true };
     }
     if (sub === 'guidepost' || sub === 'route_marker' || (sub === 'information' && cls === 'information')) {
-      return { key: 'putokaz', rank: 4, minZ: 13 };
+      return { key: 'putokaz', rank: 4, minZ: 13, showWhenUnnamed: true };
     }
     if (sub === 'camp_site' || sub === 'caravan_site' || cls === 'campsite') {
-      return { key: 'kamp', rank: 4, minZ: 12 };
+      return { key: 'kamp', rank: 4, minZ: 12, showWhenUnnamed: true };
     }
-    if (sub === 'waterfall') return { key: 'vodopad', rank: 4, minZ: 12 };
-    if (sub === 'viewpoint') return { key: 'vidikovac', rank: 4, minZ: 12 };
-    if (sub === 'hospital' || sub === 'clinic' || cls === 'hospital') return { key: 'bolnica', rank: 2, minZ: 13 };
-    if (sub === 'place_of_worship' || sub === 'castle' || sub === 'monument' || sub === 'ruins' || sub === 'museum' || sub === 'attraction') {
-      return { key: 'znamenitost', rank: 2, minZ: 13 };
+    if (sub === 'waterfall') return { key: 'vodopad', rank: 4, minZ: 12, showWhenUnnamed: true };
+    if (sub === 'viewpoint') return { key: 'vidikovac', rank: 4, minZ: 12, showWhenUnnamed: true };
+    if (sub === 'cave_entrance' || cls === 'cave') return { key: 'znamenitost', rank: 4, minZ: 12, showWhenUnnamed: true };
+    if (cls === 'aerialway' && (sub === 'station' || sub === 'gondola' || sub === 'cable_car' || sub === 'chair_lift' || sub === '')) {
+      return { key: 'zicara', rank: 3, minZ: 13, showWhenUnnamed: true };
     }
-    if (sub === 'hotel' || sub === 'guest_house' || sub === 'chalet' || sub === 'hostel' || sub === 'motel' || cls === 'lodging') {
-      return { key: 'smjestaj', rank: 1, minZ: 13 };
+    if (sub === 'hospital' || sub === 'clinic' || sub === 'pharmacy' || cls === 'hospital' || cls === 'pharmacy') {
+      return { key: 'bolnica', rank: 2, minZ: 13, showWhenUnnamed: true };
     }
-    if (sub === 'fuel' || cls === 'fuel') return { key: 'gorivo', rank: 1, minZ: 14 };
-    if (sub === 'parking' || cls === 'parking') return { key: 'parking', rank: 0, minZ: 14 };
-    if (sub === 'restaurant' || sub === 'cafe' || sub === 'fast_food' || sub === 'pub') {
-      return { key: 'restoran', rank: 0, minZ: 14 };
+    if (sub === 'place_of_worship' || cls === 'place_of_worship' || sub === 'castle' || cls === 'castle' ||
+        sub === 'monument' || sub === 'memorial' || sub === 'ruins' || sub === 'museum' || cls === 'museum' ||
+        sub === 'attraction' || cls === 'attraction' || sub === 'archaeological_site' || sub === 'fort' || sub === 'tower') {
+      return { key: 'znamenitost', rank: 2, minZ: 13, showWhenUnnamed: false };
     }
-    if (sub === 'supermarket' || sub === 'convenience' || sub === 'bakery') {
-      return { key: 'market', rank: 0, minZ: 14 };
+    if (sub === 'hotel' || sub === 'guest_house' || sub === 'chalet' || sub === 'hostel' || sub === 'motel' || sub === 'apartment' || cls === 'lodging') {
+      return { key: 'smjestaj', rank: 2, minZ: 13, showWhenUnnamed: false };
+    }
+    if (sub === 'restaurant' || sub === 'cafe' || sub === 'fast_food' || sub === 'pub' || sub === 'bar' || sub === 'biergarten' || cls === 'restaurant' || cls === 'cafe') {
+      return { key: 'restoran', rank: 1, minZ: 13.5, showWhenUnnamed: false };
+    }
+    if (sub === 'fuel' || cls === 'fuel') return { key: 'gorivo', rank: 1, minZ: 13.5, showWhenUnnamed: true };
+    if (sub === 'parking' || cls === 'parking') return { key: 'parking', rank: 1, minZ: 13.5, showWhenUnnamed: true };
+    if (sub === 'supermarket' || sub === 'convenience' || sub === 'bakery' || cls === 'grocery') {
+      return { key: 'market', rank: 0, minZ: 13.5, showWhenUnnamed: false };
     }
     return null;
   }
@@ -6171,6 +6179,148 @@
     return out;
   }
 
+  /**
+   * Filters & ranks mountain peaks strictly by scale so zoomed-out views show ONLY
+   * the highest dominant summits (sorted highest elevation first + neighborhood dominance
+   * spacing), progressively revealing secondary named peaks and spot elevations as you zoom in.
+   */
+  function filterAlpTopoPeaksByScale(peaks, scaleMeters) {
+    if (!peaks || !peaks.length) return [];
+    const scM = Number.isFinite(scaleMeters) && scaleMeters > 0 ? scaleMeters : 1000;
+    if (scM >= 10000) return [];
+
+    let minEle = 0;
+    let requireNamed = true;
+    let minSpacingPx = 26;
+    if (scM >= 5000) {
+      minEle = 1550;
+      requireNamed = true;
+      minSpacingPx = 105;
+    } else if (scM >= 2000) {
+      minEle = 1200;
+      requireNamed = true;
+      minSpacingPx = 78;
+    } else if (scM >= 1000) {
+      minEle = 850;
+      requireNamed = true;
+      minSpacingPx = 54;
+    } else if (scM >= 500) {
+      minEle = 0;
+      requireNamed = false;
+      minSpacingPx = 34;
+    } else {
+      minEle = 0;
+      requireNamed = false;
+      minSpacingPx = 24;
+    }
+
+    const eligible = [];
+    for (let i = 0; i < peaks.length; i++) {
+      const pk = peaks[i];
+      if (!pk || !Number.isFinite(pk.x) || !Number.isFinite(pk.y)) continue;
+      const hasNm = !!(pk.nm && String(pk.nm).trim());
+      const ele = Number.isFinite(pk.eleNum) ? pk.eleNum : null;
+      if (requireNamed && !hasNm) continue;
+      if (minEle > 0 && (ele == null || ele < minEle)) continue;
+      if (!hasNm && scM >= 500 && (ele == null || ele < 1400)) continue;
+      eligible.push(pk);
+    }
+
+    // Highest elevation ALWAYS wins first, then named before unnamed, then lower MVT rank
+    eligible.sort((a, b) => {
+      const ea = Number.isFinite(a.eleNum) ? a.eleNum : -1;
+      const eb = Number.isFinite(b.eleNum) ? b.eleNum : -1;
+      if (eb !== ea) return eb - ea;
+      const na = a.nm ? 1 : 0, nb = b.nm ? 1 : 0;
+      if (nb !== na) return nb - na;
+      return (a.rank || 99) - (b.rank || 99);
+    });
+
+    // Spatial dominance suppression: keep ONLY the highest peak within minSpacingPx radius
+    const r2 = minSpacingPx * minSpacingPx;
+    const out = [];
+    for (let i = 0; i < eligible.length; i++) {
+      const pk = eligible[i];
+      let suppressed = false;
+      for (let j = 0; j < out.length; j++) {
+        const o = out[j];
+        const dx = pk.x - o.x, dy = pk.y - o.y;
+        if (dx * dx + dy * dy < r2) { suppressed = true; break; }
+      }
+      if (!suppressed) out.push(pk);
+    }
+    return out;
+  }
+
+  /**
+   * Computes a geographically fixed lake label anchor { lat, lon, spanDeg, isPoint }
+   * from unclipped geographic lake samples so the lake name NEVER drifts or follows
+   * viewport panning. Merges with any existing anchor and preserves the widest observed
+   * lake geometry (or authoritative Point center).
+   */
+  function computeFixedLakeAnchor(geoSamples, prevAnchor) {
+    if (!geoSamples || !geoSamples.length) return prevAnchor || null;
+
+    // 1) Point features (OpenMapTiles water_name type=1) are already placed at the exact
+    // geographic center (pole of inaccessibility) of the lake polygon.
+    const pts = [];
+    const seenPt = new Set();
+    for (let i = 0; i < geoSamples.length; i++) {
+      const s = geoSamples[i];
+      if (!s || !s.isPoint || !Number.isFinite(s.lat) || !Number.isFinite(s.lon)) continue;
+      const k = Math.round(s.lat * 2000) + ',' + Math.round(s.lon * 2000);
+      if (seenPt.has(k)) continue;
+      seenPt.add(k);
+      pts.push(s);
+    }
+    if (pts.length) {
+      let sLat = 0, sLon = 0;
+      for (let i = 0; i < pts.length; i++) { sLat += pts[i].lat; sLon += pts[i].lon; }
+      return {
+        lat: sLat / pts.length,
+        lon: sLon / pts.length,
+        spanDeg: Infinity,
+        isPoint: true
+      };
+    }
+
+    if (prevAnchor && prevAnchor.isPoint) return prevAnchor;
+
+    // 2) LineString lake spine: deduplicate on ~55m geographic grid (0.0005 deg)
+    const uniq = [];
+    const seen = new Set();
+    let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+    for (let i = 0; i < geoSamples.length; i++) {
+      const s = geoSamples[i];
+      if (!s || !Number.isFinite(s.lat) || !Number.isFinite(s.lon)) continue;
+      const k = Math.round(s.lat * 2000) + ',' + Math.round(s.lon * 2000);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      uniq.push(s);
+      if (s.lat < minLat) minLat = s.lat;
+      if (s.lat > maxLat) maxLat = s.lat;
+      if (s.lon < minLon) minLon = s.lon;
+      if (s.lon > maxLon) maxLon = s.lon;
+    }
+    if (!uniq.length) return prevAnchor || null;
+
+    const spanDeg = Math.max(maxLat - minLat, maxLon - minLon);
+    // If previous anchor covered a strictly wider span of the lake (e.g. an edge tile
+    // unloaded during pan), keep the previously locked true center so it never slides!
+    if (prevAnchor && Number.isFinite(prevAnchor.spanDeg) && prevAnchor.spanDeg > spanDeg + 1e-4) {
+      return prevAnchor;
+    }
+
+    const mid = computeLakeCenterLabel(uniq.map(u => ({ x: u.lon * 10000, y: u.lat * 10000 })));
+    if (!mid) return prevAnchor || null;
+    return {
+      lat: mid.y / 10000,
+      lon: mid.x / 10000,
+      spanDeg,
+      isPoint: false
+    };
+  }
+
   return {
     normAngle180,
     normAngle360,
@@ -6185,6 +6335,8 @@
     getAlpTopoZoomStyle,
     getAlpTopoContourStyle,
     computeLakeCenterLabel,
+    computeFixedLakeAnchor,
+    filterAlpTopoPeaksByScale,
     dedupeViewportFeatures,
     computeCompassCalibrationOffset,
     applyCompassHeading,

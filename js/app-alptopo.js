@@ -294,8 +294,25 @@ function gAtDrawPoiIcon(ctx, kind, x, y, sz) {
     ctx.fillStyle = '#c4161c';
     ctx.fillRect(26, 15, 12, 34);
     ctx.fillRect(15, 26, 34, 12);
+  } else if (kind === 'zicara') {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.moveTo(6, 16); ctx.lineTo(58, 10); ctx.stroke();
+    ctx.strokeRect(16, 26, 32, 26);
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(6, 16); ctx.lineTo(58, 10); ctx.moveTo(32, 13); ctx.lineTo(32, 26); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(16, 26, 32, 26);
+    ctx.strokeRect(16, 26, 32, 26);
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(21, 31, 9, 10);
+    ctx.fillRect(34, 31, 9, 10);
   } else {
-    const col = kind === 'znamenitost' ? '#6b4423' : (kind === 'smjestaj' ? '#1e5aa8' : '#3a3228');
+    const col = kind === 'znamenitost' ? '#6b4423'
+      : (kind === 'smjestaj' ? '#1e5aa8'
+      : (kind === 'restoran' ? '#b45309'
+      : (kind === 'market' ? '#0f766e' : '#3a3228')));
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = col;
     ctx.lineWidth = 5.5;
@@ -733,8 +750,9 @@ function gAtRenderViewportLabels(layer) {
 
   // Screen-wide collision engine (zero tile-boundary clipping!)
   const boxes = [];
-  const canPlace = (x, y, w, h, pad = 3, ignoreIdx = -1) => {
-    if (x < 4 || y < 4 || x + w > W - 4 || y + h > H - 4) return false;
+  const canPlace = (x, y, w, h, pad = 3, ignoreIdx = -1, allowEdge = false) => {
+    if (!allowEdge && (x < 4 || y < 4 || x + w > W - 4 || y + h > H - 4)) return false;
+    if (allowEdge && (x + w < 0 || x > W || y + h < 0 || y > H)) return false;
     for (let i = 0; i < boxes.length; i++) {
       if (i === ignoreIdx) continue;
       const b = boxes[i];
@@ -747,12 +765,17 @@ function gAtRenderViewportLabels(layer) {
     return boxes.length - 1;
   };
   const placeAroundPoint = (px, py, radius, w, h, symIdx, pad = 3) => {
-    const gap = radius + 3.5;
+    const gap = radius + 3.0;
+    const dGap = radius * 0.72 + 2.5;
     const cands = [
-      { cx: px, ty: py + gap },                 // Below
-      { cx: px, ty: py - gap - h },             // Above
-      { cx: px + gap + w / 2, ty: py - h / 2 }, // Right
-      { cx: px - gap - w / 2, ty: py - h / 2 }  // Left
+      { cx: px, ty: py + gap },                             // Below
+      { cx: px, ty: py - gap - h },                         // Above
+      { cx: px + gap + w / 2, ty: py - h / 2 },             // Right
+      { cx: px - gap - w / 2, ty: py - h / 2 },             // Left
+      { cx: px + dGap + w / 2, ty: py + dGap },             // Bottom-Right
+      { cx: px + dGap + w / 2, ty: py - dGap - h },         // Top-Right
+      { cx: px - dGap - w / 2, ty: py + dGap },             // Bottom-Left
+      { cx: px - dGap - w / 2, ty: py - dGap - h }          // Top-Left
     ];
     for (let i = 0; i < cands.length; i++) {
       const c = cands[i];
@@ -826,7 +849,7 @@ function gAtRenderViewportLabels(layer) {
       }
     }
 
-    // B) Lakes (water_name — collect ALL visible Point & LineString samples per lake name)
+    // B) Lakes (water_name — collect UNCLIPPED geographic [lat, lon] samples so the lake center NEVER drifts during pan!)
     if (st.showLakes && layers.water_name) {
       const ext = layers.water_name.extent || 4096;
       const feats = layers.water_name.features;
@@ -842,38 +865,30 @@ function gAtRenderViewportLabels(layer) {
         if (f.type === 1) {
           const pt = f.rings[0];
           if (!pt) continue;
-          const sp = projectTilePt(tz, tx + pt[0] / ext, ty + pt[1] / ext);
-          if (sp.x >= 10 && sp.x <= W - 10 && sp.y >= 10 && sp.y <= H - 10) {
-            rec.samples.push({ x: sp.x, y: sp.y });
-          }
+          const ll = gAtTileFracToLatLng(tz, tx + pt[0] / ext, ty + pt[1] / ext);
+          rec.samples.push({ lat: ll[0], lon: ll[1], isPoint: true });
         } else if (f.type === 2) {
           for (let r = 0; r < f.rings.length; r++) {
             const pts = f.rings[r];
             if (!pts || pts.length < 2) continue;
             for (let pi = 0; pi < pts.length; pi += 2) {
-              // Only sample vertices inside the tile interior [0..ext] so adjacent tiles don't duplicate buffer vertices
               if (pts[pi] < 0 || pts[pi] > ext || pts[pi + 1] < 0 || pts[pi + 1] > ext) continue;
-              const sp = projectTilePt(tz, tx + pts[pi] / ext, ty + pts[pi + 1] / ext);
-              if (sp.x >= 16 && sp.x <= W - 16 && sp.y >= 16 && sp.y <= H - 16) {
-                rec.samples.push({ x: sp.x, y: sp.y });
-              }
+              const ll = gAtTileFracToLatLng(tz, tx + pts[pi] / ext, ty + pts[pi + 1] / ext);
+              rec.samples.push({ lat: ll[0], lon: ll[1], isPoint: false });
             }
-            // Also sample segment midpoints for long straight segments crossing the viewport
             for (let pi = 0; pi + 2 < pts.length; pi += 2) {
               const mx = 0.5 * (pts[pi] + pts[pi + 2]);
               const my = 0.5 * (pts[pi + 1] + pts[pi + 3]);
               if (mx < 0 || mx > ext || my < 0 || my > ext) continue;
-              const sp = projectTilePt(tz, tx + mx / ext, ty + my / ext);
-              if (sp.x >= 16 && sp.x <= W - 16 && sp.y >= 16 && sp.y <= H - 16) {
-                rec.samples.push({ x: sp.x, y: sp.y });
-              }
+              const ll = gAtTileFracToLatLng(tz, tx + mx / ext, ty + my / ext);
+              rec.samples.push({ lat: ll[0], lon: ll[1], isPoint: false });
             }
           }
         }
       }
     }
 
-    // C) Mountain Peaks (STRICTLY hidden when scale >= 10 km -> st.showPeaks === false!)
+    // C) Mountain Peaks (Filtered strictly by scale via filterAlpTopoPeaksByScale — highest summits first!)
     if (st.showPeaks && layers.mountain_peak) {
       const ext = layers.mountain_peak.extent || 4096;
       const feats = layers.mountain_peak.features;
@@ -886,19 +901,9 @@ function gAtRenderViewportLabels(layer) {
         const eleNum = f.props.ele != null && Number.isFinite(Number(f.props.ele)) ? Math.round(Number(f.props.ele)) : null;
         if (!nm && eleNum == null) continue;
         const rank = Number(f.props.rank) || 99;
-
-        // Progressive scale-based tier filtering
-        if (st.peakTier === 1) {
-          if (!nm || !((eleNum != null && eleNum >= 1850) || rank <= 2)) continue;
-        } else if (st.peakTier === 2) {
-          if (!nm || !((eleNum != null && eleNum >= 1300) || rank <= 4)) continue;
-        } else if (st.peakTier === 3) {
-          if (!nm) continue;
-        }
-
         const sp = projectTilePt(tz, tx + pt[0] / ext, ty + pt[1] / ext);
         if (sp.x < 8 || sp.x > W - 8 || sp.y < 8 || sp.y > H - 8) continue;
-        const isTier1 = (eleNum != null && eleNum >= 1850) || rank <= 2;
+        const isTier1 = (eleNum != null && eleNum >= 1800) || (eleNum != null && eleNum >= 1550 && rank <= 2);
         rawPeaks.push({
           nm, eleNum, rank, isTier1, x: sp.x, y: sp.y,
           dedupeKey: 'pk:' + (nm ? nm.toLowerCase() : ('e' + eleNum))
@@ -906,7 +911,7 @@ function gAtRenderViewportLabels(layer) {
       }
     }
 
-    // D) Hiking POIs
+    // D) Hiking & General POIs
     if (st.showPois && layers.poi) {
       const ext = layers.poi.extent || 4096;
       const feats = layers.poi.features;
@@ -915,11 +920,12 @@ function gAtRenderViewportLabels(layer) {
         if (f.type !== 1) continue;
         const cat = HikeMath.classifyAlpTopoPoi(f.props);
         if (!cat || curZ < cat.minZ - 0.35) continue;
+        const nm = cleanLbl(f.props._label).replace(/\s+Lake$/i, ' jezero');
+        if (!nm && !cat.showWhenUnnamed) continue;
         const pt = f.rings[0];
         if (!pt || pt[0] < -32 || pt[0] > ext + 32 || pt[1] < -32 || pt[1] > ext + 32) continue;
         const sp = projectTilePt(tz, tx + pt[0] / ext, ty + pt[1] / ext);
         if (sp.x < 10 || sp.x > W - 10 || sp.y < 10 || sp.y > H - 10) continue;
-        const nm = cleanLbl(f.props._label).replace(/\s+Lake$/i, ' jezero');
         rawPois.push({
           cat, nm, x: sp.x, y: sp.y,
           dedupeKey: 'poi:' + cat.key + ':' + nm.toLowerCase()
@@ -962,97 +968,163 @@ function gAtRenderViewportLabels(layer) {
   }
 
   // ==================== PRIORITY RENDERING PASSES ====================
-  // 1) GRADOVI & SELA (Countries, Cities, Towns, Villages, Hamlets — ALWAYS highest priority & largest font!)
-  const majorPlaces = rawPlaces.filter(p => p.prio <= 7);
-  majorPlaces.sort((a, b) => (a.prio - b.prio) || (a.rank - b.rank));
-  const places = HikeMath.dedupeViewportFeatures(majorPlaces, 36);
+  const drawPlaceGroup = (list) => {
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      const isCountry = p.cls === 'country';
+      const isCity = p.cls === 'city';
+      const isTown = p.cls === 'town';
+      const isVillage = p.cls === 'village';
 
-  for (let i = 0; i < places.length; i++) {
-    const p = places[i];
-    const isCountry = p.cls === 'country';
-    const isCity = p.cls === 'city';
-    const isTown = p.cls === 'town';
-    const isVillage = p.cls === 'village';
+      const pxSz = isCountry ? st.countryPx
+        : (isCity ? st.cityPx : (isTown ? st.townPx : (isVillage ? st.villagePx : st.hamletPx)));
+      const font = '700 ' + pxSz + 'px ' + G_AT_FONT;
+      const lblH = Math.ceil(pxSz * 1.15);
+      const dotR = isCountry ? 0
+        : (isCity ? st.cityDotR : (isTown ? st.townDotR : (isVillage ? st.villageDotR : st.hamletDotR)));
 
-    const pxSz = isCountry ? st.countryPx
-      : (isCity ? st.cityPx : (isTown ? st.townPx : (isVillage ? st.villagePx : st.hamletPx)));
-    const font = '700 ' + pxSz + 'px ' + G_AT_FONT;
-    const lblH = Math.ceil(pxSz * 1.15);
-    const dotR = isCountry ? 0
-      : (isCity ? st.cityDotR : (isTown ? st.townDotR : (isVillage ? st.villageDotR : st.hamletDotR)));
+      ctx.font = font;
+      const lines = gAtWrapLines(p.lbl, 16);
+      let maxW = 0;
+      for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
+      const totH = lines.length * lblH;
 
-    ctx.font = font;
-    const lines = gAtWrapLines(p.lbl, 16);
-    let maxW = 0;
-    for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
-    const totH = lines.length * lblH;
-
-    let symIdx = -1;
-    if (dotR > 0) {
-      if (!canPlace(p.x - dotR, p.y - dotR, dotR * 2, dotR * 2, 2)) continue;
-      symIdx = reserveBox(p.x - dotR, p.y - dotR, dotR * 2, dotR * 2);
-    }
-    const pos = dotR > 0
-      ? placeAroundPoint(p.x, p.y, dotR, maxW, totH, symIdx, 4)
-      : (canPlace(p.x - maxW / 2, p.y - totH / 2, maxW, totH, 6)
-        ? { cx: p.x, ty: p.y - totH / 2 }
-        : null);
-    if (!pos) continue;
-    if (dotR === 0) reserveBox(pos.cx - maxW / 2, pos.ty, maxW, totH);
-
-    if (dotR > 0) {
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, dotR, 0, Math.PI * 2);
-      ctx.fillStyle = (isCity || isTown) ? '#ffffd4' : '#ffffff';
-      ctx.fill();
-      ctx.strokeStyle = '#000000';
-      ctx.lineWidth = (isCity || isTown) ? 1.85 : 1.45;
-      ctx.stroke();
-      if (isCity) {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, Math.max(1.6, dotR * 0.30), 0, Math.PI * 2);
-        ctx.fillStyle = '#000000';
-        ctx.fill();
+      let symIdx = -1;
+      if (dotR > 0) {
+        if (!canPlace(p.x - dotR, p.y - dotR, dotR * 2, dotR * 2, 2)) continue;
+        symIdx = reserveBox(p.x - dotR, p.y - dotR, dotR * 2, dotR * 2);
       }
-    }
-    drawStackedText(lines, pos.cx, pos.ty, lblH, font, isCountry ? '#3b2e22' : '#000000');
-  }
+      const pos = dotR > 0
+        ? placeAroundPoint(p.x, p.y, dotR, maxW, totH, symIdx, 4)
+        : (canPlace(p.x - maxW / 2, p.y - totH / 2, maxW, totH, 6)
+          ? { cx: p.x, ty: p.y - totH / 2 }
+          : null);
+      if (!pos) {
+        if (dotR > 0) boxes.pop();
+        continue;
+      }
+      if (dotR === 0) reserveBox(pos.cx - maxW / 2, pos.ty, maxW, totH);
 
-  // 2) JEZERA — EXACTLY ONE SINGLE CENTERED LABEL PER LAKE!
+      if (dotR > 0) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = (isCity || isTown) ? '#ffffd4' : '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = (isCity || isTown) ? 1.85 : 1.45;
+        ctx.stroke();
+        if (isCity) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(1.6, dotR * 0.30), 0, Math.PI * 2);
+          ctx.fillStyle = '#000000';
+          ctx.fill();
+        }
+      }
+      drawStackedText(lines, pos.cx, pos.ty, lblH, font, isCountry ? '#3b2e22' : '#000000');
+    }
+  };
+
+  // 1) GRADOVI & SELA (Countries, Cities, Towns, Villages — highest priority & largest font!)
+  const primaryPlaces = rawPlaces.filter(p => p.prio <= 5);
+  primaryPlaces.sort((a, b) => (a.prio - b.prio) || (a.rank - b.rank));
+  drawPlaceGroup(HikeMath.dedupeViewportFeatures(primaryPlaces, 36));
+
+  // 2) JEZERA — FIXED GEOGRAPHIC LAKE CENTER (never slides or follows viewport panning!)
   const drawnLakeLabels = [];
   if (lakeSamplesMap.size) {
-    // Larger lakes (more sample points) get placed first
-    const lakes = Array.from(lakeSamplesMap.entries()).sort((a, b) => b[1].samples.length - a[1].samples.length);
+    if (!layer._lakeGeoClusters) layer._lakeGeoClusters = new Map();
+    const lakeEntries = [];
+
+    for (const [norm, rec] of lakeSamplesMap.entries()) {
+      // Split distinct lakes with identical names by ~0.22 deg (~24 km) geographic clustering
+      const localClusters = [];
+      for (let si = 0; si < rec.samples.length; si++) {
+        const s = rec.samples[si];
+        let matched = null;
+        for (let ci = 0; ci < localClusters.length; ci++) {
+          const c = localClusters[ci];
+          if (Math.abs(s.lat - c.refLat) < 0.22 && Math.abs(s.lon - c.refLon) < 0.22) { matched = c; break; }
+        }
+        if (!matched) {
+          matched = { refLat: s.lat, refLon: s.lon, samples: [] };
+          localClusters.push(matched);
+        }
+        matched.samples.push(s);
+      }
+
+      let storedList = layer._lakeGeoClusters.get(norm);
+      if (!storedList) {
+        if (layer._lakeGeoClusters.size > 250) {
+          layer._lakeGeoClusters.delete(layer._lakeGeoClusters.keys().next().value);
+        }
+        storedList = [];
+        layer._lakeGeoClusters.set(norm, storedList);
+      }
+
+      for (let ci = 0; ci < localClusters.length; ci++) {
+        const lc = localClusters[ci];
+        let entry = null;
+        for (let ei = 0; ei < storedList.length; ei++) {
+          const cand = storedList[ei];
+          if (Math.abs(lc.refLat - cand.anchor.lat) < 0.22 && Math.abs(lc.refLon - cand.anchor.lon) < 0.22) {
+            entry = cand; break;
+          }
+        }
+        if (!entry) {
+          const anc = HikeMath.computeFixedLakeAnchor(lc.samples, null);
+          if (!anc) continue;
+          entry = { anchor: anc, sampleMap: new Map(), displayName: rec.displayName };
+          for (let k = 0; k < lc.samples.length; k++) {
+            const s = lc.samples[k];
+            const sk = (s.isPoint ? 'p:' : 'l:') + Math.round(s.lat * 2000) + ',' + Math.round(s.lon * 2000);
+            if (entry.sampleMap.size < 160) entry.sampleMap.set(sk, s);
+          }
+          storedList.push(entry);
+        } else {
+          let added = false;
+          for (let k = 0; k < lc.samples.length; k++) {
+            const s = lc.samples[k];
+            const sk = (s.isPoint ? 'p:' : 'l:') + Math.round(s.lat * 2000) + ',' + Math.round(s.lon * 2000);
+            if (!entry.sampleMap.has(sk) && entry.sampleMap.size < 160) {
+              entry.sampleMap.set(sk, s);
+              added = true;
+            }
+          }
+          if (added) {
+            const updated = HikeMath.computeFixedLakeAnchor(Array.from(entry.sampleMap.values()), entry.anchor);
+            if (updated) entry.anchor = updated;
+          }
+        }
+        lakeEntries.push({ norm, displayName: entry.displayName, anchor: entry.anchor, count: entry.sampleMap.size });
+      }
+    }
+
+    lakeEntries.sort((a, b) => b.count - a.count);
     const font = 'italic 700 ' + st.lakePx + 'px ' + G_AT_FONT;
     const lineH = Math.ceil(st.lakePx * 1.12);
     ctx.font = font;
 
-    for (let i = 0; i < lakes.length; i++) {
-      const [norm, rec] = lakes[i];
-      const ctr = HikeMath.computeLakeCenterLabel(rec.samples);
-      if (!ctr) continue;
-      const lines = gAtWrapLines(rec.displayName, 14);
+    for (let i = 0; i < lakeEntries.length; i++) {
+      const lk = lakeEntries[i];
+      const sp = m.latLngToContainerPoint([lk.anchor.lat, lk.anchor.lon]);
+      const lines = gAtWrapLines(lk.displayName, 14);
       let maxW = 0;
       for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
       const totH = lines.length * lineH;
-      const cx = Math.max(6 + maxW / 2, Math.min(W - 6 - maxW / 2, ctr.x));
-      const ty = Math.max(6, Math.min(H - 6 - totH, ctr.y - totH / 2));
-      if (!canPlace(cx - maxW / 2, ty, maxW, totH, 3)) continue;
+      // ZERO viewport clamping: stays glued 1:1 to exact geographic lake center while panning!
+      const cx = sp.x;
+      const ty = sp.y - totH / 2;
+      if (!canPlace(cx - maxW / 2, ty, maxW, totH, 3, -1, true)) continue;
       reserveBox(cx - maxW / 2, ty, maxW, totH);
-      drawnLakeLabels.push({ norm, x: cx, y: ty + totH / 2 });
+      drawnLakeLabels.push({ norm: lk.norm, x: cx, y: sp.y });
       drawStackedText(lines, cx, ty, lineH, font, '#07305c');
     }
   }
 
-  // 3) PLANINSKI VRHOVI (Hidden at >= 10 km scale! Always smaller font than Cities/Towns/Villages!)
+  // 3) PLANINSKI VRHOVI (Hidden at >= 10 km! Only highest dominant summits per scale — placed ahead of tiny hamlets!)
   if (st.showPeaks && rawPeaks.length) {
-    rawPeaks.sort((a, b) => {
-      const na = a.nm ? 1 : 0, nb = b.nm ? 1 : 0;
-      if (na !== nb) return nb - na;
-      if (a.rank !== b.rank) return a.rank - b.rank;
-      return (b.eleNum || 0) - (a.eleNum || 0);
-    });
-    const peaks = HikeMath.dedupeViewportFeatures(rawPeaks, 22);
+    const dedupedPeaks = HikeMath.dedupeViewportFeatures(rawPeaks, 18);
+    const peaks = HikeMath.filterAlpTopoPeaksByScale(dedupedPeaks, sc.meters);
 
     for (let i = 0; i < peaks.length; i++) {
       const pk = peaks[i];
@@ -1060,7 +1132,22 @@ function gAtRenderViewportLabels(layer) {
       if (!canPlace(pk.x - arm, pk.y - arm, arm * 2, arm * 2, 2)) continue;
       const symIdx = reserveBox(pk.x - arm, pk.y - arm, arm * 2, arm * 2);
 
-      // Crisp black '×'
+      const lines = pk.nm ? gAtWrapLines(pk.nm, 14) : [];
+      if (pk.eleNum != null) lines.push(pk.eleNum + ' m');
+      const pxSz = pk.isTier1 ? st.peakTier1Px : st.peakTier2Px;
+      const font = '700 ' + pxSz + 'px ' + G_AT_FONT;
+      const lineH = Math.ceil(pxSz * 1.12);
+      ctx.font = font;
+      let maxW = 0;
+      for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
+
+      const pos = lines.length ? placeAroundPoint(pk.x, pk.y, arm, maxW, lines.length * lineH, symIdx, 3) : null;
+      if (!pos) {
+        // Never leave an orphan unlabeled '×' mark on the map!
+        boxes.pop();
+        continue;
+      }
+
       ctx.save();
       ctx.strokeStyle = '#000000';
       ctx.lineWidth = pk.isTier1 ? 1.9 : 1.55;
@@ -1071,23 +1158,25 @@ function gAtRenderViewportLabels(layer) {
       ctx.stroke();
       ctx.restore();
 
-      const lines = pk.nm ? gAtWrapLines(pk.nm, 14) : [];
-      if (pk.eleNum != null) lines.push(pk.eleNum + ' m');
-      const pxSz = pk.isTier1 ? st.peakTier1Px : st.peakTier2Px;
-      const font = '700 ' + pxSz + 'px ' + G_AT_FONT;
-      const lineH = Math.ceil(pxSz * 1.12);
-      ctx.font = font;
-      let maxW = 0;
-      for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
-      const pos = placeAroundPoint(pk.x, pk.y, arm, maxW, lines.length * lineH, symIdx, 3);
-      if (pos) drawStackedText(lines, pos.cx, pos.ty, lineH, font, '#003300');
+      drawStackedText(lines, pos.cx, pos.ty, lineH, font, '#003300');
     }
   }
 
-  // 4) PLANINARSKI POI (Dom, Koliba, Izvor, Putokaz, Kamp, Vidikovac, Vodopad + Sekundarni POI)
+  // 3b) ZASEOCI & NASELJA (Hamlets & Suburbs — placed after dominant mountain summits)
+  const secondaryPlaces = rawPlaces.filter(p => p.prio >= 6 && p.prio <= 7);
+  secondaryPlaces.sort((a, b) => (a.prio - b.prio) || (a.rank - b.rank));
+  drawPlaceGroup(HikeMath.dedupeViewportFeatures(secondaryPlaces, 36));
+
+  // 4) PLANINARSKI & OPĆI POI (Named POIs ALWAYS placed first with 8-direction labels so unnamed symbols never block names!)
   if (st.showPois && rawPois.length) {
-    rawPois.sort((a, b) => (b.cat.rank - a.cat.rank) || ((b.nm ? 1 : 0) - (a.nm ? 1 : 0)));
-    const pois = HikeMath.dedupeViewportFeatures(rawPois, 18);
+    const poiGroup = (it) => {
+      if (it.nm && it.cat.rank >= 4) return 4; // Named major hiking POI (hut, spring, guidepost, viewpoint, camp, waterfall)
+      if (it.nm) return 3;                     // Named restaurant, hotel, landmark, cable car, parking, hospital
+      if (it.cat.rank >= 4) return 2;          // Unnamed hiking symbol (spring, guidepost, hut, viewpoint)
+      return 1;                                // Unnamed utility symbol (parking, fuel, hospital)
+    };
+    rawPois.sort((a, b) => (poiGroup(b) - poiGroup(a)) || (b.cat.rank - a.cat.rank));
+    const pois = HikeMath.dedupeViewportFeatures(rawPois, 16);
 
     for (let i = 0; i < pois.length; i++) {
       const it = pois[i];
@@ -1102,8 +1191,8 @@ function gAtRenderViewportLabels(layer) {
       const skipDupLakeNm = it.nm && drawnLakeLabels.some(l =>
         l.norm === it.nm.toLowerCase() && Math.hypot(l.x - it.x, l.y - it.y) < 110
       );
-      if (it.nm && !skipDupLakeNm && (isMajorHike || curZ >= 13.0)) {
-        const lines = gAtWrapLines(it.nm, 15);
+      if (it.nm && !skipDupLakeNm) {
+        const lines = gAtWrapLines(it.nm, 16);
         const pxSz = isMajorHike ? st.poiMajorPx : st.poiMinorPx;
         const font = (isMajorHike ? '700 ' : '400 ') + pxSz + 'px ' + G_AT_FONT;
         const lineH = Math.ceil(pxSz * 1.12);
@@ -1111,7 +1200,7 @@ function gAtRenderViewportLabels(layer) {
         let maxW = 0;
         for (let li = 0; li < lines.length; li++) maxW = Math.max(maxW, ctx.measureText(lines[li]).width);
         const col = (it.cat.key === 'izvor' || it.cat.key === 'vodopad') ? '#08416b' : '#111111';
-        const pos = placeAroundPoint(it.x, it.y, half, maxW, lines.length * lineH, symIdx, 3);
+        const pos = placeAroundPoint(it.x, it.y, half, maxW, lines.length * lineH, symIdx, 2);
         if (pos) drawStackedText(lines, pos.cx, pos.ty, lineH, font, col);
       }
     }
@@ -1199,6 +1288,7 @@ const AlpTopoLayer = L.GridLayer.extend({
   initialize(options) {
     L.GridLayer.prototype.initialize.call(this, options);
     this._tileData = new Map();
+    this._lakeGeoClusters = new Map();
     this._labelCvs = null;
     this._labelRaf = 0;
   },
@@ -1245,6 +1335,7 @@ const AlpTopoLayer = L.GridLayer.extend({
     if (this._labelCvs && this._labelCvs.parentNode) this._labelCvs.parentNode.removeChild(this._labelCvs);
     this._labelCvs = null;
     this._tileData.clear();
+    if (this._lakeGeoClusters) this._lakeGeoClusters.clear();
     L.GridLayer.prototype.onRemove.call(this, map);
   },
 
