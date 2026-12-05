@@ -5615,9 +5615,12 @@
 
     // GDAL multi-directional 4 azimuths (225°, 270°, 315°, 360°) at 30° altitude
     const sinAltMul = 0.5, cosAltMul = 0.8660254;
-    const azM = [225, 270, 315, 360].map(a => a * Math.PI / 180);
-    const lxM = azM.map(a => Math.sin(a) * cosAltMul);
-    const lyM = azM.map(a => -Math.cos(a) * cosAltMul);
+    const S2C = Math.SQRT1_2 * cosAltMul;
+    // Exact unit light horizontal components for [225°, 270°, 315°, 360°]
+    const lx0 = -S2C, ly0 = S2C;
+    const lx1 = -cosAltMul; // ly1 = 0
+    const lx2 = -S2C, ly2 = -S2C;
+    const ly3 = -cosAltMul; // lx3 = 0
 
     // Warm sepia shadow colors: #96834e (150,131,78), #c2b07c (194,176,124), slope #9e8648 (158,134,72)
     const shR1 = 150, shG1 = 131, shB1 = 78;
@@ -5625,22 +5628,25 @@
     const slR = 158, slG = 134, slB = 72;
 
     // Calibrated global hillshade shadow range [lo=42, hi=228] avoids per-tile seams
-    const hsLo = 42, hsSpan = 186;
+    const hsLo = 42, invHsSpan = 1 / 186;
     const inv8Cell = 1 / (8 * cellM);
+    const invElevSpan = 1 / Math.max(1, maxM - minM);
+    const inv255 = 1 / 255;
     const RAD2DEG = 180 / Math.PI;
+    const flatHsMul = sinAltMul * 255;
 
     for (let y = 0; y < h; y++) {
       const gy = y + oy;
-      const ym1 = padded ? (gy - 1) : Math.max(0, gy - 1);
-      const yp1 = padded ? (gy + 1) : Math.min(h - 1, gy + 1);
+      const ym1 = padded ? (gy - 1) : (gy > 0 ? gy - 1 : 0);
+      const yp1 = padded ? (gy + 1) : (gy < h - 1 ? gy + 1 : h - 1);
       const rowM = ym1 * stride;
       const rowC = gy * stride;
       const rowP = yp1 * stride;
 
       for (let x = 0; x < w; x++) {
         const gx = x + ox;
-        const xm1 = padded ? (gx - 1) : Math.max(0, gx - 1);
-        const xp1 = padded ? (gx + 1) : Math.min(w - 1, gx + 1);
+        const xm1 = padded ? (gx - 1) : (gx > 0 ? gx - 1 : 0);
+        const xp1 = padded ? (gx + 1) : (gx < w - 1 ? gx + 1 : w - 1);
 
         const z00 = elevGrid[rowM + xm1], z10 = elevGrid[rowM + gx], z20 = elevGrid[rowM + xp1];
         const z01 = elevGrid[rowC + xm1], z11 = elevGrid[rowC + gx], z21 = elevGrid[rowC + xp1];
@@ -5650,14 +5656,14 @@
         const dzdx = ((z20 + 2 * z21 + z22) - (z00 + 2 * z01 + z02)) * inv8Cell;
         const dzdy = ((z02 + 2 * z12 + z22) - (z00 + 2 * z10 + z20)) * inv8Cell;
 
-        // True slope in degrees (for slope shading layer)
-        const gradTrue = Math.hypot(dzdx, dzdy);
-        const slopeDeg = Math.atan(gradTrue) * RAD2DEG;
+        // True slope squared (exact fast sqrt avoids Math.hypot overhead)
+        const gradSq = dzdx * dzdx + dzdy * dzdy;
+        const gradTrue = Math.sqrt(gradSq);
 
         // Exaggerated normal for hillshade (zFactor = 1.55)
         const nx = -dzdx * zFactor;
         const ny = -dzdy * zFactor;
-        const invLen = 1 / Math.hypot(nx, ny, 1);
+        const invLen = 1 / Math.sqrt(nx * nx + ny * ny + 1);
         const ux = nx * invLen, uy = ny * invLen, uz = invLen;
 
         // 1) Classic NW 315°/42° hillshade (0..255)
@@ -5665,76 +5671,96 @@
         if (dotDir < 0) dotDir = 0;
         const hsDir = dotDir * 255;
 
-        // 2) Multi-directional hillshade (GDAL 4-azimuth weighted)
-        let hsMul = 0;
-        if (gradTrue > 1e-6) {
-          // Aspect angle in clockwise-from-north radians matching azimuth convention
-          const aspect = Math.atan2(dzdx, -dzdy);
-          let wSum = 0;
-          for (let k = 0; k < 4; k++) {
-            const s = Math.sin(aspect - azM[k]);
-            const wk = s * s;
-            let dk = ux * lxM[k] + uy * lyM[k] + uz * sinAltMul;
-            if (dk < 0) dk = 0;
-            hsMul += wk * dk * 255;
-            wSum += wk;
-          }
-          hsMul = wSum > 1e-6 ? (hsMul / wSum) : (sinAltMul * 255);
-        } else {
-          hsMul = sinAltMul * 255;
+        // 2) Multi-directional hillshade (exact trig-free identity for GDAL 225°/270°/315°/360°)
+        // w0 + w1 + w2 + w3 === 2 * (dzdx^2 + dzdy^2) identically, zero atan2/sin per pixel
+        let hsMul = flatHsMul;
+        if (gradSq > 1e-12) {
+          const s0 = dzdx + dzdy;
+          const s2 = dzdx - dzdy;
+          const w0 = 0.5 * s0 * s0;
+          const w1 = dzdy * dzdy;
+          const w2 = 0.5 * s2 * s2;
+          const w3 = dzdx * dzdx;
+          const uzMul = uz * sinAltMul;
+          let d0 = ux * lx0 + uy * ly0 + uzMul; if (d0 < 0) d0 = 0;
+          let d1 = ux * lx1 + uzMul;            if (d1 < 0) d1 = 0;
+          let d2 = ux * lx2 + uy * ly2 + uzMul; if (d2 < 0) d2 = 0;
+          let d3 = uy * ly3 + uzMul;            if (d3 < 0) d3 = 0;
+          hsMul = ((w0 * d0 + w1 * d1 + w2 * d2 + w3 * d3) * 255) / (2 * gradSq);
         }
 
-        const hs = Math.max(0, Math.min(255, 0.72 * hsDir + 0.28 * hsMul));
+        let hs = 0.72 * hsDir + 0.28 * hsMul;
+        if (hs < 0) hs = 0; else if (hs > 255) hs = 255;
 
-        // Base DEM hypsometric RGB
-        const rgb = alpTopoHypsometricRgb(z11, minM, maxM);
-        let r = rgb[0], g = rgb[1], b = rgb[2];
+        // Inlined zero-allocation DEM hypsometric RGB ramp (#dfe8d0 -> #f7f4e6)
+        let te = ((z11 === z11 ? z11 : 0) - minM) * invElevSpan;
+        if (te < 0) te = 0; else if (te > 1) te = 1;
+        let r, g, b;
+        if (te <= 0.16) {
+          const f = te * (1 / 0.16);
+          r = 223 + 10 * f; g = 232 + 6 * f; b = 208 + 8 * f;
+        } else if (te <= 0.32) {
+          const f = (te - 0.16) * (1 / 0.16);
+          r = 233 + 10 * f; g = 238 + 1 * f; b = 216 + 4 * f;
+        } else if (te <= 0.52) {
+          const f = (te - 0.32) * (1 / 0.20);
+          r = 243 - 3 * f; g = 239 - 9 * f; b = 220 - 20 * f;
+        } else if (te <= 0.75) {
+          const f = (te - 0.52) * (1 / 0.23);
+          r = 240 - 3 * f; g = 230 - 6 * f; b = 200 - 10 * f;
+        } else {
+          const f = (te - 0.75) * 4;
+          r = 237 + 10 * f; g = 224 + 20 * f; b = 190 + 40 * f;
+        }
+        r = Math.round(r); g = Math.round(g); b = Math.round(b);
 
         // Composite warm sepia hillshade via Multiply (QGIS style_hillshade stops)
-        const tHs = Math.max(0, Math.min(1, (hs - hsLo) / hsSpan));
+        let tHs = (hs - hsLo) * invHsSpan;
+        if (tHs < 0) tHs = 0; else if (tHs > 1) tHs = 1;
         if (tHs < 0.80) {
           let sr, sg, sb, sa;
           if (tHs <= 0.25) {
-            const f = tHs / 0.25;
+            const f = tHs * 4;
             sr = shR1; sg = shG1; sb = shB1;
-            sa = (250 + (195 - 250) * f) / 255;
+            sa = (250 - 55 * f) * inv255;
           } else if (tHs <= 0.48) {
-            const f = (tHs - 0.25) / 0.23;
+            const f = (tHs - 0.25) * (1 / 0.23);
             sr = shR1 + (shR2 - shR1) * f;
             sg = shG1 + (shG2 - shG1) * f;
             sb = shB1 + (shB2 - shB1) * f;
-            sa = (195 + (140 - 195) * f) / 255;
+            sa = (195 - 55 * f) * inv255;
           } else if (tHs <= 0.68) {
-            const f = (tHs - 0.48) / 0.20;
+            const f = (tHs - 0.48) * 5;
             sr = shR2; sg = shG2; sb = shB2;
-            sa = (140 + (42 - 140) * f) / 255;
+            sa = (140 - 98 * f) * inv255;
           } else {
-            const f = (tHs - 0.68) / 0.12;
+            const f = (tHs - 0.68) * (1 / 0.12);
             sr = shR2 + (255 - shR2) * f;
             sg = shG2 + (255 - shG2) * f;
             sb = shB2 + (255 - shB2) * f;
-            sa = (42 * (1 - f)) / 255;
+            sa = (42 * (1 - f)) * inv255;
           }
           const aEff = sa * hsOpacity;
           const invA = 1 - aEff;
-          r = r * (invA + aEff * (sr / 255));
-          g = g * (invA + aEff * (sg / 255));
-          b = b * (invA + aEff * (sb / 255));
+          r = r * (invA + aEff * (sr * inv255));
+          g = g * (invA + aEff * (sg * inv255));
+          b = b * (invA + aEff * (sb * inv255));
         }
 
-        // Composite steep slope shading via Multiply (QGIS style_slope stops)
-        if (slopeDeg > 8) {
+        // Composite steep slope shading via Multiply (skip atan when gradTrue <= tan(8°) = 0.14054)
+        if (gradTrue > 0.14054083) {
+          const slopeDeg = Math.atan(gradTrue) * RAD2DEG;
           let slAlpha = 0;
-          if (slopeDeg <= 16) slAlpha = 35 * (slopeDeg - 8) / 8;
-          else if (slopeDeg <= 28) slAlpha = 35 + 60 * (slopeDeg - 16) / 12;
-          else if (slopeDeg <= 40) slAlpha = 95 + 55 * (slopeDeg - 28) / 12;
-          else if (slopeDeg <= 55) slAlpha = 150 + 55 * (slopeDeg - 40) / 15;
+          if (slopeDeg <= 16) slAlpha = 35 * (slopeDeg - 8) * 0.125;
+          else if (slopeDeg <= 28) slAlpha = 35 + 60 * (slopeDeg - 16) * (1 / 12);
+          else if (slopeDeg <= 40) slAlpha = 95 + 55 * (slopeDeg - 28) * (1 / 12);
+          else if (slopeDeg <= 55) slAlpha = 150 + 55 * (slopeDeg - 40) * (1 / 15);
           else slAlpha = 205;
-          const aEff = (slAlpha / 255) * slopeOpacity;
+          const aEff = (slAlpha * inv255) * slopeOpacity;
           const invA = 1 - aEff;
-          r = r * (invA + aEff * (slR / 255));
-          g = g * (invA + aEff * (slG / 255));
-          b = b * (invA + aEff * (slB / 255));
+          r = r * (invA + aEff * (slR * inv255));
+          g = g * (invA + aEff * (slG * inv255));
+          b = b * (invA + aEff * (slB * inv255));
         }
 
         const idx = (y * w + x) * 4;

@@ -504,11 +504,16 @@ let mapRot = false, mapAng = 0, mapRotDeg = 0, rotSnapT = 0, rotOrigY = 0.5, loc
 function setRotOrig(y) { if (rotOrigY === y) return; rotOrigY = y; rotPane.style.transformOrigin = '50% ' + Math.round(y * 100) + '%'; }
 const _origTPB = L.GridLayer.prototype._getTiledPixelBounds;
 L.GridLayer.prototype._getTiledPixelBounds = function(center) {
-  if (!mapRot) return _origTPB.call(this, center);
+  if (!mapRot || Math.abs(mapAng) < 0.01) return _origTPB.call(this, center);
   const m = this._map, z = m._animatingZoom ? Math.max(m._animateToZoom, m.getZoom()) : m.getZoom(),
         sc = m.getZoomScale(z, this._tileZoom), c = m.project(center, this._tileZoom).floor(),
-        sz = m.getSize(), r = Math.ceil(Math.hypot(sz.x * 0.52, sz.y * 0.72) / sc);
-  return new L.Bounds(c.subtract([r, r]), c.add([r, r]));
+        sz = m.getSize(),
+        cAbs = Math.abs(Math.cos(mapAng)), sAbs = Math.abs(Math.sin(mapAng)),
+        halfX0 = sz.x * 0.52,
+        halfY0 = sz.y * Math.max(rotOrigY, 1 - rotOrigY) * 1.04,
+        halfW = Math.ceil((halfX0 * cAbs + halfY0 * sAbs) / sc),
+        halfH = Math.ceil((halfX0 * sAbs + halfY0 * cAbs) / sc);
+  return new L.Bounds(c.subtract([halfW, halfH]), c.add([halfW, halfH]));
 };
 const _origME2CP = map.mouseEventToContainerPoint.bind(map);
 map.mouseEventToContainerPoint = function(e) {

@@ -785,7 +785,7 @@
 
         let demInfo = null;
         if (layIdx === 4 && typeof gAtBuildTileDemInfo === 'function') {
-          demInfo = await gAtBuildTileDemInfo(tileZ, tx, ty, scaleM);
+          demInfo = await gAtBuildTileDemInfo(tileZ, tx, ty, scaleM, () => active && seq === patch.buildSeq, isBackground ? 30 : 5);
         }
         if (!active || seq !== patch.buildSeq) return;
         await maybeYield();
@@ -1772,9 +1772,10 @@
       requestRender();
       requestAnimationFrame(() => reveal3dViewport());
     } else {
-      // Offline/slow-network safety reveal after 900ms if tiles aren't cached yet
+      // Offline-only safety reveal after 4500ms if network/tiles completely stall;
+      // during normal online load, 2D remains seamlessly visible until buildPatch commits real 3D relief
       revealTimer = setTimeout(() => {
-        if (!active) return;
+        if (!active || swapCount > 0) return;
         if (!patch.elevGrid) {
           const N = isSoftwareGl ? 97 : 129;
           patch.lat = cam.lat;
@@ -1790,7 +1791,7 @@
         }
         reveal3dViewport();
         renderNow();
-      }, 900);
+      }, 4500);
       buildPatch(true);
     }
     return true;

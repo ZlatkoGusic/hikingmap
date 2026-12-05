@@ -25,7 +25,7 @@ let calDone = false, calSavedOff = null, calTarget = null, calLine = null, calPi
 try { hdgOff = parseFloat(localStorage.getItem('hike_hdgOff')) || 0; declOn = localStorage.getItem('hike_decl') !== '0';
   if (hdgOff && declOn && localStorage.getItem('hike_declv') !== '1') { hdgOff = Math.round((((hdgOff - declDeg + 540) % 360) - 180) * 10) / 10; localStorage.setItem('hike_hdgOff', String(hdgOff)); }   // stara korekcija je već sadržavala deklinaciju
   localStorage.setItem('hike_declv', '1'); if (hdgOff) { calDone = true; calSavedOff = hdgOff; } } catch (e) {}
-let lastCrDeg = 0, hdgTgt = 0, hdgRaf = 0, hdgTs = 0, lastHdgTxt = -1, mapRotAnimUntil = 0;
+let lastCrDeg = 0, lastTileRotDeg = 0, hdgTgt = 0, hdgRaf = 0, hdgTs = 0, lastHdgTxt = -1, mapRotAnimUntil = 0;
 function applyMapRot(smooth = false) {
   clearTimeout(rotSnapT);
   if (smooth) {
@@ -43,6 +43,10 @@ function applyMapRot(smooth = false) {
     if (smooth || Math.abs(mapRotDeg - lastCrDeg) >= 0.4) {
       lastCrDeg = mapRotDeg;
       rotPane.style.setProperty('--cr', (-mapRotDeg).toFixed(2) + 'deg');
+    }
+    if (Math.abs(mapRotDeg - lastTileRotDeg) >= 12) {
+      lastTileRotDeg = mapRotDeg;
+      map.eachLayer(l => l._update && l._tileZoom != null && l._update());
     }
   } else {
     const nearest = Math.round(mapRotDeg / 360) * 360;

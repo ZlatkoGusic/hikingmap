@@ -52,9 +52,13 @@ function gAtGetTileDpr() {
 
 const gAtTileWorkQueue = [];
 let gAtTileWorkRunning = false;
-function gAtEnqueueTileWork(fn, isValid) {
+function gAtEnqueueTileWork(fn, isValid, priority = 100) {
   return new Promise((resolve) => {
-    gAtTileWorkQueue.push({ fn, isValid, resolve });
+    const prio = Number.isFinite(priority) ? priority : 100;
+    // Insert sorted by ascending priority (lowest = center of screen paints FIRST)
+    let ins = gAtTileWorkQueue.length;
+    while (ins > 0 && gAtTileWorkQueue[ins - 1].prio > prio) ins--;
+    gAtTileWorkQueue.splice(ins, 0, { fn, isValid, resolve, prio });
     if (!gAtTileWorkRunning) {
       gAtTileWorkRunning = true;
       const pump = () => {
@@ -68,8 +72,11 @@ function gAtEnqueueTileWork(fn, isValid) {
           try { job.resolve(job.fn()); } catch (e) { job.resolve(null); }
           if (performance.now() - t0 >= 12) break;
         }
-        if (gAtTileWorkQueue.length) setTimeout(pump, 0);
-        else gAtTileWorkRunning = false;
+        if (gAtTileWorkQueue.length) {
+          setTimeout(pump, 4);
+        } else {
+          gAtTileWorkRunning = false;
+        }
       };
       setTimeout(pump, 0);
     }
@@ -83,7 +90,7 @@ function gAtStoreBaseTileCanvas(z, tx, ty, optDpr, optScaleMeters, cvs) {
   const { contourSig } = gAtGetContourSig(z, latRad, optScaleMeters);
   const key = gAtMakeBaseTileKey(z, tx, ty, dpr, contourSig);
   if (gAtBaseTileCache.has(key)) gAtBaseTileCache.delete(key);
-  else if (gAtBaseTileCache.size >= 84) gAtBaseTileCache.delete(gAtBaseTileCache.keys().next().value);
+  else if (gAtBaseTileCache.size >= 180) gAtBaseTileCache.delete(gAtBaseTileCache.keys().next().value);
   gAtBaseTileCache.set(key, cvs);
 }
 
@@ -130,7 +137,7 @@ function gAtDecodeTerrariumBlob(blob) {
         const px = gAtDemCtx.getImageData(0, 0, 256, 256).data;
         const elev = new Float32Array(256 * 256);
         for (let i = 0, p = 0; i < elev.length; i++, p += 4) {
-          elev[i] = (px[p] * 256 + px[p + 1] + px[p + 2] / 256) - 32768;
+          elev[i] = (px[p] * 256 + px[p + 1] + px[p + 2] * 0.00390625) - 32768;
         }
         resolve(elev);
       } catch (e) { resolve(null); }
@@ -143,7 +150,12 @@ function gAtDecodeTerrariumBlob(blob) {
 
 async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
   const key = z + '/' + tx + '/' + ty;
-  if (gAtDemElevCache.has(key)) return gAtDemElevCache.get(key);
+  if (gAtDemElevCache.has(key)) {
+    const hit = gAtDemElevCache.get(key);
+    gAtDemElevCache.delete(key);
+    gAtDemElevCache.set(key, hit);
+    return hit;
+  }
   if (gAtDemPending.has(key)) return gAtDemPending.get(key);
 
   const task = (async () => {
@@ -152,9 +164,9 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
       if (px && px.length >= 256 * 256 * 4) {
         const elev = new Float32Array(256 * 256);
         for (let i = 0, p = 0; i < elev.length; i++, p += 4) {
-          elev[i] = (px[p] * 256 + px[p + 1] + px[p + 2] / 256) - 32768;
+          elev[i] = (px[p] * 256 + px[p + 1] + px[p + 2] * 0.00390625) - 32768;
         }
-        if (gAtDemElevCache.size > 64) gAtDemElevCache.delete(gAtDemElevCache.keys().next().value);
+        if (gAtDemElevCache.size >= 160) gAtDemElevCache.delete(gAtDemElevCache.keys().next().value);
         gAtDemElevCache.set(key, elev);
         return elev;
       }
@@ -189,7 +201,7 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
     if (!blob) return null;
     const elev = await gAtDecodeTerrariumBlob(blob);
     if (!elev) return null;
-    if (gAtDemElevCache.size > 64) gAtDemElevCache.delete(gAtDemElevCache.keys().next().value);
+    if (gAtDemElevCache.size >= 160) gAtDemElevCache.delete(gAtDemElevCache.keys().next().value);
     gAtDemElevCache.set(key, elev);
     return elev;
   })();
@@ -199,12 +211,17 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
   finally { gAtDemPending.delete(key); }
 }
 
-async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive) {
+async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive, priority) {
   if (z < 7) return null;
   const latRad = gAtTileCenterLat(z, ty);
   const { contourStyle, contourSig } = gAtGetContourSig(z, latRad, optScaleMeters);
   const cacheKey = z + '/' + tx + '/' + ty + '/' + contourSig;
-  if (gAtDemInfoCache.has(cacheKey)) return gAtDemInfoCache.get(cacheKey);
+  if (gAtDemInfoCache.has(cacheKey)) {
+    const hit = gAtDemInfoCache.get(cacheKey);
+    gAtDemInfoCache.delete(cacheKey);
+    gAtDemInfoCache.set(cacheKey, hit);
+    return hit;
+  }
 
   let dZ = Math.min(z, 12);
   let dX = tx >> (z - dZ);
@@ -230,16 +247,20 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive) {
   const baseDemX = subX * tileSpanInDemPx;
   const baseDemY = subY * tileSpanInDemPx;
 
-  // High-clarity relief resolution: 96x96 for deep zoom (dz >= 3) and 128x128 for z <= 14
-  const R = dz >= 3 ? 96 : 128;
+  // Fast, sharp relief grid: 80x80 for deep zoom (dz >= 3) and 96x96 for z <= 14 (drawn with high-quality smoothing)
+  const R = dz >= 3 ? 80 : 96;
   const step = tileSpanInDemPx / R;
-  const padDem = Math.max(3, Math.ceil(2.5 * step) + 2);
+  const isDownsample = (dz === 0);
+  // Downsampling (z <= 12) uses 4-tap bilinear (needs only 1.5*step + 1 border), upsampling uses C2 B-spline
+  const padDem = isDownsample
+    ? Math.max(2, Math.ceil(1.5 * step) + 1)
+    : Math.max(3, Math.ceil(2.5 * step) + 2);
   const iMinX = Math.floor(baseDemX) - padDem;
   const iMinY = Math.floor(baseDemY) - padDem;
   const iMaxX = Math.ceil(baseDemX + tileSpanInDemPx) + padDem;
   const iMaxY = Math.ceil(baseDemY + tileSpanInDemPx) + padDem;
 
-  // Fetch ONLY adjacent neighbor DEM tiles that this sub-tile's C2 B-spline support actually touches.
+  // Fetch ONLY adjacent neighbor DEM tiles that this sub-tile's support actually touches.
   // Eliminates 100% of tile-edge seams & flat square borders across every dZ boundary!
   const needW = iMinX < 0;
   const needE = iMaxX > 255;
@@ -251,11 +272,13 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive) {
 
   const nbGrid = [null, null, null, null, elev256, null, null, null, null];
   const nbTasks = [];
+  let nbNeeded = 0;
   const queueNb = (ox, oy) => {
     const idx = (oy + 1) * 3 + (ox + 1);
     const nx = wrapX(dX + ox);
     const ny = clampY(dY + oy);
     if (ny === dY && nx === dX) { nbGrid[idx] = elev256; return; }
+    nbNeeded++;
     nbTasks.push(
       gAtFetchDemTile(dZ, nx, ny, false).then(arr => { nbGrid[idx] = arr; })
     );
@@ -268,9 +291,19 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive) {
   if (needE && needN) queueNb(1, -1);
   if (needW && needS) queueNb(-1, 1);
   if (needE && needS) queueNb(1, 1);
+  let nbComplete = true;
   if (nbTasks.length) {
-    await Promise.all(nbTasks);
+    let timedOut = false;
+    await Promise.race([
+      Promise.all(nbTasks),
+      new Promise(r => setTimeout(() => { timedOut = true; r(); }, 2200))
+    ]);
     if (isAlive && !isAlive()) return null;
+    if (timedOut) {
+      let got = 0;
+      for (let i = 0; i < 9; i++) if (i !== 4 && nbGrid[i]) got++;
+      if (got < nbNeeded) nbComplete = false;
+    }
   }
 
   const computeInfo = () => {
@@ -292,7 +325,7 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive) {
         if (src) {
           patch[dstRow + px] = src[ly * 256 + lx];
         } else {
-          // Graceful linear extrapolation fallback ONLY if an offline edge neighbor is missing
+          // Graceful linear extrapolation fallback ONLY if an offline/timed-out neighbor is missing
           const cx = gx < 0 ? 0 : (gx > 255 ? 255 : gx);
           const cy = gy < 0 ? 0 : (gy > 255 ? 255 : gy);
           const base = elev256[cy * 256 + cx];
@@ -306,12 +339,28 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive) {
       }
     }
 
-    // C2-continuous Uniform Cubic B-Spline over the neighbor-stitched DEM patch:
-    // strictly positive weights = zero overshoot, zero DEM square blocks, 100% seamless across tiles!
-    const useBSpline = typeof HikeMath !== 'undefined' && typeof HikeMath.sampleDemBSpline === 'function';
-    const sampleFn = (fx, fy) => useBSpline
-      ? HikeMath.sampleDemBSpline(patch, pw, ph, fx - iMinX, fy - iMinY)
-      : gAtSamplePatchBicubic(patch, pw, ph, fx - iMinX, fy - iMinY);
+    // Fast 4-tap bilinear when downsampling (dz === 0, z <= 12 -> ~6x faster, 100% seamless);
+    // C2-continuous Uniform Cubic B-Spline when upsampling (dz >= 1, z >= 13 -> zero pixel blocks!)
+    const maxPx = pw - 1, maxPy = ph - 1;
+    const sampleBilinearPatch = (fx, fy) => {
+      const rx = fx - iMinX, ry = fy - iMinY;
+      const cx = rx < 0 ? 0 : (rx > maxPx ? maxPx : rx);
+      const cy = ry < 0 ? 0 : (ry > maxPy ? maxPy : ry);
+      const x0 = cx | 0, y0 = cy | 0;
+      const x1 = x0 < maxPx ? x0 + 1 : maxPx;
+      const y1 = y0 < maxPy ? y0 + 1 : maxPy;
+      const tx = cx - x0, ty = cy - y0;
+      const r0 = y0 * pw, r1 = y1 * pw;
+      const top = patch[r0 + x0] + (patch[r0 + x1] - patch[r0 + x0]) * tx;
+      const bot = patch[r1 + x0] + (patch[r1 + x1] - patch[r1 + x0]) * tx;
+      return top + (bot - top) * ty;
+    };
+    const useBSpline = !isDownsample && typeof HikeMath !== 'undefined' && typeof HikeMath.sampleDemBSpline === 'function';
+    const sampleFn = isDownsample
+      ? sampleBilinearPatch
+      : ((fx, fy) => useBSpline
+          ? HikeMath.sampleDemBSpline(patch, pw, ph, fx - iMinX, fy - iMinY)
+          : gAtSamplePatchBicubic(patch, pw, ph, fx - iMinX, fy - iMinY));
 
     // Compute (R + 2) x (R + 2) RGBA relief with a true 1-pixel neighbor bleed on all 4 sides
     // (sampled from an (R + 4) x (R + 4) elevation grid so Horn 3x3 gradients never clamp at edges!)
@@ -332,7 +381,7 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive) {
     const rgba = HikeMath.computeAlpTopoReliefRgba(elevGrid, rbW, rbW, metersPerPx);
 
     let contours = null;
-    const C = dz >= 4 ? 33 : (dz >= 3 ? 41 : 65);
+    const C = dz >= 4 ? 33 : (dz >= 3 ? 41 : 57);
     if (contourStyle.enabled) {
       const cGrid = new Float32Array(C * C);
       const cStep = tileSpanInDemPx / (C - 1);
@@ -347,14 +396,16 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive) {
       contours = HikeMath.extractDemContours(cGrid, C, C, contourStyle.intervalM, contourStyle.majorIntervalM);
     }
 
-    const info = { rgba, res: R, bleed: 1, contours, contourStyle, contourSig, cCols: C };
-    if (gAtDemInfoCache.size >= 140) gAtDemInfoCache.delete(gAtDemInfoCache.keys().next().value);
-    gAtDemInfoCache.set(cacheKey, info);
+    const info = { rgba, res: R, bleed: 1, contours, contourStyle, contourSig, cCols: C, complete: nbComplete };
+    if (nbComplete) {
+      if (gAtDemInfoCache.size >= 200) gAtDemInfoCache.delete(gAtDemInfoCache.keys().next().value);
+      gAtDemInfoCache.set(cacheKey, info);
+    }
     return info;
   };
 
-  // Cooperative frame-sliced execution when called from 2D tile loader (skips stale unloaded tiles immediately!)
-  if (isAlive) return gAtEnqueueTileWork(computeInfo, isAlive);
+  // Cooperative center-prioritized frame-sliced execution when called from 2D tile loader
+  if (isAlive) return gAtEnqueueTileWork(computeInfo, isAlive, priority);
   return computeInfo();
 }
 
@@ -1058,10 +1109,18 @@ function gAtRenderViewportLabels(layer) {
   const hasVecKey = (k) => (typeof gVecDecodedCache !== 'undefined' && gVecDecodedCache.has(k));
   const resolved = HikeMath.resolveViewportVectorSlots(minTX, maxTX, minTY, maxTY, wantSrcZ, hasVecKey);
 
-  // Immediately fetch any missing MVT tiles covering the padded area (fast ~40ms, decoupled from DEM!)
+  // Fetch missing MVT tiles ONLY within the visible viewport first; defer off-screen prefetch until tile queue is idle
+  const visNwLL = m.containerPointToLatLng([0, 0]);
+  const visSeLL = m.containerPointToLatLng([vW, vH]);
+  const visNwT = llToTile(Math.max(visNwLL.lat, visSeLL.lat), Math.min(visNwLL.lng, visSeLL.lng), wantSrcZ);
+  const visSeT = llToTile(Math.min(visNwLL.lat, visSeLL.lat), Math.max(visNwLL.lng, visSeLL.lng), wantSrcZ);
+  const vMinTX = Math.min(visNwT.x, visSeT.x), vMaxTX = Math.max(visNwT.x, visSeT.x);
+  const vMinTY = Math.min(visNwT.y, visSeT.y), vMaxTY = Math.max(visNwT.y, visSeT.y);
   if (resolved.missing.length && typeof gVecFetchDecodedTile === 'function') {
     for (let i = 0; i < resolved.missing.length; i++) {
       const mt = resolved.missing[i];
+      const inVis = mt.x >= vMinTX && mt.x <= vMaxTX && mt.y >= vMinTY && mt.y <= vMaxTY;
+      if (!inVis && (gAtTileWorkQueue.length > 0 || layer._fetchingVec.size >= 10)) continue;
       if (!layer._fetchingVec.has(mt.key)) {
         layer._fetchingVec.add(mt.key);
         gVecFetchDecodedTile(mt.z, mt.x, mt.y, false, 6000)
@@ -1071,8 +1130,8 @@ function gAtRenderViewportLabels(layer) {
       }
     }
   }
-  if (!layer._dragging && resolved.prefetch.length && typeof gVecFetchDecodedTile === 'function' && layer._fetchingVec.size < 16) {
-    const budget = Math.min(resolved.prefetch.length, 8);
+  if (!layer._dragging && gAtTileWorkQueue.length === 0 && resolved.prefetch.length && typeof gVecFetchDecodedTile === 'function' && layer._fetchingVec.size < 8) {
+    const budget = Math.min(resolved.prefetch.length, 6);
     for (let i = 0; i < budget; i++) {
       const pt = resolved.prefetch[i];
       if (!layer._fetchingVec.has(pt.key)) {
@@ -1904,6 +1963,26 @@ const AlpTopoLayer = L.GridLayer.extend({
     const tileTok = { alive: true };
     this._activeTokens.set(tileKey, tileTok);
     const isAlive = () => !!(this._map && tileTok.alive);
+    let doneCalled = false;
+    const finishDone = () => {
+      if (!doneCalled) {
+        doneCalled = true;
+        done(null, cvs);
+      }
+    };
+
+    // Priority = squared tile distance from current viewport center (center tiles paint FIRST!)
+    let tilePrio = 50;
+    if (this._map) {
+      const c = this._map.getCenter();
+      const n = Math.pow(2, coords.z);
+      const cx = ((c.lng + 180) / 360) * n;
+      const lr = Math.max(-85.0511, Math.min(85.0511, c.lat)) * Math.PI / 180;
+      const cy = (1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n;
+      const dx = (coords.x + 0.5) - cx;
+      const dy = (coords.y + 0.5) - cy;
+      tilePrio = dx * dx + dy * dy;
+    }
 
     (async () => {
       try {
@@ -1916,12 +1995,13 @@ const AlpTopoLayer = L.GridLayer.extend({
           cvs.height = cachedBase.height;
           const c2 = cvs.getContext('2d');
           if (c2) c2.drawImage(cachedBase, 0, 0);
+          cvs.dataset.atStage = 'full';
           const cachedCL = this._contourLabelCache ? this._contourLabelCache.get(tileKey) : null;
           if (cachedCL && !this._tileData.has(tileKey)) {
             this._tileData.set(tileKey, { tileZ: z, srcZ: Math.min(z, 14), srcX: coords.x >> Math.max(0, z - 14), srcY: coords.y >> Math.max(0, z - 14), decoded: null, contourLabels: cachedCL });
             if (!this._zoomAnimating && !this._dragging) this._scheduleLabelDraw();
           }
-          done(null, cvs);
+          finishDone();
           return;
         }
 
@@ -1936,6 +2016,13 @@ const AlpTopoLayer = L.GridLayer.extend({
             }
           }
         }
+
+        // 2) Start shared Terrarium DEM relief + contours in parallel with vector fetch
+        let demDone = false;
+        let demResult = null;
+        const demPromise = gAtBuildTileDemInfo(z, coords.x, coords.y, null, isAlive, tilePrio + 0.5)
+          .then(res => { demDone = true; demResult = res; return res; });
+
         const vecPromise = (async () => {
           let dec = await gVecFetchDecodedTile(srcZ, srcX, srcY, false, hasOfflineAnc ? 2400 : 7500);
           if (!dec && tryZ > 10) {
@@ -1946,7 +2033,6 @@ const AlpTopoLayer = L.GridLayer.extend({
               if (hit) { dec = hit; srcZ = az; srcX = ax; srcY = ay; break; }
             }
           }
-          // Publish vector labels IMMEDIATELY without waiting for DEM download!
           if (dec && isAlive()) {
             this._tileData.set(tileKey, { tileZ: z, srcZ, srcX, srcY, decoded: dec, contourLabels: null });
             if (!this._zoomAnimating) this._scheduleLabelDraw();
@@ -1954,24 +2040,44 @@ const AlpTopoLayer = L.GridLayer.extend({
           return dec;
         })();
 
-        // 2) Fetch & compute shared Terrarium DEM relief + contours (queue-gated so unloaded tiles cancel at 0ms!)
-        const demPromise = gAtBuildTileDemInfo(z, coords.x, coords.y, null, isAlive);
-
-        const [decoded, demInfo] = await Promise.all([vecPromise, demPromise]);
-        if (!isAlive()) { done(null, cvs); return; }
+        const decoded = await vecPromise;
+        if (!isAlive()) { finishDone(); return; }
 
         const dz = z - srcZ;
         const scale = Math.pow(2, dz);
         const subX = coords.x - (srcX << dz);
         const subY = coords.y - (srcY << dz);
+
+        // Progressive Phase 1: if DEM is not yet cached/ready on cold load, paint crisp vector map
+        // immediately so the user NEVER stares at floating labels over a blank grey screen!
+        if (z >= 7 && !demDone && decoded) {
+          await Promise.race([demPromise, new Promise(r => setTimeout(r, 80))]);
+          if (!isAlive()) { finishDone(); return; }
+          if (!demDone) {
+            await gAtEnqueueTileWork(() => {
+              if (!demDone) {
+                gAtDrawBaseTileCanvas(cvs, decoded, null, scale, subX * 256, subY * 256, z, dpr);
+                cvs.dataset.atStage = 'vec';
+                finishDone();
+              }
+            }, isAlive, tilePrio);
+            if (!isAlive()) { finishDone(); return; }
+          }
+        }
+
+        // Phase 2: Composite full alpine DEM relief + contours cleanly in-place
+        const demInfo = demDone ? demResult : await demPromise;
+        if (!isAlive()) { finishDone(); return; }
+
         await gAtEnqueueTileWork(() => {
           gAtDrawBaseTileCanvas(cvs, decoded, demInfo, scale, subX * 256, subY * 256, z, dpr);
-          // Only cache COMPLETE tiles (both vector + DEM relief) so a dropped request never poisons the cache with a blank square
-          if (decoded && (z < 7 || demInfo)) {
+          cvs.dataset.atStage = (demInfo || z < 7) ? 'full' : 'vec';
+          // Only cache COMPLETE tiles (vector + full neighbor-stitched DEM) so a partial tile never poisons LRU cache
+          if (decoded && (z < 7 || (demInfo && demInfo.complete !== false))) {
             gAtStoreBaseTileCanvas(z, coords.x, coords.y, dpr, null, cvs);
           }
-        }, isAlive);
-        if (!isAlive()) { done(null, cvs); return; }
+        }, isAlive, tilePrio + 0.25);
+        if (!isAlive()) { finishDone(); return; }
 
         // Convert contour labels to geographic coords for crisp overlay rendering
         let contourLabels = null;
@@ -1998,7 +2104,7 @@ const AlpTopoLayer = L.GridLayer.extend({
           if (!this._zoomAnimating && !this._dragging) this._scheduleLabelDraw();
         }
       } catch (e) {}
-      done(null, cvs);
+      finishDone();
     })();
     return cvs;
   }
@@ -2009,6 +2115,6 @@ const alptopo = new AlpTopoLayer({
   maxNativeZoom: 18,
   updateWhenIdle: false,
   updateWhenZooming: false,
-  keepBuffer: 1,
+  keepBuffer: 0,
   attribution: 'Alpska Topo · © OpenFreeMap · © OSM · AWS Terrarium DEM'
 });
