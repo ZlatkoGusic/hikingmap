@@ -4438,6 +4438,120 @@
   }
 
   /**
+   * Builds a normalized Cache API key for a pre-rendered Alpska Topo composite PNG tile
+   * (relief + contours + forest + water + roads) so zoom-outs and reloads paint in <10ms
+   * with zero CPU hillshade/contour recomputation.
+   */
+  function makeRenderedTileCacheKey(z, x, y, contourSig) {
+    const zi = Number(z), xi = Number(x), yi = Number(y);
+    if (!Number.isInteger(zi) || !Number.isInteger(xi) || !Number.isInteger(yi) || zi < 0 || xi < 0 || yi < 0) {
+      return '';
+    }
+    const sig = String(contourSig || '0').trim().replace(/[^a-zA-Z0-9_.:-]/g, '') || '0';
+    return '/__alptopo_cache__/alptopo-tile/' + zi + '/' + xi + '/' + yi + '/' + sig;
+  }
+
+  /**
+   * Determines how Alpska Topo should load a vector tile without blocking the UI or
+   * causing gray voids on flaky LTE or when zooming deeper than a downloaded preset (e.g. Z13 -> Z14).
+   */
+  function resolveTileLoadStrategy(opts) {
+    const o = opts || {};
+    const isOffline = Boolean(o.isOffline);
+    const hasExactCache = Boolean(o.hasExactCache);
+    const hasAncestorCache = Boolean(o.hasAncestorCache);
+
+    if (hasExactCache) {
+      return { mode: 'exact-cache', paintAncestorFirst: false, allowNetwork: false, networkTimeoutMs: 0 };
+    }
+    if (isOffline) {
+      return {
+        mode: hasAncestorCache ? 'ancestor-cache' : 'offline-miss',
+        paintAncestorFirst: hasAncestorCache,
+        allowNetwork: false,
+        networkTimeoutMs: 0
+      };
+    }
+    if (hasAncestorCache) {
+      // Immediately render from cached ancestor (0ms wait, zero gray), then quietly try a crisp network upgrade.
+      return {
+        mode: 'ancestor-then-upgrade',
+        paintAncestorFirst: true,
+        allowNetwork: true,
+        networkTimeoutMs: 2200
+      };
+    }
+    return {
+      mode: 'network',
+      paintAncestorFirst: false,
+      allowNetwork: true,
+      networkTimeoutMs: 5500
+    };
+  }
+
+  /**
+   * Priority-ordered, cancellation-aware async fetch pool.
+   * Skips queued tasks whose `isAlive()` has already become false (e.g. during rapid zoom-out)
+   * so stale off-screen tiles NEVER clog the 6-slot connection pool or starve visible tiles.
+   */
+  function createCancellableFetchPool(maxConcurrent) {
+    const limit = Math.max(1, Number(maxConcurrent) || 6);
+    let active = 0;
+    let skippedDead = 0;
+    const q = [];
+
+    const purgeDead = () => {
+      let removed = 0;
+      for (let i = q.length - 1; i >= 0; i--) {
+        const it = q[i];
+        if (it.isAlive && !it.isAlive()) {
+          q.splice(i, 1);
+          skippedDead++;
+          removed++;
+          it.resolve(null);
+        }
+      }
+      return removed;
+    };
+
+    const next = () => {
+      while (active < limit && q.length) {
+        const item = q.shift();
+        if (item.isAlive && !item.isAlive()) {
+          skippedDead++;
+          item.resolve(null);
+          continue;
+        }
+        active++;
+        Promise.resolve().then(item.fn).then(
+          v => { active--; next(); item.resolve(v); },
+          e => { active--; next(); item.reject(e); }
+        );
+      }
+    };
+
+    const pool = (fn, opts) => {
+      const o = opts || {};
+      const isAlive = typeof o.isAlive === 'function' ? o.isAlive : null;
+      if (isAlive && !isAlive()) {
+        skippedDead++;
+        return Promise.resolve(null);
+      }
+      const prio = Number.isFinite(Number(o.priority)) ? Number(o.priority) : 100;
+      return new Promise((resolve, reject) => {
+        let ins = q.length;
+        while (ins > 0 && q[ins - 1].prio > prio) ins--;
+        q.splice(ins, 0, { fn, isAlive, prio, resolve, reject });
+        next();
+      });
+    };
+
+    pool.purgeDead = purgeDead;
+    pool.stats = () => ({ active, queued: q.length, skippedDead });
+    return pool;
+  }
+
+  /**
    * Computes the exact axis-aligned unrotated container pixel bounds that enclose all 4 corners
    * of a viewport rotated by `mapAngRad` around pivot `(viewW / 2, viewH * rotOrigY)`.
    * Eliminates diagonal tile-clipping cuts when `rotOrigY !== 0.5` (e.g. heading-up 0.68 pivot).
@@ -7459,6 +7573,9 @@
     makeCanonicalTileCacheKey,
     parseCanonicalTileCacheKey,
     isValidCachedTilePayload,
+    makeRenderedTileCacheKey,
+    resolveTileLoadStrategy,
+    createCancellableFetchPool,
     computeRotatedViewportPixelBounds,
     ALPTOPO_OFFLINE_PRESETS,
     WORLD_COUNTRY_REGIONS,

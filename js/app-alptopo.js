@@ -14,9 +14,11 @@ let gAtDemCvs = null, gAtDemCtx = null;
 const gAtIsMobile = (typeof gIsMobileSafariLike !== 'undefined')
   ? gIsMobileSafariLike
   : ((typeof navigator !== 'undefined') && (/iP(hone|ad|od)|Android/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && typeof window !== 'undefined' && window.innerWidth < 1024)));
-const G_AT_MAX_BASE_TILES = gAtIsMobile ? 36 : 160;
+const G_AT_MAX_BASE_TILES = gAtIsMobile ? 64 : 180;
 const G_AT_MAX_DEM_ELEV = gAtIsMobile ? 64 : 160;
-const G_AT_MAX_DEM_INFO = gAtIsMobile ? 80 : 200;
+const G_AT_MAX_DEM_INFO = gAtIsMobile ? 96 : 220;
+const G_AT_RENDERED_CACHE_NAME = 'hike-alptopo-rendered-v1';
+const G_AT_MAX_RENDERED_CACHE = gAtIsMobile ? 550 : 1200;
 const gAtDemFetchPool = (typeof gCreateFetchPool === 'function')
   ? gCreateFetchPool(gAtIsMobile ? 6 : 8)
   : (fn => fn());
@@ -43,6 +45,163 @@ const G_AT_VEC_SOURCE = (typeof HikeMath !== 'undefined' && HikeMath.ALPTOPO_VEC
     });
 const G_AT_FONT_CACHE_NAME = 'hike-fonts-v1';
 const G_AT_FONT_CSS_URL = 'https://fonts.googleapis.com/css2?family=Noto+Sans:wght@500;600;700&family=Noto+Serif:ital,wght@1,500;1,600&display=swap';
+
+// Live Alpska Topo tile source diagnostics (CACHE vs NETWORK vs ERROR)
+const gAtDbgState = {
+  lastSource: '—',
+  lastKind: '',
+  lastTile: '',
+  lastMs: 0,
+  cacheHits: 0,
+  netHits: 0,
+  errors: 0,
+  aborted: 0,
+  renderedCacheHits: 0
+};
+if (typeof window !== 'undefined') window.__alpTopoDebug = gAtDbgState;
+
+function gAtReportDebug(source, kind, z, x, y, elapsedMs) {
+  const src = (source === 'CACHE' || source === 'NETWORK' || source === 'ERROR') ? source : 'CACHE';
+  const ms = Math.max(0, Math.round(Number(elapsedMs) || 0));
+  const tileId = z + '/' + x + '/' + y;
+  gAtDbgState.lastSource = src;
+  gAtDbgState.lastKind = kind || '';
+  gAtDbgState.lastTile = tileId;
+  gAtDbgState.lastMs = ms;
+  if (src === 'CACHE') {
+    gAtDbgState.cacheHits++;
+    if (kind === 'RENDERED' || kind === 'RAM') gAtDbgState.renderedCacheHits++;
+  } else if (src === 'NETWORK') {
+    gAtDbgState.netHits++;
+  } else if (src === 'ERROR') {
+    gAtDbgState.errors++;
+  }
+  try {
+    console.info('[AlpskaTopo]', src, kind ? ('(' + kind + ')') : '', tileId, ms + 'ms');
+  } catch (e) {}
+  if (typeof document !== 'undefined') {
+    const badge = document.getElementById('gAtDbgBadge');
+    const txt = document.getElementById('gAtDbgTxt');
+    if (badge && txt) {
+      badge.classList.add('on');
+      badge.classList.remove('src-cache', 'src-net', 'src-err');
+      badge.classList.add(src === 'CACHE' ? 'src-cache' : (src === 'NETWORK' ? 'src-net' : 'src-err'));
+      const kTag = kind ? (' ' + kind) : '';
+      txt.textContent = 'AT: ' + src + kTag + ' · Z' + z + ' (' + ms + 'ms)';
+    }
+  }
+}
+
+let gAtRenderedCacheProm = null;
+let gAtRenderedWrites = 0;
+function gAtOpenRenderedCache() {
+  if (typeof window === 'undefined' || !('caches' in window)) return Promise.resolve(null);
+  if (!gAtRenderedCacheProm) {
+    gAtRenderedCacheProm = caches.open(G_AT_RENDERED_CACHE_NAME).catch(() => {
+      gAtRenderedCacheProm = null;
+      return null;
+    });
+  }
+  return gAtRenderedCacheProm;
+}
+
+function gAtMakeRenderedKey(z, tx, ty, contourSig) {
+  if (typeof HikeMath !== 'undefined' && HikeMath.makeRenderedTileCacheKey) {
+    return HikeMath.makeRenderedTileCacheKey(z, tx, ty, contourSig);
+  }
+  return '/__alptopo_cache__/alptopo-tile/' + z + '/' + tx + '/' + ty + '/' + (contourSig || '0');
+}
+
+function gAtDrawBlobToCanvas(blob, cvs) {
+  if (!blob || !cvs) return Promise.resolve(false);
+  if (typeof createImageBitmap === 'function') {
+    return createImageBitmap(blob).then(bmp => {
+      try {
+        cvs.width = bmp.width || 256;
+        cvs.height = bmp.height || 256;
+        const ctx = cvs.getContext('2d');
+        if (!ctx) return false;
+        ctx.clearRect(0, 0, cvs.width, cvs.height);
+        ctx.drawImage(bmp, 0, 0);
+        return true;
+      } finally {
+        if (typeof bmp.close === 'function') try { bmp.close(); } catch (e) {}
+      }
+    }).catch(() => false);
+  }
+  return new Promise(resolve => {
+    const u = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        cvs.width = img.naturalWidth || 256;
+        cvs.height = img.naturalHeight || 256;
+        const ctx = cvs.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, cvs.width, cvs.height);
+          ctx.drawImage(img, 0, 0);
+          resolve(true);
+        } else resolve(false);
+      } catch (e) { resolve(false); }
+      finally { URL.revokeObjectURL(u); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); resolve(false); };
+    img.src = u;
+  });
+}
+
+async function gAtLookupPersistentRenderedTile(z, tx, ty, contourSig, targetCvs) {
+  try {
+    const cache = await gAtOpenRenderedCache();
+    if (!cache) return false;
+    const key = gAtMakeRenderedKey(z, tx, ty, contourSig);
+    if (!key) return false;
+    const hit = await cache.match(key);
+    if (!hit || hit.status !== 200) return false;
+    const blob = await hit.blob();
+    if (!blob || blob.size < 64) {
+      cache.delete(key).catch(() => {});
+      return false;
+    }
+    return await gAtDrawBlobToCanvas(blob, targetCvs);
+  } catch (e) {
+    return false;
+  }
+}
+
+function gAtSavePersistentRenderedTile(z, tx, ty, contourSig, srcCvs) {
+  if (!srcCvs || !srcCvs.width || !srcCvs.height || typeof srcCvs.toBlob !== 'function') return;
+  const key = gAtMakeRenderedKey(z, tx, ty, contourSig);
+  if (!key) return;
+  try {
+    srcCvs.toBlob(async (blob) => {
+      if (!blob || blob.size < 64) return;
+      try {
+        const cache = await gAtOpenRenderedCache();
+        if (!cache) return;
+        await cache.put(key, new Response(blob, {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' }
+        }));
+        gAtRenderedWrites++;
+        if (gAtRenderedWrites % 64 === 0) {
+          const keys = await cache.keys();
+          if (keys.length > G_AT_MAX_RENDERED_CACHE) {
+            const excess = keys.length - Math.floor(G_AT_MAX_RENDERED_CACHE * 0.85);
+            for (let i = 0; i < excess; i++) cache.delete(keys[i]).catch(() => {});
+          }
+        }
+      } catch (e) {}
+    }, 'image/png');
+  } catch (e) {}
+}
+
+async function gAtClearPersistentRenderedCache() {
+  gAtRenderedCacheProm = null;
+  if (typeof window !== 'undefined' && 'caches' in window) {
+    try { await caches.delete(G_AT_RENDERED_CACHE_NAME); } catch (e) {}
+  }
+}
 
 function gAtReleaseCanvas(cvs) {
   if (!cvs) return;
@@ -73,12 +232,72 @@ function gAtLookupBaseTileCanvas(z, tx, ty, optDpr, optScaleMeters) {
   const key = gAtMakeBaseTileKey(z, tx, ty, dpr, contourSig);
   const hit = gAtBaseTileCache.get(key);
   if (hit) {
-    // Refresh LRU order
     gAtBaseTileCache.delete(key);
     gAtBaseTileCache.set(key, hit);
     return hit;
   }
   return null;
+}
+
+// Instant 0ms scaled preview from already-rendered Alpska Topo child tiles (zoom-out!) or ancestor tiles (zoom-in!).
+// Eliminates gray strips AND prevents plain-vector flash while native tiles finish computing.
+function gAtBlitCachedPreview(cvs, z, tx, ty, dpr) {
+  if (!gAtBaseTileCache.size) return false;
+  const S = Math.round(256 * dpr);
+  let ctx = null;
+  let painted = false;
+
+  // 1) Zoom-out preview: stitch any cached children at z + 1 into the 4 quadrants
+  if (z < 18) {
+    const cz = z + 1;
+    const bx = tx << 1;
+    const by = ty << 1;
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const child = gAtLookupBaseTileCanvas(cz, bx + dx, by + dy, dpr, null);
+        if (child && child.width && child.height) {
+          if (!ctx) {
+            cvs.width = S;
+            cvs.height = S;
+            ctx = cvs.getContext('2d');
+            if (!ctx) return false;
+            ctx.fillStyle = '#f3efdc';
+            ctx.fillRect(0, 0, S, S);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'medium';
+          }
+          ctx.drawImage(child, 0, 0, child.width, child.height, dx * (S / 2), dy * (S / 2), S / 2, S / 2);
+          painted = true;
+        }
+      }
+    }
+    if (painted) return true;
+  }
+
+  // 2) Zoom-in preview: crop & scale from cached ancestor at z - 1 or z - 2
+  for (let dz = 1; dz <= 2; dz++) {
+    const az = z - dz;
+    if (az < 6) break;
+    const ax = tx >> dz;
+    const ay = ty >> dz;
+    const anc = gAtLookupBaseTileCanvas(az, ax, ay, dpr, null);
+    if (anc && anc.width && anc.height) {
+      const div = 1 << dz;
+      const sx = (tx - (ax << dz)) * (anc.width / div);
+      const sy = (ty - (ay << dz)) * (anc.height / div);
+      const sw = anc.width / div;
+      const sh = anc.height / div;
+      cvs.width = S;
+      cvs.height = S;
+      ctx = cvs.getContext('2d');
+      if (!ctx) return false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'medium';
+      ctx.drawImage(anc, sx, sy, sw, sh, 0, 0, S, S);
+      return true;
+    }
+  }
+  return false;
 }
 
 function gAtGetTileDpr() {
@@ -92,7 +311,20 @@ function gAtGetTileDpr() {
 
 const gAtTileWorkQueue = [];
 let gAtTileWorkRunning = false;
+function gAtPurgeDeadTileWork() {
+  let dropped = 0;
+  for (let i = gAtTileWorkQueue.length - 1; i >= 0; i--) {
+    const job = gAtTileWorkQueue[i];
+    if (job.isValid && !job.isValid()) {
+      gAtTileWorkQueue.splice(i, 1);
+      job.resolve(null);
+      dropped++;
+    }
+  }
+  return dropped;
+}
 function gAtEnqueueTileWork(fn, isValid, priority = 100) {
+  if (isValid && !isValid()) return Promise.resolve(null);
   return new Promise((resolve) => {
     const prio = Number.isFinite(priority) ? priority : 100;
     // Insert sorted by ascending priority (lowest = center of screen paints FIRST)
@@ -123,7 +355,7 @@ function gAtEnqueueTileWork(fn, isValid, priority = 100) {
   });
 }
 
-function gAtStoreBaseTileCanvas(z, tx, ty, optDpr, optScaleMeters, cvs) {
+function gAtStoreBaseTileCanvas(z, tx, ty, optDpr, optScaleMeters, cvs, persist = false) {
   if (!cvs || !cvs.width || !cvs.height) return;
   const dpr = (Number.isFinite(optDpr) && optDpr > 0) ? Math.min(2, optDpr) : gAtGetTileDpr();
   const latRad = gAtTileCenterLat(z, ty);
@@ -147,6 +379,7 @@ function gAtStoreBaseTileCanvas(z, tx, ty, optDpr, optScaleMeters, cvs) {
   if (sCtx) {
     sCtx.drawImage(cvs, 0, 0);
     gAtBaseTileCache.set(key, snap);
+    if (persist) gAtSavePersistentRenderedTile(z, tx, ty, contourSig, snap);
   }
 }
 
@@ -207,15 +440,65 @@ function gAtDecodeTerrariumBlob(blob) {
   });
 }
 
-async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
+async function gAtFetchDemTile(z, tx, ty, cacheOnly = false, opts = null) {
+  const o = opts || {};
+  const isAlive = typeof o.isAlive === 'function' ? o.isAlive : null;
+  const extSignal = o.signal || null;
+  const onSource = typeof o.onSource === 'function' ? o.onSource : null;
+  const priority = Number.isFinite(Number(o.priority)) ? Number(o.priority) : 100;
+  const callerDead = () => (extSignal && extSignal.aborted) || (isAlive && !isAlive());
+
   const key = z + '/' + tx + '/' + ty;
   if (gAtDemElevCache.has(key)) {
     const hit = gAtDemElevCache.get(key);
     gAtDemElevCache.delete(key);
     gAtDemElevCache.set(key, hit);
+    if (onSource) onSource('CACHE');
     return hit;
   }
-  if (gAtDemPending.has(key)) return gAtDemPending.get(key);
+  if (callerDead()) return null;
+
+  if (!cacheOnly && gAtDemPending.has(key)) {
+    const entry = gAtDemPending.get(key);
+    entry.waiters++;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      entry.waiters = Math.max(0, entry.waiters - 1);
+      if (entry.waiters === 0 && entry.ctrl) {
+        try { entry.ctrl.abort(); } catch (e) {}
+      }
+    };
+    if (extSignal) {
+      if (extSignal.aborted) { release(); return null; }
+      extSignal.addEventListener('abort', release, { once: true });
+    }
+    try {
+      const res = await entry.promise;
+      if (onSource && !callerDead()) onSource(res ? (res.__src || 'NETWORK') : 'ERROR');
+      return res;
+    } finally {
+      if (extSignal) extSignal.removeEventListener('abort', release);
+      release();
+    }
+  }
+
+  const sharedCtrl = (!cacheOnly && typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const entry = { waiters: 1, ctrl: sharedCtrl, promise: null };
+  let released = false;
+  const releaseOwn = () => {
+    if (released) return;
+    released = true;
+    entry.waiters = Math.max(0, entry.waiters - 1);
+    if (entry.waiters === 0 && sharedCtrl) {
+      try { sharedCtrl.abort(); } catch (e) {}
+    }
+  };
+  if (extSignal && sharedCtrl) {
+    extSignal.addEventListener('abort', releaseOwn, { once: true });
+  }
+  const jobAlive = () => entry.waiters > 0 && !(sharedCtrl && sharedCtrl.signal.aborted);
 
   const task = (async () => {
     if (typeof gDemTileCache !== 'undefined' && gDemTileCache.has(key)) {
@@ -225,6 +508,7 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
         for (let i = 0, p = 0; i < elev.length; i++, p += 4) {
           elev[i] = (px[p] * 256 + px[p + 1] + px[p + 2] * 0.00390625) - 32768;
         }
+        try { Object.defineProperty(elev, '__src', { value: 'CACHE', enumerable: false, configurable: true }); } catch (e) {}
         if (gAtDemElevCache.size >= G_AT_MAX_DEM_ELEV) gAtDemElevCache.delete(gAtDemElevCache.keys().next().value);
         gAtDemElevCache.set(key, elev);
         return elev;
@@ -236,7 +520,7 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
     const canonKey = (typeof HikeMath !== 'undefined' && HikeMath.makeCanonicalTileCacheKey)
       ? HikeMath.makeCanonicalTileCacheKey(G_AT_DEM_SOURCE.id || 'alptopo-dem', z, tx, ty)
       : ('/__alptopo_cache__/alptopo-dem/' + z + '/' + tx + '/' + ty);
-    let blob = null, cache = null, matchedKey = '';
+    let blob = null, cache = null, matchedKey = '', loadedFrom = '';
     try {
       if ('caches' in window) {
         cache = await caches.open(demCacheName);
@@ -255,6 +539,7 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
             : (ab && ab.byteLength >= 64);
           if (validCached) {
             blob = new Blob([ab], { type: 'image/png' });
+            loadedFrom = 'CACHE';
           } else if (matchedKey) {
             cache.delete(matchedKey).catch(() => {});
             matchedKey = '';
@@ -269,17 +554,27 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
       if (!elev && cache && matchedKey) {
         cache.delete(matchedKey).catch(() => {});
         blob = null;
+        loadedFrom = '';
       }
     }
 
-    if (!elev && !cacheOnly && navigator.onLine !== false) {
-      const delays = [0, 300, 900];
-      for (let attempt = 0; attempt < delays.length && !blob; attempt++) {
-        if (attempt > 0) await new Promise(r => setTimeout(r, delays[attempt]));
+    if (!elev && !cacheOnly && navigator.onLine !== false && jobAlive()) {
+      const delays = [0, 250, 750];
+      for (let attempt = 0; attempt < delays.length && !blob && jobAlive(); attempt++) {
+        if (attempt > 0) {
+          await new Promise(r => setTimeout(r, delays[attempt]));
+          if (!jobAlive()) break;
+        }
         try {
           blob = await gAtDemFetchPool(async () => {
+            if (!jobAlive()) return null;
             const ctrl = new AbortController();
-            const tid = setTimeout(() => ctrl.abort(), 8500);
+            const onSharedAbort = () => { try { ctrl.abort(); } catch (e) {} };
+            if (sharedCtrl) {
+              if (sharedCtrl.signal.aborted) return null;
+              sharedCtrl.signal.addEventListener('abort', onSharedAbort, { once: true });
+            }
+            const tid = setTimeout(() => ctrl.abort(), 6000);
             try {
               const res = await fetch(url, { mode: 'cors', cache: 'default', signal: ctrl.signal });
               if (res && res.ok && res.status === 200) {
@@ -294,35 +589,46 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
                       headers: { 'Content-Type': 'image/png' }
                     })).catch(() => {});
                   }
+                  loadedFrom = 'NETWORK';
                   return new Blob([ab], { type: 'image/png' });
                 }
                 return null;
               }
-              if (res && (res.status === 429 || res.status === 503)) {
+              if (res && (res.status === 429 || res.status === 503) && jobAlive()) {
                 const ra = parseInt(res.headers.get('Retry-After') || '0', 10);
-                if (ra > 0 && ra <= 4) await new Promise(r => setTimeout(r, ra * 1000));
+                if (ra > 0 && ra <= 3) await new Promise(r => setTimeout(r, ra * 1000));
               }
               return null;
             } finally {
               clearTimeout(tid);
+              if (sharedCtrl) sharedCtrl.signal.removeEventListener('abort', onSharedAbort);
             }
-          });
+          }, { isAlive: jobAlive, priority });
         } catch (e) {}
       }
-      if (blob) elev = await gAtDecodeTerrariumBlob(blob);
+      if (blob && jobAlive()) elev = await gAtDecodeTerrariumBlob(blob);
     }
     if (!elev) return null;
+    try { Object.defineProperty(elev, '__src', { value: loadedFrom || 'CACHE', enumerable: false, configurable: true }); } catch (e) {}
     if (gAtDemElevCache.size >= G_AT_MAX_DEM_ELEV) gAtDemElevCache.delete(gAtDemElevCache.keys().next().value);
     gAtDemElevCache.set(key, elev);
     return elev;
   })();
 
-  gAtDemPending.set(key, task);
-  try { return await task; }
-  finally { gAtDemPending.delete(key); }
+  entry.promise = task;
+  if (!cacheOnly) gAtDemPending.set(key, entry);
+  try {
+    const res = await task;
+    if (onSource && !callerDead()) onSource(res ? (res.__src || 'CACHE') : 'ERROR');
+    return res;
+  } finally {
+    if (extSignal && sharedCtrl) extSignal.removeEventListener('abort', releaseOwn);
+    releaseOwn();
+    if (!cacheOnly && gAtDemPending.get(key) === entry) gAtDemPending.delete(key);
+  }
 }
 
-async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive, priority) {
+async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive, priority, signal, onSource) {
   if (z < G_AT_DEM_SOURCE.minzoom) return null;
   const latRad = gAtTileCenterLat(z, ty);
   const { contourStyle, contourSig } = gAtGetContourSig(z, latRad, optScaleMeters);
@@ -331,6 +637,7 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive, priority)
     const hit = gAtDemInfoCache.get(cacheKey);
     gAtDemInfoCache.delete(cacheKey);
     gAtDemInfoCache.set(cacheKey, hit);
+    if (onSource) onSource('CACHE');
     return hit;
   }
 
@@ -339,14 +646,14 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive, priority)
   let dZ = targetDZ;
   let dX = tx >> (z - dZ);
   let dY = ty >> (z - dZ);
-  let elev256 = await gAtFetchDemTile(dZ, dX, dY, isOffline);
+  let elev256 = await gAtFetchDemTile(dZ, dX, dY, isOffline, { isAlive, signal, priority, onSource });
   if (isAlive && !isAlive()) return null;
   if (!elev256 && dZ > G_AT_DEM_SOURCE.minzoom) {
     // Only use already-cached offline ancestor tiles as fallback (never mix random online zoom levels!)
     for (let az = dZ - 1; az >= G_AT_DEM_SOURCE.minzoom && !elev256; az--) {
       const ax = tx >> (z - az);
       const ay = ty >> (z - az);
-      const hit = await gAtFetchDemTile(az, ax, ay, true);
+      const hit = await gAtFetchDemTile(az, ax, ay, true, { isAlive, signal, priority, onSource });
       if (isAlive && !isAlive()) return null;
       if (hit) { elev256 = hit; dZ = az; dX = ax; dY = ay; }
     }
@@ -376,8 +683,6 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive, priority)
   const iMaxX = Math.ceil(baseDemX + tileSpanInDemPx) + padDem;
   const iMaxY = Math.ceil(baseDemY + tileSpanInDemPx) + padDem;
 
-  // Fetch ONLY adjacent neighbor DEM tiles that this sub-tile's support actually touches.
-  // Eliminates 100% of tile-edge seams & flat square borders across every dZ boundary!
   const needW = iMinX < 0;
   const needE = iMaxX > 255;
   const needN = iMinY < 0;
@@ -387,37 +692,53 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive, priority)
   const clampY = (y) => y < 0 ? 0 : (y >= nMax ? nMax - 1 : y);
 
   const nbGrid = [null, null, null, null, elev256, null, null, null, null];
-  const nbTasks = [];
-  let nbNeeded = 0;
-  const queueNb = (ox, oy) => {
+  const nbCoords = [];
+  const addNb = (ox, oy) => {
     const idx = (oy + 1) * 3 + (ox + 1);
     const nx = wrapX(dX + ox);
     const ny = clampY(dY + oy);
     if (ny === dY && nx === dX) { nbGrid[idx] = elev256; return; }
-    nbNeeded++;
-    nbTasks.push(
-      gAtFetchDemTile(dZ, nx, ny, nbCacheOnly).then(arr => { nbGrid[idx] = arr; })
-    );
+    nbCoords.push({ idx, nx, ny });
   };
-  if (needW) queueNb(-1, 0);
-  if (needE) queueNb(1, 0);
-  if (needN) queueNb(0, -1);
-  if (needS) queueNb(0, 1);
-  if (needW && needN) queueNb(-1, -1);
-  if (needE && needN) queueNb(1, -1);
-  if (needW && needS) queueNb(-1, 1);
-  if (needE && needS) queueNb(1, 1);
-  let nbComplete = isNativeDemZ;
-  if (nbTasks.length) {
-    let timedOut = false;
-    await Promise.race([
-      Promise.all(nbTasks),
-      new Promise(r => setTimeout(() => { timedOut = true; r(); }, gAtIsMobile ? 3500 : 2400))
-    ]);
+  if (needW) addNb(-1, 0);
+  if (needE) addNb(1, 0);
+  if (needN) addNb(0, -1);
+  if (needS) addNb(0, 1);
+  if (needW && needN) addNb(-1, -1);
+  if (needE && needN) addNb(1, -1);
+  if (needW && needS) addNb(-1, 1);
+  if (needE && needS) addNb(1, 1);
+
+  // Step 1: Instant 0ms cache-only pass for all needed neighbor DEM tiles!
+  if (nbCoords.length) {
+    await Promise.all(nbCoords.map(nb =>
+      gAtFetchDemTile(dZ, nb.nx, nb.ny, true, { isAlive, signal }).then(arr => { nbGrid[nb.idx] = arr; })
+    ));
     if (isAlive && !isAlive()) return null;
-    let got = 0;
-    for (let i = 0; i < 9; i++) if (i !== 4 && nbGrid[i]) got++;
-    if (timedOut || got < nbNeeded) nbComplete = false;
+  }
+
+  // Step 2: NEVER block 3.5 seconds waiting on missing network neighbors!
+  // On zoom-out (isDownsample, z <= 12) wait at most 140ms; on close-up (z >= 13) wait at most 280ms.
+  // Linear edge extrapolation keeps seams invisible immediately while eliminating the 5-second delay!
+  let nbComplete = isNativeDemZ;
+  const missingNbs = nbCoords.filter(nb => !nbGrid[nb.idx]);
+  if (missingNbs.length) {
+    if (!nbCacheOnly) {
+      let timedOut = false;
+      const nbWaitMs = isDownsample ? 140 : 280;
+      const netNbTasks = missingNbs.map(nb =>
+        gAtFetchDemTile(dZ, nb.nx, nb.ny, false, { isAlive, signal, priority: (priority || 100) + 12 })
+          .then(arr => { if (arr) nbGrid[nb.idx] = arr; })
+      );
+      await Promise.race([
+        Promise.all(netNbTasks),
+        new Promise(r => setTimeout(() => { timedOut = true; r(); }, nbWaitMs))
+      ]);
+      if (isAlive && !isAlive()) return null;
+      if (timedOut || nbCoords.some(nb => !nbGrid[nb.idx])) nbComplete = false;
+    } else {
+      nbComplete = false;
+    }
   }
 
   const computeInfo = () => {
@@ -2008,6 +2329,7 @@ const AlpTopoLayer = L.GridLayer.extend({
 
   onAdd(map) {
     L.GridLayer.prototype.onAdd.call(this, map);
+    if (typeof document !== 'undefined' && document.body) document.body.classList.add('alptopo-on');
     const pane = map.getPanes().overlayPane;
     const cvs = document.createElement('canvas');
     cvs.className = 'alptopo-labels leaflet-zoom-animated';
@@ -2019,6 +2341,25 @@ const AlpTopoLayer = L.GridLayer.extend({
     cvs.style.zIndex = '350';
     pane.appendChild(cvs);
     this._labelCvs = cvs;
+
+    this._abortStaleZoomTokens = (targetZoom) => {
+      const tz = Math.round(Number(targetZoom));
+      let killed = 0;
+      for (const [tk, tok] of this._activeTokens.entries()) {
+        if (tok && tok.alive && Number.isFinite(tz) && tok.z !== tz) {
+          tok.alive = false;
+          if (tok.ctrl) { try { tok.ctrl.abort(); } catch (e) {} }
+          this._activeTokens.delete(tk);
+          killed++;
+        }
+      }
+      if (killed > 0) {
+        gAtDbgState.aborted += killed;
+        gAtPurgeDeadTileWork();
+        if (typeof gVecFetchPool !== 'undefined' && gVecFetchPool.purgeDead) gVecFetchPool.purgeDead();
+        if (gAtDemFetchPool && gAtDemFetchPool.purgeDead) gAtDemFetchPool.purgeDead();
+      }
+    };
 
     this._onMapMoveStart = () => { this._dragging = true; };
     this._onMapMove = () => {
@@ -2041,6 +2382,7 @@ const AlpTopoLayer = L.GridLayer.extend({
     this._onMapZoomAnim = (e) => {
       this._zoomAnimating = true;
       if (this._labelRaf) { cancelAnimationFrame(this._labelRaf); this._labelRaf = 0; }
+      this._abortStaleZoomTokens(e.zoom);
       this._updateLabelTransform(e.center, e.zoom);
     };
     this._onMapZoom = () => {
@@ -2052,6 +2394,7 @@ const AlpTopoLayer = L.GridLayer.extend({
     this._onMapZoomEnd = () => {
       this._zoomAnimating = false;
       this._dragging = false;
+      this._abortStaleZoomTokens(map.getZoom());
       // Synchronous snap back to scale 1.0 in the exact same frame Leaflet removes .leaflet-zoom-anim
       this._renderLabelsNow();
     };
@@ -2064,7 +2407,15 @@ const AlpTopoLayer = L.GridLayer.extend({
         const tk = this._tileCoordsToKey(ev.coords);
         this._tileData.delete(tk);
         const tok = this._activeTokens.get(tk);
-        if (tok) { tok.alive = false; this._activeTokens.delete(tk); }
+        if (tok) {
+          tok.alive = false;
+          if (tok.ctrl) { try { tok.ctrl.abort(); } catch (e) {} }
+          gAtDbgState.aborted++;
+          this._activeTokens.delete(tk);
+        }
+        gAtPurgeDeadTileWork();
+        if (typeof gVecFetchPool !== 'undefined' && gVecFetchPool.purgeDead) gVecFetchPool.purgeDead();
+        if (gAtDemFetchPool && gAtDemFetchPool.purgeDead) gAtDemFetchPool.purgeDead();
       }
       // Explicitly release GPU IOSurface backing store on iOS Safari to stay well below WebKit's canvas cap
       if (ev && ev.tile && ev.tile.tagName === 'CANVAS') {
@@ -2088,6 +2439,7 @@ const AlpTopoLayer = L.GridLayer.extend({
   },
 
   onRemove(map) {
+    if (typeof document !== 'undefined' && document.body) document.body.classList.remove('alptopo-on');
     if (this._labelRaf) { cancelAnimationFrame(this._labelRaf); this._labelRaf = 0; }
     if (this._onMapMoveStart) map.off('movestart', this._onMapMoveStart);
     if (this._onMapMove) map.off('move', this._onMapMove);
@@ -2107,8 +2459,14 @@ const AlpTopoLayer = L.GridLayer.extend({
     this._lblOrigin = null;
     this._lblZoom = null;
     this._tileData.clear();
-    for (const tok of this._activeTokens.values()) tok.alive = false;
+    for (const tok of this._activeTokens.values()) {
+      tok.alive = false;
+      if (tok.ctrl) { try { tok.ctrl.abort(); } catch (e) {} }
+    }
     this._activeTokens.clear();
+    gAtPurgeDeadTileWork();
+    if (typeof gVecFetchPool !== 'undefined' && gVecFetchPool.purgeDead) gVecFetchPool.purgeDead();
+    if (gAtDemFetchPool && gAtDemFetchPool.purgeDead) gAtDemFetchPool.purgeDead();
     if (this._lakeGeoClusters) this._lakeGeoClusters.clear();
     if (this._slotMemory) this._slotMemory.clear();
     if (this._fetchingVec) this._fetchingVec.clear();
@@ -2116,6 +2474,7 @@ const AlpTopoLayer = L.GridLayer.extend({
   },
 
   createTile(coords, done) {
+    const tStart = performance.now();
     const cvs = document.createElement('canvas');
     cvs.width = 256;
     cvs.height = 256;
@@ -2123,10 +2482,15 @@ const AlpTopoLayer = L.GridLayer.extend({
     cvs.style.height = '256px';
     const tileKey = this._tileCoordsToKey(coords);
     const prevTok = this._activeTokens.get(tileKey);
-    if (prevTok) prevTok.alive = false;
-    const tileTok = { alive: true };
+    if (prevTok) {
+      prevTok.alive = false;
+      if (prevTok.ctrl) { try { prevTok.ctrl.abort(); } catch (e) {} }
+    }
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const tileTok = { alive: true, z: coords.z, ctrl };
     this._activeTokens.set(tileKey, tileTok);
-    const isAlive = () => !!(this._map && tileTok.alive);
+    const isAlive = () => !!(this._map && tileTok.alive && !(ctrl && ctrl.signal.aborted));
+    const signal = ctrl ? ctrl.signal : null;
     let doneCalled = false;
     const finishDone = () => {
       if (!doneCalled) {
@@ -2148,53 +2512,115 @@ const AlpTopoLayer = L.GridLayer.extend({
       tilePrio = dx * dx + dy * dy;
     }
 
+    const z = coords.z;
+    const dpr = gAtGetTileDpr();
+    const latRad = gAtTileCenterLat(z, coords.y);
+    const { contourSig } = gAtGetContourSig(z, latRad, null);
+
+    // 0) Fast-path RAM LRU cache: instant 0ms Alpska Topo paint!
+    const cachedBase = gAtLookupBaseTileCanvas(z, coords.x, coords.y, dpr, null);
+    if (cachedBase) {
+      cvs.width = cachedBase.width;
+      cvs.height = cachedBase.height;
+      const c2 = cvs.getContext('2d');
+      if (c2) c2.drawImage(cachedBase, 0, 0);
+      cvs.dataset.atStage = 'full';
+      const cachedCL = this._contourLabelCache ? this._contourLabelCache.get(tileKey) : null;
+      if (cachedCL && !this._tileData.has(tileKey)) {
+        this._tileData.set(tileKey, { tileZ: z, srcZ: Math.min(z, 14), srcX: coords.x >> Math.max(0, z - 14), srcY: coords.y >> Math.max(0, z - 14), decoded: null, contourLabels: cachedCL });
+        if (!this._zoomAnimating && !this._dragging) this._scheduleLabelDraw();
+      }
+      gAtReportDebug('CACHE', 'RAM', z, coords.x, coords.y, performance.now() - tStart);
+      finishDone();
+      return cvs;
+    }
+
+    // 0.5) Instant 0ms scaled preview from already-rendered child (zoom-out!) or ancestor (zoom-in!) Alpska Topo tiles.
+    // Guarantees ZERO gray strips AND ZERO plain-vector flash while native tile decodes!
+    const hasPreview = gAtBlitCachedPreview(cvs, z, coords.x, coords.y, dpr);
+    if (hasPreview) {
+      cvs.dataset.atStage = 'preview';
+      finishDone();
+    }
+
     (async () => {
       try {
-        const z = coords.z;
-        const dpr = gAtGetTileDpr();
-        // Fast-path: instant 0ms paint when tile is already in LRU cache
-        const cachedBase = gAtLookupBaseTileCanvas(z, coords.x, coords.y, dpr, null);
-        if (cachedBase) {
-          cvs.width = cachedBase.width;
-          cvs.height = cachedBase.height;
-          const c2 = cvs.getContext('2d');
-          if (c2) c2.drawImage(cachedBase, 0, 0);
+        // 1) Persistent Rendered Tile Cache (hike-alptopo-rendered-v1): ~5ms paint with 0ms CPU hillshade/contours!
+        const persistedHit = await gAtLookupPersistentRenderedTile(z, coords.x, coords.y, contourSig, cvs);
+        if (!isAlive()) { finishDone(); return; }
+        if (persistedHit) {
           cvs.dataset.atStage = 'full';
-          const cachedCL = this._contourLabelCache ? this._contourLabelCache.get(tileKey) : null;
-          if (cachedCL && !this._tileData.has(tileKey)) {
-            this._tileData.set(tileKey, { tileZ: z, srcZ: Math.min(z, 14), srcX: coords.x >> Math.max(0, z - 14), srcY: coords.y >> Math.max(0, z - 14), decoded: null, contourLabels: cachedCL });
-            if (!this._zoomAnimating && !this._dragging) this._scheduleLabelDraw();
-          }
+          gAtStoreBaseTileCanvas(z, coords.x, coords.y, dpr, null, cvs, false);
+          gAtReportDebug('CACHE', 'RENDERED', z, coords.x, coords.y, performance.now() - tStart);
           finishDone();
+          // Quietly hydrate vector data from cache for crisp viewport labels (never blocks tile visibility!)
+          const lblTryZ = Math.min(z, G_AT_VEC_SOURCE.maxzoom);
+          const lblX = coords.x >> (z - lblTryZ);
+          const lblY = coords.y >> (z - lblTryZ);
+          const cachedCL = this._contourLabelCache ? this._contourLabelCache.get(tileKey) : null;
+          gVecFetchDecodedTile(lblTryZ, lblX, lblY, true, 0, { isAlive, signal }).then(dec => {
+            if (!dec || !isAlive()) return;
+            this._tileData.set(tileKey, { tileZ: z, srcZ: lblTryZ, srcX: lblX, srcY: lblY, decoded: dec, contourLabels: cachedCL || null });
+            if (!this._zoomAnimating && !this._dragging) this._scheduleLabelDraw();
+          }).catch(() => {});
           return;
         }
 
-        // 1) Cache-First Vector MVT tile (native up to G_AT_VEC_SOURCE.maxzoom=14, crisp overzoom on Z15-Z19)
+        // 2) Cache-First Vector MVT + Terrarium DEM strategy (never blocks 5s on flaky LTE when cached ancestor exists!)
         const isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
         const tryZ = Math.min(z, G_AT_VEC_SOURCE.maxzoom);
         let srcZ = tryZ, srcX = coords.x >> (z - tryZ), srcY = coords.y >> (z - tryZ);
-        let hasOfflineAnc = false;
-        if (typeof gMvtIdxReady !== 'undefined' && gMvtIdxReady) {
-          for (let az = Math.min(tryZ, G_AT_VEC_SOURCE.maxzoom); az >= G_AT_VEC_SOURCE.minzoom; az--) {
-            if (gMvtSuffixUrlMap.has('/' + az + '/' + (coords.x >> (z - az)) + '/' + (coords.y >> (z - az)) + '.pbf')) {
-              hasOfflineAnc = true; break;
+
+        let vecSrc = '';
+        let demSrc = '';
+        const onVecSrc = (s) => { if (s === 'NETWORK' || !vecSrc) vecSrc = s; };
+        const onDemSrc = (s) => { if (s === 'NETWORK' || !demSrc) demSrc = s; };
+
+        if ('caches' in window && typeof gMvtEnsureIndex === 'function' && !gMvtIdxReady && typeof G_MVT_CACHE_NAME !== 'undefined') {
+          try { await gMvtEnsureIndex(await caches.open(G_MVT_CACHE_NAME)); } catch (e) {}
+          if (!isAlive()) { finishDone(); return; }
+        }
+
+        const exactSfx = '/' + tryZ + '/' + srcX + '/' + srcY + '.pbf';
+        const hasExactCache = (typeof gVecDecodedCache !== 'undefined' && gVecDecodedCache.has(tryZ + '/' + srcX + '/' + srcY))
+          || (typeof gMvtSuffixUrlMap !== 'undefined' && gMvtSuffixUrlMap.has(exactSfx));
+        let cachedAnc = null;
+        if (!hasExactCache && tryZ > G_AT_VEC_SOURCE.minzoom && typeof gMvtSuffixUrlMap !== 'undefined') {
+          for (let az = tryZ - 1; az >= G_AT_VEC_SOURCE.minzoom; az--) {
+            const ax = coords.x >> (z - az);
+            const ay = coords.y >> (z - az);
+            if (gVecDecodedCache.has(az + '/' + ax + '/' + ay) || gMvtSuffixUrlMap.has('/' + az + '/' + ax + '/' + ay + '.pbf')) {
+              cachedAnc = { z: az, x: ax, y: ay };
+              break;
             }
           }
         }
 
-        // 2) Start shared Terrarium DEM relief + contours in parallel with vector fetch (Cache-First!)
+        const strategy = (typeof HikeMath !== 'undefined' && HikeMath.resolveTileLoadStrategy)
+          ? HikeMath.resolveTileLoadStrategy({ zoom: z, vecMaxZ: G_AT_VEC_SOURCE.maxzoom, isOffline, hasExactCache, hasAncestorCache: !!cachedAnc })
+          : { mode: hasExactCache ? 'exact-cache' : (isOffline ? 'ancestor-cache' : 'network'), paintAncestorFirst: !hasExactCache && !!cachedAnc, allowNetwork: !isOffline, networkTimeoutMs: cachedAnc ? 2200 : 5500 };
+
+        // Start DEM relief + contours in parallel with vector fetch (Cache-First + fast neighbor cap!)
         let demDone = false;
         let demResult = null;
-        const demPromise = gAtBuildTileDemInfo(z, coords.x, coords.y, null, isAlive, tilePrio + 0.5)
+        const demPromise = gAtBuildTileDemInfo(z, coords.x, coords.y, null, isAlive, tilePrio + 0.5, signal, onDemSrc)
           .then(res => { demDone = true; demResult = res; return res; });
 
         const vecPromise = (async () => {
-          let dec = await gVecFetchDecodedTile(srcZ, srcX, srcY, isOffline, hasOfflineAnc ? 2200 : 7500);
+          let dec = null;
+          if (strategy.paintAncestorFirst && cachedAnc) {
+            // Instant cache-first overzoom from downloaded ancestor (e.g. Brzo Z13 viewed at Z14 -> 0ms wait!)
+            dec = await gVecFetchDecodedTile(cachedAnc.z, cachedAnc.x, cachedAnc.y, true, 0, { isAlive, signal, priority: tilePrio, onSource: onVecSrc });
+            if (dec) { srcZ = cachedAnc.z; srcX = cachedAnc.x; srcY = cachedAnc.y; }
+          }
+          if (!dec) {
+            dec = await gVecFetchDecodedTile(srcZ, srcX, srcY, !strategy.allowNetwork, strategy.networkTimeoutMs || 5500, { isAlive, signal, priority: tilePrio, onSource: onVecSrc });
+          }
           if (!dec && tryZ > G_AT_VEC_SOURCE.minzoom) {
             for (let az = tryZ - 1; az >= G_AT_VEC_SOURCE.minzoom; az--) {
               const ax = coords.x >> (z - az);
               const ay = coords.y >> (z - az);
-              const hit = await gVecFetchDecodedTile(az, ax, ay, true);
+              const hit = await gVecFetchDecodedTile(az, ax, ay, true, 0, { isAlive, signal, priority: tilePrio, onSource: onVecSrc });
               if (hit) { dec = hit; srcZ = az; srcX = ax; srcY = ay; break; }
             }
           }
@@ -2213,10 +2639,10 @@ const AlpTopoLayer = L.GridLayer.extend({
         const subX = coords.x - (srcX << dz);
         const subY = coords.y - (srcY << dz);
 
-        // Progressive Phase 1: if DEM is not yet cached/ready on cold load, paint crisp vector map
-        // immediately so the user NEVER stares at floating labels over a blank grey screen!
-        if (z >= 7 && !demDone && decoded) {
-          await Promise.race([demPromise, new Promise(r => setTimeout(r, 80))]);
+        // Progressive Phase 1: ONLY paint vector-only fallback if we have NO Alpska Topo preview yet
+        // AND DEM still isn't ready after 320ms (prevents flashing flat "plain vector" during zoom-out!)
+        if (z >= 7 && !demDone && decoded && !hasPreview) {
+          await Promise.race([demPromise, new Promise(r => setTimeout(r, 320))]);
           if (!isAlive()) { finishDone(); return; }
           if (!demDone) {
             await gAtEnqueueTileWork(() => {
@@ -2234,15 +2660,55 @@ const AlpTopoLayer = L.GridLayer.extend({
         const demInfo = demDone ? demResult : await demPromise;
         if (!isAlive()) { finishDone(); return; }
 
+        // Never destroy a crisp Alpska Topo parent/child preview if BOTH vector and DEM failed!
+        if (!decoded && !demInfo) {
+          gAtReportDebug('ERROR', hasPreview ? 'PREVIEW' : 'MISS', z, coords.x, coords.y, performance.now() - tStart);
+          finishDone();
+          return;
+        }
+
+        const isFullTile = Boolean(decoded && (z < 7 || demInfo));
+        const isNativeExactVec = (srcZ === tryZ);
+        const canPersist = Boolean(decoded && isNativeExactVec && (z < 7 || (demInfo && demInfo.complete !== false)));
+
         await gAtEnqueueTileWork(() => {
           gAtDrawBaseTileCanvas(cvs, decoded, demInfo, scale, subX * 256, subY * 256, z, dpr);
-          cvs.dataset.atStage = (demInfo || z < 7) ? 'full' : 'vec';
-          // Only cache COMPLETE tiles (vector + full neighbor-stitched native-zoom DEM)
-          if (decoded && (z < 7 || (demInfo && demInfo.complete !== false))) {
-            gAtStoreBaseTileCanvas(z, coords.x, coords.y, dpr, null, cvs);
+          cvs.dataset.atStage = isFullTile ? 'full' : (demInfo ? 'dem' : 'vec');
+          if (isFullTile) {
+            gAtStoreBaseTileCanvas(z, coords.x, coords.y, dpr, null, cvs, canPersist);
           }
         }, isAlive, tilePrio + 0.25);
         if (!isAlive()) { finishDone(); return; }
+
+        const combinedSrc = (vecSrc === 'NETWORK' || demSrc === 'NETWORK')
+          ? 'NETWORK'
+          : ((decoded || demInfo) ? 'CACHE' : 'ERROR');
+        const kindTag = isFullTile ? (isNativeExactVec ? 'FULL' : 'ANC') : (demInfo ? 'DEM' : 'VEC');
+        gAtReportDebug(combinedSrc, kindTag, z, coords.x, coords.y, performance.now() - tStart);
+        finishDone();
+
+        // Quiet background upgrade when we painted fast from a cached ancestor (e.g. Z13 -> Z14) while online
+        if (strategy.mode === 'ancestor-then-upgrade' && srcZ < tryZ && navigator.onLine !== false) {
+          const exX = coords.x >> (z - tryZ);
+          const exY = coords.y >> (z - tryZ);
+          gVecFetchDecodedTile(tryZ, exX, exY, false, strategy.networkTimeoutMs || 2200, { isAlive, signal, priority: tilePrio + 25 }).then(async (upDec) => {
+            if (!upDec || !isAlive()) return;
+            const uDz = z - tryZ;
+            const uScale = Math.pow(2, uDz);
+            const uSubX = coords.x - (exX << uDz);
+            const uSubY = coords.y - (exY << uDz);
+            await gAtEnqueueTileWork(() => {
+              gAtDrawBaseTileCanvas(cvs, upDec, demInfo, uScale, uSubX * 256, uSubY * 256, z, dpr);
+              cvs.dataset.atStage = (demInfo || z < 7) ? 'full' : 'vec';
+              gAtStoreBaseTileCanvas(z, coords.x, coords.y, dpr, null, cvs, Boolean(z < 7 || (demInfo && demInfo.complete !== false)));
+            }, isAlive, tilePrio + 25);
+            if (isAlive()) {
+              const cur = this._tileData.get(tileKey);
+              this._tileData.set(tileKey, { tileZ: z, srcZ: tryZ, srcX: exX, srcY: exY, decoded: upDec, contourLabels: cur ? cur.contourLabels : null });
+              if (!this._zoomAnimating && !this._dragging) this._scheduleLabelDraw();
+            }
+          }).catch(() => {});
+        }
 
         // If LTE/429 caused a missing vector or incomplete DEM on a still-visible tile, schedule one calm recovery retry
         const needsRecovery = (!decoded || (z >= 7 && (!demInfo || demInfo.complete === false))) && navigator.onLine !== false;
@@ -2250,23 +2716,23 @@ const AlpTopoLayer = L.GridLayer.extend({
           setTimeout(async () => {
             if (!isAlive() || navigator.onLine === false) return;
             try {
-              const rDec = decoded || await gVecFetchDecodedTile(srcZ, srcX, srcY, false, 7500);
+              const rDec = decoded || await gVecFetchDecodedTile(srcZ, srcX, srcY, false, 5500, { isAlive, signal, priority: tilePrio + 15 });
               if (!isAlive()) return;
               const rDem = (demInfo && demInfo.complete !== false)
                 ? demInfo
-                : await gAtBuildTileDemInfo(z, coords.x, coords.y, null, isAlive, tilePrio + 2);
+                : await gAtBuildTileDemInfo(z, coords.x, coords.y, null, isAlive, tilePrio + 15, signal);
               if (!isAlive()) return;
               if (rDec || rDem) {
                 await gAtEnqueueTileWork(() => {
                   gAtDrawBaseTileCanvas(cvs, rDec || decoded, rDem || demInfo, scale, subX * 256, subY * 256, z, dpr);
                   cvs.dataset.atStage = ((rDem || demInfo) || z < 7) ? 'full' : 'vec';
                   if ((rDec || decoded) && (z < 7 || (rDem && rDem.complete !== false))) {
-                    gAtStoreBaseTileCanvas(z, coords.x, coords.y, dpr, null, cvs);
+                    gAtStoreBaseTileCanvas(z, coords.x, coords.y, dpr, null, cvs, isNativeExactVec);
                   }
-                }, isAlive, tilePrio + 2);
+                }, isAlive, tilePrio + 15);
               }
             } catch (e) {}
-          }, 1800);
+          }, 1600);
         }
 
         // Convert contour labels to geographic coords for crisp overlay rendering
@@ -2293,7 +2759,9 @@ const AlpTopoLayer = L.GridLayer.extend({
           });
           if (!this._zoomAnimating && !this._dragging) this._scheduleLabelDraw();
         }
-      } catch (e) {}
+      } catch (e) {
+        if (isAlive()) gAtReportDebug('ERROR', 'EXC', z, coords.x, coords.y, performance.now() - tStart);
+      }
       finishDone();
     })();
     return cvs;
@@ -2305,6 +2773,7 @@ const alptopo = new AlpTopoLayer({
   maxNativeZoom: 18,
   updateWhenIdle: false,
   updateWhenZooming: false,
-  keepBuffer: 0,
+  keepBuffer: 2,
+  className: 'alptopo-grid',
   attribution: 'Alpska Topo · © OpenFreeMap · © OSM · AWS Terrarium DEM'
 });

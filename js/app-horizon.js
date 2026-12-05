@@ -318,36 +318,46 @@ let gOfmTplPromise = null;
 
 async function gGetOpenFreeMapTileTemplate() {
   let staleTpl = '';
+  let isFresh = false;
   try {
     const raw = localStorage.getItem(G_OFM_TPL_KEY);
     if (raw) {
       const obj = JSON.parse(raw);
       if (obj && typeof obj.tpl === 'string' && obj.tpl.indexOf('{z}') >= 0) {
         staleTpl = obj.tpl;
-        if (Date.now() - (obj.ts || 0) < 12 * 3600 * 1000 || (typeof navigator !== 'undefined' && navigator.onLine === false)) return obj.tpl;
+        isFresh = (Date.now() - (obj.ts || 0) < 12 * 3600 * 1000);
+        if (isFresh || (typeof navigator !== 'undefined' && navigator.onLine === false)) return obj.tpl;
       }
     }
   } catch (e) {}
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return staleTpl || G_OFM_DEFAULT_TPL;
   }
-  if (!gOfmTplPromise) {
-    gOfmTplPromise = (async () => {
-      try {
-        const r = await fj('https://tiles.openfreemap.org/planet', {}, 5500);
-        if (r && r.ok) {
-          const j = await r.json();
-          const tpl = j && Array.isArray(j.tiles) && typeof j.tiles[0] === 'string' ? j.tiles[0] : '';
-          if (tpl && tpl.indexOf('{z}') >= 0) {
-            try { localStorage.setItem(G_OFM_TPL_KEY, JSON.stringify({ ts: Date.now(), tpl })); } catch (e) {}
-            return tpl;
+  const triggerRefresh = () => {
+    if (!gOfmTplPromise) {
+      gOfmTplPromise = (async () => {
+        try {
+          const r = await fj('https://tiles.openfreemap.org/planet', {}, 4500);
+          if (r && r.ok) {
+            const j = await r.json();
+            const tpl = j && Array.isArray(j.tiles) && typeof j.tiles[0] === 'string' ? j.tiles[0] : '';
+            if (tpl && tpl.indexOf('{z}') >= 0) {
+              try { localStorage.setItem(G_OFM_TPL_KEY, JSON.stringify({ ts: Date.now(), tpl })); } catch (e) {}
+              return tpl;
+            }
           }
-        }
-      } catch (e) {}
-      return staleTpl || G_OFM_DEFAULT_TPL;
-    })().finally(() => { gOfmTplPromise = null; });
+        } catch (e) {}
+        return staleTpl || G_OFM_DEFAULT_TPL;
+      })().finally(() => { gOfmTplPromise = null; });
+    }
+    return gOfmTplPromise;
+  };
+  // Stale-While-Revalidate: never block map tiles waiting up to 5s on /planet when a cached template exists!
+  if (staleTpl) {
+    triggerRefresh().catch(() => {});
+    return staleTpl;
   }
-  return gOfmTplPromise;
+  return triggerRefresh();
 }
 
 async function gLoadMvtPeakTile(tpl, z, tx, ty) {

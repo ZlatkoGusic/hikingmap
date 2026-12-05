@@ -550,6 +550,9 @@ async function offPurgeAlpTilesForBbox(bbox, presetId, skipAlpId, skipFrameId) {
         await demCache.delete(du);
       }
     }
+    if (typeof gAtClearPersistentRenderedCache === 'function') {
+      await gAtClearPersistentRenderedCache();
+    }
   } catch (e) {}
 }
 
@@ -1943,6 +1946,9 @@ async function offClearYes() {
   if ('caches' in window) {
     try { await caches.delete(G_MVT_CACHE_NAME); } catch (e) {}
     try { await caches.delete(G_DEM_CACHE_NAME); } catch (e) {}
+  }
+  if (typeof gAtClearPersistentRenderedCache === 'function') {
+    try { await gAtClearPersistentRenderedCache(); } catch (e) {}
   }
   try { await idb('tiles', 'readwrite', o => o.clear()); } catch (e) {}
   offClearAlpMemoryCaches();

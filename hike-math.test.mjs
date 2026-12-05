@@ -3311,5 +3311,59 @@ test('Alpska Topo canonical sourceId/z/x/y cache keys, strict 200/PNG tile valid
   assert.ok(rb123.maxDy > 693, `expected maxDy > 693 for 123° ESE with rotOrigY=0.68, got ${rb123.maxDy}`);
 });
 
+test('Alpska Topo rendered tile cache keys, cache-first ancestor strategy, and cancellable priority fetch pool eliminate zoom-out stalls and gray strips', async () => {
+  // 1) Rendered composite PNG cache key normalization
+  assert.equal(HikeMath.makeRenderedTileCacheKey(13, 4506, 2972, '20:0.42'), '/__alptopo_cache__/alptopo-tile/13/4506/2972/20:0.42');
+  assert.equal(HikeMath.makeRenderedTileCacheKey(10, 563, 371, '0'), '/__alptopo_cache__/alptopo-tile/10/563/371/0');
+  assert.equal(HikeMath.makeRenderedTileCacheKey(-1, 0, 0, '0'), '');
+
+  // 2) Tile load strategy: exact cache -> 0 network; online with cached ancestor (e.g. Brzo Z13 viewed at Z14) -> paint ancestor immediately!
+  const exact = HikeMath.resolveTileLoadStrategy({ zoom: 13, vecMaxZ: 14, isOffline: false, hasExactCache: true, hasAncestorCache: true });
+  assert.equal(exact.mode, 'exact-cache');
+  assert.equal(exact.allowNetwork, false);
+
+  const onlineAnc = HikeMath.resolveTileLoadStrategy({ zoom: 14, vecMaxZ: 14, isOffline: false, hasExactCache: false, hasAncestorCache: true });
+  assert.equal(onlineAnc.mode, 'ancestor-then-upgrade');
+  assert.equal(onlineAnc.paintAncestorFirst, true);
+  assert.equal(onlineAnc.allowNetwork, true);
+  assert.ok(onlineAnc.networkTimeoutMs <= 2500);
+
+  const offAnc = HikeMath.resolveTileLoadStrategy({ zoom: 15, vecMaxZ: 14, isOffline: true, hasExactCache: false, hasAncestorCache: true });
+  assert.equal(offAnc.mode, 'ancestor-cache');
+  assert.equal(offAnc.paintAncestorFirst, true);
+  assert.equal(offAnc.allowNetwork, false);
+
+  const coldNet = HikeMath.resolveTileLoadStrategy({ zoom: 12, vecMaxZ: 14, isOffline: false, hasExactCache: false, hasAncestorCache: false });
+  assert.equal(coldNet.mode, 'network');
+  assert.equal(coldNet.allowNetwork, true);
+
+  // 3) Priority-ordered cancellable fetch pool: skips dead unloaded zoom tiles in 0ms and dispatches center tiles first!
+  const pool = HikeMath.createCancellableFetchPool(1);
+  let releaseBlocker;
+  const blocker = new Promise(r => { releaseBlocker = r; });
+  const executed = [];
+
+  const p0 = pool(async () => { executed.push('blocker'); await blocker; return 'ok0'; }, { priority: 0 });
+  let staleAlive = true;
+  const pStale = pool(async () => { executed.push('stale-zoom14'); return 'stale'; }, { priority: 1, isAlive: () => staleAlive });
+  const pEdge = pool(async () => { executed.push('edge-zoom11'); return 'edge'; }, { priority: 50, isAlive: () => true });
+  const pCenter = pool(async () => { executed.push('center-zoom11'); return 'center'; }, { priority: 2, isAlive: () => true });
+
+  // User zooms out rapidly -> stale Z14 tile unloads before getting a pool slot!
+  staleAlive = false;
+  const purged = pool.purgeDead();
+  assert.equal(purged, 1);
+
+  releaseBlocker();
+  const [r0, rStale, rEdge, rCenter] = await Promise.all([p0, pStale, pEdge, pCenter]);
+  assert.equal(r0, 'ok0');
+  assert.equal(rStale, null, 'unloaded zoom tile must resolve null without ever running');
+  assert.equal(rCenter, 'center');
+  assert.equal(rEdge, 'edge');
+  assert.deepEqual(executed, ['blocker', 'center-zoom11', 'edge-zoom11'], 'center tile must dispatch before edge tile and stale tile must never execute');
+  assert.equal(pool.stats().skippedDead, 1);
+});
+
+
 
 

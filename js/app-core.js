@@ -432,24 +432,34 @@ function gVecDrawTileCanvas(cvs, layers, scale, offX, offY, dispZ) {
   }
 }
 
-// Bounded async concurrency limiter prevents iOS Safari LTE socket saturation & HTTP 429 bursts
+// Bounded, priority-ordered, cancellation-aware fetch pool prevents iOS Safari / Android socket saturation
+// AND immediately skips stale off-screen tiles during rapid zoom-out.
 function gCreateFetchPool(maxConcurrent) {
+  if (typeof HikeMath !== 'undefined' && typeof HikeMath.createCancellableFetchPool === 'function') {
+    return HikeMath.createCancellableFetchPool(maxConcurrent);
+  }
   let active = 0;
   const q = [];
   const next = () => {
     while (active < maxConcurrent && q.length) {
-      active++;
       const item = q.shift();
+      if (item.isAlive && !item.isAlive()) { item.resolve(null); continue; }
+      active++;
       Promise.resolve().then(item.fn).then(
         v => { active--; next(); item.resolve(v); },
         e => { active--; next(); item.reject(e); }
       );
     }
   };
-  return (fn) => new Promise((resolve, reject) => {
-    q.push({ fn, resolve, reject });
+  const pool = (fn, opts) => new Promise((resolve, reject) => {
+    const isAlive = opts && typeof opts.isAlive === 'function' ? opts.isAlive : null;
+    if (isAlive && !isAlive()) { resolve(null); return; }
+    q.push({ fn, isAlive, resolve, reject });
     next();
   });
+  pool.purgeDead = () => 0;
+  pool.stats = () => ({ active, queued: q.length, skippedDead: 0 });
+  return pool;
 }
 
 const gIsMobileSafariLike = (typeof navigator !== 'undefined') && (
@@ -458,55 +468,125 @@ const gIsMobileSafariLike = (typeof navigator !== 'undefined') && (
 );
 const gVecFetchPool = gCreateFetchPool(gIsMobileSafariLike ? 6 : 8);
 const gVecPending = new Map();
-async function gVecFetchDecodedTile(z, x, y, cacheOnly = false, timeoutMs = 7500) {
+async function gVecFetchDecodedTile(z, x, y, cacheOnly = false, timeoutMs = 5500, opts = null) {
+  const o = opts || {};
+  const onSource = typeof o.onSource === 'function' ? o.onSource : null;
+  const isAlive = typeof o.isAlive === 'function' ? o.isAlive : null;
+  const extSignal = o.signal || null;
+  const priority = Number.isFinite(Number(o.priority)) ? Number(o.priority) : 100;
+  const callerDead = () => (extSignal && extSignal.aborted) || (isAlive && !isAlive());
+
   const key = z + '/' + x + '/' + y;
   if (gVecDecodedCache.has(key)) {
     const hit = gVecDecodedCache.get(key);
     gVecDecodedCache.delete(key);
     gVecDecodedCache.set(key, hit);
+    if (onSource) onSource('CACHE');
     return hit;
   }
-  if (!cacheOnly && gVecPending.has(key)) return gVecPending.get(key);
+  if (callerDead()) return null;
+
+  // Fast shared in-flight deduplication with ref-counted abort (only aborts network if ALL waiters unload!)
+  if (!cacheOnly && gVecPending.has(key)) {
+    const entry = gVecPending.get(key);
+    entry.waiters++;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      entry.waiters = Math.max(0, entry.waiters - 1);
+      if (entry.waiters === 0 && entry.ctrl) {
+        try { entry.ctrl.abort(); } catch (e) {}
+      }
+    };
+    if (extSignal) {
+      if (extSignal.aborted) { release(); return null; }
+      extSignal.addEventListener('abort', release, { once: true });
+    }
+    try {
+      const res = await entry.promise;
+      if (onSource && !callerDead()) onSource(res ? (res.__src || 'NETWORK') : 'ERROR');
+      return res;
+    } finally {
+      if (extSignal) extSignal.removeEventListener('abort', release);
+      release();
+    }
+  }
+
+  const sharedCtrl = (!cacheOnly && typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const entry = { waiters: 1, ctrl: sharedCtrl, promise: null };
+  let released = false;
+  const releaseOwn = () => {
+    if (released) return;
+    released = true;
+    entry.waiters = Math.max(0, entry.waiters - 1);
+    if (entry.waiters === 0 && sharedCtrl) {
+      try { sharedCtrl.abort(); } catch (e) {}
+    }
+  };
+  if (extSignal && sharedCtrl) {
+    extSignal.addEventListener('abort', releaseOwn, { once: true });
+  }
+  const jobAlive = () => entry.waiters > 0 && !(sharedCtrl && sharedCtrl.signal.aborted);
+
   const task = (async () => {
     const canonKey = gMvtCanonicalKey(z, x, y);
     let url = '';
-    let buf = null, cache = null;
+    let buf = null, cache = null, loadedFrom = '';
     try {
       if ('caches' in window) {
         cache = await caches.open(G_MVT_CACHE_NAME);
-        // Check canonical key FIRST without needing network TileJSON lookup when offline
+        // 1) Fast O(1) canonical key check — zero network needed
         const canonHit = canonKey ? await cache.match(canonKey) : null;
         if (canonHit && canonHit.status === 200) {
           const ab = await canonHit.arrayBuffer();
           if (ab && ab.byteLength > 0) {
             buf = ab;
+            loadedFrom = 'CACHE';
           } else {
             cache.delete(canonKey).catch(() => {});
           }
         }
+        // 2) Suffix index check BEFORE touching gGetOpenFreeMapTileTemplate() (0ms offline/legacy hit!)
         if (!buf) {
-          const tpl = await gGetOpenFreeMapTileTemplate();
-          url = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
-          const hit = await gMvtMatchCached(cache, url, z, x, y);
-          if (hit) {
-            const ab = await hit.arrayBuffer();
-            if (ab && ab.byteLength > 0) buf = ab;
-            else if (hit.url) cache.delete(hit.url).catch(() => {});
+          await gMvtEnsureIndex(cache);
+          const altUrl = gMvtSuffixUrlMap.get('/' + z + '/' + x + '/' + y + '.pbf');
+          if (altUrl && altUrl !== canonKey) {
+            const altHit = await cache.match(altUrl);
+            if (altHit && altHit.status === 200) {
+              const ab = await altHit.arrayBuffer();
+              if (ab && ab.byteLength > 0) {
+                buf = ab;
+                loadedFrom = 'CACHE';
+              } else {
+                cache.delete(altUrl).catch(() => {});
+              }
+            }
           }
         }
       }
     } catch (e) {}
-    if (!buf && !cacheOnly && navigator.onLine !== false) {
+
+    if (!buf && !cacheOnly && navigator.onLine !== false && jobAlive()) {
       if (!url) {
         const tpl = await gGetOpenFreeMapTileTemplate();
         url = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
       }
-      const delays = [0, 300, 850];
-      for (let attempt = 0; attempt < delays.length && !buf; attempt++) {
-        if (attempt > 0) await new Promise(r => setTimeout(r, delays[attempt]));
+      const delays = [0, 250, 700];
+      for (let attempt = 0; attempt < delays.length && !buf && jobAlive(); attempt++) {
+        if (attempt > 0) {
+          await new Promise(r => setTimeout(r, delays[attempt]));
+          if (!jobAlive()) break;
+        }
         try {
           buf = await gVecFetchPool(async () => {
+            if (!jobAlive()) return null;
             const ctrl = new AbortController();
+            const onSharedAbort = () => { try { ctrl.abort(); } catch (e) {} };
+            if (sharedCtrl) {
+              if (sharedCtrl.signal.aborted) return null;
+              sharedCtrl.signal.addEventListener('abort', onSharedAbort, { once: true });
+            }
             const tid = setTimeout(() => ctrl.abort(), timeoutMs);
             try {
               const r = await fetch(url, { mode: 'cors', cache: 'default', signal: ctrl.signal });
@@ -523,34 +603,48 @@ async function gVecFetchDecodedTile(z, x, y, cacheOnly = false, timeoutMs = 7500
                       headers: { 'Content-Type': ct }
                     })).then(() => gMvtTrackPut(canonKey)).catch(() => {});
                   }
+                  loadedFrom = 'NETWORK';
                   return ab;
                 }
                 return null;
               }
-              if (r && (r.status === 429 || r.status === 503)) {
+              if (r && (r.status === 429 || r.status === 503) && jobAlive()) {
                 const ra = parseInt(r.headers.get('Retry-After') || '0', 10);
-                if (ra > 0 && ra <= 4) await new Promise(res => setTimeout(res, ra * 1000));
+                if (ra > 0 && ra <= 3) await new Promise(res => setTimeout(res, ra * 1000));
               }
               return null;
             } finally {
               clearTimeout(tid);
+              if (sharedCtrl) sharedCtrl.signal.removeEventListener('abort', onSharedAbort);
             }
-          });
+          }, { isAlive: jobAlive, priority });
         } catch (e) {}
       }
     }
     if (!buf || !buf.byteLength) return null;
     const decoded = HikeMath.decodeMvtVectorTile(new Uint8Array(buf));
-    const maxVecCache = gIsMobileSafariLike ? 80 : 140;
+    if (decoded && typeof decoded === 'object') {
+      try { Object.defineProperty(decoded, '__src', { value: loadedFrom || 'CACHE', enumerable: false, configurable: true }); } catch (e) {}
+    }
+    const maxVecCache = gIsMobileSafariLike ? 96 : 160;
     if (gVecDecodedCache.size >= maxVecCache) {
       gVecDecodedCache.delete(gVecDecodedCache.keys().next().value);
     }
     gVecDecodedCache.set(key, decoded);
     return decoded;
   })();
-  if (!cacheOnly) gVecPending.set(key, task);
-  try { return await task; }
-  finally { if (!cacheOnly) gVecPending.delete(key); }
+
+  entry.promise = task;
+  if (!cacheOnly) gVecPending.set(key, entry);
+  try {
+    const res = await task;
+    if (onSource && !callerDead()) onSource(res ? (res.__src || 'CACHE') : 'ERROR');
+    return res;
+  } finally {
+    if (extSignal && sharedCtrl) extSignal.removeEventListener('abort', releaseOwn);
+    releaseOwn();
+    if (!cacheOnly && gVecPending.get(key) === entry) gVecPending.delete(key);
+  }
 }
 
 const OfflineVecLayer = L.GridLayer.extend({
