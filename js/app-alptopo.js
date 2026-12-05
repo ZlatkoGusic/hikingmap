@@ -1329,7 +1329,7 @@ function gAtRenderViewportLabels(layer) {
     return null;
   };
 
-  // Crisp, stroke-free Swiss/Alpine cartographic text (zero outline halo for clean outdoor readability)
+  // Crisp, stroke-free alpine cartographic text (zero outline halo for clean outdoor readability)
   const drawStackedText = (lines, cx, yStart, lineH, font, fillCol, lineFonts) => {
     const sx = snapPx(cx);
     const sy = snapPx(yStart);

@@ -461,7 +461,7 @@
   .gItem.recAct { border-left: 3px solid #f59e0b !important; }
   .recSw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #fff; vertical-align: -1px; margin-right: 6px; box-shadow: 0 0 4px rgba(0,0,0,.6); }
 
-  /* Visible Garmin Metric Scale Bar (top-left of screen, auto-updates with zoom) */
+  /* Visible Metric Scale Bar (top-left of screen, auto-updates with zoom) */
   #gScaleBar {
     position: absolute; top: 8px; left: 8px; z-index: 940; pointer-events: none;
     display: flex; flex-direction: column; align-items: flex-start; gap: 3px;

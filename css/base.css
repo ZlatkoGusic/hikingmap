@@ -109,7 +109,7 @@
   .icb { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px; border-radius: 12px; background: var(--sand); color: var(--ink); font-size: 10px; font-weight: 500; white-space: normal; line-height: 1.1; text-align: center; }
   .icb .mki { margin: 0; } .icb.sel { outline: 2px solid var(--pine); }
 
-  /* === GARMIN / SOS HANDHELD SHELL === */
+  /* === OUTDOOR / SOS HANDHELD SHELL === */
   html, body { background: #141617 !important; overflow: hidden; }
   body { display: flex; flex-direction: column; height: 100dvh; max-width: 480px; margin: 0 auto; background: #181a1b; box-shadow: 0 0 40px rgba(0,0,0,.6); }
   #gTop { flex: none; display: flex; align-items: center; justify-content: space-between; padding: calc(6px + var(--safe-t)) 14px 6px; background: #181a1b; color: #e2e6e3; font: 600 12px/1 system-ui, -apple-system, sans-serif; letter-spacing: .02em; font-variant-numeric: tabular-nums; border-bottom: 1px solid #26292b; z-index: 1200; }

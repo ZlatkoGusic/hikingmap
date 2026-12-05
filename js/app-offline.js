@@ -519,7 +519,7 @@ function offHubRender() {
   let html = '';
 
   if (isAlp && !gOffQuery.trim() && !gOffCont) {
-    html += '<div class="ohNotice"><b>Alpska Topo Offline (Guru Maps pristup)</b> · Vektor do <b>Z14</b> (oštar overzoom na Z15–Z18), DEM reljef do <b>Z12</b> (Terrarium 256px bez šavova), fontovi i simboli — učitavanje <b>Cache-First</b> bez interneta.</div>';
+    html += '<div class="ohNotice"><b>Alpska Topo Offline</b> · Vektor do <b>Z14</b> (oštar overzoom na Z15–Z18), DEM reljef do <b>Z12</b> (Terrarium 256px bez šavova), fontovi i simboli — učitavanje <b>Cache-First</b> bez interneta.</div>';
   }
 
   // Search box right at top for quick country lookup

@@ -4382,7 +4382,7 @@
   }
 
   /**
-   * Guru Maps-style offline package planner for Alpska Topo:
+   * Offline package planner for Alpska Topo:
    * - Vector MVT tiles up to Z14 (crisp overzoom on Z15-Z18)
    * - Terrarium DEM tiles up to Z12 (256px, encoding='terrarium') + 1-tile border halo for seamless hillshade
    * - Font glyphs (Noto Sans / Noto Serif) + procedural icons/style metadata
@@ -4651,7 +4651,7 @@
       g = g + (235 - g) * lift;
       b = b + (242 - b) * lift;
     } else if (isRidge) {
-      // Distinct PeakFinder-style ridge crest contour separating foreground mountain from background
+      // Distinct ridge crest contour separating foreground mountain from background
       const lift = 0.28 * (1 - haze * 0.3);
       r = r + (182 - r) * lift;
       g = g + (224 - g) * lift;
@@ -4701,7 +4701,7 @@
     const skylineDist = new Float32Array(numRays);
     const cumMax = new Float32Array(numRays * stepCount);
 
-    // Compact per-ray visible 2.5D terrain spans for instant PeakFinder-style shaded panorama rendering
+    // Compact per-ray visible 2.5D terrain spans for instant shaded panorama rendering
     const rayOffsets = new Int32Array(numRays + 1);
     const spanLo = [];
     const spanHi = [];
@@ -6308,7 +6308,7 @@
       else peakTier = 3;                  // <= 500 m scale: all named peaks + spot elevations
     }
 
-    // Airy collision padding & POI rank threshold by scale (SwissTopo / Mapy.cz clarity)
+    // Airy collision padding & POI rank threshold by scale for clean topo legibility
     const labelPad = scM > 5000 ? 18 : (scM > 2000 ? 14 : (scM > 1000 ? 12 : (scM > 500 ? 9 : 6)));
     const poiMinRank = scM > 500 ? 4 : (scM > 200 ? 2 : 0);
 

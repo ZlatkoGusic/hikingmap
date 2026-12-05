@@ -1,4 +1,4 @@
-  /* ---------- Modern Outdoor UI Typography & Ergonomic Controls (Komoot / Wikiloc / Google Maps caliber) ---------- */
+  /* ---------- Modern Outdoor UI Typography & Ergonomic Controls ---------- */
   /* Strict single red Back/Exit button rule: in Touch Mode #tBackBtn is the sole red Back button; never duplicate #gStatExit */
   body.g-touch #gStatus .stExit,
   body.g-touch #gStatus.has-exit .stExit { display: none !important; }
@@ -80,7 +80,7 @@
     background: rgba(15, 21, 26, .86); border: 1px solid rgba(255,255,255,.18);
   }
 
-  /* Main Menu (#gMenu) & Menu Items (.gItem): spacious, legible, Komoot/Wikiloc style */
+  /* Main Menu (#gMenu) & Menu Items (.gItem): spacious, legible outdoor style */
   #gMenu {
     width: min(86%, 340px) !important; max-width: 340px !important;
     border-radius: 16px 0 0 16px !important;

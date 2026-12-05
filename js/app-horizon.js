@@ -733,7 +733,7 @@ function gBuildHorizonPanoCanvas(profile) {
         data[off + 2] = rgb[2];
         data[off + 3] = 255;
       }
-      // Crisp PeakFinder-style ridge crest rim separating foreground ridge from mountain behind it
+      // Crisp ridge crest rim separating foreground ridge from mountain behind it
       if ((flags[i] & 1) && i > iStart) {
         const fgRgb = HikeMath.shadeHorizonTerrainPixel(distM[i - 1], shade[i - 1], false, true);
         const yEdge = Math.round(yBotF);
