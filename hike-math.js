@@ -6054,12 +6054,16 @@
   }
 
   /**
-   * Computes strictly monotonic, perceptually balanced screen-pixel typography, symbol sizes,
-   * and scale-aware visibility rules for any continuous fractional zoom (zoomSnap: 0).
+   * Computes strictly monotonic, refined light screen-pixel typography, symbol sizes,
+   * and strict scale-tiered visibility rules for any continuous fractional zoom (zoomSnap: 0).
    * Guarantees:
    * - Fonts NEVER shrink when zooming in (monotonic in zoom)
    * - Cities > Towns > Villages > Hamlets > Peaks > POIs at every zoom level
-   * - Peaks are completely hidden when scale bar >= 10 km (scaleMeters >= 10000)
+   * - > 5 km scale (10 km+): ONLY Cities (and major Towns at 10 km); NO villages, hamlets, peaks, or POIs
+   * - <= 5 km scale: Villages appear; NO peaks, hamlets, or POIs yet
+   * - <= 2 km scale: Prominent Mountain Peaks appear; NO hamlets/suburbs or POIs yet
+   * - <= 1 km scale: Hamlets/suburbs + Major Hiking POIs appear
+   * - <= 500 m scale: Full hiking detail + larger POI symbols + contour numbers
    */
   function getAlpTopoZoomStyle(zoom, scaleMeters) {
     const z = Number.isFinite(zoom) ? Math.max(0, Math.min(20, zoom)) : 12;
@@ -6069,43 +6073,45 @@
 
     const r1 = v => Math.round(v * 10) / 10;
 
-    // Monotonic font sizes (screen CSS px):
-    // Cities & villages almost doubled for effortless readability; peaks promoted to bold town/village scale
-    // while strictly preserving City > Town > Village > Hamlet > Peak1 > Peak2 >= POI at every zoom.
-    const countryPx = r1(_lerpStops(z, [[5, 22.0], [7, 25.5], [9, 28.5]]));
-    const cityPx = r1(_lerpStops(z, [[6, 24.0], [8, 28.0], [10, 31.5], [12, 34.5], [14, 37.0], [16, 39.5], [18, 41.0]]));
-    const townPx = r1(_lerpStops(z, [[6, 21.0], [8, 24.5], [10, 27.5], [12, 30.5], [14, 33.0], [16, 35.0], [18, 36.5]]));
-    const villagePx = r1(_lerpStops(z, [[9, 20.0], [11, 23.0], [13, 25.5], [14, 27.5], [16, 29.5], [18, 31.0]]));
-    const hamletPx = r1(_lerpStops(z, [[10, 17.5], [11, 18.5], [13, 20.5], [14, 22.0], [16, 24.0], [18, 25.5]]));
-    const lakePx = r1(_lerpStops(z, [[8, 14.5], [10, 16.5], [12, 18.2], [14, 19.8], [16, 21.4], [18, 22.4]]));
-    const peakTier1Px = r1(_lerpStops(z, [[10, 16.5], [12, 18.0], [14, 19.8], [16, 21.5], [18, 22.8]]));
-    const peakTier2Px = r1(_lerpStops(z, [[11, 14.5], [13, 16.0], [14, 17.5], [16, 19.2], [18, 20.5]]));
-    const poiMajorPx = r1(_lerpStops(z, [[11, 11.4], [13, 12.4], [14, 13.2], [16, 14.2], [18, 15.0]]));
-    const poiMinorPx = r1(_lerpStops(z, [[13, 10.6], [14, 11.4], [16, 12.2], [18, 13.0]]));
-    const localityPx = r1(_lerpStops(z, [[12, 11.6], [14, 12.8], [16, 13.8], [18, 14.6]]));
-    const riverPx = r1(_lerpStops(z, [[11, 12.0], [13, 13.2], [14, 14.0], [16, 15.2], [18, 16.0]]));
-    const streamPx = r1(_lerpStops(z, [[13, 10.6], [14, 11.5], [16, 12.5], [18, 13.2]]));
-    const contourPx = r1(_lerpStops(z, [[13, 9.6], [15, 10.6], [17, 11.4]]));
+    // Monotonic, calm, light cartographic font scale (screen CSS px):
+    // Strictly preserves City > Town > Village > Hamlet > Peak1 > Peak2 at every zoom.
+    const countryPx = r1(_lerpStops(z, [[5, 13.5], [7, 14.8], [9, 16.0]]));
+    const cityPx = r1(_lerpStops(z, [[6, 14.5], [8, 16.0], [10, 17.2], [12, 18.4], [14, 19.6], [16, 20.6], [18, 21.6]]));
+    const townPx = r1(_lerpStops(z, [[6, 12.6], [8, 13.8], [10, 14.8], [12, 15.8], [14, 16.8], [16, 17.8], [18, 18.6]]));
+    const villagePx = r1(_lerpStops(z, [[9, 11.4], [11, 12.2], [13, 13.2], [14, 14.0], [16, 14.8], [18, 15.6]]));
+    const hamletPx = r1(_lerpStops(z, [[10, 10.6], [12, 11.2], [13, 11.8], [14, 12.4], [16, 13.0], [18, 13.6]]));
+    const lakePx = r1(_lerpStops(z, [[8, 10.8], [10, 11.6], [12, 12.4], [14, 13.2], [16, 14.0], [18, 14.8]]));
+    const peakTier1Px = r1(_lerpStops(z, [[10, 10.4], [12, 11.0], [14, 11.8], [16, 12.4], [18, 13.0]]));
+    const peakTier2Px = r1(_lerpStops(z, [[11, 9.6], [13, 10.2], [14, 10.8], [16, 11.4], [18, 12.0]]));
+    const poiMajorPx = r1(_lerpStops(z, [[11, 9.6], [13, 10.2], [14, 10.8], [16, 11.4], [18, 11.8]]));
+    const poiMinorPx = r1(_lerpStops(z, [[13, 9.0], [14, 9.6], [16, 10.2], [18, 10.6]]));
+    const localityPx = r1(_lerpStops(z, [[12, 9.4], [14, 10.2], [16, 10.8], [18, 11.4]]));
+    const riverPx = r1(_lerpStops(z, [[11, 9.8], [13, 10.4], [14, 11.0], [16, 11.8], [18, 12.4]]));
+    const streamPx = r1(_lerpStops(z, [[13, 9.0], [14, 9.6], [16, 10.2], [18, 10.8]]));
+    const contourPx = r1(_lerpStops(z, [[13, 8.5], [15, 9.2], [17, 9.8]]));
 
-    // Monotonic symbol & icon sizes (screen CSS px) scaled harmoniously with bold typography
-    const cityDotR = r1(_lerpStops(z, [[6, 5.2], [9, 6.4], [12, 7.6], [15, 8.6], [18, 9.2]]));
-    const townDotR = r1(_lerpStops(z, [[7, 4.4], [10, 5.6], [13, 6.6], [16, 7.6], [18, 8.2]]));
-    const villageDotR = r1(_lerpStops(z, [[9, 3.6], [12, 4.6], [14, 5.4], [16, 6.2], [18, 6.8]]));
-    const hamletDotR = r1(_lerpStops(z, [[11, 3.0], [13, 3.8], [15, 4.5], [18, 5.0]]));
-    const peakArm1 = r1(_lerpStops(z, [[10, 4.4], [13, 5.4], [15, 6.4], [18, 7.2]]));
-    const peakArm2 = r1(_lerpStops(z, [[11, 3.6], [13, 4.4], [15, 5.2], [18, 5.8]]));
-    const poiMajorIcon = r1(_lerpStops(z, [[11, 15.5], [12.5, 19.0], [13.5, 24.5], [14.5, 27.5], [16, 30.5], [18, 33.5]]));
-    const poiMedIcon = r1(_lerpStops(z, [[12, 14.0], [13.0, 17.0], [13.5, 20.5], [14.5, 23.0], [16, 25.5], [18, 27.5]]));
-    const poiMinorIcon = r1(_lerpStops(z, [[13, 12.8], [13.5, 16.8], [14.5, 19.0], [16, 21.5], [18, 23.5]]));
+    // Refined proportional dots & peak marks; hiking POI icons remain large at <= 500 m
+    const cityDotR = r1(_lerpStops(z, [[6, 3.4], [9, 4.0], [12, 4.6], [15, 5.2], [18, 5.6]]));
+    const townDotR = r1(_lerpStops(z, [[7, 2.8], [10, 3.4], [13, 4.0], [16, 4.5], [18, 4.8]]));
+    const villageDotR = r1(_lerpStops(z, [[9, 2.2], [12, 2.8], [14, 3.2], [16, 3.6], [18, 4.0]]));
+    const hamletDotR = r1(_lerpStops(z, [[11, 1.8], [13, 2.2], [15, 2.6], [18, 3.0]]));
+    const peakArm1 = r1(_lerpStops(z, [[10, 3.2], [13, 3.8], [15, 4.4], [18, 4.8]]));
+    const peakArm2 = r1(_lerpStops(z, [[11, 2.6], [13, 3.2], [15, 3.6], [18, 4.0]]));
+    const poiMajorIcon = r1(_lerpStops(z, [[11, 15.0], [12.5, 18.5], [13.5, 24.5], [14.5, 27.0], [16, 29.5], [18, 32.0]]));
+    const poiMedIcon = r1(_lerpStops(z, [[12, 13.5], [13.0, 16.5], [13.5, 20.5], [14.5, 22.5], [16, 24.5], [18, 26.5]]));
+    const poiMinorIcon = r1(_lerpStops(z, [[13, 12.5], [13.5, 16.8], [14.5, 18.5], [16, 20.5], [18, 22.5]]));
 
-    // Scale-aware peak tiering: NO peaks at >= 10 km scale!
+    // Strict scale-based peak tiers: visible ONLY up to 2 km scale (scM <= 2000)!
     let peakTier = 0;
-    if (scM < 10000) {
-      if (scM >= 5000) peakTier = 1;       // 5 km scale: only major landmark peaks (>= 1850m or rank <= 2)
-      else if (scM >= 2000) peakTier = 2;  // 2 km scale: significant named peaks (>= 1300m or rank <= 4)
-      else if (scM >= 1000) peakTier = 3;  // 1 km scale: all named peaks
-      else peakTier = 4;                   // <= 500 m scale: all named peaks + spot elevations
+    if (scM <= 2000) {
+      if (scM > 1000) peakTier = 1;       // 2 km scale: dominant named summits only
+      else if (scM > 500) peakTier = 2;   // 1 km scale: prominent named peaks
+      else peakTier = 3;                  // <= 500 m scale: all named peaks + spot elevations
     }
+
+    // Airy collision padding & POI rank threshold by scale (SwissTopo / Mapy.cz clarity)
+    const labelPad = scM > 5000 ? 18 : (scM > 2000 ? 14 : (scM > 1000 ? 12 : (scM > 500 ? 9 : 6)));
+    const poiMinRank = scM > 500 ? 4 : (scM > 200 ? 2 : 0);
 
     return {
       countryPx, cityPx, townPx, villagePx, hamletPx, lakePx,
@@ -6113,18 +6119,20 @@
       riverPx, streamPx, contourPx,
       cityDotR, townDotR, villageDotR, hamletDotR, peakArm1, peakArm2,
       poiMajorIcon, poiMedIcon, poiMinorIcon,
-      showCountries: z < 9.2,
-      showTowns: z >= 7.5,
-      showVillages: z >= 9.5,
-      showHamlets: z >= 11.5,
-      showLocalities: z >= 12.5,
-      showLakes: z >= 8.5,
+      labelPad,
+      poiMinRank,
+      showCountries: scM >= 20000,
+      showTowns: scM <= 10000,
+      showVillages: scM <= 5000,
+      showHamlets: scM <= 1000,
+      showLocalities: scM <= 200,
+      showLakes: scM <= 5000,
       showPeaks: peakTier > 0,
       peakTier,
-      showPois: z >= 11.5,
-      showRivers: z >= 11.5,
-      showStreams: z >= 13.0,
-      showContourLabels: scM < 2000 && z >= 12.8
+      showPois: scM <= 1000,
+      showRivers: scM <= 2000,
+      showStreams: scM <= 500,
+      showContourLabels: scM <= 500 && z >= 13.5
     };
   }
 
@@ -6242,38 +6250,40 @@
   }
 
   /**
-   * Filters & ranks mountain peaks strictly by scale so zoomed-out views show ONLY
-   * the highest dominant summits (sorted highest elevation first + neighborhood dominance
-   * spacing), progressively revealing secondary named peaks and spot elevations as you zoom in.
+   * Filters & ranks mountain peaks strictly by scale:
+   * - > 2 km scale (5 km, 10 km, 20 km+): ZERO peaks!
+   * - 2 km scale: ONLY dominant high named summits (>= 1200m, spacious 100px separation).
+   * - 1 km scale: prominent named peaks (>= 850m, 70px separation).
+   * - <= 500 m scale: progressively reveals all named peaks and spot elevations.
    */
   function filterAlpTopoPeaksByScale(peaks, scaleMeters) {
     if (!peaks || !peaks.length) return [];
     const scM = Number.isFinite(scaleMeters) && scaleMeters > 0 ? scaleMeters : 1000;
-    if (scM >= 10000) return [];
+    if (scM > 2000) return [];
 
     let minEle = 0;
     let requireNamed = true;
-    let minSpacingPx = 26;
-    if (scM >= 5000) {
-      minEle = 1550;
-      requireNamed = true;
-      minSpacingPx = 105;
-    } else if (scM >= 2000) {
+    let minSpacingPx = 30;
+    if (scM > 1000) {
+      // 2 km scale: iconic high summits only
       minEle = 1200;
       requireNamed = true;
-      minSpacingPx = 78;
-    } else if (scM >= 1000) {
+      minSpacingPx = 100;
+    } else if (scM > 500) {
+      // 1 km scale: prominent named peaks
       minEle = 850;
       requireNamed = true;
-      minSpacingPx = 54;
-    } else if (scM >= 500) {
+      minSpacingPx = 70;
+    } else if (scM > 200) {
+      // 500 m scale
       minEle = 0;
       requireNamed = false;
-      minSpacingPx = 34;
+      minSpacingPx = 44;
     } else {
+      // <= 200 m scale
       minEle = 0;
       requireNamed = false;
-      minSpacingPx = 24;
+      minSpacingPx = 30;
     }
 
     const eligible = [];
@@ -6295,7 +6305,7 @@
       if (eb !== ea) return eb - ea;
       const na = a.nm ? 1 : 0, nb = b.nm ? 1 : 0;
       if (nb !== na) return nb - na;
-      return (a.rank || 99) - (b.rank || 99);
+      return (a.rank || 99) - (b.rank || 99) || String(a.nm || '').localeCompare(String(b.nm || ''));
     });
 
     // Spatial dominance suppression: keep ONLY the highest peak within minSpacingPx radius
@@ -6310,6 +6320,83 @@
         if (dx * dx + dy * dy < r2) { suppressed = true; break; }
       }
       if (!suppressed) out.push(pk);
+    }
+    return out;
+  }
+
+  /**
+   * Filters & spatially thins settlement labels strictly by map scale so the map stays
+   * calm and uncluttered like leading outdoor topo apps:
+   * - > 5 km (10 km+): Cities only (+ major Towns at 10 km), generous breathing room.
+   * - 5 km (2 km < scM <= 5 km): Cities, Towns & well-spaced Villages (no hamlets/suburbs).
+   * - 2 km (1 km < scM <= 2 km): Cities, Towns & airy Villages (no hamlets/suburbs).
+   * - 1 km (500 m < scM <= 1 km): Adds well-spaced Hamlets/Suburbs.
+   * - <= 500 m: Full detail (Localities at <= 200 m).
+   */
+  function filterAlpTopoPlacesByScale(places, scaleMeters) {
+    if (!places || !places.length) return [];
+    const scM = Number.isFinite(scaleMeters) && scaleMeters > 0 ? scaleMeters : 1000;
+    const prioOf = { country: 1, city: 2, town: 3, village: 4, suburb: 5, hamlet: 6, isolated_dwelling: 7, locality: 8 };
+
+    const eligible = [];
+    for (let i = 0; i < places.length; i++) {
+      const p = places[i];
+      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+      const cls = p.cls || '';
+      const rank = Number.isFinite(p.rank) ? p.rank : 50;
+      if (cls === 'state') continue;
+      if (cls === 'country' && scM < 20000) continue;
+      if (cls === 'town') {
+        if (scM > 10000) continue;
+        if (scM > 5000 && rank > 8) continue;
+      }
+      if (cls === 'village' && scM > 5000) continue;
+      if ((cls === 'hamlet' || cls === 'suburb') && scM > 1000) continue;
+      if ((cls === 'locality' || cls === 'isolated_dwelling' || !prioOf[cls]) && scM > 200) continue;
+      eligible.push(p);
+    }
+
+    eligible.sort((a, b) =>
+      ((prioOf[a.cls] || 9) - (prioOf[b.cls] || 9)) ||
+      ((a.rank || 50) - (b.rank || 50)) ||
+      String(a.dedupeKey || a.lbl || '').localeCompare(String(b.dedupeKey || b.lbl || ''))
+    );
+
+    // Per-class minimum screen-px spacing by scale so settlements never crowd together
+    const minSpaceFor = (cls) => {
+      if (cls === 'country') return 120;
+      if (cls === 'city') return scM > 5000 ? 64 : 44;
+      if (cls === 'town') return scM > 5000 ? 96 : (scM > 2000 ? 74 : (scM > 1000 ? 60 : 48));
+      if (cls === 'village') return scM > 2000 ? 112 : (scM > 1000 ? 94 : (scM > 500 ? 68 : 48));
+      if (cls === 'suburb' || cls === 'hamlet') return scM > 500 ? 86 : 60;
+      return 70;
+    };
+
+    const out = [];
+    const sameNameR2 = 150 * 150;
+    for (let i = 0; i < eligible.length; i++) {
+      const p = eligible[i];
+      const sp = minSpaceFor(p.cls);
+      const r2 = sp * sp;
+      const pKey = String(p.dedupeKey || p.lbl || '').toLowerCase();
+      let suppressed = false;
+      for (let j = 0; j < out.length; j++) {
+        const o = out[j];
+        const dx = p.x - o.x, dy = p.y - o.y;
+        const d2 = dx * dx + dy * dy;
+        // Deduplicate identical settlement names within 150px (e.g., village + hamlet twin nodes)
+        if (pKey && pKey === String(o.dedupeKey || o.lbl || '').toLowerCase() && d2 < sameNameR2) {
+          suppressed = true;
+          break;
+        }
+        // Higher-tier places (cities/towns) also keep lower-tier villages/hamlets comfortably clear
+        const effR2 = (prioOf[p.cls] || 9) >= (prioOf[o.cls] || 9) ? r2 : Math.min(r2, 48 * 48);
+        if (d2 < effR2) {
+          suppressed = true;
+          break;
+        }
+      }
+      if (!suppressed) out.push(p);
     }
     return out;
   }
@@ -6772,6 +6859,7 @@
     computeLakeCenterLabel,
     computeFixedLakeAnchor,
     filterAlpTopoPeaksByScale,
+    filterAlpTopoPlacesByScale,
     resolveViewportVectorSlots,
     isTerrain3dFreeMode,
     classifyTwoFingerGesture,

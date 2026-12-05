@@ -1143,14 +1143,19 @@
             }
           }
 
-          // Cities, towns, villages
+          // Cities, towns, villages (strictly tiered by scale matching 2D Alpska Topo)
           if (layers.place && layers.place.features) {
             const ext = layers.place.extent || 4096;
+            const curScaleM = (typeof HikeMath !== 'undefined' && HikeMath.calcScaleBar)
+              ? HikeMath.calcScaleBar(patch.lat, cam.zoom, 90).meters
+              : 1000;
             for (const f of layers.place.features) {
               if (!f.rings || !f.rings[0] || f.rings[0].length < 2) continue;
               const cls = f.props && f.props.class;
               if (cls !== 'city' && cls !== 'town' && cls !== 'village' && cls !== 'hamlet') continue;
-              if (cls === 'hamlet' && cam.zoom < 13.5) continue;
+              if (cls === 'town' && curScaleM > 10000) continue;
+              if (cls === 'village' && curScaleM > 5000) continue;
+              if (cls === 'hamlet' && curScaleM > 1000) continue;
               const nm = pickName(f.props);
               if (!nm) continue;
               const g = toGeo(lx, ly, lz, ext, f.rings[0][0], f.rings[0][1]);
@@ -1485,8 +1490,10 @@
       }
     }
 
-    // 3D Projected Labels (Cities, Villages, Peaks, Lakes) with collision avoidance
-    const fontFamily = typeof G_AT_FONT !== 'undefined' ? G_AT_FONT : '"Architects Daughter", cursive, sans-serif';
+    // 3D Projected Labels (Cities, Villages, Peaks, Lakes) with calm light typography & collision avoidance
+    const fontFamily = typeof G_AT_FONT !== 'undefined'
+      ? G_AT_FONT
+      : '"Inter", "Segoe UI", "Roboto", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
     const boxes = [];
     const collides = (x0, y0, x1, y1) => {
       for (let i = 0; i < boxes.length; i++) {
@@ -1498,7 +1505,7 @@
 
     let drawn = 0;
     let poisDrawn = 0;
-    const maxLabels = w < 520 ? 18 : 26;
+    const maxLabels = w < 520 ? 14 : 20;
     const maxDepth = Math.max(patch.halfSpanM * 1.4, mats.camDist * 2.8);
     const camScaleM = (typeof HikeMath !== 'undefined' && HikeMath.calcScaleBar)
       ? HikeMath.calcScaleBar(cam.lat, cam.zoom, 90).meters
@@ -1512,6 +1519,14 @@
 
     for (let i = 0; i < patch.labels.length && drawn < maxLabels; i++) {
       const it = patch.labels[i];
+      const isPeak = it.kind === 'peak';
+      const isWater = it.kind === 'water';
+      // Live scale gating while zooming in 3D so peaks (>2km) and villages (>5km) vanish smoothly
+      if (isPeak && camScaleM > 2000) continue;
+      if (it.fontTier === 'village' && camScaleM > 5000) continue;
+      if (it.fontTier === 'hamlet' && camScaleM > 1000) continue;
+      if (it.fontTier === 'town' && camScaleM > 10000) continue;
+
       const wy = it.elevM * exag;
       const sp = HikeMath.projectWorldTo3dScreen(it.wx, wy, it.wz, vp, w, h);
       if (!sp.visible || sp.depth > maxDepth) continue;
@@ -1520,18 +1535,16 @@
       const depthT = Math.max(0, Math.min(1, (sp.depth - mats.camDist * 0.55) / (maxDepth * 0.72)));
       const alpha = Math.max(0.58, 1 - depthT * 0.38);
 
-      const isPeak = it.kind === 'peak';
-      const isWater = it.kind === 'water';
-      let rawSize = 15.5;
-      if (it.fontTier === 'city') rawSize = (zStyle && zStyle.cityPx) ? Math.min(34, zStyle.cityPx * 0.84) : 26;
-      else if (it.fontTier === 'town') rawSize = (zStyle && zStyle.townPx) ? Math.min(30, zStyle.townPx * 0.84) : 23;
-      else if (it.fontTier === 'village') rawSize = (zStyle && zStyle.villagePx) ? Math.min(26, zStyle.villagePx * 0.84) : 20;
-      else if (it.fontTier === 'hamlet') rawSize = (zStyle && zStyle.hamletPx) ? Math.min(21, zStyle.hamletPx * 0.84) : 16.5;
-      else if (isWater) rawSize = (zStyle && zStyle.lakePx) ? Math.min(21, zStyle.lakePx * 0.88) : 17;
-      else if (isPeak) rawSize = (zStyle && zStyle.peakTier1Px) ? Math.min(21.5, zStyle.peakTier1Px * 0.92) : 16.5;
-      const fSize = Number.isFinite(rawSize) ? Math.max(12.5, Math.min(34, rawSize)) : 15.5;
+      let rawSize = 12.0;
+      if (it.fontTier === 'city') rawSize = (zStyle && zStyle.cityPx) ? Math.min(20, zStyle.cityPx * 0.94) : 17.5;
+      else if (it.fontTier === 'town') rawSize = (zStyle && zStyle.townPx) ? Math.min(17.5, zStyle.townPx * 0.94) : 15;
+      else if (it.fontTier === 'village') rawSize = (zStyle && zStyle.villagePx) ? Math.min(14.8, zStyle.villagePx * 0.94) : 13;
+      else if (it.fontTier === 'hamlet') rawSize = (zStyle && zStyle.hamletPx) ? Math.min(12.8, zStyle.hamletPx * 0.94) : 11.5;
+      else if (isWater) rawSize = (zStyle && zStyle.lakePx) ? Math.min(14, zStyle.lakePx * 0.95) : 12.5;
+      else if (isPeak) rawSize = (zStyle && zStyle.peakTier1Px) ? Math.min(13, zStyle.peakTier1Px * 0.96) : 11.5;
+      const fSize = Number.isFinite(rawSize) ? Math.max(10.0, Math.min(20, rawSize)) : 12.0;
 
-      const weight = (it.fontTier === 'city' || it.fontTier === 'town' || it.fontTier === 'village' || isPeak) ? '700' : '600';
+      const weight = it.fontTier === 'city' ? '400' : '300';
       const italic = isWater ? 'italic ' : '';
       let text = it.name;
       if (isPeak && it.eleDisp) {
@@ -1541,16 +1554,16 @@
 
       const fontStr = italic + weight + ' ' + fSize.toFixed(1) + 'px ' + fontFamily;
       const tw = measureHudText(fontStr, text);
-      const pinH = isPeak ? 22 : (isWater ? 4 : 11);
+      const pinH = isPeak ? 18 : (isWater ? 4 : 9);
       const sx = snapHud(sp.x);
       const sy = snapHud(sp.y);
       const lx = sx;
       const ly = snapHud(sy - pinH);
 
-      const bx0 = lx - tw * 0.5 - 8;
-      const bx1 = lx + tw * 0.5 + 8;
-      const by0 = ly - fSize - 5;
-      const by1 = sy + 4;
+      const bx0 = lx - tw * 0.5 - 12;
+      const bx1 = lx + tw * 0.5 + 12;
+      const by0 = ly - fSize - 8;
+      const by1 = sy + 6;
       if (!Number.isFinite(bx0) || !Number.isFinite(by0)) continue;
       if (bx0 < 8 || bx1 > w - 8 || by0 < 38 || by1 > h - 66) continue;
       if (collides(bx0, by0, bx1, by1)) continue;
@@ -1566,49 +1579,48 @@
         hudCtx.beginPath();
         hudCtx.moveTo(sx, sy - 2);
         hudCtx.lineTo(sx, ly + 3);
-        hudCtx.strokeStyle = darkBg ? 'rgba(241, 245, 249, 0.80)' : 'rgba(30, 41, 59, 0.58)';
-        hudCtx.lineWidth = 1.4;
+        hudCtx.strokeStyle = darkBg ? 'rgba(241, 245, 249, 0.72)' : 'rgba(30, 41, 59, 0.45)';
+        hudCtx.lineWidth = 1.1;
         hudCtx.stroke();
 
         hudCtx.beginPath();
-        hudCtx.moveTo(sx, sy - 7.5);
-        hudCtx.lineTo(sx - 5.0, sy + 1.0);
-        hudCtx.lineTo(sx + 5.0, sy + 1.0);
+        hudCtx.moveTo(sx, sy - 6.0);
+        hudCtx.lineTo(sx - 3.8, sy + 0.8);
+        hudCtx.lineTo(sx + 3.8, sy + 0.8);
         hudCtx.closePath();
-        hudCtx.fillStyle = darkBg ? '#ffffff' : '#26211c';
+        hudCtx.fillStyle = darkBg ? '#ffffff' : '#263829';
         hudCtx.fill();
       } else if (!isWater) {
-        const dotR = it.fontTier === 'city' ? 5.2 : (it.fontTier === 'town' ? 4.4 : 3.6);
+        const dotR = it.fontTier === 'city' ? 3.8 : (it.fontTier === 'town' ? 3.2 : 2.6);
         hudCtx.beginPath();
         hudCtx.arc(sx, sy, dotR, 0, Math.PI * 2);
-        hudCtx.fillStyle = darkBg ? '#ffffff' : '#1f2933';
+        hudCtx.fillStyle = darkBg ? '#ffffff' : '#272e34';
         hudCtx.fill();
         hudCtx.strokeStyle = darkBg ? '#0f172a' : 'rgba(255,255,255,0.92)';
-        hudCtx.lineWidth = 1.5;
+        hudCtx.lineWidth = 1.2;
         hudCtx.stroke();
       }
 
-      // Clean stroke-free legibility with soft luminance shadow
-      hudCtx.shadowColor = darkBg ? 'rgba(0, 0, 0, 0.92)' : 'rgba(255, 255, 255, 0.96)';
-      hudCtx.shadowBlur = darkBg ? 6 : 5;
-      hudCtx.shadowOffsetX = 0;
-      hudCtx.shadowOffsetY = 0;
+      hudCtx.lineJoin = 'round';
+      hudCtx.strokeStyle = darkBg ? 'rgba(10, 14, 22, 0.85)' : 'rgba(248, 245, 236, 0.90)';
+      hudCtx.lineWidth = 2.6;
+      hudCtx.strokeText(text, lx, ly);
       hudCtx.fillStyle = isWater
-        ? (darkBg ? '#93c5fd' : '#165a8a')
+        ? (darkBg ? '#93c5fd' : '#11487a')
         : isPeak
-          ? (darkBg ? '#f8fafc' : '#1b3a1b')
-          : (darkBg ? '#ffffff' : '#11161c');
+          ? (darkBg ? '#f8fafc' : '#17401d')
+          : (darkBg ? '#ffffff' : '#1b2026');
       hudCtx.fillText(text, lx, ly);
       hudCtx.restore();
       drawn++;
     }
 
-    // Alpska Topo 3D POI symbols + labels in foreground (matching 2D Alpska Topo icon scale)
-    if (patch.layerIdx === 4 && patch.pois && patch.pois.length > 0 && typeof gAtDrawPoiIcon === 'function') {
-      const baseIcon = (zStyle && Number.isFinite(zStyle.poiMedIcon)) ? zStyle.poiMedIcon * 0.84 : (camScaleM <= 500 ? 18 : 15);
-      const poiFontPx = (zStyle && Number.isFinite(zStyle.poiMajorPx)) ? Math.min(13, zStyle.poiMajorPx) : 11.8;
-      const poiFontStr = '600 ' + poiFontPx.toFixed(1) + 'px ' + fontFamily;
-      const maxPois = w < 520 ? 10 : 16;
+    // Alpska Topo 3D POI symbols + light labels in foreground (strictly <= 1 km scale)
+    if (patch.layerIdx === 4 && camScaleM <= 1000 && patch.pois && patch.pois.length > 0 && typeof gAtDrawPoiIcon === 'function') {
+      const baseIcon = (zStyle && Number.isFinite(zStyle.poiMedIcon)) ? zStyle.poiMedIcon * 0.82 : (camScaleM <= 500 ? 18 : 15);
+      const poiFontPx = (zStyle && Number.isFinite(zStyle.poiMajorPx)) ? Math.min(11.4, zStyle.poiMajorPx) : 10.4;
+      const poiFontStr = '300 ' + poiFontPx.toFixed(1) + 'px ' + fontFamily;
+      const maxPois = w < 520 ? 8 : 12;
       const maxPoiDepth = Math.min(maxDepth, mats.camDist * 1.55);
 
       for (let i = 0; i < patch.pois.length && poisDrawn < maxPois; i++) {

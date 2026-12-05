@@ -2715,31 +2715,45 @@ test('Alpska Topo zoom typography: monotonic scaling across fractional zooms, Ci
     }
     prev = st;
 
-    // 3) Peaks strictly hidden when scale bar >= 10 km; POI icons clearly larger at <= 500 m scale
-    if (sc.meters >= 10000) {
+    // 3) Strict scale visibility tiers:
+    //    - Peaks ONLY up to 2 km scale (sc.meters <= 2000)
+    //    - Villages ONLY up to 5 km scale (sc.meters <= 5000)
+    //    - > 5 km scale: ONLY cities (+ major towns at 10 km), NO villages, hamlets, peaks, or POIs
+    if (sc.meters > 2000) {
       assert.equal(st.showPeaks, false, `Expected no peaks at ${sc.label} (z=${z})`);
       assert.equal(st.peakTier, 0);
     } else {
       assert.equal(st.showPeaks, true, `Expected peaks visible at ${sc.label} (z=${z})`);
       assert.ok(st.peakTier >= 1);
     }
+    if (sc.meters > 5000) {
+      assert.equal(st.showVillages, false, `Expected no villages at ${sc.label} (z=${z})`);
+      assert.equal(st.showHamlets, false, `Expected no hamlets at ${sc.label} (z=${z})`);
+      assert.equal(st.showPois, false, `Expected no POIs at ${sc.label} (z=${z})`);
+    } else {
+      assert.equal(st.showVillages, true, `Expected villages visible at ${sc.label} (z=${z})`);
+    }
+    if (sc.meters > 1000) {
+      assert.equal(st.showHamlets, false, `Expected no hamlets/suburbs clutter at ${sc.label} (z=${z})`);
+      assert.equal(st.showPois, false, `Expected no POIs at ${sc.label} (z=${z})`);
+    }
     if (sc.meters <= 500) {
       assert.ok(st.poiMajorIcon >= 24, `Expected larger major POI icons (>=24px) at ${sc.label}, got ${st.poiMajorIcon}`);
       assert.ok(st.poiMedIcon >= 20, `Expected larger medium POI icons (>=20px) at ${sc.label}, got ${st.poiMedIcon}`);
       assert.ok(st.poiMinorIcon >= 16.5, `Expected larger minor POI icons (>=16.5px) at ${sc.label}, got ${st.poiMinorIcon}`);
     }
-    if (sc.meters >= 2000) {
+    if (sc.meters >= 1000) {
       assert.equal(st.showContourLabels, false, `Expected no contour labels at ${sc.label} (z=${z})`);
     }
   }
 
-  // 2b) Enlarged readability check: peaks promoted to bold village size, cities/villages nearly doubled
+  // 2b) Reduced light typography check (calm, readable, never bulky)
   const st14 = HikeMath.getAlpTopoZoomStyle(14, 500);
-  assert.ok(st14.cityPx >= 33, `Expected doubled city font (>=33px) at z=14, got ${st14.cityPx}`);
-  assert.ok(st14.townPx >= 29, `Expected doubled town font (>=29px) at z=14, got ${st14.townPx}`);
-  assert.ok(st14.villagePx >= 25, `Expected doubled village font (>=25px) at z=14, got ${st14.villagePx}`);
-  assert.ok(st14.peakTier1Px >= 19, `Expected promoted peak font (>=19px) at z=14, got ${st14.peakTier1Px}`);
-  assert.ok(st14.peakTier2Px >= 17, `Expected promoted minor peak font (>=17px) at z=14, got ${st14.peakTier2Px}`);
+  assert.ok(st14.cityPx >= 17 && st14.cityPx <= 22, `Expected refined light city font (17..22px) at z=14, got ${st14.cityPx}`);
+  assert.ok(st14.townPx >= 14 && st14.townPx <= 19, `Expected refined light town font (14..19px) at z=14, got ${st14.townPx}`);
+  assert.ok(st14.villagePx >= 12 && st14.villagePx <= 16, `Expected refined light village font (12..16px) at z=14, got ${st14.villagePx}`);
+  assert.ok(st14.peakTier1Px >= 10.5 && st14.peakTier1Px <= 14, `Expected refined light peak font (10.5..14px) at z=14, got ${st14.peakTier1Px}`);
+  assert.ok(st14.peakTier2Px >= 9.5 && st14.peakTier2Px <= 12.5, `Expected refined light minor peak font (9.5..12.5px) at z=14, got ${st14.peakTier2Px}`);
 
   // 3b) Contours are barely noticeable from 2 km outwards (z <= 12), gently visible at 1 km (z=13), and crisp at <= 500 m (z >= 14)
   for (const tz of [11, 12]) {
@@ -2792,7 +2806,7 @@ test('Alpska Topo zoom typography: monotonic scaling across fractional zooms, Ci
   ], 18);
   assert.equal(deduped.length, 3);
 
-  // 6) Scale-based highest-peak filter keeps ONLY dominant high summits at 5km/2km/1km and reveals lower ones at <=500m
+  // 6) Scale-based highest-peak filter: ZERO peaks > 2 km (5km/10km), dominant summits at 2km/1km, all at <=500m
   const samplePeaks = [
     { nm: 'Mala Kapa', eleNum: 897, rank: 1, x: 100, y: 100 },
     { nm: 'Vidikovac', eleNum: 1169, rank: 2, x: 130, y: 120 },
@@ -2802,14 +2816,40 @@ test('Alpska Topo zoom typography: monotonic scaling across fractional zooms, Ci
     { nm: '', eleNum: 1990, rank: 4, x: 330, y: 265 }
   ];
   assert.equal(HikeMath.filterAlpTopoPeaksByScale(samplePeaks, 10000).length, 0);
-  const at5km = HikeMath.filterAlpTopoPeaksByScale(samplePeaks, 5000);
-  assert.deepEqual(at5km.map(p => p.nm), ['Bjelašnica', 'Trebević']);
+  assert.equal(HikeMath.filterAlpTopoPeaksByScale(samplePeaks, 5000).length, 0);
   const at2km = HikeMath.filterAlpTopoPeaksByScale(samplePeaks, 2000);
-  assert.deepEqual(at2km.map(p => p.nm), ['Bjelašnica', 'Trebević']); // Bijela stijena suppressed by taller Trebević within 78px, Mala Kapa/Vidikovac below 1200m
+  assert.deepEqual(at2km.map(p => p.nm), ['Bjelašnica', 'Trebević']); // Bijela stijena suppressed by taller Trebević within 100px
   const at1km = HikeMath.filterAlpTopoPeaksByScale(samplePeaks, 1000);
   assert.ok(at1km.some(p => p.nm === 'Trebević') && !at1km.some(p => p.nm === ''));
   const at200m = HikeMath.filterAlpTopoPeaksByScale(samplePeaks, 200);
   assert.ok(at200m.some(p => p.nm === 'Mala Kapa') && at200m.some(p => p.nm === 'Vidikovac'));
+
+  // 6b) Strict place tiering & spatial thinning: >5km cities only, <=5km adds airy villages, <=1km adds hamlets
+  const samplePlaces = [
+    { cls: 'city', lbl: 'Sarajevo', rank: 1, x: 200, y: 200, dedupeKey: 'pl:sarajevo' },
+    { cls: 'town', lbl: 'Pale', rank: 5, x: 360, y: 210, dedupeKey: 'pl:pale' },
+    { cls: 'village', lbl: 'Hreša', rank: 10, x: 300, y: 75, dedupeKey: 'pl:hreša' },
+    { cls: 'village', lbl: 'Hreša', rank: 12, x: 325, y: 82, dedupeKey: 'pl:hreša' }, // duplicate twin node -> drop
+    { cls: 'village', lbl: 'Bulozi', rank: 14, x: 325, y: 95, dedupeKey: 'pl:bulozi' }, // too close to Hreša at 5km/2km -> thin
+    { cls: 'village', lbl: 'Nahorevo', rank: 11, x: 100, y: 60, dedupeKey: 'pl:nahorevo' },
+    { cls: 'suburb', lbl: 'Breka', rank: 15, x: 240, y: 170, dedupeKey: 'pl:breka' },
+    { cls: 'hamlet', lbl: 'Karaula', rank: 18, x: 420, y: 100, dedupeKey: 'pl:karaula' },
+    { cls: 'locality', lbl: 'Ravne', rank: 20, x: 480, y: 300, dedupeKey: 'pl:ravne' }
+  ];
+  const pl20km = HikeMath.filterAlpTopoPlacesByScale(samplePlaces, 20000);
+  assert.deepEqual(pl20km.map(p => p.lbl), ['Sarajevo']);
+  const pl10km = HikeMath.filterAlpTopoPlacesByScale(samplePlaces, 10000);
+  assert.deepEqual(pl10km.map(p => p.lbl), ['Sarajevo', 'Pale']);
+  const pl5km = HikeMath.filterAlpTopoPlacesByScale(samplePlaces, 5000);
+  assert.ok(pl5km.some(p => p.lbl === 'Hreša') && pl5km.some(p => p.lbl === 'Nahorevo'));
+  assert.equal(pl5km.filter(p => p.lbl === 'Hreša').length, 1); // zero duplicate twin names
+  assert.ok(!pl5km.some(p => p.lbl === 'Breka' || p.lbl === 'Karaula' || p.lbl === 'Ravne'));
+  const pl2km = HikeMath.filterAlpTopoPlacesByScale(samplePlaces, 2000);
+  assert.ok(!pl2km.some(p => p.lbl === 'Breka' || p.lbl === 'Karaula' || p.lbl === 'Bulozi'));
+  const pl1km = HikeMath.filterAlpTopoPlacesByScale(samplePlaces, 1000);
+  assert.ok(pl1km.some(p => p.lbl === 'Karaula') && !pl1km.some(p => p.lbl === 'Ravne'));
+  const pl200m = HikeMath.filterAlpTopoPlacesByScale(samplePlaces, 200);
+  assert.ok(pl200m.some(p => p.lbl === 'Ravne'));
 
   // 7) Fixed geographic lake anchor never drifts when edge tiles unload during map panning
   const fullBlidinje = [
