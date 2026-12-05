@@ -41,7 +41,7 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /hike-v105/);
+    assert.match(body, /hike-v106/);
     assert.match(body, /css\/theme-core\.css/);
     assert.match(body, /css\/theme-views\.css/);
   });

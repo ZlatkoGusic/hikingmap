@@ -5807,6 +5807,53 @@
   }
 
   /**
+   * C2-continuous Uniform Cubic B-Spline elevation sampler on an arbitrary w x h elevation patch.
+   * Unlike Catmull-Rom (C1 with overshoot), all 4 basis weights are strictly non-negative and
+   * smooth through the second derivative, eliminating pillow/square DEM texel blocks and
+   * ringing artifacts completely at 100m/50m/20m zooms when paired with neighbor-stitched borders.
+   */
+  function sampleDemBSpline(grid, w, h, fx, fy) {
+    if (!grid || w < 2 || h < 2) return 0;
+    const maxX = w - 1, maxY = h - 1;
+    const cx = fx < 0 ? 0 : (fx > maxX ? maxX : fx);
+    const cy = fy < 0 ? 0 : (fy > maxY ? maxY : fy);
+    const ix = cx >= maxX ? Math.max(0, maxX - 1) : (cx | 0);
+    const iy = cy >= maxY ? Math.max(0, maxY - 1) : (cy | 0);
+    const tx = cx - ix;
+    const ty = cy - iy;
+
+    const xm1 = ix > 0 ? ix - 1 : 0;
+    const x0 = ix;
+    const x1 = ix + 1 <= maxX ? ix + 1 : maxX;
+    const x2 = ix + 2 <= maxX ? ix + 2 : maxX;
+
+    const ym1 = (iy > 0 ? iy - 1 : 0) * w;
+    const y0 = iy * w;
+    const y1 = (iy + 1 <= maxY ? iy + 1 : maxY) * w;
+    const y2 = (iy + 2 <= maxY ? iy + 2 : maxY) * w;
+
+    const inv6 = 1 / 6;
+    const omx = 1 - tx;
+    const tx2 = tx * tx, tx3 = tx2 * tx;
+    const w0x = (omx * omx * omx) * inv6;
+    const w1x = (3 * tx3 - 6 * tx2 + 4) * inv6;
+    const w2x = (-3 * tx3 + 3 * tx2 + 3 * tx + 1) * inv6;
+    const w3x = tx3 * inv6;
+
+    const c0 = w0x * grid[ym1 + xm1] + w1x * grid[ym1 + x0] + w2x * grid[ym1 + x1] + w3x * grid[ym1 + x2];
+    const c1 = w0x * grid[y0  + xm1] + w1x * grid[y0  + x0] + w2x * grid[y0  + x1] + w3x * grid[y0  + x2];
+    const c2 = w0x * grid[y1  + xm1] + w1x * grid[y1  + x0] + w2x * grid[y1  + x1] + w3x * grid[y1  + x2];
+    const c3 = w0x * grid[y2  + xm1] + w1x * grid[y2  + x0] + w2x * grid[y2  + x1] + w3x * grid[y2  + x2];
+
+    const omy = 1 - ty;
+    const ty2 = ty * ty, ty3 = ty2 * ty;
+    return ((omy * omy * omy) * c0 +
+            (3 * ty3 - 6 * ty2 + 4) * c1 +
+            (-3 * ty3 + 3 * ty2 + 3 * ty + 1) * c2 +
+            ty3 * c3) * inv6;
+  }
+
+  /**
    * Fast Marching Squares contour extractor at global elevation multiples.
    * elevGrid has dimensions cols x rows covering [0..cols-1] x [0..rows-1].
    * Returns { minor: number[], major: number[], labels: Array<{x,y,angleRad,elev}> }
@@ -6073,22 +6120,22 @@
 
     const r1 = v => Math.round(v * 10) / 10;
 
-    // Monotonic, calm, light cartographic font scale (screen CSS px):
+    // Monotonic, crisp Swiss/Alpine cartographic font scale (Noto Sans / Noto Serif, no stroke):
     // Strictly preserves City > Town > Village > Hamlet > Peak1 > Peak2 at every zoom.
     const countryPx = r1(_lerpStops(z, [[5, 13.5], [7, 14.8], [9, 16.0]]));
-    const cityPx = r1(_lerpStops(z, [[6, 14.5], [8, 16.0], [10, 17.2], [12, 18.4], [14, 19.6], [16, 20.6], [18, 21.6]]));
-    const townPx = r1(_lerpStops(z, [[6, 12.6], [8, 13.8], [10, 14.8], [12, 15.8], [14, 16.8], [16, 17.8], [18, 18.6]]));
-    const villagePx = r1(_lerpStops(z, [[9, 11.4], [11, 12.2], [13, 13.2], [14, 14.0], [16, 14.8], [18, 15.6]]));
-    const hamletPx = r1(_lerpStops(z, [[10, 10.6], [12, 11.2], [13, 11.8], [14, 12.4], [16, 13.0], [18, 13.6]]));
-    const lakePx = r1(_lerpStops(z, [[8, 10.8], [10, 11.6], [12, 12.4], [14, 13.2], [16, 14.0], [18, 14.8]]));
-    const peakTier1Px = r1(_lerpStops(z, [[10, 10.4], [12, 11.0], [14, 11.8], [16, 12.4], [18, 13.0]]));
-    const peakTier2Px = r1(_lerpStops(z, [[11, 9.6], [13, 10.2], [14, 10.8], [16, 11.4], [18, 12.0]]));
-    const poiMajorPx = r1(_lerpStops(z, [[11, 9.6], [13, 10.2], [14, 10.8], [16, 11.4], [18, 11.8]]));
-    const poiMinorPx = r1(_lerpStops(z, [[13, 9.0], [14, 9.6], [16, 10.2], [18, 10.6]]));
-    const localityPx = r1(_lerpStops(z, [[12, 9.4], [14, 10.2], [16, 10.8], [18, 11.4]]));
-    const riverPx = r1(_lerpStops(z, [[11, 9.8], [13, 10.4], [14, 11.0], [16, 11.8], [18, 12.4]]));
-    const streamPx = r1(_lerpStops(z, [[13, 9.0], [14, 9.6], [16, 10.2], [18, 10.8]]));
-    const contourPx = r1(_lerpStops(z, [[13, 8.5], [15, 9.2], [17, 9.8]]));
+    const cityPx = r1(_lerpStops(z, [[6, 14.8], [8, 16.2], [10, 17.4], [12, 18.6], [14, 19.8], [16, 20.8], [18, 21.8]]));
+    const townPx = r1(_lerpStops(z, [[6, 13.0], [8, 14.2], [10, 15.2], [12, 16.2], [14, 17.2], [16, 18.2], [18, 19.0]]));
+    const villagePx = r1(_lerpStops(z, [[9, 11.8], [11, 12.6], [13, 13.6], [14, 14.4], [16, 15.2], [18, 16.0]]));
+    const hamletPx = r1(_lerpStops(z, [[10, 11.0], [12, 11.6], [13, 12.2], [14, 12.8], [16, 13.4], [18, 14.0]]));
+    const lakePx = r1(_lerpStops(z, [[8, 11.2], [10, 12.0], [12, 12.8], [14, 13.6], [16, 14.4], [18, 15.2]]));
+    const peakTier1Px = r1(_lerpStops(z, [[10, 10.8], [12, 11.4], [14, 12.2], [16, 12.8], [18, 13.4]]));
+    const peakTier2Px = r1(_lerpStops(z, [[11, 10.0], [13, 10.6], [14, 11.2], [16, 11.8], [18, 12.4]]));
+    const poiMajorPx = r1(_lerpStops(z, [[11, 10.0], [13, 10.6], [14, 11.2], [16, 11.8], [18, 12.2]]));
+    const poiMinorPx = r1(_lerpStops(z, [[13, 9.4], [14, 10.0], [16, 10.6], [18, 11.0]]));
+    const localityPx = r1(_lerpStops(z, [[12, 9.8], [14, 10.4], [16, 11.0], [18, 11.6]]));
+    const riverPx = r1(_lerpStops(z, [[11, 10.2], [13, 10.8], [14, 11.4], [16, 12.2], [18, 12.8]]));
+    const streamPx = r1(_lerpStops(z, [[13, 9.4], [14, 10.0], [16, 10.6], [18, 11.2]]));
+    const contourPx = r1(_lerpStops(z, [[13, 8.8], [15, 9.4], [17, 10.0]]));
 
     // Refined proportional dots & peak marks; hiking POI icons remain large at <= 500 m
     const cityDotR = r1(_lerpStops(z, [[6, 3.4], [9, 4.0], [12, 4.6], [15, 5.2], [18, 5.6]]));
@@ -6985,7 +7032,8 @@
     shouldPollTravelPlace,
     evaluateTravelPlaceChange,
     formatWeatherSearchResults,
-    insertRouteWaypoint
+    insertRouteWaypoint,
+    sampleDemBSpline
   };
 });
 

@@ -916,13 +916,16 @@
       : 2000;
 
     // Double-buffered staging: build DEM + inner ring + outer ring COMPLETELY OFF-SCREEN
-    // without ever mutating the live patch origin, mesh, or GPU textures!
-    // On cold entry, prioritize ONLY DEM + crisp foreground inner ring FIRST so PC 3D opens
-    // fast and razor-sharp, then fill the wide 2048px outer horizon ring cleanly in background!
+    // in parallel so 3D opens seamlessly from foreground to horizon with ZERO floating center square!
     const demPromise = buildDemStage(seq, jobLat, jobLon, halfSpanM, N, lod.demZ);
     const innerPromise = renderRingTiles(
       seq, jobLat, jobLon, lod.innerHalfM, lod.innerTileZ,
       lod.innerTexSize, lod.innerDpr, curLayIdx, layerStyle, camScaleM,
+      !isColdOrSwitch
+    );
+    const outerPromise = renderRingTiles(
+      seq, jobLat, jobLon, halfSpanM, lod.outerTileZ,
+      lod.outerTexSize, lod.outerDpr, curLayIdx, layerStyle, outerScaleM,
       !isColdOrSwitch
     );
 
@@ -967,7 +970,6 @@
           patch.outerTileZ = outerRes.tileZ;
           patch.outerTilesDrawn = outerRes.tilesDrawn;
         } else {
-          // Stamp crisp inner foreground into outer while outer horizon ring finishes
           outerCtx.fillStyle = layerStyle.baseHex;
           outerCtx.fillRect(0, 0, outerCanvas.width, outerCanvas.height);
           const frac = 1 / Math.max(1, patch.innerScale);
@@ -988,48 +990,14 @@
     };
 
     try {
-      if (isColdOrSwitch) {
-        // Cold entry or layer switch: wait for real DEM + crisp foreground ring BEFORE starting outer ring!
-        const [demRes, innerRes] = await Promise.all([demPromise, innerPromise]);
-        if (!active || seq !== patch.buildSeq || !demRes || !innerRes) return;
+      const [demRes, innerRes, outerRes] = await Promise.all([demPromise, innerPromise, outerPromise]);
+      if (!active || seq !== patch.buildSeq || !demRes || !innerRes || !outerRes) return;
 
-        commitPatchState(demRes, innerRes, null);
+      commitPatchState(demRes, innerRes, outerRes);
+      if (isColdOrSwitch) {
         reveal3dViewport();
         renderNow();
-
-        // Now quietly build the crisp wide horizon ring with frame-paced yielding (zero stutter!)
-        const outerRes = await renderRingTiles(
-          seq, jobLat, jobLon, halfSpanM, lod.outerTileZ,
-          lod.outerTexSize, lod.outerDpr, curLayIdx, layerStyle, outerScaleM,
-          true
-        );
-        if (!active || seq !== patch.buildSeq || !outerRes) return;
-        if (outerCanvas && outerCtx) {
-          if (outerCanvas.width !== lod.outerTexSize) {
-            outerCanvas.width = lod.outerTexSize;
-            outerCanvas.height = lod.outerTexSize;
-          }
-          outerCtx.drawImage(outerRes.canvas, 0, 0);
-          uploadRingTexture(outerTex, outerCanvas);
-        }
-        patch.outerTileZ = outerRes.tileZ;
-        patch.outerTilesDrawn = outerRes.tilesDrawn;
-        patch.contoursDrawn = patch.contoursDrawn + outerRes.contoursCount;
-        patch.texTilesDrawn = patch.innerTilesDrawn + outerRes.tilesDrawn;
-        collectPatch3dLabels(demRes.latN, demRes.latS, demRes.lonW, demRes.lonE, Math.min(14, patch.innerTileZ), curLayIdx);
-        requestRender();
       } else {
-        // Live pan/zoom rebuild: keep old patch 100% stable until ALL THREE buffers are ready,
-        // then atomically swap mesh + innerTex + outerTex + labels in ONE synchronous frame!
-        const outerPromise = renderRingTiles(
-          seq, jobLat, jobLon, halfSpanM, lod.outerTileZ,
-          lod.outerTexSize, lod.outerDpr, curLayIdx, layerStyle, outerScaleM,
-          true
-        );
-        const [demRes, innerRes, outerRes] = await Promise.all([demPromise, innerPromise, outerPromise]);
-        if (!active || seq !== patch.buildSeq || !demRes || !innerRes || !outerRes) return;
-
-        commitPatchState(demRes, innerRes, outerRes);
         requestRender();
       }
     } finally {
@@ -1039,6 +1007,14 @@
 
   /* ---------- Harvest 3D Mountain Peaks, Cities, Villages, Lakes & Alpska Topo POIs ---------- */
   function collectPatch3dLabels(latN, latS, lonW, lonE, vecTileZ, layIdx) {
+    const curLay = Number.isFinite(layIdx) ? layIdx : patch.layerIdx;
+    // ONLY render Alpska Topo 3D HUD labels on the Alpska Topo layer (layIdx === 4).
+    // Other map layers (OSM, OpenTopoMap, Satellite, etc.) already have their own native cartography!
+    if (curLay !== 4) {
+      patch.labels = [];
+      patch.pois = [];
+      return;
+    }
     const out = [];
     const rawPeaks = [];
     const rawPois = [];
@@ -1090,7 +1066,6 @@
       });
     };
 
-    const curLay = Number.isFinite(layIdx) ? layIdx : patch.layerIdx;
     const wantPois = (curLay === 4 && cam.zoom >= 13.0 && typeof HikeMath !== 'undefined' && typeof HikeMath.classifyAlpTopoPoi === 'function');
     const seenPois = new Set();
 
@@ -1490,10 +1465,20 @@
       }
     }
 
-    // 3D Projected Labels (Cities, Villages, Peaks, Lakes) with calm light typography & collision avoidance
+    // 3D Projected Alpska Topo Labels & POIs — STRICTLY ONLY on Alpska Topo layer (layIdx === 4)!
+    // On all other map layers (OSM, OpenTopoMap, Satellite, etc.), keep native layer clean with 0 Alpska Topo text.
+    let drawn = 0;
+    let poisDrawn = 0;
+    if (patch.layerIdx !== 4) {
+      return { labels: 0, pois: 0 };
+    }
+
     const fontFamily = typeof G_AT_FONT !== 'undefined'
       ? G_AT_FONT
-      : '"Inter", "Segoe UI", "Roboto", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
+      : '"Noto Sans", "Segoe UI", "Roboto", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
+    const waterFontFamily = typeof G_AT_WATER_FONT !== 'undefined'
+      ? G_AT_WATER_FONT
+      : '"Noto Serif", Georgia, "Times New Roman", serif';
     const boxes = [];
     const collides = (x0, y0, x1, y1) => {
       for (let i = 0; i < boxes.length; i++) {
@@ -1503,8 +1488,6 @@
       return false;
     };
 
-    let drawn = 0;
-    let poisDrawn = 0;
     const maxLabels = w < 520 ? 14 : 20;
     const maxDepth = Math.max(patch.halfSpanM * 1.4, mats.camDist * 2.8);
     const camScaleM = (typeof HikeMath !== 'undefined' && HikeMath.calcScaleBar)
@@ -1513,7 +1496,7 @@
     const zStyle = (typeof HikeMath !== 'undefined' && HikeMath.getAlpTopoZoomStyle)
       ? HikeMath.getAlpTopoZoomStyle(cam.zoom, camScaleM)
       : null;
-    const darkBg = isNight || patch.layerIdx === 3;
+    const darkBg = isNight;
 
     const snapHud = (v) => Math.round(v * dpr) / dpr;
 
@@ -1533,26 +1516,27 @@
       if (sp.x < 34 || sp.x > w - 34 || sp.y < 48 || sp.y > h - 68) continue;
 
       const depthT = Math.max(0, Math.min(1, (sp.depth - mats.camDist * 0.55) / (maxDepth * 0.72)));
-      const alpha = Math.max(0.58, 1 - depthT * 0.38);
+      const alpha = Math.max(0.65, 1 - depthT * 0.32);
 
-      let rawSize = 12.0;
-      if (it.fontTier === 'city') rawSize = (zStyle && zStyle.cityPx) ? Math.min(20, zStyle.cityPx * 0.94) : 17.5;
-      else if (it.fontTier === 'town') rawSize = (zStyle && zStyle.townPx) ? Math.min(17.5, zStyle.townPx * 0.94) : 15;
-      else if (it.fontTier === 'village') rawSize = (zStyle && zStyle.villagePx) ? Math.min(14.8, zStyle.villagePx * 0.94) : 13;
-      else if (it.fontTier === 'hamlet') rawSize = (zStyle && zStyle.hamletPx) ? Math.min(12.8, zStyle.hamletPx * 0.94) : 11.5;
-      else if (isWater) rawSize = (zStyle && zStyle.lakePx) ? Math.min(14, zStyle.lakePx * 0.95) : 12.5;
-      else if (isPeak) rawSize = (zStyle && zStyle.peakTier1Px) ? Math.min(13, zStyle.peakTier1Px * 0.96) : 11.5;
-      const fSize = Number.isFinite(rawSize) ? Math.max(10.0, Math.min(20, rawSize)) : 12.0;
+      let rawSize = 12.2;
+      if (it.fontTier === 'city') rawSize = (zStyle && zStyle.cityPx) ? Math.min(20.5, zStyle.cityPx * 0.94) : 18.0;
+      else if (it.fontTier === 'town') rawSize = (zStyle && zStyle.townPx) ? Math.min(18.0, zStyle.townPx * 0.94) : 15.5;
+      else if (it.fontTier === 'village') rawSize = (zStyle && zStyle.villagePx) ? Math.min(15.0, zStyle.villagePx * 0.94) : 13.4;
+      else if (it.fontTier === 'hamlet') rawSize = (zStyle && zStyle.hamletPx) ? Math.min(13.0, zStyle.hamletPx * 0.94) : 11.8;
+      else if (isWater) rawSize = (zStyle && zStyle.lakePx) ? Math.min(14.5, zStyle.lakePx * 0.95) : 13.0;
+      else if (isPeak) rawSize = (zStyle && zStyle.peakTier1Px) ? Math.min(13.4, zStyle.peakTier1Px * 0.96) : 12.0;
+      const fSize = Number.isFinite(rawSize) ? Math.max(10.4, Math.min(20.5, rawSize)) : 12.2;
 
-      const weight = it.fontTier === 'city' ? '400' : '300';
+      const weight = it.fontTier === 'city' ? '700' : ((it.fontTier === 'town' || isPeak || isWater) ? '600' : '500');
       const italic = isWater ? 'italic ' : '';
+      const fam = isWater ? waterFontFamily : fontFamily;
       let text = it.name;
       if (isPeak && it.eleDisp) {
         const eleStr = String(it.eleDisp);
         text = it.name.endsWith(eleStr) ? (it.name + ' m') : (it.name + ' ' + eleStr + ' m');
       }
 
-      const fontStr = italic + weight + ' ' + fSize.toFixed(1) + 'px ' + fontFamily;
+      const fontStr = italic + weight + ' ' + fSize.toFixed(1) + 'px ' + fam;
       const tw = measureHudText(fontStr, text);
       const pinH = isPeak ? 18 : (isWater ? 4 : 9);
       const sx = snapHud(sp.x);
@@ -1579,7 +1563,7 @@
         hudCtx.beginPath();
         hudCtx.moveTo(sx, sy - 2);
         hudCtx.lineTo(sx, ly + 3);
-        hudCtx.strokeStyle = darkBg ? 'rgba(241, 245, 249, 0.72)' : 'rgba(30, 41, 59, 0.45)';
+        hudCtx.strokeStyle = darkBg ? 'rgba(241, 245, 249, 0.72)' : 'rgba(59, 29, 12, 0.45)';
         hudCtx.lineWidth = 1.1;
         hudCtx.stroke();
 
@@ -1588,38 +1572,35 @@
         hudCtx.lineTo(sx - 3.8, sy + 0.8);
         hudCtx.lineTo(sx + 3.8, sy + 0.8);
         hudCtx.closePath();
-        hudCtx.fillStyle = darkBg ? '#ffffff' : '#263829';
+        hudCtx.fillStyle = darkBg ? '#ffffff' : '#3b1d0c';
         hudCtx.fill();
       } else if (!isWater) {
         const dotR = it.fontTier === 'city' ? 3.8 : (it.fontTier === 'town' ? 3.2 : 2.6);
         hudCtx.beginPath();
         hudCtx.arc(sx, sy, dotR, 0, Math.PI * 2);
-        hudCtx.fillStyle = darkBg ? '#ffffff' : '#272e34';
+        hudCtx.fillStyle = darkBg ? '#ffffff' : '#1e252d';
         hudCtx.fill();
         hudCtx.strokeStyle = darkBg ? '#0f172a' : 'rgba(255,255,255,0.92)';
         hudCtx.lineWidth = 1.2;
         hudCtx.stroke();
       }
 
-      hudCtx.lineJoin = 'round';
-      hudCtx.strokeStyle = darkBg ? 'rgba(10, 14, 22, 0.85)' : 'rgba(248, 245, 236, 0.90)';
-      hudCtx.lineWidth = 2.6;
-      hudCtx.strokeText(text, lx, ly);
+      // Stroke-free crisp cartographic ink matching 2D Alpska Topo
       hudCtx.fillStyle = isWater
-        ? (darkBg ? '#93c5fd' : '#11487a')
+        ? (darkBg ? '#93c5fd' : '#0b4f8c')
         : isPeak
-          ? (darkBg ? '#f8fafc' : '#17401d')
-          : (darkBg ? '#ffffff' : '#1b2026');
+          ? (darkBg ? '#f8fafc' : '#3b1d0c')
+          : (darkBg ? '#ffffff' : (it.fontTier === 'city' ? '#14181e' : '#263038'));
       hudCtx.fillText(text, lx, ly);
       hudCtx.restore();
       drawn++;
     }
 
-    // Alpska Topo 3D POI symbols + light labels in foreground (strictly <= 1 km scale)
-    if (patch.layerIdx === 4 && camScaleM <= 1000 && patch.pois && patch.pois.length > 0 && typeof gAtDrawPoiIcon === 'function') {
+    // Alpska Topo 3D POI symbols + stroke-free labels in foreground (strictly <= 1 km scale)
+    if (camScaleM <= 1000 && patch.pois && patch.pois.length > 0 && typeof gAtDrawPoiIcon === 'function') {
       const baseIcon = (zStyle && Number.isFinite(zStyle.poiMedIcon)) ? zStyle.poiMedIcon * 0.82 : (camScaleM <= 500 ? 18 : 15);
-      const poiFontPx = (zStyle && Number.isFinite(zStyle.poiMajorPx)) ? Math.min(11.4, zStyle.poiMajorPx) : 10.4;
-      const poiFontStr = '300 ' + poiFontPx.toFixed(1) + 'px ' + fontFamily;
+      const poiFontPx = (zStyle && Number.isFinite(zStyle.poiMajorPx)) ? Math.min(11.8, zStyle.poiMajorPx) : 10.8;
+      const poiFontStr = '500 ' + poiFontPx.toFixed(1) + 'px ' + fontFamily;
       const maxPois = w < 520 ? 8 : 12;
       const maxPoiDepth = Math.min(maxDepth, mats.camDist * 1.55);
 
@@ -1654,9 +1635,11 @@
           hudCtx.font = poiFontStr;
           hudCtx.textAlign = 'center';
           hudCtx.textBaseline = 'top';
-          hudCtx.shadowColor = darkBg ? 'rgba(0, 0, 0, 0.9)' : 'rgba(255, 255, 255, 0.94)';
-          hudCtx.shadowBlur = 3.5;
-          hudCtx.fillStyle = darkBg ? '#f8fafc' : '#1f2933';
+          hudCtx.fillStyle = darkBg
+            ? '#f8fafc'
+            : ((p.poiKind === 'izvor' || p.poiKind === 'vodopad')
+              ? '#0b4f8c'
+              : ((p.poiKind === 'planinarski_dom' || p.poiKind === 'planinarska_koliba') ? '#5c260e' : '#222b33'));
           hudCtx.fillText(p.name, sx, snapHud(sy + iconSz * 0.54 + 1));
         }
         hudCtx.restore();

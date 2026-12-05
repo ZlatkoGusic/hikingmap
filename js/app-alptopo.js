@@ -13,9 +13,10 @@ let gAtDemCvs = null, gAtDemCtx = null;
 let gAtHsOffCvs = null, gAtHsOffCtx = null, gAtHsImgData = null, gAtHsRes = 0;
 
 function gAtGetContourSig(z, latRad, optScaleMeters) {
+  const latDegBand = Math.round((latRad * 180 / Math.PI) / 4) * 4;
   const tileScaleM = (Number.isFinite(optScaleMeters) && optScaleMeters > 0)
     ? optScaleMeters
-    : HikeMath.calcScaleBar(latRad * 180 / Math.PI, z, 90).meters;
+    : HikeMath.calcScaleBar(latDegBand, z, 90).meters;
   const cs = HikeMath.getAlpTopoContourStyle(z, tileScaleM);
   return {
     contourStyle: cs,
@@ -103,8 +104,14 @@ function gAtMeasureCached(ctx, font, txt, maxChars) {
   return res;
 }
 
-const G_AT_FONT = '"Inter", "Segoe UI", "Roboto", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
-const gAtFontReady = Promise.resolve();
+const G_AT_FONT = '"Noto Sans", "Segoe UI", "Roboto", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
+const G_AT_WATER_FONT = '"Noto Serif", Georgia, "Times New Roman", serif';
+const gAtFontReady = (typeof document !== 'undefined' && document.fonts && document.fonts.ready)
+  ? Promise.race([
+      document.fonts.ready.then(() => { gAtMeasureCache.clear(); }),
+      new Promise(r => setTimeout(r, 700))
+    ])
+  : Promise.resolve();
 
 function gAtDecodeTerrariumBlob(blob) {
   return new Promise(resolve => {
@@ -165,16 +172,19 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
     } catch (e) {}
 
     if (!blob && !cacheOnly && navigator.onLine !== false) {
-      try {
-        const ctrl = new AbortController();
-        const tid = setTimeout(() => ctrl.abort(), 7000);
-        const res = await fetch(url, { mode: 'cors', signal: ctrl.signal });
-        clearTimeout(tid);
-        if (res && res.ok) {
-          if (cache) cache.put(url, res.clone()).catch(() => {});
-          blob = await res.blob();
-        }
-      } catch (e) {}
+      for (let attempt = 0; attempt < 2 && !blob; attempt++) {
+        try {
+          if (attempt > 0) await new Promise(r => setTimeout(r, 180));
+          const ctrl = new AbortController();
+          const tid = setTimeout(() => ctrl.abort(), 7500);
+          const res = await fetch(url, { mode: 'cors', signal: ctrl.signal });
+          clearTimeout(tid);
+          if (res && res.ok) {
+            if (cache) cache.put(url, res.clone()).catch(() => {});
+            blob = await res.blob();
+          }
+        } catch (e) {}
+      }
     }
     if (!blob) return null;
     const elev = await gAtDecodeTerrariumBlob(blob);
@@ -202,71 +212,124 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive) {
   let elev256 = await gAtFetchDemTile(dZ, dX, dY, false);
   if (isAlive && !isAlive()) return null;
   if (!elev256 && dZ > 10) {
-    const ax = tx >> (z - 10);
-    const ay = ty >> (z - 10);
-    const hit = await gAtFetchDemTile(10, ax, ay, true);
-    if (hit) { elev256 = hit; dZ = 10; dX = ax; dY = ay; }
+    for (let az = dZ - 1; az >= 10 && !elev256; az--) {
+      const ax = tx >> (z - az);
+      const ay = ty >> (z - az);
+      const hit = await gAtFetchDemTile(az, ax, ay, false);
+      if (isAlive && !isAlive()) return null;
+      if (hit) { elev256 = hit; dZ = az; dX = ax; dY = ay; }
+    }
   }
   if (!elev256 || (isAlive && !isAlive())) return null;
 
+  const dz = z - dZ;
+  const demScale = Math.pow(2, dz);
+  const subX = tx - (dX << dz);
+  const subY = ty - (dY << dz);
+  const tileSpanInDemPx = 256 / demScale;
+  const baseDemX = subX * tileSpanInDemPx;
+  const baseDemY = subY * tileSpanInDemPx;
+
+  // High-clarity relief resolution: 96x96 for deep zoom (dz >= 3) and 128x128 for z <= 14
+  const R = dz >= 3 ? 96 : 128;
+  const step = tileSpanInDemPx / R;
+  const padDem = Math.max(3, Math.ceil(2.5 * step) + 2);
+  const iMinX = Math.floor(baseDemX) - padDem;
+  const iMinY = Math.floor(baseDemY) - padDem;
+  const iMaxX = Math.ceil(baseDemX + tileSpanInDemPx) + padDem;
+  const iMaxY = Math.ceil(baseDemY + tileSpanInDemPx) + padDem;
+
+  // Fetch ONLY adjacent neighbor DEM tiles that this sub-tile's C2 B-spline support actually touches.
+  // Eliminates 100% of tile-edge seams & flat square borders across every dZ boundary!
+  const needW = iMinX < 0;
+  const needE = iMaxX > 255;
+  const needN = iMinY < 0;
+  const needS = iMaxY > 255;
+  const nMax = 1 << dZ;
+  const wrapX = (x) => ((x % nMax) + nMax) % nMax;
+  const clampY = (y) => y < 0 ? 0 : (y >= nMax ? nMax - 1 : y);
+
+  const nbGrid = [null, null, null, null, elev256, null, null, null, null];
+  const nbTasks = [];
+  const queueNb = (ox, oy) => {
+    const idx = (oy + 1) * 3 + (ox + 1);
+    const nx = wrapX(dX + ox);
+    const ny = clampY(dY + oy);
+    if (ny === dY && nx === dX) { nbGrid[idx] = elev256; return; }
+    nbTasks.push(
+      gAtFetchDemTile(dZ, nx, ny, false).then(arr => { nbGrid[idx] = arr; })
+    );
+  };
+  if (needW) queueNb(-1, 0);
+  if (needE) queueNb(1, 0);
+  if (needN) queueNb(0, -1);
+  if (needS) queueNb(0, 1);
+  if (needW && needN) queueNb(-1, -1);
+  if (needE && needN) queueNb(1, -1);
+  if (needW && needS) queueNb(-1, 1);
+  if (needE && needS) queueNb(1, 1);
+  if (nbTasks.length) {
+    await Promise.all(nbTasks);
+    if (isAlive && !isAlive()) return null;
+  }
+
   const computeInfo = () => {
     if (gAtDemInfoCache.has(cacheKey)) return gAtDemInfoCache.get(cacheKey);
-    const dz = z - dZ;
-    const demScale = Math.pow(2, dz);
-    const subX = tx - (dX << dz);
-    const subY = ty - (dY << dz);
-    const tileSpanInDemPx = 256 / demScale;
-    const baseDemX = subX * tileSpanInDemPx;
-    const baseDemY = subY * tileSpanInDemPx;
-    const useBicubic = dz > 0 && typeof HikeMath !== 'undefined' && typeof HikeMath.sampleDemBicubic === 'function';
+    const pw = iMaxX - iMinX + 1;
+    const ph = iMaxY - iMinY + 1;
+    const patch = new Float32Array(pw * ph);
 
-    // When upsampling 30m SRTM DEM at high zoom (dz >= 2, z >= 14), gently pre-smooth the local
-    // source DEM sub-patch BEFORE Catmull-Rom bicubic interpolation so 1m integer elevation steps
-    // and 30m texel boundaries dissolve into silky-smooth relief with zero square pixel blocks.
-    let sampleFn = (fx, fy) => useBicubic
-      ? HikeMath.sampleDemBicubic(elev256, fx, fy)
-      : gAtSampleBilinear(elev256, fx, fy);
-
-    if (dz >= 2) {
-      const iMinX = Math.max(0, Math.floor(baseDemX) - 3);
-      const iMinY = Math.max(0, Math.floor(baseDemY) - 3);
-      const iMaxX = Math.min(255, Math.ceil(baseDemX + tileSpanInDemPx) + 3);
-      const iMaxY = Math.min(255, Math.ceil(baseDemY + tileSpanInDemPx) + 3);
-      const pw = iMaxX - iMinX + 1;
-      const ph = iMaxY - iMinY + 1;
-      if (pw >= 4 && ph >= 4) {
-        let patch = new Float32Array(pw * ph);
-        for (let py = 0; py < ph; py++) {
-          const srcRow = (iMinY + py) * 256;
-          const dstRow = py * pw;
-          for (let px = 0; px < pw; px++) {
-            patch[dstRow + px] = elev256[srcRow + iMinX + px];
-          }
+    for (let py = 0; py < ph; py++) {
+      const gy = iMinY + py;
+      const oy = gy < 0 ? -1 : (gy > 255 ? 1 : 0);
+      const ly = gy - oy * 256;
+      const dstRow = py * pw;
+      for (let px = 0; px < pw; px++) {
+        const gx = iMinX + px;
+        const ox = gx < 0 ? -1 : (gx > 255 ? 1 : 0);
+        const lx = gx - ox * 256;
+        const src = nbGrid[(oy + 1) * 3 + (ox + 1)];
+        if (src) {
+          patch[dstRow + px] = src[ly * 256 + lx];
+        } else {
+          // Graceful linear extrapolation fallback ONLY if an offline edge neighbor is missing
+          const cx = gx < 0 ? 0 : (gx > 255 ? 255 : gx);
+          const cy = gy < 0 ? 0 : (gy > 255 ? 255 : gy);
+          const base = elev256[cy * 256 + cx];
+          let dEx = 0, dEy = 0;
+          if (gx < 0) dEx = (elev256[cy * 256] - elev256[cy * 256 + 1]) * (-gx);
+          else if (gx > 255) dEx = (elev256[cy * 256 + 255] - elev256[cy * 256 + 254]) * (gx - 255);
+          if (gy < 0) dEy = (elev256[cx] - elev256[256 + cx]) * (-gy);
+          else if (gy > 255) dEy = (elev256[255 * 256 + cx] - elev256[254 * 256 + cx]) * (gy - 255);
+          patch[dstRow + px] = base + dEx + dEy;
         }
-        patch = gAtSmoothGrid(patch, pw, ph, dz >= 3 ? 0.48 : 0.34);
-        if (dz >= 4) patch = gAtSmoothGrid(patch, pw, ph, 0.36);
-        sampleFn = (fx, fy) => gAtSamplePatchBicubic(patch, pw, ph, fx - iMinX, fy - iMinY);
       }
     }
 
-    // High-clarity relief resolution: 96x96 for high zooms (2.25x finer than 64x64) and 128x128 for z <= 14
-    const R = dz >= 3 ? 96 : 128;
-    const padW = R + 2;
-    const padGrid = new Float32Array(padW * padW);
-    const step = tileSpanInDemPx / R;
-    for (let py = 0; py < padW; py++) {
-      const fy = baseDemY + (py - 0.5) * step;
-      const row = py * padW;
-      for (let px = 0; px < padW; px++) {
-        const fx = baseDemX + (px - 0.5) * step;
-        padGrid[row + px] = sampleFn(fx, fy);
+    // C2-continuous Uniform Cubic B-Spline over the neighbor-stitched DEM patch:
+    // strictly positive weights = zero overshoot, zero DEM square blocks, 100% seamless across tiles!
+    const useBSpline = typeof HikeMath !== 'undefined' && typeof HikeMath.sampleDemBSpline === 'function';
+    const sampleFn = (fx, fy) => useBSpline
+      ? HikeMath.sampleDemBSpline(patch, pw, ph, fx - iMinX, fy - iMinY)
+      : gAtSamplePatchBicubic(patch, pw, ph, fx - iMinX, fy - iMinY);
+
+    // Compute (R + 2) x (R + 2) RGBA relief with a true 1-pixel neighbor bleed on all 4 sides
+    // (sampled from an (R + 4) x (R + 4) elevation grid so Horn 3x3 gradients never clamp at edges!)
+    const rbW = R + 2;
+    const eW = R + 4;
+    const elevGrid = new Float32Array(eW * eW);
+    for (let gy = 0; gy < eW; gy++) {
+      const fy = baseDemY + (gy - 1.5) * step;
+      const row = gy * eW;
+      for (let gx = 0; gx < eW; gx++) {
+        const fx = baseDemX + (gx - 1.5) * step;
+        elevGrid[row + gx] = sampleFn(fx, fy);
       }
     }
-    const smoothRelief = gAtSmoothGrid(padGrid, padW, padW, dz >= 3 ? 0.38 : 0.35);
 
     const metersPerTile = (156543.03392 * Math.cos(latRad) / Math.pow(2, z)) * 256;
     const metersPerPx = metersPerTile / R;
-    const rgba = HikeMath.computeAlpTopoReliefRgba(smoothRelief, R, R, metersPerPx);
+    const rgba = HikeMath.computeAlpTopoReliefRgba(elevGrid, rbW, rbW, metersPerPx);
 
     let contours = null;
     const C = dz >= 4 ? 33 : (dz >= 3 ? 41 : 65);
@@ -281,11 +344,10 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive) {
           cGrid[row + cx] = sampleFn(fx, fy);
         }
       }
-      const smoothCnt = gAtSmoothGrid(cGrid, C, C, dz >= 3 ? 0.28 : 0.24);
-      contours = HikeMath.extractDemContours(smoothCnt, C, C, contourStyle.intervalM, contourStyle.majorIntervalM);
+      contours = HikeMath.extractDemContours(cGrid, C, C, contourStyle.intervalM, contourStyle.majorIntervalM);
     }
 
-    const info = { rgba, res: R, contours, contourStyle, contourSig, cCols: C };
+    const info = { rgba, res: R, bleed: 1, contours, contourStyle, contourSig, cCols: C };
     if (gAtDemInfoCache.size >= 140) gAtDemInfoCache.delete(gAtDemInfoCache.keys().next().value);
     gAtDemInfoCache.set(cacheKey, info);
     return info;
@@ -577,23 +639,25 @@ function gAtDrawBaseTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ, o
   if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  // 1) Base warm alpine parchment or shaded DEM relief (reuse scratch canvas to avoid GC churn)
+  // 1) Base warm alpine parchment or shaded DEM relief (1px RGBA bleed eliminates all drawImage border seams!)
   if (demInfo && demInfo.rgba && demInfo.res) {
     const R = demInfo.res;
-    if (!gAtHsOffCvs || gAtHsRes !== R) {
+    const bleed = demInfo.bleed || 0;
+    const srcW = R + bleed * 2;
+    if (!gAtHsOffCvs || gAtHsRes !== srcW) {
       gAtHsOffCvs = document.createElement('canvas');
-      gAtHsOffCvs.width = R;
-      gAtHsOffCvs.height = R;
+      gAtHsOffCvs.width = srcW;
+      gAtHsOffCvs.height = srcW;
       gAtHsOffCtx = gAtHsOffCvs.getContext('2d');
-      gAtHsImgData = gAtHsOffCtx ? gAtHsOffCtx.createImageData(R, R) : null;
-      gAtHsRes = R;
+      gAtHsImgData = gAtHsOffCtx ? gAtHsOffCtx.createImageData(srcW, srcW) : null;
+      gAtHsRes = srcW;
     }
     if (gAtHsOffCtx && gAtHsImgData) {
       gAtHsImgData.data.set(demInfo.rgba);
       gAtHsOffCtx.putImageData(gAtHsImgData, 0, 0);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(gAtHsOffCvs, 0, 0, R, R, 0, 0, S, S);
+      ctx.drawImage(gAtHsOffCvs, bleed, bleed, R, R, 0, 0, S, S);
     }
   } else {
     ctx.fillStyle = '#f3efdc';
@@ -1132,8 +1196,8 @@ function gAtRenderViewportLabels(layer) {
     return null;
   };
 
-  // Light, crisp cartographic text with subtle warm-parchment halo for effortless readability over terrain
-  const drawStackedText = (lines, cx, yStart, lineH, font, fillCol, haloW = 2.6) => {
+  // Crisp, stroke-free Swiss/Alpine cartographic text (zero outline halo for clean outdoor readability)
+  const drawStackedText = (lines, cx, yStart, lineH, font, fillCol, lineFonts) => {
     const sx = snapPx(cx);
     const sy = snapPx(yStart);
     if (sx < -140 || sx > W + 140 || sy + lines.length * lineH < -40 || sy > H + 40) return;
@@ -1144,18 +1208,12 @@ function gAtRenderViewportLabels(layer) {
       ctx.rotate(rotRad);
       ctx.translate(-sx, -midY);
     }
-    ctx.font = font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.lineJoin = 'round';
-    ctx.miterLimit = 2;
-    ctx.strokeStyle = 'rgba(248, 245, 236, 0.90)';
-    ctx.lineWidth = haloW;
-    ctx.fillStyle = fillCol;
     for (let i = 0; i < lines.length; i++) {
-      const ly = sy + i * lineH;
-      ctx.strokeText(lines[i], sx, ly);
-      ctx.fillText(lines[i], sx, ly);
+      ctx.font = (lineFonts && lineFonts[i]) ? lineFonts[i] : font;
+      ctx.fillStyle = (Array.isArray(fillCol) && fillCol[i]) ? fillCol[i] : (Array.isArray(fillCol) ? fillCol[0] : fillCol);
+      ctx.fillText(lines[i], sx, sy + i * lineH);
     }
     ctx.restore();
   };
@@ -1337,7 +1395,7 @@ function gAtRenderViewportLabels(layer) {
 
       const pxSz = isCountry ? st.countryPx
         : (isCity ? st.cityPx : (isTown ? st.townPx : (isVillage ? st.villagePx : st.hamletPx)));
-      const weight = isCity ? '400 ' : '300 ';
+      const weight = isCity ? '700 ' : ((isTown || isCountry) ? '600 ' : '500 ');
       const font = weight + pxSz + 'px ' + G_AT_FONT;
       const lblH = Math.ceil(pxSz * 1.18);
       const dotR = isCountry ? 0
@@ -1377,18 +1435,18 @@ function gAtRenderViewportLabels(layer) {
         ctx.arc(dx, dy, dotR, 0, Math.PI * 2);
         ctx.fillStyle = (isCity || isTown) ? '#fffef0' : '#ffffff';
         ctx.fill();
-        ctx.strokeStyle = '#2b3137';
-        ctx.lineWidth = (isCity || isTown) ? 1.35 : 1.05;
+        ctx.strokeStyle = '#1f262e';
+        ctx.lineWidth = (isCity || isTown) ? 1.45 : 1.1;
         ctx.stroke();
         if (isCity) {
           ctx.beginPath();
-          ctx.arc(dx, dy, Math.max(1.3, dotR * 0.30), 0, Math.PI * 2);
-          ctx.fillStyle = '#1f2428';
+          ctx.arc(dx, dy, Math.max(1.4, dotR * 0.34), 0, Math.PI * 2);
+          ctx.fillStyle = '#14181e';
           ctx.fill();
         }
       }
-      const col = isCountry ? '#554738' : (isCity ? '#15191d' : (isTown ? '#1f252b' : (isVillage ? '#272e34' : '#40474d')));
-      drawStackedText(lines, pos.cx, pos.ty, lblH, font, col, isCity ? 3.0 : 2.5);
+      const col = isCountry ? '#5a4a38' : (isCity ? '#14181e' : (isTown ? '#1e252d' : (isVillage ? '#263038' : '#3c464f')));
+      drawStackedText(lines, pos.cx, pos.ty, lblH, font, col);
     }
   };
 
@@ -1466,7 +1524,7 @@ function gAtRenderViewportLabels(layer) {
     }
 
     lakeEntries.sort((a, b) => (b.count - a.count) || a.norm.localeCompare(b.norm));
-    const font = 'italic 300 ' + st.lakePx + 'px ' + G_AT_FONT;
+    const font = 'italic 600 ' + st.lakePx + 'px ' + G_AT_WATER_FONT;
     const lineH = Math.ceil(st.lakePx * 1.15);
 
     for (let i = 0; i < lakeEntries.length; i++) {
@@ -1480,11 +1538,11 @@ function gAtRenderViewportLabels(layer) {
       reserveBox(cx - maxW / 2, ty, maxW, totH);
       drawnLakeLabels.push({ norm: lk.norm, x: cx, y: sp.y });
       if (inVisibleViewport(cx, sp.y)) { visCounts.lakes++; visCounts.total++; }
-      drawStackedText(lines, cx, ty, lineH, font, '#11487a', 2.4);
+      drawStackedText(lines, cx, ty, lineH, font, '#0b4f8c');
     }
   }
 
-  // 3) PLANINSKI VRHOVI (Strictly visible ONLY up to 2 km scale!)
+  // 3) PLANINSKI VRHOVI (Strictly visible ONLY up to 2 km scale! Classic alpine umber ink, zero stroke)
   if (st.showPeaks && rawPeaks.length) {
     rawPeaks.sort((a, b) =>
       ((b.eleNum ?? -1) - (a.eleNum ?? -1)) ||
@@ -1501,21 +1559,30 @@ function gAtRenderViewportLabels(layer) {
       const symIdx = reserveBox(pk.x - arm, pk.y - arm, arm * 2, arm * 2);
 
       const pxSz = pk.isTier1 ? st.peakTier1Px : st.peakTier2Px;
-      const font = '300 ' + pxSz + 'px ' + G_AT_FONT;
+      const nameFont = '600 ' + pxSz + 'px ' + G_AT_FONT;
+      const eleFont = '500 ' + (Math.round((pxSz - 0.6) * 10) / 10) + 'px ' + G_AT_FONT;
       const lineH = Math.ceil(pxSz * 1.15);
       let lines, maxW;
+      const lineFonts = [];
+      const lineCols = [];
       if (pk.nm) {
-        const mName = gAtMeasureCached(ctx, font, pk.nm, 14);
+        const mName = gAtMeasureCached(ctx, nameFont, pk.nm, 14);
         lines = mName.lines.slice();
         maxW = mName.maxW;
+        for (let li = 0; li < lines.length; li++) {
+          lineFonts.push(nameFont);
+          lineCols.push('#3b1d0c');
+        }
       } else {
         lines = [];
         maxW = 0;
       }
       if (pk.eleNum != null) {
         const eleTxt = pk.eleNum + ' m';
-        const mEle = gAtMeasureCached(ctx, font, eleTxt, 0);
+        const mEle = gAtMeasureCached(ctx, eleFont, eleTxt, 0);
         lines.push(eleTxt);
+        lineFonts.push(eleFont);
+        lineCols.push('#542d16');
         if (mEle.maxW > maxW) maxW = mEle.maxW;
       }
 
@@ -1533,8 +1600,8 @@ function gAtRenderViewportLabels(layer) {
       if (pk.x >= -16 && pk.x <= W + 16 && pk.y >= -16 && pk.y <= H + 16) {
         const px = snapPx(pk.x), py = snapPx(pk.y);
         ctx.save();
-        ctx.strokeStyle = '#1b3a1e';
-        ctx.lineWidth = pk.isTier1 ? 1.45 : 1.2;
+        ctx.strokeStyle = '#3b1d0c';
+        ctx.lineWidth = pk.isTier1 ? 1.65 : 1.35;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(px - arm, py - arm); ctx.lineTo(px + arm, py + arm);
@@ -1543,7 +1610,7 @@ function gAtRenderViewportLabels(layer) {
         ctx.restore();
       }
 
-      drawStackedText(lines, pos.cx, pos.ty, lineH, font, '#17401d', 2.4);
+      drawStackedText(lines, pos.cx, pos.ty, lineH, nameFont, lineCols, lineFonts);
     }
   }
 
@@ -1579,20 +1646,22 @@ function gAtRenderViewportLabels(layer) {
       );
       if (it.nm && !skipDupLakeNm) {
         const pxSz = isMajorHike ? st.poiMajorPx : st.poiMinorPx;
-        const font = '300 ' + pxSz + 'px ' + G_AT_FONT;
+        const font = '500 ' + pxSz + 'px ' + G_AT_FONT;
         const lineH = Math.ceil(pxSz * 1.15);
         const { lines, maxW } = gAtMeasureCached(ctx, font, it.nm, 16);
-        const col = (it.cat.key === 'izvor' || it.cat.key === 'vodopad') ? '#11487a' : '#24292e';
+        const col = (it.cat.key === 'izvor' || it.cat.key === 'vodopad')
+          ? '#0b4f8c'
+          : ((it.cat.key === 'planinarski_dom' || it.cat.key === 'planinarska_koliba') ? '#5c260e' : '#222b33');
         const pos = placeAroundPoint(it.x, it.y, half, maxW, lines.length * lineH, symIdx, 5, it.dedupeKey);
-        if (pos) drawStackedText(lines, pos.cx, pos.ty, lineH, font, col, 2.2);
+        if (pos) drawStackedText(lines, pos.cx, pos.ty, lineH, font, col);
       }
     }
   }
 
-  // 5) LOKALITETI (<= 200 m only, subtle italic light brown)
+  // 5) LOKALITETI (<= 200 m only, subtle italic warm umber, zero stroke)
   const locPlaces = filteredPlaces.filter(p => p.prio > 7);
   if (locPlaces.length) {
-    const font = 'italic 300 ' + st.localityPx + 'px ' + G_AT_FONT;
+    const font = 'italic 500 ' + st.localityPx + 'px ' + G_AT_WATER_FONT;
     const lineH = Math.ceil(st.localityPx * 1.15);
     for (let i = 0; i < locPlaces.length; i++) {
       const p = locPlaces[i];
@@ -1600,11 +1669,11 @@ function gAtRenderViewportLabels(layer) {
       const totH = lines.length * lineH;
       if (!canPlace(p.x - maxW / 2, p.y - totH / 2, maxW, totH, 6)) continue;
       reserveBox(p.x - maxW / 2, p.y - totH / 2, maxW, totH);
-      drawStackedText(lines, p.x, p.y - totH / 2, lineH, font, '#4a3f30', 2.2);
+      drawStackedText(lines, p.x, p.y - totH / 2, lineH, font, '#59462d');
     }
   }
 
-  // 6) RIJEKE & POTOCI (<= 2 km rivers, <= 500 m streams)
+  // 6) RIJEKE & POTOCI (<= 2 km rivers, <= 500 m streams; Noto Serif italic cobalt, zero stroke)
   if (rawRivers.length) {
     rawRivers.sort((a, b) =>
       ((b.isRiver ? 1 : 0) - (a.isRiver ? 1 : 0)) ||
@@ -1618,7 +1687,7 @@ function gAtRenderViewportLabels(layer) {
       const prevs = placedByName.get(key) || [];
       if (prevs.some(p => Math.hypot(p.x - rv.x, p.y - rv.y) < 190)) continue;
       const pxSz = rv.isRiver ? st.riverPx : st.streamPx;
-      const font = 'italic 300 ' + pxSz + 'px ' + G_AT_FONT;
+      const font = (rv.isRiver ? 'italic 600 ' : 'italic 500 ') + pxSz + 'px ' + G_AT_WATER_FONT;
       const { maxW: tw } = gAtMeasureCached(ctx, font, rv.nm, 0);
       const th = Math.ceil(pxSz * 1.15);
       if (!canPlace(rv.x - tw / 2, rv.y - th / 2, tw, th, Math.max(6, basePad * 0.7))) continue;
@@ -1634,20 +1703,16 @@ function gAtRenderViewportLabels(layer) {
         ctx.font = font;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.lineJoin = 'round';
-        ctx.strokeStyle = 'rgba(248, 245, 236, 0.88)';
-        ctx.lineWidth = 2.3;
-        ctx.strokeText(rv.nm, 0, 0);
-        ctx.fillStyle = rv.isRiver ? '#145187' : '#1c5f99';
+        ctx.fillStyle = rv.isRiver ? '#0d5696' : '#1565a8';
         ctx.fillText(rv.nm, 0, 0);
         ctx.restore();
       }
     }
   }
 
-  // 7) 100m IZOHIPSE BROJEVI (<= 500 m only, open space)
+  // 7) 100m IZOHIPSE BROJEVI (<= 500 m only, warm alpine umber, zero stroke)
   if (st.showContourLabels && contourEntries.length) {
-    const font = '300 ' + st.contourPx + 'px ' + G_AT_FONT;
+    const font = '600 ' + st.contourPx + 'px ' + G_AT_FONT;
     ctx.font = font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1665,11 +1730,7 @@ function gAtRenderViewportLabels(layer) {
         ctx.save();
         ctx.translate(snapPx(sp.x), snapPx(sp.y));
         ctx.rotate(lb.angleRad);
-        ctx.lineJoin = 'round';
-        ctx.strokeStyle = 'rgba(248, 245, 236, 0.85)';
-        ctx.lineWidth = 2.0;
-        ctx.strokeText(txt, 0, 0);
-        ctx.fillStyle = '#6b5222';
+        ctx.fillStyle = '#6e4e1f';
         ctx.fillText(txt, 0, 0);
         ctx.restore();
       }
@@ -1905,7 +1966,10 @@ const AlpTopoLayer = L.GridLayer.extend({
         const subY = coords.y - (srcY << dz);
         await gAtEnqueueTileWork(() => {
           gAtDrawBaseTileCanvas(cvs, decoded, demInfo, scale, subX * 256, subY * 256, z, dpr);
-          gAtStoreBaseTileCanvas(z, coords.x, coords.y, dpr, null, cvs);
+          // Only cache COMPLETE tiles (both vector + DEM relief) so a dropped request never poisons the cache with a blank square
+          if (decoded && (z < 7 || demInfo)) {
+            gAtStoreBaseTileCanvas(z, coords.x, coords.y, dpr, null, cvs);
+          }
         }, isAlive);
         if (!isAlive()) { done(null, cvs); return; }
 

@@ -3037,6 +3037,41 @@ test('DEM Catmull-Rom bicubic interpolation: exact node values, C1 slope continu
   }
 });
 
+test('DEM Uniform Cubic B-Spline (sampleDemBSpline): affine reproduction, zero overshoot on steps, and C2 curvature continuity across DEM grid lines', () => {
+  const W = 24, H = 24;
+  // 1) Exact reproduction of any linear slope (planar hillside)
+  const plane = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) plane[y * W + x] = 500 + 12.5 * x - 7.25 * y;
+  }
+  for (const [fx, fy] of [[5.25, 8.75], [10.0, 12.0], [14.8, 6.1]]) {
+    const expected = 500 + 12.5 * fx - 7.25 * fy;
+    const actual = HikeMath.sampleDemBSpline(plane, W, H, fx, fy);
+    assert.ok(Math.abs(actual - expected) < 1e-3, `Expected exact plane ${expected}, got ${actual}`);
+  }
+
+  // 2) Strictly non-ringing (zero overshoot below min or above max on a sharp 100m cliff)
+  const cliff = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) cliff[y * W + x] = x >= 12 ? 1200 : 1100;
+  }
+  for (let fx = 9; fx <= 15; fx += 0.1) {
+    const v = HikeMath.sampleDemBSpline(cliff, W, H, fx, 10.3);
+    assert.ok(v >= 1100 - 1e-4 && v <= 1200 + 1e-4, `B-Spline must never overshoot step bounds, got ${v} at x=${fx}`);
+  }
+
+  // 3) C2 continuity (smooth 2nd derivative across integer DEM cell edge x=12)
+  const wave = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) wave[y * W + x] = 900 + 120 * Math.sin(x * 0.45) * Math.cos(y * 0.35);
+  }
+  const h = 1e-2;
+  const f = (x) => HikeMath.sampleDemBSpline(wave, W, H, x, 11.4);
+  const d2Left = (f(12 - 2 * h) - 2 * f(12 - h) + f(12)) / (h * h);
+  const d2Right = (f(12) - 2 * f(12 + h) + f(12 + 2 * h)) / (h * h);
+  assert.ok(Math.abs(d2Right - d2Left) < 0.8, `Expected C2 continuous curvature across x=12, got jump ${Math.abs(d2Right - d2Left)}`);
+});
+
 
 
 
