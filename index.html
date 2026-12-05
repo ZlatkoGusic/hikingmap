@@ -36,6 +36,7 @@
 <div id="gScreen">
 <div id="map"></div>
 <div id="gScaleBar" aria-label="Razmjer karte"><span id="gScaleTxt">5 km</span><div class="scLine" id="gScaleLine"></div></div>
+<button id="gOffBgPill" type="button" onclick="offOpenActiveDownload()" aria-label="Aktivno preuzimanje Alpske Topo"><span class="bgDot" aria-hidden="true"></span><span id="gOffBgTxt">Alpska Topo · 0%</span><span class="bgBar" aria-hidden="true"><i id="gOffBgFill"></i></span></button>
 <div id="gPlaceSign" role="status" aria-live="polite" onclick="gHideTravelPlace()" title="Dodirni za zatvaranje">
   <div class="psHd"><span id="gPlaceKind">ULAZITE U · NASELJE</span></div>
   <div class="psMain" id="gPlaceMain"></div>
@@ -170,9 +171,8 @@
   <div id="gOffFrameDock">
     <input id="ofdNameIn" class="ofdNameIn" type="text" placeholder="Naziv područja (opciono)" autocomplete="off">
     <div class="ofdRow ofdPresets" id="ofdPresets" role="radiogroup" aria-label="Kvalitet Alpske Topo">
-      <button type="button" class="ofdChip on" data-preset="full" aria-checked="true" onclick="offFrameSetPreset('full')">Z14 + DEM Z12</button>
-      <button type="button" class="ofdChip" data-preset="balanced" aria-checked="false" onclick="offFrameSetPreset('balanced')">Z13 + DEM Z12</button>
-      <button type="button" class="ofdChip" data-preset="compact" aria-checked="false" onclick="offFrameSetPreset('compact')">Z12 + DEM Z11</button>
+      <button type="button" class="ofdChip" data-preset="balanced" aria-checked="false" onclick="offFrameSetPreset('balanced')">Brzo · Z13 + DEM Z12</button>
+      <button type="button" class="ofdChip on" data-preset="full" aria-checked="true" onclick="offFrameSetPreset('full')">Detaljno · Z14 + DEM Z12</button>
     </div>
     <div class="ofdRow ofdZoomRow">
       <div id="gOffFrameEst" style="flex:1;min-width:0">Uokviri područje…</div>

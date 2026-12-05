@@ -802,7 +802,8 @@ async function syncWakeLock() {
     isVisible: document.visibilityState === 'visible',
     isRecording: !!rec,
     isNavigating: typeof navT !== 'undefined' && !!navT,
-    isRouting: mode === 'route' || (typeof rPts !== 'undefined' && rPts.length > 0)
+    isRouting: mode === 'route' || (typeof rPts !== 'undefined' && rPts.length > 0),
+    isDownloading: typeof offIsDownloading === 'function' && offIsDownloading()
   });
   if (!navigator.wakeLock) return;
   if (want) {

@@ -225,7 +225,7 @@
    */
   function shouldHoldWakeLock(state) {
     if (!state || !state.isVisible) return false;
-    return Boolean(state.keepAwake || state.isRecording || state.isNavigating || state.isRouting);
+    return Boolean(state.keepAwake || state.isRecording || state.isNavigating || state.isRouting || state.isDownloading);
   }
 
   /**
@@ -4341,6 +4341,7 @@
    * Keeping maxzoom=12, tileSize=256, encoding='terrarium' consistent prevents mixed-zoom hillshade seams.
    */
   const ALPTOPO_DEM_SOURCE = Object.freeze({
+    id: 'alptopo-dem',
     url: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
     encoding: 'terrarium',
     tileSize: 256,
@@ -4348,10 +4349,183 @@
     maxzoom: 12
   });
 
+  /**
+   * Explicit OpenFreeMap MVT vector source specification for Alpska Topo.
+   * Native tiles stop at maxzoom=14; higher zooms (Z15-Z19) smoothly overzoom cached Z14/Z13 tiles.
+   */
+  const ALPTOPO_VEC_SOURCE = Object.freeze({
+    id: 'alptopo-vec',
+    minzoom: 6,
+    maxzoom: 14,
+    overzoomMax: 19
+  });
+
+  /**
+   * Builds a deterministic, same-origin canonical Cache API key (`/__alptopo_cache__/{sourceId}/{z}/{x}/{y}`)
+   * independent of upstream subdomains, planet version timestamps, CDN hosts, or query strings.
+   */
+  function makeCanonicalTileCacheKey(sourceId, z, x, y) {
+    const sid = String(sourceId || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    const zi = Number(z), xi = Number(x), yi = Number(y);
+    if (!sid || !Number.isInteger(zi) || !Number.isInteger(xi) || !Number.isInteger(yi) || zi < 0 || xi < 0 || yi < 0) {
+      return '';
+    }
+    return '/__alptopo_cache__/' + sid + '/' + zi + '/' + xi + '/' + yi;
+  }
+
+  /**
+   * Parses either a canonical tile cache key or a raw upstream MVT/Terrarium URL into `{ sourceId, z, x, y }`.
+   */
+  function parseCanonicalTileCacheKey(urlOrPath) {
+    const s = String(urlOrPath || '');
+    const mCanon = s.match(/\/__alptopo_cache__\/([a-z0-9_-]+)\/(\d+)\/(\d+)\/(\d+)(?:$|[?#])/i);
+    if (mCanon) {
+      return {
+        sourceId: mCanon[1].toLowerCase(),
+        z: parseInt(mCanon[2], 10),
+        x: parseInt(mCanon[3], 10),
+        y: parseInt(mCanon[4], 10)
+      };
+    }
+    const mMvt = s.match(/\/(\d+)\/(\d+)\/(\d+)\.pbf(?:$|[?#])/i);
+    if (mMvt) {
+      return {
+        sourceId: ALPTOPO_VEC_SOURCE.id,
+        z: parseInt(mMvt[1], 10),
+        x: parseInt(mMvt[2], 10),
+        y: parseInt(mMvt[3], 10)
+      };
+    }
+    const mDem = s.match(/\/terrarium\/(\d+)\/(\d+)\/(\d+)\.png(?:$|[?#])/i);
+    if (mDem) {
+      return {
+        sourceId: ALPTOPO_DEM_SOURCE.id,
+        z: parseInt(mDem[1], 10),
+        x: parseInt(mDem[2], 10),
+        y: parseInt(mDem[3], 10)
+      };
+    }
+    return null;
+  }
+
+  /**
+   * Strictly validates a tile HTTP response before storing or reading from offline cache:
+   * - Requires HTTP status === 200 and non-empty payload (byteLength > 0).
+   * - For Terrarium DEM PNG tiles (`alptopo-dem`), also verifies PNG magic signature (89 50 4E 47) and >= 64 bytes
+   *   so truncated bodies, 204 responses, or HTML error pages can NEVER poison the cache.
+   */
+  function isValidCachedTilePayload(sourceId, status, payload) {
+    if (Number(status) !== 200 || !payload) return false;
+    let bytes = null;
+    if (payload instanceof Uint8Array) {
+      bytes = payload;
+    } else if (payload instanceof ArrayBuffer) {
+      bytes = new Uint8Array(payload);
+    } else if (ArrayBuffer.isView(payload)) {
+      bytes = new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength);
+    } else if (typeof payload.size === 'number') {
+      // Blob-like object where only size is known synchronously
+      return payload.size > 0 && (sourceId !== ALPTOPO_DEM_SOURCE.id || payload.size >= 64);
+    } else {
+      return false;
+    }
+    if (!bytes || bytes.byteLength <= 0) return false;
+    if (String(sourceId || '').toLowerCase() === ALPTOPO_DEM_SOURCE.id) {
+      if (bytes.byteLength < 64) return false;
+      if (bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Computes the exact axis-aligned unrotated container pixel bounds that enclose all 4 corners
+   * of a viewport rotated by `mapAngRad` around pivot `(viewW / 2, viewH * rotOrigY)`.
+   * Eliminates diagonal tile-clipping cuts when `rotOrigY !== 0.5` (e.g. heading-up 0.68 pivot).
+   */
+  function computeRotatedViewportPixelBounds(viewW, viewH, rotOrigY, mapAngRad, marginPx) {
+    const W = Math.max(1, Number(viewW) || 1);
+    const H = Math.max(1, Number(viewH) || 1);
+    const origY = Number.isFinite(Number(rotOrigY)) ? Math.max(0, Math.min(1, Number(rotOrigY))) : 0.5;
+    const ang = Number.isFinite(Number(mapAngRad)) ? Number(mapAngRad) : 0;
+    const m = Number.isFinite(Number(marginPx)) ? Math.max(0, Number(marginPx)) : 64;
+
+    const px = W * 0.5;
+    const py = H * origY;
+    const ca = Math.cos(-ang);
+    const sa = Math.sin(-ang);
+
+    const corners = [
+      [-m, -m],
+      [W + m, -m],
+      [-m, H + m],
+      [W + m, H + m]
+    ];
+
+    let minX = Infinity, maxX = -Infinity;
+    let minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < 4; i++) {
+      const dx = corners[i][0] - px;
+      const dy = corners[i][1] - py;
+      const ux = px + dx * ca - dy * sa;
+      const uy = py + dx * sa + dy * ca;
+      if (ux < minX) minX = ux;
+      if (ux > maxX) maxX = ux;
+      if (uy < minY) minY = uy;
+      if (uy > maxY) maxY = uy;
+    }
+
+    const fMinX = Math.floor(minX);
+    const cMaxX = Math.ceil(maxX);
+    const fMinY = Math.floor(minY);
+    const cMaxY = Math.ceil(maxY);
+    return {
+      minX: fMinX,
+      maxX: cMaxX,
+      minY: fMinY,
+      maxY: cMaxY,
+      width: Math.max(1, cMaxX - fMinX),
+      height: Math.max(1, cMaxY - fMinY),
+      minDx: fMinX - W * 0.5,
+      maxDx: cMaxX - W * 0.5,
+      minDy: fMinY - H * 0.5,
+      maxDy: cMaxY - H * 0.5
+    };
+  }
+
   const ALPTOPO_OFFLINE_PRESETS = Object.freeze([
-    Object.freeze({ id: 'full', label: 'Puni detalj (Z14 + DEM Z12)', shortLabel: 'Z14 + DEM Z12', vecMinZ: 6, vecMaxZ: 14, demMinZ: 7, demMaxZ: 12 }),
-    Object.freeze({ id: 'balanced', label: 'Srednji (Z13 + DEM Z12)', shortLabel: 'Z13 + DEM Z12', vecMinZ: 6, vecMaxZ: 13, demMinZ: 7, demMaxZ: 12 }),
-    Object.freeze({ id: 'compact', label: 'Kompakt (Z12 + DEM Z11)', shortLabel: 'Z12 + DEM Z11', vecMinZ: 6, vecMaxZ: 12, demMinZ: 7, demMaxZ: 11 })
+    Object.freeze({
+      id: 'balanced',
+      title: 'Brzo',
+      label: 'Brzo: Vektor Z13 + DEM Z12',
+      shortLabel: 'Brzo · Z13 + DEM Z12',
+      hint: '4× manje pločica, idealno za brzo skidanje na terenu',
+      vecMinZ: 6,
+      vecMaxZ: 13,
+      demMinZ: 7,
+      demMaxZ: 12
+    }),
+    Object.freeze({
+      id: 'full',
+      title: 'Detaljno',
+      label: 'Detaljno: Vektor Z14 + DEM Z12',
+      shortLabel: 'Detaljno · Z14 + DEM Z12',
+      hint: 'Maksimalni detalji sa oštrim overzoomom do Z18',
+      vecMinZ: 6,
+      vecMaxZ: 14,
+      demMinZ: 7,
+      demMaxZ: 12
+    }),
+    Object.freeze({
+      id: 'compact',
+      title: 'Kompakt',
+      label: 'Kompakt: Vektor Z12 + DEM Z11',
+      shortLabel: 'Z12 + DEM Z11',
+      hint: 'Minimalna potrošnja prostora',
+      vecMinZ: 6,
+      vecMaxZ: 12,
+      demMinZ: 7,
+      demMaxZ: 11
+    })
   ]);
 
   /**
@@ -4548,6 +4722,106 @@
       }
     }
     return out;
+  }
+
+  /**
+   * Adaptive concurrency & exponential backoff controller for tile downloads.
+   * Runs at full baseConcurrency (e.g. 6 for MVT, 8 for DEM) with zero pauses while healthy,
+   * and ONLY drops to minConcurrency (2–3) with 2s/4s/8s backoff when HTTP 429 or 503 occurs.
+   */
+  function createAdaptiveDownloadController(opts = {}) {
+    const baseConcurrency = Math.max(1, Math.floor(Number(opts.baseConcurrency) || 6));
+    const minConcurrency = Math.max(1, Math.min(baseConcurrency, Math.floor(Number(opts.minConcurrency) || 2)));
+    const backoffSeqMs = Array.isArray(opts.backoffSeqMs) && opts.backoffSeqMs.length
+      ? opts.backoffSeqMs.map(v => Math.max(500, Number(v) || 2000))
+      : [2000, 4000, 8000];
+    const recoverThreshold = Math.max(4, Math.floor(Number(opts.recoverThreshold) || 14));
+
+    let concurrency = baseConcurrency;
+    let throttleStreak = 0;
+    let okSinceThrottle = 0;
+    let throttleUntilMs = 0;
+    let totalThrottles = 0;
+
+    return {
+      getConcurrency: () => concurrency,
+      isThrottled: (nowMs = Date.now()) => concurrency < baseConcurrency || nowMs < throttleUntilMs,
+      getThrottleWaitMs: (nowMs = Date.now()) => Math.max(0, throttleUntilMs - nowMs),
+      getTotalThrottles: () => totalThrottles,
+      onThrottle: (retryAfterSec = 0, nowMs = Date.now()) => {
+        totalThrottles++;
+        const idx = Math.min(backoffSeqMs.length - 1, throttleStreak);
+        throttleStreak++;
+        okSinceThrottle = 0;
+        concurrency = minConcurrency;
+        const seqMs = backoffSeqMs[idx];
+        const raMs = (Number(retryAfterSec) > 0) ? Math.min(12000, Math.round(Number(retryAfterSec) * 1000)) : 0;
+        const pauseMs = Math.max(seqMs, raMs);
+        throttleUntilMs = Math.max(throttleUntilMs, nowMs + pauseMs);
+        return { pauseMs, concurrency, streak: throttleStreak };
+      },
+      onSuccess: () => {
+        if (concurrency < baseConcurrency) {
+          okSinceThrottle++;
+          if (okSinceThrottle >= recoverThreshold) {
+            concurrency = Math.min(baseConcurrency, concurrency + 1);
+            okSinceThrottle = 0;
+            if (concurrency >= baseConcurrency) throttleStreak = 0;
+          }
+        } else if (throttleStreak > 0) {
+          okSinceThrottle++;
+          if (okSinceThrottle >= recoverThreshold) {
+            throttleStreak = 0;
+            okSinceThrottle = 0;
+          }
+        }
+        return concurrency;
+      }
+    };
+  }
+
+  /**
+   * Formats remaining download duration in compact Bosnian human-readable form (e.g. "~3 min", "~45 s").
+   */
+  function formatEtaShort(seconds) {
+    const s = Number(seconds);
+    if (!Number.isFinite(s) || s <= 0) return '';
+    if (s < 10) return '~<10 s';
+    if (s < 60) return '~' + Math.round(s) + ' s';
+    const mins = Math.round(s / 60);
+    if (mins < 60) return '~' + mins + ' min';
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? ('~' + h + ' h ' + m + ' min') : ('~' + h + ' h');
+  }
+
+  /**
+   * Computes rolling tile throughput (tiles/sec) and estimated remaining seconds
+   * from recent completion samples `{ t, n }` over a sliding window (default 6s).
+   */
+  function calcDownloadRateAndEta(samples, remainingTiles, windowMs = 6000) {
+    const rem = Math.max(0, Number(remainingTiles) || 0);
+    if (!Array.isArray(samples) || samples.length < 2) {
+      return { tilesPerSec: 0, etaSec: null, etaText: '' };
+    }
+    const last = samples[samples.length - 1];
+    const cutoff = last.t - Math.max(1000, Number(windowMs) || 6000);
+    let firstIdx = 0;
+    while (firstIdx < samples.length - 2 && samples[firstIdx].t < cutoff) firstIdx++;
+    const first = samples[firstIdx];
+    const dtSec = (last.t - first.t) / 1000;
+    const dn = last.n - first.n;
+    if (dtSec < 0.25 || dn <= 0) {
+      return { tilesPerSec: 0, etaSec: null, etaText: '' };
+    }
+    const rawRate = dn / dtSec;
+    const tilesPerSec = rawRate >= 10 ? Math.round(rawRate) : Math.round(rawRate * 10) / 10;
+    const etaSec = rem > 0 ? Math.max(1, Math.round(rem / rawRate)) : 0;
+    return {
+      tilesPerSec,
+      etaSec,
+      etaText: rem > 0 ? formatEtaShort(etaSec) : ''
+    };
   }
 
   /**
@@ -7181,6 +7455,11 @@
     enumerateBboxTilesWithHalo,
     planCountryOfflineDownload,
     ALPTOPO_DEM_SOURCE,
+    ALPTOPO_VEC_SOURCE,
+    makeCanonicalTileCacheKey,
+    parseCanonicalTileCacheKey,
+    isValidCachedTilePayload,
+    computeRotatedViewportPixelBounds,
     ALPTOPO_OFFLINE_PRESETS,
     WORLD_COUNTRY_REGIONS,
     getCountryRegions,
@@ -7188,6 +7467,9 @@
     searchAlpTopoCatalog,
     planAlpTopoCountryDownload,
     extractFontAssetUrlsFromCss,
+    createAdaptiveDownloadController,
+    formatEtaShort,
+    calcDownloadRateAndEta,
     computeTopoRegionTileKeys,
     computeDeletableTopoTileKeys,
     calcHorizonZoomFov,

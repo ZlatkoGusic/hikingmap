@@ -93,7 +93,16 @@ const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Wo
 const gVecDecodedCache = new Map();
 const gMvtSuffixUrlMap = new Map();
 let gMvtIdxReady = false, gMvtIdxPromise = null;
+function gMvtCanonicalKey(z, x, y) {
+  return (typeof HikeMath !== 'undefined' && HikeMath.makeCanonicalTileCacheKey)
+    ? HikeMath.makeCanonicalTileCacheKey('alptopo-vec', z, x, y)
+    : ('/__alptopo_cache__/alptopo-vec/' + z + '/' + x + '/' + y);
+}
 function gMvtUrlSuffix(u) {
+  if (typeof HikeMath !== 'undefined' && HikeMath.parseCanonicalTileCacheKey) {
+    const p = HikeMath.parseCanonicalTileCacheKey(u);
+    if (p && p.sourceId === 'alptopo-vec') return '/' + p.z + '/' + p.x + '/' + p.y + '.pbf';
+  }
   const m = String(u || '').match(/\/(\d+\/\d+\/\d+\.pbf)(?:\?|$)/);
   return m ? ('/' + m[1]) : '';
 }
@@ -104,7 +113,12 @@ async function gMvtEnsureIndex(cache) {
       for (let i = 0; i < keys.length; i++) {
         const u = keys[i].url;
         const sfx = gMvtUrlSuffix(u);
-        if (sfx) gMvtSuffixUrlMap.set(sfx, u);
+        if (sfx) {
+          // Prefer canonical key over legacy raw URL if both exist
+          if (!gMvtSuffixUrlMap.has(sfx) || u.indexOf('/__alptopo_cache__/') >= 0) {
+            gMvtSuffixUrlMap.set(sfx, u);
+          }
+        }
       }
       gMvtIdxReady = true;
     }).catch(() => { gMvtIdxReady = true; }).finally(() => { gMvtIdxPromise = null; });
@@ -117,17 +131,24 @@ function gMvtTrackPut(url) {
 }
 function gMvtTrackDelete(url) {
   const sfx = gMvtUrlSuffix(url);
-  if (sfx && gMvtSuffixUrlMap.get(sfx) === url) gMvtSuffixUrlMap.delete(sfx);
+  if (sfx && (!url || gMvtSuffixUrlMap.get(sfx) === url)) gMvtSuffixUrlMap.delete(sfx);
 }
 async function gMvtMatchCached(cache, url, z, x, y) {
   if (!cache) return null;
-  const hit = await cache.match(url);
-  if (hit && hit.ok) return hit;
+  const canonKey = gMvtCanonicalKey(z, x, y);
+  if (canonKey) {
+    const canonHit = await cache.match(canonKey);
+    if (canonHit && canonHit.status === 200) return canonHit;
+  }
+  if (url) {
+    const hit = await cache.match(url);
+    if (hit && hit.status === 200) return hit;
+  }
   await gMvtEnsureIndex(cache);
   const altUrl = gMvtSuffixUrlMap.get('/' + z + '/' + x + '/' + y + '.pbf');
-  if (altUrl && altUrl !== url) {
+  if (altUrl && altUrl !== url && altUrl !== canonKey) {
     const altHit = await cache.match(altUrl);
-    if (altHit && altHit.ok) return altHit;
+    if (altHit && altHit.status === 200) return altHit;
   }
   return null;
 }
@@ -447,17 +468,39 @@ async function gVecFetchDecodedTile(z, x, y, cacheOnly = false, timeoutMs = 7500
   }
   if (!cacheOnly && gVecPending.has(key)) return gVecPending.get(key);
   const task = (async () => {
-    const tpl = await gGetOpenFreeMapTileTemplate();
-    const url = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+    const canonKey = gMvtCanonicalKey(z, x, y);
+    let url = '';
     let buf = null, cache = null;
     try {
       if ('caches' in window) {
         cache = await caches.open(G_MVT_CACHE_NAME);
-        const hit = await gMvtMatchCached(cache, url, z, x, y);
-        if (hit) buf = await hit.arrayBuffer();
+        // Check canonical key FIRST without needing network TileJSON lookup when offline
+        const canonHit = canonKey ? await cache.match(canonKey) : null;
+        if (canonHit && canonHit.status === 200) {
+          const ab = await canonHit.arrayBuffer();
+          if (ab && ab.byteLength > 0) {
+            buf = ab;
+          } else {
+            cache.delete(canonKey).catch(() => {});
+          }
+        }
+        if (!buf) {
+          const tpl = await gGetOpenFreeMapTileTemplate();
+          url = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+          const hit = await gMvtMatchCached(cache, url, z, x, y);
+          if (hit) {
+            const ab = await hit.arrayBuffer();
+            if (ab && ab.byteLength > 0) buf = ab;
+            else if (hit.url) cache.delete(hit.url).catch(() => {});
+          }
+        }
       }
     } catch (e) {}
     if (!buf && !cacheOnly && navigator.onLine !== false) {
+      if (!url) {
+        const tpl = await gGetOpenFreeMapTileTemplate();
+        url = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+      }
       const delays = [0, 300, 850];
       for (let attempt = 0; attempt < delays.length && !buf; attempt++) {
         if (attempt > 0) await new Promise(r => setTimeout(r, delays[attempt]));
@@ -467,11 +510,24 @@ async function gVecFetchDecodedTile(z, x, y, cacheOnly = false, timeoutMs = 7500
             const tid = setTimeout(() => ctrl.abort(), timeoutMs);
             try {
               const r = await fetch(url, { mode: 'cors', cache: 'default', signal: ctrl.signal });
-              if (r.ok) {
-                if (cache) cache.put(url, r.clone()).then(() => gMvtTrackPut(url)).catch(() => {});
-                return await r.arrayBuffer();
+              if (r && r.ok && r.status === 200) {
+                const ab = await r.arrayBuffer();
+                const isValid = (typeof HikeMath !== 'undefined' && HikeMath.isValidCachedTilePayload)
+                  ? HikeMath.isValidCachedTilePayload('alptopo-vec', r.status, ab)
+                  : (ab && ab.byteLength > 0);
+                if (isValid) {
+                  if (cache && canonKey) {
+                    const ct = r.headers.get('content-type') || 'application/x-protobuf';
+                    cache.put(canonKey, new Response(ab.slice(0), {
+                      status: 200,
+                      headers: { 'Content-Type': ct }
+                    })).then(() => gMvtTrackPut(canonKey)).catch(() => {});
+                  }
+                  return ab;
+                }
+                return null;
               }
-              if (r.status === 429 || r.status === 503) {
+              if (r && (r.status === 429 || r.status === 503)) {
                 const ra = parseInt(r.headers.get('Retry-After') || '0', 10);
                 if (ra > 0 && ra <= 4) await new Promise(res => setTimeout(res, ra * 1000));
               }
@@ -483,9 +539,9 @@ async function gVecFetchDecodedTile(z, x, y, cacheOnly = false, timeoutMs = 7500
         } catch (e) {}
       }
     }
-    if (!buf) return null;
+    if (!buf || !buf.byteLength) return null;
     const decoded = HikeMath.decodeMvtVectorTile(new Uint8Array(buf));
-    const maxVecCache = gIsMobileSafariLike ? 90 : 140;
+    const maxVecCache = gIsMobileSafariLike ? 80 : 140;
     if (gVecDecodedCache.size >= maxVecCache) {
       gVecDecodedCache.delete(gVecDecodedCache.keys().next().value);
     }
@@ -552,13 +608,13 @@ L.GridLayer.prototype._getTiledPixelBounds = function(center) {
   if (!mapRot || Math.abs(mapAng) < 0.01) return _origTPB.call(this, center);
   const m = this._map, z = m._animatingZoom ? Math.max(m._animateToZoom, m.getZoom()) : m.getZoom(),
         sc = m.getZoomScale(z, this._tileZoom), c = m.project(center, this._tileZoom).floor(),
-        sz = m.getSize(),
-        cAbs = Math.abs(Math.cos(mapAng)), sAbs = Math.abs(Math.sin(mapAng)),
-        halfX0 = sz.x * 0.52,
-        halfY0 = sz.y * Math.max(rotOrigY, 1 - rotOrigY) * 1.04,
-        halfW = Math.ceil((halfX0 * cAbs + halfY0 * sAbs) / sc),
-        halfH = Math.ceil((halfX0 * sAbs + halfY0 * cAbs) / sc);
-  return new L.Bounds(c.subtract([halfW, halfH]), c.add([halfW, halfH]));
+        sz = m.getSize();
+  // Exact inverse-rotation of all 4 viewport corners around (W/2, H*rotOrigY) prevents diagonal gray cuts!
+  const rb = HikeMath.computeRotatedViewportPixelBounds(sz.x, sz.y, rotOrigY, mapAng, 64);
+  return new L.Bounds(
+    c.add([Math.floor(rb.minDx / sc), Math.floor(rb.minDy / sc)]),
+    c.add([Math.ceil(rb.maxDx / sc), Math.ceil(rb.maxDy / sc)])
+  );
 };
 const _origME2CP = map.mouseEventToContainerPoint.bind(map);
 map.mouseEventToContainerPoint = function(e) {

@@ -76,13 +76,23 @@ async function gLoadDemTile(z, tx, ty) {
   const key = z + '/' + tx + '/' + ty;
   if (gDemTileCache.has(key)) return true;
   const tileUrl = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + z + '/' + tx + '/' + ty + '.png';
+  const canonDemKey = (typeof HikeMath !== 'undefined' && HikeMath.makeCanonicalTileCacheKey)
+    ? HikeMath.makeCanonicalTileCacheKey('alptopo-dem', z, tx, ty)
+    : ('/__alptopo_cache__/alptopo-dem/' + z + '/' + tx + '/' + ty);
   let blob = null;
   let cache = null;
   try {
     if (typeof caches !== 'undefined') {
       cache = await caches.open(G_DEM_CACHE_NAME);
-      const hit = await cache.match(tileUrl);
-      if (hit) blob = await hit.blob();
+      let hit = canonDemKey ? await cache.match(canonDemKey) : null;
+      if (!hit || hit.status !== 200) hit = await cache.match(tileUrl);
+      if (hit && hit.status === 200) {
+        const ab = await hit.arrayBuffer();
+        const ok = (typeof HikeMath !== 'undefined' && HikeMath.isValidCachedTilePayload)
+          ? HikeMath.isValidCachedTilePayload('alptopo-dem', hit.status, ab)
+          : (ab && ab.byteLength >= 64);
+        if (ok) blob = new Blob([ab], { type: 'image/png' });
+      }
     }
   } catch (e) {}
   if (!blob) {
@@ -91,9 +101,17 @@ async function gLoadDemTile(z, tx, ty) {
       const timer = setTimeout(() => ctrl.abort(), 7500);
       const res = await fetch(tileUrl, { mode: 'cors', signal: ctrl.signal });
       clearTimeout(timer);
-      if (res && res.ok) {
-        if (cache) { try { cache.put(tileUrl, res.clone()).catch(() => {}); } catch (e) {} }
-        blob = await res.blob();
+      if (res && res.ok && res.status === 200) {
+        const ab = await res.arrayBuffer();
+        const ok = (typeof HikeMath !== 'undefined' && HikeMath.isValidCachedTilePayload)
+          ? HikeMath.isValidCachedTilePayload('alptopo-dem', res.status, ab)
+          : (ab && ab.byteLength >= 64);
+        if (ok) {
+          if (cache && canonDemKey) {
+            try { cache.put(canonDemKey, new Response(ab.slice(0), { status: 200, headers: { 'Content-Type': 'image/png' } })).catch(() => {}); } catch (e) {}
+          }
+          blob = new Blob([ab], { type: 'image/png' });
+        }
       }
     } catch (e) {}
   }
@@ -336,13 +354,19 @@ async function gLoadMvtPeakTile(tpl, z, tx, ty) {
   const key = z + '/' + tx + '/' + ty;
   if (gMvtPeakTileCache.has(key)) return gMvtPeakTileCache.get(key);
   const url = tpl.replace('{z}', z).replace('{x}', tx).replace('{y}', ty);
+  const canonMvtKey = (typeof HikeMath !== 'undefined' && HikeMath.makeCanonicalTileCacheKey)
+    ? HikeMath.makeCanonicalTileCacheKey('alptopo-vec', z, tx, ty)
+    : ('/__alptopo_cache__/alptopo-vec/' + z + '/' + tx + '/' + ty);
   let buf = null;
   let cache = null;
   try {
     if ('caches' in window) {
       cache = await caches.open(G_MVT_CACHE_NAME);
       const hit = await gMvtMatchCached(cache, url, z, tx, ty);
-      if (hit) buf = await hit.arrayBuffer();
+      if (hit && hit.status === 200) {
+        const ab = await hit.arrayBuffer();
+        if (ab && ab.byteLength > 0) buf = ab;
+      }
     }
   } catch (e) {}
   if (!buf) {
@@ -355,9 +379,15 @@ async function gLoadMvtPeakTile(tpl, z, tx, ty) {
         gMvtPeakTileCache.set(key, []);
         return [];
       }
-      if (!res.ok) return [];
-      if (cache) cache.put(url, res.clone()).then(() => gMvtTrackPut(url)).catch(() => {});
-      buf = await res.arrayBuffer();
+      if (!res.ok || res.status !== 200) return [];
+      const ab = await res.arrayBuffer();
+      if (!ab || ab.byteLength <= 0) return [];
+      if (cache && canonMvtKey) {
+        const ct = res.headers.get('content-type') || 'application/x-protobuf';
+        cache.put(canonMvtKey, new Response(ab.slice(0), { status: 200, headers: { 'Content-Type': ct } }))
+          .then(() => gMvtTrackPut(canonMvtKey)).catch(() => {});
+      }
+      buf = ab;
     } catch (e) {
       return [];
     }

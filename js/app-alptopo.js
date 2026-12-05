@@ -14,22 +14,32 @@ let gAtDemCvs = null, gAtDemCtx = null;
 const gAtIsMobile = (typeof gIsMobileSafariLike !== 'undefined')
   ? gIsMobileSafariLike
   : ((typeof navigator !== 'undefined') && (/iP(hone|ad|od)|Android/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && typeof window !== 'undefined' && window.innerWidth < 1024)));
-const G_AT_MAX_BASE_TILES = gAtIsMobile ? 44 : 160;
-const G_AT_MAX_DEM_ELEV = gAtIsMobile ? 72 : 160;
-const G_AT_MAX_DEM_INFO = gAtIsMobile ? 96 : 200;
+const G_AT_MAX_BASE_TILES = gAtIsMobile ? 36 : 160;
+const G_AT_MAX_DEM_ELEV = gAtIsMobile ? 64 : 160;
+const G_AT_MAX_DEM_INFO = gAtIsMobile ? 80 : 200;
 const gAtDemFetchPool = (typeof gCreateFetchPool === 'function')
   ? gCreateFetchPool(gAtIsMobile ? 6 : 8)
   : (fn => fn());
 
-// Explicit Terrarium DEM source definition (ensures smooth overzoom on Z13-Z18 with zero seams/dark patches)
+// Explicit Terrarium DEM source definition (ensures smooth overzoom on Z13-Z19 with zero seams/dark patches)
 const G_AT_DEM_SOURCE = (typeof HikeMath !== 'undefined' && HikeMath.ALPTOPO_DEM_SOURCE)
   ? HikeMath.ALPTOPO_DEM_SOURCE
   : Object.freeze({
+      id: 'alptopo-dem',
       url: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
       encoding: 'terrarium',
       tileSize: 256,
       minzoom: 7,
       maxzoom: 12
+    });
+// Explicit MVT vector source definition (native up to Z14, crisp overzoom Z15-Z19)
+const G_AT_VEC_SOURCE = (typeof HikeMath !== 'undefined' && HikeMath.ALPTOPO_VEC_SOURCE)
+  ? HikeMath.ALPTOPO_VEC_SOURCE
+  : Object.freeze({
+      id: 'alptopo-vec',
+      minzoom: 6,
+      maxzoom: 14,
+      overzoomMax: 19
     });
 const G_AT_FONT_CACHE_NAME = 'hike-fonts-v1';
 const G_AT_FONT_CSS_URL = 'https://fonts.googleapis.com/css2?family=Noto+Sans:wght@500;600;700&family=Noto+Serif:ital,wght@1,500;1,600&display=swap';
@@ -223,16 +233,46 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
 
     const demCacheName = typeof G_DEM_CACHE_NAME !== 'undefined' ? G_DEM_CACHE_NAME : 'hike-dem-v1';
     const url = G_AT_DEM_SOURCE.url.replace('{z}', z).replace('{x}', tx).replace('{y}', ty);
-    let blob = null, cache = null;
+    const canonKey = (typeof HikeMath !== 'undefined' && HikeMath.makeCanonicalTileCacheKey)
+      ? HikeMath.makeCanonicalTileCacheKey(G_AT_DEM_SOURCE.id || 'alptopo-dem', z, tx, ty)
+      : ('/__alptopo_cache__/alptopo-dem/' + z + '/' + tx + '/' + ty);
+    let blob = null, cache = null, matchedKey = '';
     try {
       if ('caches' in window) {
         cache = await caches.open(demCacheName);
-        const hit = await cache.match(url);
-        if (hit && hit.ok) blob = await hit.blob();
+        let hit = canonKey ? await cache.match(canonKey) : null;
+        if (hit && hit.status === 200) {
+          matchedKey = canonKey;
+        } else {
+          hit = await cache.match(url);
+          if (hit && hit.status === 200) matchedKey = url;
+          else hit = null;
+        }
+        if (hit) {
+          const ab = await hit.arrayBuffer();
+          const validCached = (typeof HikeMath !== 'undefined' && HikeMath.isValidCachedTilePayload)
+            ? HikeMath.isValidCachedTilePayload('alptopo-dem', hit.status, ab)
+            : (ab && ab.byteLength >= 64);
+          if (validCached) {
+            blob = new Blob([ab], { type: 'image/png' });
+          } else if (matchedKey) {
+            cache.delete(matchedKey).catch(() => {});
+            matchedKey = '';
+          }
+        }
       }
     } catch (e) {}
 
-    if (!blob && !cacheOnly && navigator.onLine !== false) {
+    let elev = null;
+    if (blob) {
+      elev = await gAtDecodeTerrariumBlob(blob);
+      if (!elev && cache && matchedKey) {
+        cache.delete(matchedKey).catch(() => {});
+        blob = null;
+      }
+    }
+
+    if (!elev && !cacheOnly && navigator.onLine !== false) {
       const delays = [0, 300, 900];
       for (let attempt = 0; attempt < delays.length && !blob; attempt++) {
         if (attempt > 0) await new Promise(r => setTimeout(r, delays[attempt]));
@@ -242,9 +282,21 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
             const tid = setTimeout(() => ctrl.abort(), 8500);
             try {
               const res = await fetch(url, { mode: 'cors', cache: 'default', signal: ctrl.signal });
-              if (res && res.ok) {
-                if (cache) cache.put(url, res.clone()).catch(() => {});
-                return await res.blob();
+              if (res && res.ok && res.status === 200) {
+                const ab = await res.arrayBuffer();
+                const isValid = (typeof HikeMath !== 'undefined' && HikeMath.isValidCachedTilePayload)
+                  ? HikeMath.isValidCachedTilePayload('alptopo-dem', res.status, ab)
+                  : (ab && ab.byteLength >= 64);
+                if (isValid) {
+                  if (cache && canonKey) {
+                    cache.put(canonKey, new Response(ab.slice(0), {
+                      status: 200,
+                      headers: { 'Content-Type': 'image/png' }
+                    })).catch(() => {});
+                  }
+                  return new Blob([ab], { type: 'image/png' });
+                }
+                return null;
               }
               if (res && (res.status === 429 || res.status === 503)) {
                 const ra = parseInt(res.headers.get('Retry-After') || '0', 10);
@@ -257,9 +309,8 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
           });
         } catch (e) {}
       }
+      if (blob) elev = await gAtDecodeTerrariumBlob(blob);
     }
-    if (!blob) return null;
-    const elev = await gAtDecodeTerrariumBlob(blob);
     if (!elev) return null;
     if (gAtDemElevCache.size >= G_AT_MAX_DEM_ELEV) gAtDemElevCache.delete(gAtDemElevCache.keys().next().value);
     gAtDemElevCache.set(key, elev);
@@ -1115,18 +1166,40 @@ function gAtRenderViewportLabels(layer) {
   const size = m.getSize();
   const vW = Math.max(1, size.x | 0);
   const vH = Math.max(1, size.y | 0);
-  const padX = Math.round(vW * G_AT_LABEL_PAD);
-  const padY = Math.round(vH * G_AT_LABEL_PAD);
-  const W = vW + 2 * padX;
-  const H = vH + 2 * padY;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const isRotated = (typeof mapRot !== 'undefined' && mapRot && typeof mapAng === 'number' && Math.abs(mapAng) > 0.01);
+  let minCX, minCY, W, H, padX, padY;
+  if (isRotated && typeof HikeMath !== 'undefined' && HikeMath.computeRotatedViewportPixelBounds) {
+    const padM = Math.round(Math.min(vW, vH) * 0.14);
+    const rb = HikeMath.computeRotatedViewportPixelBounds(vW, vH, typeof rotOrigY === 'number' ? rotOrigY : 0.5, mapAng, padM);
+    minCX = rb.minX;
+    minCY = rb.minY;
+    W = rb.width;
+    H = rb.height;
+    padX = Math.max(48, Math.round(-minCX));
+    padY = Math.max(48, Math.round(-minCY));
+  } else {
+    padX = Math.round(vW * G_AT_LABEL_PAD);
+    padY = Math.round(vH * G_AT_LABEL_PAD);
+    minCX = -padX;
+    minCY = -padY;
+    W = vW + 2 * padX;
+    H = vH + 2 * padY;
+  }
+  const rawDpr = Math.min(2, window.devicePixelRatio || 1);
+  // Keep label overlay canvas well inside iOS Safari's GPU backing-store limits even during 45°/123° rotation
+  const maxDim = Math.max(W, H);
+  const dpr = (gAtIsMobile && maxDim * rawDpr > 2600)
+    ? Math.max(1, Math.floor((2600 / maxDim) * 4) / 4)
+    : rawDpr;
 
-  const minLayerPt = m.containerPointToLayerPoint([-padX, -padY]).round();
+  const minLayerPt = m.containerPointToLayerPoint([minCX, minCY]).round();
   const maxLayerPt = minLayerPt.add([W, H]);
 
   // Anchor canvas to its exact geographic top-left so zoomanim/zoom CSS transforms stay 0.00px locked to the map!
   layer._lblZoom = m.getZoom();
   layer._lblOrigin = minLayerPt;
+  layer._lblMinCX = minCX;
+  layer._lblMinCY = minCY;
   layer._lblPadX = padX;
   layer._lblPadY = padY;
   layer._lblTopLeftLL = m.layerPointToLatLng(minLayerPt);
@@ -1149,8 +1222,8 @@ function gAtRenderViewportLabels(layer) {
   const sc = HikeMath.calcScaleBar(centerLat, curZ, 90);
   const st = HikeMath.getAlpTopoZoomStyle(curZ, sc.meters);
 
-  // Compute visible MVT source tile bounds across the FULL padded canvas so labels are already ready before panning!
-  const wantSrcZ = Math.max(0, Math.min(14, Math.round(curZ)));
+  // Compute visible MVT source tile bounds across the FULL padded/rotated canvas so labels are ready everywhere!
+  const wantSrcZ = Math.max(0, Math.min(G_AT_VEC_SOURCE.maxzoom, Math.round(curZ)));
   const nwLL = m.layerPointToLatLng(minLayerPt);
   const seLL = m.layerPointToLatLng(maxLayerPt);
   const latN = Math.max(nwLL.lat, seLL.lat);
@@ -1175,9 +1248,13 @@ function gAtRenderViewportLabels(layer) {
   const hasVecKey = (k) => (typeof gVecDecodedCache !== 'undefined' && gVecDecodedCache.has(k));
   const resolved = HikeMath.resolveViewportVectorSlots(minTX, maxTX, minTY, maxTY, wantSrcZ, hasVecKey);
 
-  // Fetch missing MVT tiles ONLY within the visible viewport first; defer off-screen prefetch until tile queue is idle
-  const visNwLL = m.containerPointToLatLng([0, 0]);
-  const visSeLL = m.containerPointToLatLng([vW, vH]);
+  // Fetch missing MVT tiles within the visible (possibly rotated) viewport first; defer off-screen prefetch until idle
+  const visMinCX = isRotated ? minCX : 0;
+  const visMinCY = isRotated ? minCY : 0;
+  const visMaxCX = isRotated ? (minCX + W) : vW;
+  const visMaxCY = isRotated ? (minCY + H) : vH;
+  const visNwLL = m.containerPointToLatLng([visMinCX, visMinCY]);
+  const visSeLL = m.containerPointToLatLng([visMaxCX, visMaxCY]);
   const visNwT = llToTile(Math.max(visNwLL.lat, visSeLL.lat), Math.min(visNwLL.lng, visSeLL.lng), wantSrcZ);
   const visSeT = llToTile(Math.min(visNwLL.lat, visSeLL.lat), Math.max(visNwLL.lng, visSeLL.lng), wantSrcZ);
   const vMinTX = Math.min(visNwT.x, visSeT.x), vMaxTX = Math.max(visNwT.x, visSeT.x);
@@ -1949,9 +2026,11 @@ const AlpTopoLayer = L.GridLayer.extend({
       // ride on mapPane's GPU translate3d with 0.0px lag. Only re-render mid-drag if panning past 72% of buffer.
       if (this._zoomAnimating || !this._lblOrigin) return;
       const curTL = map.containerPointToLayerPoint([0, 0]);
-      const dx = Math.abs(curTL.x - (this._lblOrigin.x + this._lblPadX));
-      const dy = Math.abs(curTL.y - (this._lblOrigin.y + this._lblPadY));
-      if (dx > this._lblPadX * 0.72 || dy > this._lblPadY * 0.72) {
+      const origOffsetX = (this._lblMinCX != null) ? -this._lblMinCX : this._lblPadX;
+      const origOffsetY = (this._lblMinCY != null) ? -this._lblMinCY : this._lblPadY;
+      const dx = Math.abs(curTL.x - (this._lblOrigin.x + origOffsetX));
+      const dy = Math.abs(curTL.y - (this._lblOrigin.y + origOffsetY));
+      if (dx > Math.max(48, this._lblPadX * 0.72) || dy > Math.max(48, this._lblPadY * 0.72)) {
         this._renderLabelsNow();
       }
     };
@@ -2000,6 +2079,10 @@ const AlpTopoLayer = L.GridLayer.extend({
     map.on('zoomend', this._onMapZoomEnd);
     map.on('viewreset resize', this._onMapViewReset);
     this.on('tileunload', this._onTileUnload);
+    // Eagerly index offline MVT cache keys on layer mount for instant offline ancestor overzoom
+    if ('caches' in window && typeof gMvtEnsureIndex === 'function' && typeof G_MVT_CACHE_NAME !== 'undefined') {
+      caches.open(G_MVT_CACHE_NAME).then(c => gMvtEnsureIndex(c)).catch(() => {});
+    }
     gAtFontReady.then(() => this._scheduleLabelDraw());
     this._renderLabelsNow();
   },
@@ -2086,13 +2169,13 @@ const AlpTopoLayer = L.GridLayer.extend({
           return;
         }
 
-        // 1) Cache-First Vector MVT tile (native up to Z14, crisp overzoom on Z15-Z19)
+        // 1) Cache-First Vector MVT tile (native up to G_AT_VEC_SOURCE.maxzoom=14, crisp overzoom on Z15-Z19)
         const isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
-        const tryZ = Math.min(z, 14);
+        const tryZ = Math.min(z, G_AT_VEC_SOURCE.maxzoom);
         let srcZ = tryZ, srcX = coords.x >> (z - tryZ), srcY = coords.y >> (z - tryZ);
         let hasOfflineAnc = false;
         if (typeof gMvtIdxReady !== 'undefined' && gMvtIdxReady) {
-          for (let az = Math.min(tryZ, 14); az >= 10; az--) {
+          for (let az = Math.min(tryZ, G_AT_VEC_SOURCE.maxzoom); az >= G_AT_VEC_SOURCE.minzoom; az--) {
             if (gMvtSuffixUrlMap.has('/' + az + '/' + (coords.x >> (z - az)) + '/' + (coords.y >> (z - az)) + '.pbf')) {
               hasOfflineAnc = true; break;
             }
@@ -2106,9 +2189,9 @@ const AlpTopoLayer = L.GridLayer.extend({
           .then(res => { demDone = true; demResult = res; return res; });
 
         const vecPromise = (async () => {
-          let dec = await gVecFetchDecodedTile(srcZ, srcX, srcY, isOffline, hasOfflineAnc ? 2400 : 7500);
-          if (!dec && tryZ > 6) {
-            for (let az = tryZ - 1; az >= 6; az--) {
+          let dec = await gVecFetchDecodedTile(srcZ, srcX, srcY, isOffline, hasOfflineAnc ? 2200 : 7500);
+          if (!dec && tryZ > G_AT_VEC_SOURCE.minzoom) {
+            for (let az = tryZ - 1; az >= G_AT_VEC_SOURCE.minzoom; az--) {
               const ax = coords.x >> (z - az);
               const ay = coords.y >> (z - az);
               const hit = await gVecFetchDecodedTile(az, ax, ay, true);

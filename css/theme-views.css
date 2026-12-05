@@ -614,6 +614,25 @@
     border: 1.5px solid var(--ui-btn-sec-bdr) !important;
   }
   .ohRecLbl { color: var(--ui-pri-text) !important; margin-bottom: 4px !important; }
+  body:not([data-theme="night"]) .ohProgStats { color: #475569 !important; }
+  body:not([data-theme="night"]) .ohProgStats .thr,
+  body:not([data-theme="night"]) .ohProgStats .throt { color: #b45309 !important; }
+  body:not([data-theme="night"]) #gScreen #sheet .ohPresetOpt {
+    background: #f8fafc !important; border-color: #cbd5e1 !important; color: #0f172a !important;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet .ohPresetOpt.on {
+    background: #ecfdf5 !important; border-color: #16a34a !important;
+    box-shadow: inset 0 0 0 1px rgba(22, 163, 74, .22) !important;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet .ohPresetTitle { color: #0f172a !important; }
+  body:not([data-theme="night"]) #gScreen #sheet .ohPresetSize { color: #15803d !important; }
+  body:not([data-theme="night"]) #gScreen #sheet .ohPresetHint { color: #475569 !important; }
+  body:not([data-theme="night"]) #gOffBgPill {
+    background: rgba(255, 255, 255, .95) !important; color: #0f172a !important;
+    border-color: #16a34a !important; box-shadow: 0 4px 14px rgba(15, 23, 42, .16) !important;
+  }
+  body:not([data-theme="night"]) #gOffBgPill .bgBar { background: rgba(15, 23, 42, .1) !important; }
+  body:not([data-theme="night"]) #gOffBgPill .bgBar > i { background: linear-gradient(90deg, #16a34a, #22c55e) !important; }
 
   /* Navigation & Ruler Focus Visibility Rules */
   body.nav-car #gTop { display: none !important; }

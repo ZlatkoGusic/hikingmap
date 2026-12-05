@@ -47,6 +47,9 @@ function applyMapRot(smooth = false) {
     if (Math.abs(mapRotDeg - lastTileRotDeg) >= 12) {
       lastTileRotDeg = mapRotDeg;
       map.eachLayer(l => l._update && l._tileZoom != null && l._update());
+      if (typeof alptopo !== 'undefined' && alptopo._map && alptopo._scheduleLabelDraw) {
+        alptopo._scheduleLabelDraw();
+      }
     }
   } else {
     const nearest = Math.round(mapRotDeg / 360) * 360;

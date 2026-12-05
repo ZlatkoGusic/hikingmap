@@ -3160,3 +3160,156 @@ test('Alpska Topo sub-regions catalog: Bosnia & neighbors regions, compact MB es
   assert.ok(framePlan.estMb >= 0.4 && framePlan.estMb < 25);
 });
 
+test('Alpska Topo adaptive download controller, rolling speed/ETA calculator, and download Screen Wake Lock lifecycle', () => {
+  // 1) Adaptive concurrency controller: full 6/8 concurrency with zero pause while healthy,
+  //    drops to 2/3 with 2s -> 4s -> 8s exponential backoff ONLY on HTTP 429/503, then smoothly recovers
+  const vecCtrl = HikeMath.createAdaptiveDownloadController({
+    baseConcurrency: 6,
+    minConcurrency: 2,
+    backoffSeqMs: [2000, 4000, 8000],
+    recoverThreshold: 6
+  });
+  assert.equal(vecCtrl.getConcurrency(), 6);
+  assert.equal(vecCtrl.isThrottled(1000), false);
+  assert.equal(vecCtrl.getThrottleWaitMs(1000), 0);
+
+  const t1 = vecCtrl.onThrottle(0, 1000);
+  assert.equal(t1.pauseMs, 2000);
+  assert.equal(t1.concurrency, 2);
+  assert.equal(vecCtrl.getConcurrency(), 2);
+  assert.equal(vecCtrl.isThrottled(1500), true);
+  assert.equal(vecCtrl.getThrottleWaitMs(1500), 1500);
+
+  const t2 = vecCtrl.onThrottle(0, 3500);
+  assert.equal(t2.pauseMs, 4000);
+  assert.equal(t2.concurrency, 2);
+
+  const t3 = vecCtrl.onThrottle(0, 8000);
+  assert.equal(t3.pauseMs, 8000);
+  assert.equal(vecCtrl.getTotalThrottles(), 3);
+
+  // Retry-After header honored when larger than backoff sequence
+  const t4 = vecCtrl.onThrottle(10, 17000);
+  assert.equal(t4.pauseMs, 10000);
+
+  // Smooth recovery back to 6 after sustained healthy responses
+  for (let i = 0; i < 6; i++) vecCtrl.onSuccess();
+  assert.equal(vecCtrl.getConcurrency(), 3);
+  for (let i = 0; i < 18; i++) vecCtrl.onSuccess();
+  assert.equal(vecCtrl.getConcurrency(), 6);
+  assert.equal(vecCtrl.isThrottled(30000), false);
+
+  // DEM controller runs at 8 parallel requests and drops to 3 on throttle
+  const demCtrl = HikeMath.createAdaptiveDownloadController({ baseConcurrency: 8, minConcurrency: 3 });
+  assert.equal(demCtrl.getConcurrency(), 8);
+  demCtrl.onThrottle(0, 5000);
+  assert.equal(demCtrl.getConcurrency(), 3);
+
+  // 2) Rolling throughput (tiles/sec) and human-readable Bosnian ETA
+  assert.equal(HikeMath.formatEtaShort(5), '~<10 s');
+  assert.equal(HikeMath.formatEtaShort(42), '~42 s');
+  assert.equal(HikeMath.formatEtaShort(185), '~3 min');
+  assert.equal(HikeMath.formatEtaShort(3900), '~1 h 5 min');
+
+  const samples = [
+    { t: 0, n: 0 },
+    { t: 1000, n: 28 },
+    { t: 2000, n: 56 },
+    { t: 3000, n: 84 }
+  ];
+  const rate = HikeMath.calcDownloadRateAndEta(samples, 5040, 6000);
+  assert.equal(rate.tilesPerSec, 28);
+  assert.equal(rate.etaSec, 180);
+  assert.equal(rate.etaText, '~3 min');
+
+  // 3) Wake Lock stays held while downloading even if keepAwake is disabled, and releases once download stops
+  assert.equal(HikeMath.shouldHoldWakeLock({
+    keepAwake: false, isVisible: true, isRecording: false, isNavigating: false, isRouting: false, isDownloading: true
+  }), true);
+  assert.equal(HikeMath.shouldHoldWakeLock({
+    keepAwake: false, isVisible: true, isRecording: false, isNavigating: false, isRouting: false, isDownloading: false
+  }), false);
+  assert.equal(HikeMath.shouldHoldWakeLock({
+    keepAwake: false, isVisible: false, isRecording: false, isNavigating: false, isRouting: false, isDownloading: true
+  }), false);
+
+  // 4) Fast (Z13 + DEM Z12) vs Detailed (Z14 + DEM Z12) presets are ~4x apart in vector tiles
+  const ba = HikeMath.WORLD_OFFLINE_CATALOG.find(c => c.id === 'BA');
+  const fastPlan = HikeMath.planAlpTopoCountryDownload(ba, { preset: 'balanced' });
+  const detPlan = HikeMath.planAlpTopoCountryDownload(ba, { preset: 'full' });
+  assert.equal(fastPlan.vecMaxZ, 13);
+  assert.equal(fastPlan.demMaxZ, 12);
+  assert.equal(detPlan.vecMaxZ, 14);
+  assert.equal(detPlan.demMaxZ, 12);
+  assert.ok(detPlan.vecTilesCount > fastPlan.vecTilesCount * 3.2 && detPlan.vecTilesCount < fastPlan.vecTilesCount * 4.5);
+});
+
+test('Alpska Topo canonical sourceId/z/x/y cache keys, strict 200/PNG tile validation, and exact rotated viewport pixel bounds', () => {
+  // 1) Explicit vector & DEM maxzoom specs
+  assert.equal(HikeMath.ALPTOPO_VEC_SOURCE.id, 'alptopo-vec');
+  assert.equal(HikeMath.ALPTOPO_VEC_SOURCE.maxzoom, 14);
+  assert.equal(HikeMath.ALPTOPO_DEM_SOURCE.id, 'alptopo-dem');
+  assert.equal(HikeMath.ALPTOPO_DEM_SOURCE.maxzoom, 12);
+  assert.equal(HikeMath.ALPTOPO_DEM_SOURCE.tileSize, 256);
+  assert.equal(HikeMath.ALPTOPO_DEM_SOURCE.encoding, 'terrarium');
+
+  // 2) Canonical key generation & parsing across versioned OpenFreeMap URLs, subdomains, query params, and Terrarium S3 URLs
+  const vecCanon = HikeMath.makeCanonicalTileCacheKey('alptopo-vec', 14, 9012, 5944);
+  assert.equal(vecCanon, '/__alptopo_cache__/alptopo-vec/14/9012/5944');
+  const demCanon = HikeMath.makeCanonicalTileCacheKey('alptopo-dem', 12, 2253, 1486);
+  assert.equal(demCanon, '/__alptopo_cache__/alptopo-dem/12/2253/1486');
+
+  assert.deepEqual(
+    HikeMath.parseCanonicalTileCacheKey('https://tiles.openfreemap.org/planet/20261122_124456_pt/14/9012/5944.pbf?v=2'),
+    { sourceId: 'alptopo-vec', z: 14, x: 9012, y: 5944 }
+  );
+  assert.deepEqual(
+    HikeMath.parseCanonicalTileCacheKey('https://my-worker.workers.dev/alptopo/14/9012/5944.pbf'),
+    { sourceId: 'alptopo-vec', z: 14, x: 9012, y: 5944 }
+  );
+  assert.deepEqual(
+    HikeMath.parseCanonicalTileCacheKey('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/2253/1486.png?cache=1'),
+    { sourceId: 'alptopo-dem', z: 12, x: 2253, y: 1486 }
+  );
+  assert.deepEqual(
+    HikeMath.parseCanonicalTileCacheKey('https://example.github.io/__alptopo_cache__/alptopo-dem/12/2253/1486'),
+    { sourceId: 'alptopo-dem', z: 12, x: 2253, y: 1486 }
+  );
+
+  // 3) Strict cache payload validation: MUST reject non-200, 0-byte, truncated, or HTML-for-PNG responses
+  const fakeMvt = new Uint8Array([0x1a, 0x05, 0x68, 0x65, 0x6c, 0x6c, 0x6f]);
+  assert.equal(HikeMath.isValidCachedTilePayload('alptopo-vec', 200, fakeMvt), true);
+  assert.equal(HikeMath.isValidCachedTilePayload('alptopo-vec', 204, fakeMvt), false);
+  assert.equal(HikeMath.isValidCachedTilePayload('alptopo-vec', 404, fakeMvt), false);
+  assert.equal(HikeMath.isValidCachedTilePayload('alptopo-vec', 200, new Uint8Array(0)), false);
+
+  const fakePng = new Uint8Array(128);
+  fakePng.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+  const fakeHtml = new TextEncoder().encode('<html><body>429 Too Many Requests — retry later please wait</body></html>');
+  assert.equal(HikeMath.isValidCachedTilePayload('alptopo-dem', 200, fakePng), true);
+  assert.equal(HikeMath.isValidCachedTilePayload('alptopo-dem', 200, fakeHtml), false, 'HTML error page must never be cached as a DEM PNG');
+  assert.equal(HikeMath.isValidCachedTilePayload('alptopo-dem', 200, new Uint8Array([0x89, 0x50, 0x4e, 0x47])), false, 'truncated 4-byte PNG must be rejected');
+  assert.equal(HikeMath.isValidCachedTilePayload('alptopo-dem', 206, fakePng), false);
+
+  // 4) Exact rotated viewport pixel bounds for 430x932 iPhone at 123° ESE (rotOrigY = 0.68) and 180° S
+  // Must strictly enclose ALL 4 inverse-rotated screen corners (fixing the diagonal gray half-screen bug!)
+  const W = 430, H = 932, origY = 0.68;
+  for (const hdgDeg of [0, 45, 123, 180, 247, 315]) {
+    const mapAng = (-hdgDeg * Math.PI) / 180;
+    const rb = HikeMath.computeRotatedViewportPixelBounds(W, H, origY, mapAng, 64);
+    const px = W * 0.5, py = H * origY;
+    const ca = Math.cos(-mapAng), sa = Math.sin(-mapAng);
+    for (const [sx, sy] of [[0, 0], [W, 0], [0, H], [W, H]]) {
+      const ux = px + (sx - px) * ca - (sy - py) * sa;
+      const uy = py + (sx - px) * sa + (sy - py) * ca;
+      assert.ok(ux >= rb.minX + 10 && ux <= rb.maxX - 10, `hdg ${hdgDeg}° corner (${sx},${sy}) ux=${ux} outside [${rb.minX},${rb.maxX}]`);
+      assert.ok(uy >= rb.minY + 10 && uy <= rb.maxY - 10, `hdg ${hdgDeg}° corner (${sx},${sy}) uy=${uy} outside [${rb.minY},${rb.maxY}]`);
+    }
+  }
+  // Specifically check the exact 123° ESE top-right corner where the old symmetric formula fell short at +547px
+  const rb123 = HikeMath.computeRotatedViewportPixelBounds(430, 932, 0.68, (-123 * Math.PI) / 180, 64);
+  assert.ok(rb123.maxDy > 693, `expected maxDy > 693 for 123° ESE with rotOrigY=0.68, got ${rb123.maxDy}`);
+});
+
+
+

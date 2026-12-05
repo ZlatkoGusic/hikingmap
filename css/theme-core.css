@@ -417,7 +417,7 @@
   }
 
   /* Unified 3-Tier Modern Buttons (NO full-width stretched bricks!) */
-  #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn),
+  #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.ohPresetOpt),
   #gScreen #ip button:not(.x):not(.rtUndo) {
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     width: auto; flex: 0 1 auto;
@@ -426,14 +426,14 @@
     font: 700 13.5px/1.15 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
     transition: transform .12s cubic-bezier(.16, 1, .3, 1), filter .12s;
   }
-  #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.gray):not(.red),
+  #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.ohPresetOpt):not(.gray):not(.red),
   #gScreen #ip button:not(.x):not(.rtUndo):not(.gray):not(.red):not(.rtAlt):not(.rtVia) {
     background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
     color: #ffffff !important;
     border: 1px solid var(--ui-pri-bdr) !important;
     box-shadow: 0 2px 8px rgba(0, 0, 0, .14);
   }
-  #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.gray) *,
+  #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.ohPresetOpt):not(.gray) *,
   #gScreen #ip button:not(.x):not(.rtUndo):not(.gray):not(.rtAlt):not(.rtVia) * {
     color: #ffffff !important;
   }
