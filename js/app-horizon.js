@@ -306,10 +306,13 @@ async function gGetOpenFreeMapTileTemplate() {
       const obj = JSON.parse(raw);
       if (obj && typeof obj.tpl === 'string' && obj.tpl.indexOf('{z}') >= 0) {
         staleTpl = obj.tpl;
-        if (Date.now() - (obj.ts || 0) < 12 * 3600 * 1000) return obj.tpl;
+        if (Date.now() - (obj.ts || 0) < 12 * 3600 * 1000 || (typeof navigator !== 'undefined' && navigator.onLine === false)) return obj.tpl;
       }
     }
   } catch (e) {}
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return staleTpl || G_OFM_DEFAULT_TPL;
+  }
   if (!gOfmTplPromise) {
     gOfmTplPromise = (async () => {
       try {

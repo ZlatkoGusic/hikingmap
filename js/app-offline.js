@@ -2,11 +2,19 @@
 /* ---------- Globalne Offline Mape (Države / Vektor + OpenTopoMap Okvir) ---------- */
 const OFF_LAYERS = [{ id: 'topo', lbl: 'Topo' }, { id: 'street', lbl: 'Street' }, { id: 'both', lbl: 'Oba (Topo + Street)' }];
 const G_OFF_COUNTRIES_KEY = 'hike_off_countries_v1';
+const G_OFF_ALP_COUNTRIES_KEY = 'hike_off_alptopo_v1';
 const G_OFF_TOPO_REGIONS_KEY = 'hike_off_topo_regions_v1';
-const G_DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const G_OFF_FONT_CACHE_NAME = (typeof G_AT_FONT_CACHE_NAME !== 'undefined') ? G_AT_FONT_CACHE_NAME : 'hike-fonts-v1';
+const G_OFF_FONT_CSS_URL = (typeof G_AT_FONT_CSS_URL !== 'undefined')
+  ? G_AT_FONT_CSS_URL
+  : 'https://fonts.googleapis.com/css2?family=Noto+Sans:wght@500;600;700&family=Noto+Serif:ital,wght@1,500;1,600&display=swap';
+const G_DEM_URL = (typeof G_AT_DEM_SOURCE !== 'undefined' && G_AT_DEM_SOURCE.url)
+  ? G_AT_DEM_SOURCE.url
+  : 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 let offB, offZ, cancel = false, offLayerIdx = 0, offMaxZ = 15, offSaveNames = true;
-let gOffHubOn = false, gOffFrameOn = false, gOffCont = null, gOffQuery = '', gOffHubIdx = 0;
-let gOffLatestVer = '', gOffLatestDateTxt = '', gOffActiveDl = null, gOffDlCancel = false;
+let gOffHubOn = false, gOffFrameOn = false, gOffHubTab = 'world', gOffCont = null, gOffQuery = '', gOffHubIdx = 0;
+let gOffLatestVer = '', gOffLatestDateTxt = '', gOffActiveDl = null, gOffDlCancel = false, gOffDlMode = 'pause';
+let gOffThrottleUntil = 0;
 let gOffFramePrevLayIdx = -1, gOffFrameBusy = false, gOffFrameDidDl = false;
 let gOffFrameFocus = 'map', gOffFrameDockIdx = 0;
 const gOffDlCtrls = new Set();
@@ -23,10 +31,11 @@ async function offFetchWithTimeout(url, mode = 'cors', asBlob = false, timeoutMs
   try {
     const work = (async () => {
       const r = await fetch(url, mode ? { mode, signal: ctrl.signal } : { signal: ctrl.signal });
-      if (!r.ok) return { ok: false, status: r.status, body: null, contentType: '' };
+      const retryAfter = parseInt((r.headers && r.headers.get('retry-after')) || '0', 10) || 0;
+      if (!r.ok) return { ok: false, status: r.status, retryAfter, body: null, contentType: '' };
       const ct = r.headers.get('content-type') || 'application/octet-stream';
       const body = asBlob ? await r.blob() : await r.arrayBuffer();
-      return { ok: true, status: r.status, body, contentType: ct };
+      return { ok: true, status: r.status, retryAfter: 0, body, contentType: ct };
     })();
     const guard = new Promise((_, reject) => {
       tid = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs);
@@ -38,6 +47,56 @@ async function offFetchWithTimeout(url, mode = 'cors', asBlob = false, timeoutMs
     if (hardTid) clearTimeout(hardTid);
     ctrlSet.delete(ctrl);
   }
+}
+
+async function offSleepCancellable(ms, isCancelled) {
+  const step = 120;
+  let rem = Math.max(0, ms);
+  while (rem > 0) {
+    if (isCancelled && isCancelled()) return;
+    const chunk = Math.min(step, rem);
+    await new Promise(r => setTimeout(r, chunk));
+    rem -= chunk;
+  }
+}
+
+// Resilient tile downloader with exponential backoff + shared HTTP 429/503 throttle gate
+async function offFetchWithRetry(url, opts = {}) {
+  const mode = opts.mode !== undefined ? opts.mode : 'cors';
+  const asBlob = !!opts.asBlob;
+  const timeoutMs = opts.timeoutMs || 9000;
+  const ctrlSet = opts.ctrlSet || gOffDlCtrls;
+  const isCancelled = opts.isCancelled || (() => gOffDlCancel);
+  const delays = [0, 450, 1100, 2400];
+  let lastRes = null;
+
+  for (let attempt = 0; attempt < delays.length; attempt++) {
+    if (isCancelled()) return null;
+    if (attempt > 0) await offSleepCancellable(delays[attempt] + Math.floor(Math.random() * 180), isCancelled);
+    if (isCancelled()) return null;
+
+    // Honor shared cooldown if another worker just received HTTP 429 / 503
+    const waitThrottle = gOffThrottleUntil - Date.now();
+    if (waitThrottle > 0) {
+      await offSleepCancellable(waitThrottle, isCancelled);
+      if (isCancelled()) return null;
+    }
+
+    try {
+      const res = await offFetchWithTimeout(url, mode, asBlob, timeoutMs, ctrlSet);
+      lastRes = res;
+      if (res.ok || res.status === 204 || res.status === 404) return res;
+      if (res.status === 429 || res.status === 503) {
+        const raMs = res.retryAfter > 0 ? Math.min(8000, res.retryAfter * 1000) : Math.min(5000, 900 * (attempt + 1));
+        gOffThrottleUntil = Math.max(gOffThrottleUntil, Date.now() + raMs);
+        if (typeof opts.onThrottle === 'function') opts.onThrottle(res.status);
+        await offSleepCancellable(raMs, isCancelled);
+      }
+    } catch (e) {
+      lastRes = null;
+    }
+  }
+  return lastRes;
 }
 
 function t2x(lng, z) { return Math.floor((lng + 180) / 360 * 2 ** z); }
@@ -54,6 +113,12 @@ function offLoadCountriesMeta() {
 }
 function offSaveCountriesMeta(obj) {
   try { localStorage.setItem(G_OFF_COUNTRIES_KEY, JSON.stringify(obj || {})); } catch (e) {}
+}
+function offLoadAlpCountriesMeta() {
+  try { return JSON.parse(localStorage.getItem(G_OFF_ALP_COUNTRIES_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+function offSaveAlpCountriesMeta(obj) {
+  try { localStorage.setItem(G_OFF_ALP_COUNTRIES_KEY, JSON.stringify(obj || {})); } catch (e) {}
 }
 function offLoadTopoRegions() {
   try {
@@ -111,19 +176,28 @@ function offDetectCurrentCountry() {
 }
 function offMenuSubtitle() {
   const saved = offLoadCountriesMeta();
+  const savedAlp = offLoadAlpCountriesMeta();
   const list = Object.values(saved).filter(x => x && x.id);
+  const alpList = Object.values(savedAlp).filter(x => x && x.id);
   const topoRegs = offLoadTopoRegions();
   const cur = offDetectCurrentCountry();
-  if (list.length) {
-    const hasUpd = gOffLatestVer && list.some(x => !x.partial && x.version && x.version !== gOffLatestVer);
-    if (hasUpd) return '✓ ' + list.length + ' drž. · 🔄 Ažuriranje';
+  const allCnt = new Set([...list.map(x => x.id), ...alpList.map(x => x.id)]).size;
+  if (alpList.length || list.length) {
+    const hasUpd = gOffLatestVer && (
+      list.some(x => !x.partial && x.version && x.version !== gOffLatestVer) ||
+      alpList.some(x => !x.partial && x.version && x.version !== gOffLatestVer)
+    );
+    if (hasUpd) return '✓ ' + allCnt + ' drž. · 🔄 Ažuriranje';
+    const alpTxt = alpList.length ? ' · Alpska' : '';
     const topoTxt = topoRegs.length ? (' · ' + topoRegs.length + ' Topo') : '';
-    if (cur && saved[cur.id] && !saved[cur.id].partial) return '✓ ' + cur.name + topoTxt;
-    return '✓ ' + list.length + ' drž.' + topoTxt;
+    if (cur && ((savedAlp[cur.id] && !savedAlp[cur.id].partial) || (saved[cur.id] && !saved[cur.id].partial))) {
+      return '✓ ' + cur.name + (savedAlp[cur.id] && !savedAlp[cur.id].partial ? ' · Alpska' : '') + topoTxt;
+    }
+    return '✓ ' + allCnt + ' drž.' + alpTxt + topoTxt;
   }
   if (topoRegs.length) return '✓ ' + topoRegs.length + (topoRegs.length === 1 ? ' Topo regija' : ' Topo regije');
   if (cur) return 'Preporuka: ' + cur.name;
-  return 'Cijeli svijet + Topo okvir';
+  return 'Države · Alpska Topo · Okvir';
 }
 
 async function offCheckWorldUpdates() {
@@ -168,12 +242,32 @@ function offHubActivate() {
   const idx = Math.max(0, Math.min(items.length - 1, gOffHubIdx));
   items[idx].click();
 }
-function offOpen() {
+function offSyncTabButtons() {
+  if ($('ohTabWorld')) {
+    $('ohTabWorld').classList.toggle('on', gOffHubTab === 'world');
+    $('ohTabWorld').setAttribute('aria-selected', gOffHubTab === 'world' ? 'true' : 'false');
+  }
+  if ($('ohTabAlp')) {
+    $('ohTabAlp').classList.toggle('on', gOffHubTab === 'alptopo');
+    $('ohTabAlp').setAttribute('aria-selected', gOffHubTab === 'alptopo' ? 'true' : 'false');
+  }
+  if ($('ohTabFrame')) {
+    $('ohTabFrame').classList.remove('on');
+    $('ohTabFrame').setAttribute('aria-selected', 'false');
+  }
+}
+function offOpen(preferredTab) {
   gOffHubOn = true;
   gOffHubIdx = 0;
+  if (preferredTab === 'alptopo' || preferredTab === 'world') {
+    gOffHubTab = preferredTab;
+  } else if (typeof gLayers !== 'undefined' && typeof gLayIdx !== 'undefined' && typeof alptopo !== 'undefined' && gLayers[gLayIdx] && gLayers[gLayIdx].layer === alptopo) {
+    gOffHubTab = 'alptopo';
+  }
   if (gOffFrameOn) offCloseFrame(false);
   document.body.classList.add('off-ui-on');
   $('gOffHub').classList.add('on');
+  offSyncTabButtons();
   offHubRender();
   offCheckWorldUpdates();
   gSyncTouchBar();
@@ -187,8 +281,10 @@ function offHubClose() {
 }
 function offHubSetTab(tab) {
   if (tab === 'frame') { offStartFrame(); return; }
-  $('ohTabWorld').classList.add('on');
-  $('ohTabFrame').classList.remove('on');
+  gOffHubTab = (tab === 'alptopo') ? 'alptopo' : 'world';
+  gOffCont = null;
+  gOffHubIdx = 0;
+  offSyncTabButtons();
   offHubRender();
 }
 
@@ -206,6 +302,24 @@ function offSwitchToVector(countryId) {
   if (c && Array.isArray(c.bbox)) {
     locLock = false;
     map.fitBounds([[c.bbox[0], c.bbox[1]], [c.bbox[2], c.bbox[3]]], { padding: [16, 16], maxZoom: 9 });
+  }
+  gUpdateCross(); gTickHud();
+}
+
+function offSwitchToAlpTopo(countryId) {
+  const c = countryId ? HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === countryId) : null;
+  const aIdx = typeof alptopo !== 'undefined' ? gLayers.findIndex(x => x.layer === alptopo) : -1;
+  if (aIdx >= 0 && aIdx !== gLayIdx) {
+    map.removeLayer(gLayers[gLayIdx].layer);
+    gLayIdx = aIdx;
+    map.addLayer(gLayers[gLayIdx].layer);
+    try { localStorage.setItem('hike_lay_idx', String(gLayIdx)); } catch (e) {}
+    if (trailsOn) trails.bringToFront();
+  }
+  offHubClose();
+  if (c && Array.isArray(c.bbox)) {
+    locLock = false;
+    map.fitBounds([[c.bbox[0], c.bbox[1]], [c.bbox[2], c.bbox[3]]], { padding: [16, 16], maxZoom: 11 });
   }
   gUpdateCross(); gTickHud();
 }
@@ -297,7 +411,8 @@ function offRenderCountryCard(c, saved, isRec) {
 
   let actsHtml = '';
   if (isActive) {
-    actsHtml = '<button class="ohBtn upd" onclick="offPauseCountryDl()">' + gIco('pause', 'xs') + ' Pauziraj</button>';
+    actsHtml = '<button class="ohBtn upd" onclick="offPauseCountryDl()">' + gIco('pause', 'xs') + ' Pauziraj</button>' +
+      '<button class="ohBtn red" onclick="offCancelCountryDl()">' + gIco('x', 'xs') + ' Otkaži</button>';
   } else if (meta && !meta.partial) {
     actsHtml =
       (hasUpd ? '<button class="ohBtn upd" onclick="offDownloadCountry(\'' + c.id + '\',true)">' + gIco('refresh', 'xs') + ' Ažuriraj</button>' : '') +
@@ -320,27 +435,95 @@ function offRenderCountryCard(c, saved, isRec) {
   '</div>';
 }
 
+function offRenderAlpCountryCard(c, savedAlp, isRec) {
+  const meta = savedAlp[c.id];
+  const preset = (meta && meta.preset) ? meta.preset : 'full';
+  const plan = HikeMath.planAlpTopoCountryDownload(c, { preset });
+  const isActive = gOffActiveDl && gOffActiveDl.kind === 'alptopo' && gOffActiveDl.id === c.id;
+  const hasUpd = !!(meta && !meta.partial && gOffLatestVer && meta.version && meta.version !== gOffLatestVer);
+  const partialPct = (meta && meta.partial && meta.total) ? Math.min(99, Math.round((meta.done / meta.total) * 100)) : 0;
+  const badge = isActive
+    ? '<span class="ohBadge upd">Preuzimanje…</span>'
+    : (meta
+      ? (meta.partial
+          ? '<span class="ohBadge upd">' + gIco('pause', 'xs') + ' Pauzirano' + (partialPct ? ' (' + partialPct + '%)' : '') + '</span>'
+          : (hasUpd ? '<span class="ohBadge upd">' + gIco('refresh', 'xs') + ' Novo</span>' : '<span class="ohBadge ok">' + gIco('check', 'xs') + ' Alpska Offline</span>'))
+      : '');
+  const contObj = HikeMath.WORLD_OFFLINE_CONTINENTS.find(x => x.id === c.cont);
+  const zoomTag = 'Vektor Z6–' + (meta && meta.vecMaxZ ? meta.vecMaxZ : plan.vecMaxZ) + ' + DEM Z' + (meta && meta.demMaxZ ? meta.demMaxZ : plan.demMaxZ);
+  const sub = meta
+    ? ((contObj ? contObj.name + ' · ' : '') + nf(meta.total || plan.totalTiles) + ' pločica · ≈ ' + (meta.estMb || plan.estMb) + ' MB · ' + zoomTag + ' · ' + offFormatVerDate(meta.version))
+    : ((contObj ? contObj.name + ' · ' : '') + nf(plan.totalTiles) + ' pločica · ≈ ' + plan.estMb + ' MB · ' + zoomTag);
+
+  let progHtml = '';
+  if (isActive) {
+    const pct = gOffActiveDl.total ? Math.min(100, Math.round((gOffActiveDl.done / gOffActiveDl.total) * 100)) : 0;
+    progHtml = '<div class="ohProg"><div class="ohMeta" id="ohDlMsg">' + esc(gOffActiveDl.msg) + ' (' + pct + '%)</div>' +
+      '<div class="ohBar"><i id="ohDlFill" style="width:' + pct + '%"></i></div></div>';
+  } else if (meta && meta.partial && partialPct > 0) {
+    progHtml = '<div class="ohProg"><div class="ohMeta">Sačuvano ' + partialPct + '% (' + nf(meta.done) + '/' + nf(meta.total) + ' pločica)</div>' +
+      '<div class="ohBar"><i style="width:' + partialPct + '%;background:linear-gradient(90deg,#d97706,#fbbf24)"></i></div></div>';
+  }
+
+  let actsHtml = '';
+  if (isActive) {
+    actsHtml = '<button class="ohBtn upd" onclick="offPauseCountryDl()">' + gIco('pause', 'xs') + ' Pauziraj</button>' +
+      '<button class="ohBtn red" onclick="offCancelCountryDl()">' + gIco('x', 'xs') + ' Otkaži</button>';
+  } else if (meta && !meta.partial) {
+    actsHtml =
+      (hasUpd ? '<button class="ohBtn upd" onclick="offAskAlpDownload(\'' + c.id + '\',true,\'' + esc(preset) + '\')">' + gIco('refresh', 'xs') + ' Ažuriraj</button>' : '') +
+      '<button class="ohBtn" onclick="offSwitchToAlpTopo(\'' + c.id + '\')">' + gIco('mountain', 'xs') + ' Otvori Alpska Topo</button>' +
+      '<button class="ohBtn sec" onclick="offAskAlpDownload(\'' + c.id + '\',true,\'' + esc(preset) + '\')">' + gIco('refresh', 'xs') + ' Osvježi</button>' +
+      '<button class="ohBtn red" onclick="offDeleteAlpCountryAsk(\'' + c.id + '\')">' + gIco('trash', 'xs') + ' Obriši</button>';
+  } else if (meta && meta.partial) {
+    actsHtml = '<button class="ohBtn" onclick="offDownloadAlpCountry(\'' + c.id + '\',false,\'' + esc(preset) + '\')">' + gIco('play', 'xs') + ' Nastavi</button>' +
+      '<button class="ohBtn red" onclick="offDeleteAlpCountryAsk(\'' + c.id + '\')">' + gIco('trash', 'xs') + ' Obriši</button>';
+  } else {
+    actsHtml = '<button class="ohBtn" onclick="offAskAlpDownload(\'' + c.id + '\',false,\'full\')">' + gIco('download', 'xs') + ' Preuzmi (~' + plan.estMb + ' MB)</button>';
+  }
+
+  return '<div class="ohCard' + (isRec ? ' rec' : '') + '">' +
+    (isRec ? '<div class="ohSecTitle ohSecIco ohRecLbl">' + gIco('pin', 'xs') + ' Preporučeno · Alpska Topo</div>' : '') +
+    '<div class="ohRowTop"><div class="ohName">' + esc(c.name) + badge + '</div></div>' +
+    '<div class="ohMeta">' + sub + '</div>' +
+    progHtml +
+    '<div class="ohActs">' + actsHtml + '</div>' +
+  '</div>';
+}
+
 function offHubRender() {
   const body = $('ohBody');
   if (!body) return;
+  const isAlp = gOffHubTab === 'alptopo';
   const saved = offLoadCountriesMeta();
-  const savedList = Object.values(saved).filter(x => x && x.id).map(m => HikeMath.WORLD_OFFLINE_CATALOG.find(c => c.id === m.id)).filter(Boolean);
+  const savedAlp = offLoadAlpCountriesMeta();
+  const activeSaved = isAlp ? savedAlp : saved;
+  const savedList = Object.values(activeSaved).filter(x => x && x.id).map(m => HikeMath.WORLD_OFFLINE_CATALOG.find(c => c.id === m.id)).filter(Boolean);
   const topoRegs = offLoadTopoRegions();
-  const totalMb = Object.values(saved).reduce((a, x) => a + (Number(x.estMb) || 0), 0) +
-    Math.round(topoRegs.reduce((a, r) => a + (Number(r.estMb) || 0), 0) * 10) / 10;
+  const vecMb = Object.values(saved).reduce((a, x) => a + (Number(x.estMb) || 0), 0);
+  const alpMb = Object.values(savedAlp).reduce((a, x) => a + (Number(x.estMb) || 0), 0);
+  const totalMb = vecMb + alpMb + Math.round(topoRegs.reduce((a, r) => a + (Number(r.estMb) || 0), 0) * 10) / 10;
   if ($('ohHeadSub')) {
     const parts = [];
-    if (savedList.length) parts.push(savedList.length + ' drž.');
+    const vecCnt = Object.keys(saved).length;
+    const alpCnt = Object.keys(savedAlp).length;
+    if (alpCnt) parts.push(alpCnt + ' Alpska');
+    if (vecCnt) parts.push(vecCnt + ' Vektor');
     if (topoRegs.length) parts.push(topoRegs.length + ' Topo');
     $('ohHeadSub').textContent = parts.length
       ? (parts.join(' · ') + ' · ≈ ' + totalMb + ' MB')
-      : 'Države i Topo regije';
+      : (isAlp ? 'Alpska Topo · Vektor Z14 + DEM Z12 + Fontovi' : 'Države, Alpska Topo i Topo regije');
   }
 
+  const renderCard = (c, isRec) => isAlp ? offRenderAlpCountryCard(c, savedAlp, isRec) : offRenderCountryCard(c, saved, isRec);
   let html = '';
 
+  if (isAlp && !gOffQuery.trim() && !gOffCont) {
+    html += '<div class="ohNotice"><b>Alpska Topo Offline (Guru Maps pristup)</b> · Vektor do <b>Z14</b> (oštar overzoom na Z15–Z18), DEM reljef do <b>Z12</b> (Terrarium 256px bez šavova), fontovi i simboli — učitavanje <b>Cache-First</b> bez interneta.</div>';
+  }
+
   // Search box right at top for quick country lookup
-  html += '<input class="ohSearch" id="ohSearchIn" type="search" placeholder="Traži državu…" value="' + esc(gOffQuery) + '" oninput="offHubSearch(this.value)">';
+  html += '<input class="ohSearch" id="ohSearchIn" type="search" placeholder="' + (isAlp ? 'Traži državu za Alpsku Topo…' : 'Traži državu…') + '" value="' + esc(gOffQuery) + '" oninput="offHubSearch(this.value)">';
 
   const q = gOffQuery.trim().toLowerCase();
   if (q) {
@@ -349,34 +532,34 @@ function offHubRender() {
     );
     html += '<div class="ohSecTitle">Rezultati (' + matches.length + ')</div>';
     html += matches.length
-      ? matches.map(c => offRenderCountryCard(c, saved, false)).join('')
+      ? matches.map(c => renderCard(c, false)).join('')
       : '<div class="ohCard"><div class="ohMeta">Nema rezultata za "' + esc(gOffQuery) + '".</div></div>';
   } else if (gOffCont) {
     const contObj = HikeMath.WORLD_OFFLINE_CONTINENTS.find(x => x.id === gOffCont);
     const list = HikeMath.WORLD_OFFLINE_CATALOG.filter(c => c.cont === gOffCont);
     html += '<div class="ohBackRow"><button class="ohBtn sec" onclick="gOffCont=null;gOffHubIdx=2;offHubRender()">← Kontinenti</button>' +
       '<div class="ohSecTitle" style="margin:0">' + esc(contObj ? contObj.name : gOffCont) + ' (' + list.length + ')</div></div>';
-    html += '<div class="ohList">' + list.map(c => offRenderCountryCard(c, saved, false)).join('') + '</div>';
+    html += '<div class="ohList">' + list.map(c => renderCard(c, false)).join('') + '</div>';
   } else {
     // GPS auto-recommended country card
     const cur = offDetectCurrentCountry();
     if (cur) {
-      html += offRenderCountryCard(cur, saved, true);
+      html += renderCard(cur, true);
     }
 
-    // Downloaded Topo regions (only shown when user has saved at least one)
-    if (topoRegs.length) {
+    // Downloaded Topo regions (only shown on World tab when user has saved at least one)
+    if (!isAlp && topoRegs.length) {
       html += '<div class="ohSecTitle ohSecIco">' + gIco('mountain', 'xs') + ' Preuzete Topo regije (' + topoRegs.length + ')</div>';
       html += '<div class="ohList" id="ohTopoList">' + topoRegs.map(offRenderTopoRegionCard).join('') + '</div>';
     }
 
-    // Other downloaded countries
+    // Other downloaded countries for this tab
     if (savedList.length) {
       const others = savedList.filter(c => !cur || c.id !== cur.id);
       if (others.length) {
-        html += '<div class="ohSecTitle">Preuzete države (' + savedList.length + ')</div>';
+        html += '<div class="ohSecTitle">' + (isAlp ? 'Preuzete Alpska Topo države (' : 'Preuzete države (') + savedList.length + ')</div>';
         for (let i = 0; i < others.length; i++) {
-          html += offRenderCountryCard(others[i], saved, false);
+          html += renderCard(others[i], false);
         }
       }
     }
@@ -411,12 +594,16 @@ function offHubSearch(v) {
 }
 
 function offPauseCountryDl() {
+  gOffDlMode = 'pause';
   gOffDlCancel = true;
   offAbortCtrls(gOffDlCtrls);
   if (gOffActiveDl && $('ohDlMsg')) $('ohDlMsg').textContent = 'Pauziram preuzimanje…';
 }
 function offCancelCountryDl() {
-  offPauseCountryDl();
+  gOffDlMode = 'cancel';
+  gOffDlCancel = true;
+  offAbortCtrls(gOffDlCtrls);
+  if (gOffActiveDl && $('ohDlMsg')) $('ohDlMsg').textContent = 'Otkazujem preuzimanje…';
 }
 
 async function offDownloadCountry(id, forceUpdate = false) {
@@ -430,8 +617,10 @@ async function offDownloadCountry(id, forceUpdate = false) {
   const demJobs = HikeMath.enumerateBboxTiles(c.bbox, plan.demZ, plan.demZ);
   const total = vecJobs.length + demJobs.length;
   gOffDlCancel = false;
+  gOffDlMode = 'pause';
+  gOffThrottleUntil = 0;
   offAbortCtrls(gOffDlCtrls);
-  gOffActiveDl = { id: c.id, done: 0, fail: 0, total, msg: 'Pripremam ' + c.name + '…' };
+  gOffActiveDl = { kind: 'world', id: c.id, done: 0, fail: 0, total, msg: 'Pripremam ' + c.name + '…' };
   offHubRender();
 
   let ver = gOffLatestVer || 'live';
@@ -441,104 +630,91 @@ async function offDownloadCountry(id, forceUpdate = false) {
     ver = offExtractOfmVer(tpl) || gOffLatestVer || 'live';
     if (ver && ver !== 'live') { gOffLatestVer = ver; gOffLatestDateTxt = offFormatVerDate(ver); }
 
-  let mvtCache = null, demCache = null;
-  try {
-    if ('caches' in window) {
-      mvtCache = await caches.open(G_MVT_CACHE_NAME);
-      demCache = await caches.open(G_DEM_CACHE_NAME);
-    }
-  } catch (e) {}
+    let mvtCache = null, demCache = null;
+    try {
+      if ('caches' in window) {
+        mvtCache = await caches.open(G_MVT_CACHE_NAME);
+        demCache = await caches.open(G_DEM_CACHE_NAME);
+      }
+    } catch (e) {}
 
-  let lastPaint = 0;
-  const bump = (msg) => {
-    if (!gOffActiveDl) return;
-    gOffActiveDl.done++;
-    const now = Date.now();
-    if (now - lastPaint > 160 || gOffActiveDl.done >= total) {
-      lastPaint = now;
-      gOffActiveDl.msg = msg + ' ' + gOffActiveDl.done + '/' + total;
-      if (gOffHubOn) {
-        const pct = total ? Math.min(100, Math.round((gOffActiveDl.done / total) * 100)) : 100;
-        const msgEl = $('ohDlMsg'), fillEl = $('ohDlFill');
-        if (msgEl && fillEl) {
-          msgEl.textContent = gOffActiveDl.msg + ' (' + pct + '%)';
-          fillEl.style.width = pct + '%';
-        } else {
-          offHubRender();
+    let lastPaint = 0;
+    const bump = (msg) => {
+      if (!gOffActiveDl) return;
+      gOffActiveDl.done++;
+      const now = Date.now();
+      if (now - lastPaint > 160 || gOffActiveDl.done >= total) {
+        lastPaint = now;
+        gOffActiveDl.msg = msg + ' ' + gOffActiveDl.done + '/' + total;
+        if (gOffHubOn) {
+          const pct = total ? Math.min(100, Math.round((gOffActiveDl.done / total) * 100)) : 100;
+          const msgEl = $('ohDlMsg'), fillEl = $('ohDlFill');
+          if (msgEl && fillEl) {
+            msgEl.textContent = gOffActiveDl.msg + ' (' + pct + '%)';
+            fillEl.style.width = pct + '%';
+          } else {
+            offHubRender();
+          }
         }
       }
-    }
-  };
+    };
 
-  // Phase 1: OpenFreeMap vector tiles (z=6..vecMaxZ) into Cache API 'hike-mvt-v1'
-  let vi = 0;
-  const vecWorker = async () => {
-    while (vi < vecJobs.length && !gOffDlCancel) {
-      const j = vecJobs[vi++];
-      const u = tpl.replace('{z}', j.z).replace('{x}', j.x).replace('{y}', j.y);
-      try {
-        const hit = (!forceUpdate && mvtCache)
-          ? (typeof gMvtMatchCached === 'function' ? await gMvtMatchCached(mvtCache, u, j.z, j.x, j.y) : await mvtCache.match(u))
-          : null;
-        if (!hit && !gOffDlCancel) {
-          let res = null;
-          for (let attempt = 0; attempt < 2 && !gOffDlCancel; attempt++) {
-            try {
-              res = await offFetchWithTimeout(u, 'cors', false, 9000, gOffDlCtrls);
-              if (res.ok || res.status === 204 || res.status === 404) break;
-            } catch (err) {
-              res = null;
+    // Phase 1: OpenFreeMap vector tiles (z=6..vecMaxZ) into Cache API 'hike-mvt-v1' (5 workers + 429 retry)
+    let vi = 0;
+    const vecWorker = async () => {
+      while (vi < vecJobs.length && !gOffDlCancel) {
+        const j = vecJobs[vi++];
+        const u = tpl.replace('{z}', j.z).replace('{x}', j.x).replace('{y}', j.y);
+        try {
+          const hit = (!forceUpdate && mvtCache)
+            ? (typeof gMvtMatchCached === 'function' ? await gMvtMatchCached(mvtCache, u, j.z, j.x, j.y) : await mvtCache.match(u))
+            : null;
+          if (!hit && !gOffDlCancel) {
+            const res = await offFetchWithRetry(u, { mode: 'cors', asBlob: false, timeoutMs: 9000, ctrlSet: gOffDlCtrls });
+            if (res && res.ok && res.body && mvtCache && !gOffDlCancel) {
+              await mvtCache.put(u, new Response(res.body, { status: 200, headers: { 'Content-Type': res.contentType || 'application/x-protobuf' } }));
+              if (typeof gMvtTrackPut === 'function') gMvtTrackPut(u);
+            } else if (!gOffDlCancel && (!res || (res.status !== 204 && res.status !== 404))) {
+              gOffActiveDl.fail++;
             }
-            if (attempt === 0 && !gOffDlCancel) await new Promise(r => setTimeout(r, 180));
           }
-          if (res && res.ok && res.body && mvtCache && !gOffDlCancel) {
-            await mvtCache.put(u, new Response(res.body, { status: 200, headers: { 'Content-Type': res.contentType || 'application/x-protobuf' } }));
-            if (typeof gMvtTrackPut === 'function') gMvtTrackPut(u);
-          } else if (!gOffDlCancel && (!res || (res.status !== 204 && res.status !== 404))) {
-            gOffActiveDl.fail++;
-          }
-        }
-      } catch (e) { if (!gOffDlCancel) gOffActiveDl.fail++; }
-      if (!gOffDlCancel) bump('Vektor karta');
-    }
-  };
-  await Promise.all(Array.from({ length: 6 }, vecWorker));
+        } catch (e) { if (!gOffDlCancel) gOffActiveDl.fail++; }
+        if (!gOffDlCancel) bump('Vektor karta');
+      }
+    };
+    await Promise.all(Array.from({ length: 5 }, vecWorker));
 
-  // Phase 2: AWS Terrarium DEM z=10 tiles into Cache API 'hike-dem-v1' (offline 2.5D Horizont!)
-  let di = 0;
-  const demWorker = async () => {
-    while (di < demJobs.length && !gOffDlCancel) {
-      const j = demJobs[di++];
-      const u = G_DEM_URL.replace('{z}', j.z).replace('{x}', j.x).replace('{y}', j.y);
-      try {
-        const hit = (!forceUpdate && demCache) ? await demCache.match(u) : null;
-        if (!hit && !gOffDlCancel) {
-          let res = null;
-          for (let attempt = 0; attempt < 2 && !gOffDlCancel; attempt++) {
-            try {
-              res = await offFetchWithTimeout(u, 'cors', false, 8000, gOffDlCtrls);
-              if (res.ok || res.status === 404) break;
-            } catch (err) {
-              res = null;
+    // Phase 2: AWS Terrarium DEM tiles into Cache API 'hike-dem-v1' (4 workers + 429 retry)
+    let di = 0;
+    const demWorker = async () => {
+      while (di < demJobs.length && !gOffDlCancel) {
+        const j = demJobs[di++];
+        const u = G_DEM_URL.replace('{z}', j.z).replace('{x}', j.x).replace('{y}', j.y);
+        try {
+          const hit = (!forceUpdate && demCache) ? await demCache.match(u) : null;
+          if (!hit && !gOffDlCancel) {
+            const res = await offFetchWithRetry(u, { mode: 'cors', asBlob: false, timeoutMs: 8500, ctrlSet: gOffDlCtrls });
+            if (res && res.ok && res.body && demCache && !gOffDlCancel) {
+              await demCache.put(u, new Response(res.body, { status: 200, headers: { 'Content-Type': res.contentType || 'image/png' } }));
             }
-            if (attempt === 0 && !gOffDlCancel) await new Promise(r => setTimeout(r, 180));
           }
-          if (res && res.ok && res.body && demCache && !gOffDlCancel) {
-            await demCache.put(u, new Response(res.body, { status: 200, headers: { 'Content-Type': res.contentType || 'image/png' } }));
-          }
-        }
-      } catch (e) {}
-      if (!gOffDlCancel) bump('2.5D reljef');
-    }
-  };
-  if (!gOffDlCancel) await Promise.all(Array.from({ length: 4 }, demWorker));
+        } catch (e) {}
+        if (!gOffDlCancel) bump('2.5D reljef');
+      }
+    };
+    if (!gOffDlCancel) await Promise.all(Array.from({ length: 4 }, demWorker));
   } finally {
     offAbortCtrls(gOffDlCtrls);
     const saved = offLoadCountriesMeta();
     const doneCount = gOffActiveDl ? gOffActiveDl.done : 0;
     const failCount = gOffActiveDl ? gOffActiveDl.fail : 0;
     completed = !gOffDlCancel && doneCount >= total && failCount < Math.max(20, Math.floor(total * 0.4));
-    if (doneCount >= 1) {
+    if (gOffDlCancel && gOffDlMode === 'cancel') {
+      if (saved[c.id] && saved[c.id].partial) {
+        delete saved[c.id];
+        offSaveCountriesMeta(saved);
+      }
+    } else if (doneCount >= 1) {
       saved[c.id] = {
         id: c.id,
         name: c.name,
@@ -560,10 +736,280 @@ async function offDownloadCountry(id, forceUpdate = false) {
   }
 }
 
+// Pre-cache all Alpska Topo non-tile assets: Google Fonts CSS + .woff2 glyphs (Noto Sans / Noto Serif) + TileJSON
+async function offCacheAlpFontsAndStyle(ctrlSet, isCancelled) {
+  if (!('caches' in window)) return { fontsCached: 0 };
+  let fontsCached = 0;
+  try {
+    const fontCache = await caches.open(G_OFF_FONT_CACHE_NAME);
+    const cssRes = await offFetchWithRetry(G_OFF_FONT_CSS_URL, { mode: 'cors', asBlob: false, timeoutMs: 8000, ctrlSet, isCancelled });
+    if (cssRes && cssRes.ok && cssRes.body && !isCancelled()) {
+      const cssText = new TextDecoder().decode(cssRes.body);
+      await fontCache.put(G_OFF_FONT_CSS_URL, new Response(cssRes.body, {
+        status: 200,
+        headers: { 'Content-Type': cssRes.contentType || 'text/css; charset=utf-8' }
+      }));
+      const fontUrls = (typeof HikeMath !== 'undefined' && HikeMath.extractFontAssetUrlsFromCss)
+        ? HikeMath.extractFontAssetUrlsFromCss(cssText)
+        : [];
+      let fi = 0;
+      const fWorker = async () => {
+        while (fi < fontUrls.length && !isCancelled()) {
+          const fu = fontUrls[fi++];
+          try {
+            const hit = await fontCache.match(fu);
+            if (!hit) {
+              const r = await offFetchWithRetry(fu, { mode: 'cors', asBlob: false, timeoutMs: 8000, ctrlSet, isCancelled });
+              if (r && r.ok && r.body && !isCancelled()) {
+                await fontCache.put(fu, new Response(r.body, {
+                  status: 200,
+                  headers: { 'Content-Type': r.contentType || 'font/woff2' }
+                }));
+              }
+            }
+            fontsCached++;
+          } catch (e) {}
+        }
+      };
+      await Promise.all(Array.from({ length: 4 }, fWorker));
+    }
+  } catch (e) {}
+  try {
+    const mvtCache = await caches.open(G_MVT_CACHE_NAME);
+    const tjUrl = 'https://tiles.openfreemap.org/planet';
+    const r = await offFetchWithRetry(tjUrl, { mode: 'cors', asBlob: false, timeoutMs: 6500, ctrlSet, isCancelled });
+    if (r && r.ok && r.body && !isCancelled()) {
+      await mvtCache.put(tjUrl, new Response(r.body, { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
+  } catch (e) {}
+  return { fontsCached };
+}
+
+function offAskAlpDownload(id, forceUpdate = false, presetId = 'full') {
+  if (gOffActiveDl) return;
+  const c = HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === id);
+  if (!c) return;
+  const plan = HikeMath.planAlpTopoCountryDownload(c, { preset: presetId });
+  if (!plan) return;
+
+  const presetBtns = HikeMath.ALPTOPO_OFFLINE_PRESETS.map(p => {
+    const isSel = p.id === plan.preset;
+    return '<button type="button" class="' + (isSel ? '' : 'gray') + '" style="flex:1;padding:7px 6px;font-size:11px" onclick="offAskAlpDownload(\'' + c.id + '\',' + (forceUpdate ? 'true' : 'false') + ',\'' + p.id + '\')">' +
+      esc(p.id === 'full' ? 'Z14 + DEM Z12' : (p.id === 'balanced' ? 'Z13 + DEM Z12' : 'Z12 + DEM Z11')) + '</button>';
+  }).join('');
+
+  sheet(
+    '<b>Alpska Topo · ' + esc(c.name) + '</b>' +
+    '<div class="kv">' +
+      '<b>Ukupno: ' + nf(plan.totalTiles) + ' pločica · ≈ ' + plan.estMb + ' MB</b><br>' +
+      '• Vektor (staze, putevi, vrhovi, mjesta): <b>Z' + plan.vecMinZ + '–Z' + plan.vecMaxZ + '</b> (' + nf(plan.vecTilesCount) + ' pločica, ≈ ' + plan.vecMb + ' MB, overzoom do Z18)<br>' +
+      '• DEM reljef &amp; izohipse: <b>Z' + plan.demMinZ + '–Z' + plan.demMaxZ + '</b> (' + nf(plan.demTilesCount) + ' pločica, ≈ ' + plan.demMb + ' MB, Terrarium ' + plan.demTileSize + 'px + rubni pojas)<br>' +
+      '• Fontovi (Noto Sans / Noto Serif) i vektorski simboli uključeni (Cache-First)' +
+    '</div>' +
+    '<div class="row" style="gap:5px;margin-top:6px">' + presetBtns + '</div>' +
+    '<div class="row" style="margin-top:8px">' +
+      '<button onclick="sheet();offDownloadAlpCountry(\'' + c.id + '\',' + (forceUpdate ? 'true' : 'false') + ',\'' + esc(plan.preset) + '\')">' + gIco('download', 'xs') + ' Preuzmi (~' + plan.estMb + ' MB)</button>' +
+      '<button class="gray" onclick="sheet()">Odustani</button>' +
+    '</div>'
+  );
+}
+
+async function offDownloadAlpCountry(id, forceUpdate = false, presetId = 'full') {
+  if (gOffActiveDl) return;
+  const c = HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === id);
+  if (!c) return;
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+  const plan = HikeMath.planAlpTopoCountryDownload(c, { preset: presetId });
+  const vecJobs = HikeMath.enumerateBboxTiles(c.bbox, plan.vecMinZ, plan.vecMaxZ);
+  const demJobs = HikeMath.enumerateBboxTilesWithHalo(c.bbox, plan.demMinZ, plan.demMaxZ, plan.demHalo);
+  const total = vecJobs.length + demJobs.length;
+  gOffDlCancel = false;
+  gOffDlMode = 'pause';
+  gOffThrottleUntil = 0;
+  offAbortCtrls(gOffDlCtrls);
+  gOffActiveDl = {
+    kind: 'alptopo',
+    id: c.id,
+    preset: plan.preset,
+    done: 0,
+    fail: 0,
+    retries429: 0,
+    total,
+    msg: 'Fontovi i stil za ' + c.name + '…'
+  };
+  offHubRender();
+
+  let ver = gOffLatestVer || 'live';
+  let completed = false;
+  try {
+    const tpl = await gGetOpenFreeMapTileTemplate();
+    ver = offExtractOfmVer(tpl) || gOffLatestVer || 'live';
+    if (ver && ver !== 'live') { gOffLatestVer = ver; gOffLatestDateTxt = offFormatVerDate(ver); }
+
+    let mvtCache = null, demCache = null;
+    try {
+      if ('caches' in window) {
+        mvtCache = await caches.open(G_MVT_CACHE_NAME);
+        demCache = await caches.open(G_DEM_CACHE_NAME);
+      }
+    } catch (e) {}
+
+    const paintProgress = (label) => {
+      if (!gOffActiveDl) return;
+      const throttleTxt = gOffActiveDl.retries429 ? (' · retry: ' + gOffActiveDl.retries429) : '';
+      gOffActiveDl.msg = label + ' ' + nf(gOffActiveDl.done) + '/' + nf(total) + throttleTxt;
+      if (gOffHubOn) {
+        const pct = total ? Math.min(100, Math.round((gOffActiveDl.done / total) * 100)) : 100;
+        const msgEl = $('ohDlMsg'), fillEl = $('ohDlFill');
+        if (msgEl && fillEl) {
+          msgEl.textContent = gOffActiveDl.msg + ' (' + pct + '%)';
+          fillEl.style.width = pct + '%';
+        } else {
+          offHubRender();
+        }
+      }
+    };
+
+    // Phase 0: Cache Google Fonts (Noto Sans / Noto Serif glyphs) + TileJSON metadata
+    if (!gOffDlCancel) {
+      await offCacheAlpFontsAndStyle(gOffDlCtrls, () => gOffDlCancel);
+    }
+
+    let lastPaint = 0;
+    const bump = (msg) => {
+      if (!gOffActiveDl) return;
+      gOffActiveDl.done++;
+      const now = Date.now();
+      if (now - lastPaint > 160 || gOffActiveDl.done >= total) {
+        lastPaint = now;
+        paintProgress(msg);
+      }
+    };
+    const onThrottle = () => {
+      if (gOffActiveDl) gOffActiveDl.retries429++;
+    };
+
+    // Phase 1: Vector MVT tiles (Z6..vecMaxZ, up to Z14 for crisp overzoom on Z15-Z18) — 5 concurrent workers + 429 retry
+    let vi = 0;
+    const vecWorker = async () => {
+      while (vi < vecJobs.length && !gOffDlCancel) {
+        const j = vecJobs[vi++];
+        const u = tpl.replace('{z}', j.z).replace('{x}', j.x).replace('{y}', j.y);
+        try {
+          const hit = (!forceUpdate && mvtCache)
+            ? (typeof gMvtMatchCached === 'function' ? await gMvtMatchCached(mvtCache, u, j.z, j.x, j.y) : await mvtCache.match(u))
+            : null;
+          if (!hit && !gOffDlCancel) {
+            const res = await offFetchWithRetry(u, { mode: 'cors', asBlob: false, timeoutMs: 9000, ctrlSet: gOffDlCtrls, onThrottle });
+            if (res && res.ok && res.body && mvtCache && !gOffDlCancel) {
+              await mvtCache.put(u, new Response(res.body, { status: 200, headers: { 'Content-Type': res.contentType || 'application/x-protobuf' } }));
+              if (typeof gMvtTrackPut === 'function') gMvtTrackPut(u);
+            } else if (!gOffDlCancel && (!res || (res.status !== 204 && res.status !== 404))) {
+              gOffActiveDl.fail++;
+            }
+          }
+        } catch (e) { if (!gOffDlCancel) gOffActiveDl.fail++; }
+        if (!gOffDlCancel) bump('Vektor Z6–' + plan.vecMaxZ);
+      }
+    };
+    if (!gOffDlCancel) await Promise.all(Array.from({ length: 5 }, vecWorker));
+
+    // Phase 2: AWS Terrarium DEM tiles (Z7..demMaxZ + 1-tile border halo, 256px terrarium) — 4 concurrent workers + 429 retry
+    let di = 0;
+    const demWorker = async () => {
+      while (di < demJobs.length && !gOffDlCancel) {
+        const j = demJobs[di++];
+        const u = G_DEM_URL.replace('{z}', j.z).replace('{x}', j.x).replace('{y}', j.y);
+        try {
+          const hit = (!forceUpdate && demCache) ? await demCache.match(u) : null;
+          if (!hit && !gOffDlCancel) {
+            const res = await offFetchWithRetry(u, { mode: 'cors', asBlob: false, timeoutMs: 8500, ctrlSet: gOffDlCtrls, onThrottle });
+            if (res && res.ok && res.body && demCache && !gOffDlCancel) {
+              await demCache.put(u, new Response(res.body, { status: 200, headers: { 'Content-Type': res.contentType || 'image/png' } }));
+            } else if (!gOffDlCancel && (!res || res.status !== 404)) {
+              gOffActiveDl.fail++;
+            }
+          }
+        } catch (e) { if (!gOffDlCancel) gOffActiveDl.fail++; }
+        if (!gOffDlCancel) bump('DEM reljef Z' + plan.demMinZ + '–' + plan.demMaxZ);
+      }
+    };
+    if (!gOffDlCancel) await Promise.all(Array.from({ length: 4 }, demWorker));
+  } finally {
+    offAbortCtrls(gOffDlCtrls);
+    const savedAlp = offLoadAlpCountriesMeta();
+    const doneCount = gOffActiveDl ? gOffActiveDl.done : 0;
+    const failCount = gOffActiveDl ? gOffActiveDl.fail : 0;
+    completed = !gOffDlCancel && doneCount >= total && failCount < Math.max(15, Math.floor(total * 0.25));
+    if (gOffDlCancel && gOffDlMode === 'cancel') {
+      if (savedAlp[c.id] && savedAlp[c.id].partial) {
+        delete savedAlp[c.id];
+        offSaveAlpCountriesMeta(savedAlp);
+      }
+    } else if (doneCount >= 1) {
+      savedAlp[c.id] = {
+        id: c.id,
+        name: c.name,
+        version: ver,
+        preset: plan.preset,
+        downloadedAt: Date.now(),
+        vecMinZ: plan.vecMinZ,
+        vecMaxZ: plan.vecMaxZ,
+        demMinZ: plan.demMinZ,
+        demMaxZ: plan.demMaxZ,
+        demHalo: plan.demHalo,
+        estMb: plan.estMb,
+        done: doneCount,
+        total,
+        partial: !completed
+      };
+      offSaveAlpCountriesMeta(savedAlp);
+    }
+    if (typeof gVecDecodedCache !== 'undefined') gVecDecodedCache.clear();
+    if (typeof gAtDemElevCache !== 'undefined') gAtDemElevCache.clear();
+    if (typeof gAtDemInfoCache !== 'undefined') gAtDemInfoCache.clear();
+    if (typeof gAtBaseTileCache !== 'undefined') {
+      if (typeof gAtReleaseCanvas === 'function') {
+        for (const cv of gAtBaseTileCache.values()) gAtReleaseCanvas(cv);
+      }
+      gAtBaseTileCache.clear();
+    }
+    gOffActiveDl = null;
+    if (gOffHubOn) offHubRender();
+    if (typeof gBeep === 'function') gBeep(completed);
+  }
+}
+
+function offCollectKeepTileSets(skipVecId, skipAlpId) {
+  const keepMvt = new Set();
+  const keepDem = new Set();
+  const savedVec = offLoadCountriesMeta();
+  const savedAlp = offLoadAlpCountriesMeta();
+  Object.keys(savedVec).forEach(oid => {
+    if (oid === skipVecId) return;
+    const oc = HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === oid);
+    if (!oc) return;
+    const op = HikeMath.planCountryOfflineDownload(oc);
+    HikeMath.enumerateBboxTiles(oc.bbox, op.vecMinZ, op.vecMaxZ).forEach(t => keepMvt.add('/' + t.z + '/' + t.x + '/' + t.y + '.pbf'));
+    HikeMath.enumerateBboxTiles(oc.bbox, op.demZ, op.demZ).forEach(t => keepDem.add(G_DEM_URL.replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y)));
+  });
+  Object.keys(savedAlp).forEach(oid => {
+    if (oid === skipAlpId) return;
+    const oc = HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === oid);
+    if (!oc) return;
+    const om = savedAlp[oid] || {};
+    const op = HikeMath.planAlpTopoCountryDownload(oc, { preset: om.preset || 'full' });
+    HikeMath.enumerateBboxTiles(oc.bbox, op.vecMinZ, op.vecMaxZ).forEach(t => keepMvt.add('/' + t.z + '/' + t.x + '/' + t.y + '.pbf'));
+    HikeMath.enumerateBboxTilesWithHalo(oc.bbox, op.demMinZ, op.demMaxZ, op.demHalo).forEach(t => keepDem.add(G_DEM_URL.replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y)));
+  });
+  return { keepMvt, keepDem };
+}
+
 function offDeleteCountryAsk(id) {
   const c = HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === id);
   if (!c) return;
-  sheet('<b>Obrisati offline mapu: ' + esc(c.name) + '?</b><div class="kv">Obrisat će se preuzete vektorske pločice za ovu državu (tvoji markeri, rute, Topo regije i ostale države ostaju sačuvani).</div>' +
+  sheet('<b>Obrisati offline mapu: ' + esc(c.name) + '?</b><div class="kv">Obrisat će se preuzete vektorske pločice za ovu državu (tvoji markeri, rute, Alpska Topo, Topo regije i ostale države ostaju sačuvani).</div>' +
     '<div class="row"><button class="red" onclick="offDeleteCountryYes(\'' + id + '\')">Da, obriši</button><button class="gray" onclick="sheet()">Odustani</button></div>');
 }
 
@@ -573,14 +1019,7 @@ async function offDeleteCountryYes(id) {
   const saved = offLoadCountriesMeta();
   delete saved[id];
   offSaveCountriesMeta(saved);
-  // Protect tiles still needed by any other downloaded country
-  const keepSuffix = new Set();
-  Object.keys(saved).forEach(oid => {
-    const oc = HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === oid);
-    if (!oc) return;
-    const op = HikeMath.planCountryOfflineDownload(oc);
-    HikeMath.enumerateBboxTiles(oc.bbox, op.vecMinZ, op.vecMaxZ).forEach(t => keepSuffix.add('/' + t.z + '/' + t.x + '/' + t.y + '.pbf'));
-  });
+  const { keepMvt } = offCollectKeepTileSets(id, null);
   if (c && 'caches' in window) {
     try {
       const mvtCache = await caches.open(G_MVT_CACHE_NAME);
@@ -588,7 +1027,7 @@ async function offDeleteCountryYes(id) {
       const delSet = new Set();
       HikeMath.enumerateBboxTiles(c.bbox, plan.vecMinZ, plan.vecMaxZ).forEach(t => {
         const sfx = '/' + t.z + '/' + t.x + '/' + t.y + '.pbf';
-        if (!keepSuffix.has(sfx)) delSet.add(sfx);
+        if (!keepMvt.has(sfx)) delSet.add(sfx);
       });
       const keys = await mvtCache.keys();
       for (let i = 0; i < keys.length; i++) {
@@ -604,6 +1043,56 @@ async function offDeleteCountryYes(id) {
     } catch (e) {}
   }
   gVecDecodedCache.clear();
+  if (gOffHubOn) offHubRender();
+}
+
+function offDeleteAlpCountryAsk(id) {
+  const c = HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === id);
+  if (!c) return;
+  sheet('<b>Obrisati Alpska Topo mapu: ' + esc(c.name) + '?</b><div class="kv">Brišu se samo vektorske i DEM reljefne pločice ove države koje ne dijele druge preuzete države. Markeri, rute i ostale mape ostaju sačuvani.</div>' +
+    '<div class="row"><button class="red" onclick="offDeleteAlpCountryYes(\'' + id + '\')">Da, obriši</button><button class="gray" onclick="sheet()">Odustani</button></div>');
+}
+
+async function offDeleteAlpCountryYes(id) {
+  sheet();
+  const c = HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === id);
+  const savedAlp = offLoadAlpCountriesMeta();
+  const prevMeta = savedAlp[id] || {};
+  delete savedAlp[id];
+  offSaveAlpCountriesMeta(savedAlp);
+  const { keepMvt, keepDem } = offCollectKeepTileSets(null, id);
+  if (c && 'caches' in window) {
+    try {
+      const plan = HikeMath.planAlpTopoCountryDownload(c, { preset: prevMeta.preset || 'full' });
+      const mvtCache = await caches.open(G_MVT_CACHE_NAME);
+      const delMvt = new Set();
+      HikeMath.enumerateBboxTiles(c.bbox, plan.vecMinZ, plan.vecMaxZ).forEach(t => {
+        const sfx = '/' + t.z + '/' + t.x + '/' + t.y + '.pbf';
+        if (!keepMvt.has(sfx)) delMvt.add(sfx);
+      });
+      const mKeys = await mvtCache.keys();
+      for (let i = 0; i < mKeys.length; i++) {
+        const u = mKeys[i].url;
+        const idx = u.indexOf('/planet/');
+        if (idx >= 0) {
+          const rest = u.slice(idx + 8);
+          const slash = rest.indexOf('/');
+          const sfx = slash >= 0 ? rest.slice(slash) : '';
+          if (delMvt.has(sfx)) { await mvtCache.delete(mKeys[i]); gMvtTrackDelete(u); }
+        }
+      }
+      const demCache = await caches.open(G_DEM_CACHE_NAME);
+      const demTiles = HikeMath.enumerateBboxTilesWithHalo(c.bbox, plan.demMinZ, plan.demMaxZ, plan.demHalo);
+      for (let i = 0; i < demTiles.length; i++) {
+        const t = demTiles[i];
+        const du = G_DEM_URL.replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y);
+        if (!keepDem.has(du)) await demCache.delete(du);
+      }
+    } catch (e) {}
+  }
+  if (typeof gVecDecodedCache !== 'undefined') gVecDecodedCache.clear();
+  if (typeof gAtDemElevCache !== 'undefined') gAtDemElevCache.clear();
+  if (typeof gAtDemInfoCache !== 'undefined') gAtDemInfoCache.clear();
   if (gOffHubOn) offHubRender();
 }
 

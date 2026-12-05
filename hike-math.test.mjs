@@ -3072,11 +3072,50 @@ test('DEM Uniform Cubic B-Spline (sampleDemBSpline): affine reproduction, zero o
   assert.ok(Math.abs(d2Right - d2Left) < 0.8, `Expected C2 continuous curvature across x=12, got jump ${Math.abs(d2Right - d2Left)}`);
 });
 
+test('Alpska Topo offline country planner: Z14 vector + Z12 Terrarium DEM with border halo, presets, and font URL extraction', () => {
+  assert.equal(HikeMath.ALPTOPO_DEM_SOURCE.encoding, 'terrarium');
+  assert.equal(HikeMath.ALPTOPO_DEM_SOURCE.tileSize, 256);
+  assert.equal(HikeMath.ALPTOPO_DEM_SOURCE.maxzoom, 12);
+  assert.equal(HikeMath.ALPTOPO_DEM_SOURCE.minzoom, 7);
 
+  const ba = HikeMath.WORLD_OFFLINE_CATALOG.find(c => c.id === 'BA');
+  const li = HikeMath.WORLD_OFFLINE_CATALOG.find(c => c.id === 'LI');
+  assert.ok(ba && li);
 
+  const fullBa = HikeMath.planAlpTopoCountryDownload(ba, { preset: 'full' });
+  const balBa = HikeMath.planAlpTopoCountryDownload(ba, { preset: 'balanced' });
+  const cmpBa = HikeMath.planAlpTopoCountryDownload(ba, { preset: 'compact' });
 
+  assert.equal(fullBa.vecMinZ, 6);
+  assert.equal(fullBa.vecMaxZ, 14);
+  assert.equal(fullBa.overzoomMaxZ, 18);
+  assert.equal(fullBa.demMinZ, 7);
+  assert.equal(fullBa.demMaxZ, 12);
+  assert.equal(fullBa.demEncoding, 'terrarium');
+  assert.equal(fullBa.demTileSize, 256);
+  assert.ok(cmpBa.estMb < balBa.estMb && balBa.estMb < fullBa.estMb, 'Compact < Balanced < Full MB estimates');
+  assert.ok(cmpBa.totalTiles < balBa.totalTiles && balBa.totalTiles < fullBa.totalTiles);
 
+  // Exact match between planned counts and enumerated tile arrays (including +1 border halo on demMaxZ)
+  const fullLi = HikeMath.planAlpTopoCountryDownload(li, { preset: 'full' });
+  const liVec = HikeMath.enumerateBboxTiles(li.bbox, fullLi.vecMinZ, fullLi.vecMaxZ);
+  const liDemHalo = HikeMath.enumerateBboxTilesWithHalo(li.bbox, fullLi.demMinZ, fullLi.demMaxZ, 1);
+  const liDemNoHalo = HikeMath.enumerateBboxTilesWithHalo(li.bbox, fullLi.demMinZ, fullLi.demMaxZ, 0);
+  assert.equal(liVec.length, fullLi.vecTilesCount);
+  assert.equal(liDemHalo.length, fullLi.demTilesCount);
+  assert.equal(liVec.length + liDemHalo.length, fullLi.totalTiles);
+  assert.ok(liDemHalo.length > liDemNoHalo.length, 'DEM border halo must add neighbor tiles around country edge');
 
-
-
-
+  // Google Fonts CSS glyph URL extraction deduplicates and extracts all .woff2 URLs
+  const sampleCss = `
+    @font-face { font-family: 'Noto Sans'; src: url(https://fonts.gstatic.com/s/notosans/v36/a.woff2) format('woff2'); }
+    @font-face { font-family: 'Noto Sans'; src: url('https://fonts.gstatic.com/s/notosans/v36/b.woff2') format('woff2'); }
+    @font-face { font-family: 'Noto Serif'; src: url("https://fonts.gstatic.com/s/notosans/v36/a.woff2") format('woff2'); }
+    @font-face { font-family: 'Local'; src: url(/local/foo.woff2); }
+  `;
+  const urls = HikeMath.extractFontAssetUrlsFromCss(sampleCss);
+  assert.deepEqual(urls, [
+    'https://fonts.gstatic.com/s/notosans/v36/a.woff2',
+    'https://fonts.gstatic.com/s/notosans/v36/b.woff2'
+  ]);
+});

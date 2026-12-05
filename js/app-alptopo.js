@@ -21,6 +21,19 @@ const gAtDemFetchPool = (typeof gCreateFetchPool === 'function')
   ? gCreateFetchPool(gAtIsMobile ? 6 : 8)
   : (fn => fn());
 
+// Explicit Terrarium DEM source definition (ensures smooth overzoom on Z13-Z18 with zero seams/dark patches)
+const G_AT_DEM_SOURCE = (typeof HikeMath !== 'undefined' && HikeMath.ALPTOPO_DEM_SOURCE)
+  ? HikeMath.ALPTOPO_DEM_SOURCE
+  : Object.freeze({
+      url: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+      encoding: 'terrarium',
+      tileSize: 256,
+      minzoom: 7,
+      maxzoom: 12
+    });
+const G_AT_FONT_CACHE_NAME = 'hike-fonts-v1';
+const G_AT_FONT_CSS_URL = 'https://fonts.googleapis.com/css2?family=Noto+Sans:wght@500;600;700&family=Noto+Serif:ital,wght@1,500;1,600&display=swap';
+
 function gAtReleaseCanvas(cvs) {
   if (!cvs) return;
   try { cvs.width = 0; cvs.height = 0; } catch (e) {}
@@ -44,7 +57,7 @@ function gAtMakeBaseTileKey(z, tx, ty, dpr, contourSig) {
 }
 
 function gAtLookupBaseTileCanvas(z, tx, ty, optDpr, optScaleMeters) {
-  const dpr = (Number.isFinite(optDpr) && optDpr > 0) ? Math.min(2, optDpr) : Math.min(2, window.devicePixelRatio || 1);
+  const dpr = (Number.isFinite(optDpr) && optDpr > 0) ? Math.min(2, optDpr) : gAtGetTileDpr();
   const latRad = gAtTileCenterLat(z, ty);
   const { contourSig } = gAtGetContourSig(z, latRad, optScaleMeters);
   const key = gAtMakeBaseTileKey(z, tx, ty, dpr, contourSig);
@@ -209,7 +222,7 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
     }
 
     const demCacheName = typeof G_DEM_CACHE_NAME !== 'undefined' ? G_DEM_CACHE_NAME : 'hike-dem-v1';
-    const url = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + z + '/' + tx + '/' + ty + '.png';
+    const url = G_AT_DEM_SOURCE.url.replace('{z}', z).replace('{x}', tx).replace('{y}', ty);
     let blob = null, cache = null;
     try {
       if ('caches' in window) {
@@ -259,7 +272,7 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
 }
 
 async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive, priority) {
-  if (z < 7) return null;
+  if (z < G_AT_DEM_SOURCE.minzoom) return null;
   const latRad = gAtTileCenterLat(z, ty);
   const { contourStyle, contourSig } = gAtGetContourSig(z, latRad, optScaleMeters);
   const cacheKey = z + '/' + tx + '/' + ty + '/' + contourSig;
@@ -270,15 +283,16 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive, priority)
     return hit;
   }
 
-  const targetDZ = Math.min(z, 12);
+  const isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+  const targetDZ = Math.min(z, G_AT_DEM_SOURCE.maxzoom);
   let dZ = targetDZ;
   let dX = tx >> (z - dZ);
   let dY = ty >> (z - dZ);
-  let elev256 = await gAtFetchDemTile(dZ, dX, dY, false);
+  let elev256 = await gAtFetchDemTile(dZ, dX, dY, isOffline);
   if (isAlive && !isAlive()) return null;
-  if (!elev256 && dZ > 10) {
+  if (!elev256 && dZ > G_AT_DEM_SOURCE.minzoom) {
     // Only use already-cached offline ancestor tiles as fallback (never mix random online zoom levels!)
-    for (let az = dZ - 1; az >= 10 && !elev256; az--) {
+    for (let az = dZ - 1; az >= G_AT_DEM_SOURCE.minzoom && !elev256; az--) {
       const ax = tx >> (z - az);
       const ay = ty >> (z - az);
       const hit = await gAtFetchDemTile(az, ax, ay, true);
@@ -288,6 +302,7 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive, priority)
   }
   if (!elev256 || (isAlive && !isAlive())) return null;
   const isNativeDemZ = (dZ === targetDZ);
+  const nbCacheOnly = isOffline || !isNativeDemZ;
 
   const dz = z - dZ;
   const demScale = Math.pow(2, dz);
@@ -330,7 +345,7 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive, priority)
     if (ny === dY && nx === dX) { nbGrid[idx] = elev256; return; }
     nbNeeded++;
     nbTasks.push(
-      gAtFetchDemTile(dZ, nx, ny, false).then(arr => { nbGrid[idx] = arr; })
+      gAtFetchDemTile(dZ, nx, ny, nbCacheOnly).then(arr => { nbGrid[idx] = arr; })
     );
   };
   if (needW) queueNb(-1, 0);
@@ -1167,6 +1182,7 @@ function gAtRenderViewportLabels(layer) {
   const visSeT = llToTile(Math.min(visNwLL.lat, visSeLL.lat), Math.max(visNwLL.lng, visSeLL.lng), wantSrcZ);
   const vMinTX = Math.min(visNwT.x, visSeT.x), vMaxTX = Math.max(visNwT.x, visSeT.x);
   const vMinTY = Math.min(visNwT.y, visSeT.y), vMaxTY = Math.max(visNwT.y, visSeT.y);
+  const isOffNow = (typeof navigator !== 'undefined' && navigator.onLine === false);
   if (resolved.missing.length && typeof gVecFetchDecodedTile === 'function') {
     for (let i = 0; i < resolved.missing.length; i++) {
       const mt = resolved.missing[i];
@@ -1174,14 +1190,21 @@ function gAtRenderViewportLabels(layer) {
       if (!inVis && (gAtTileWorkQueue.length > 0 || layer._fetchingVec.size >= 10)) continue;
       if (!layer._fetchingVec.has(mt.key)) {
         layer._fetchingVec.add(mt.key);
-        gVecFetchDecodedTile(mt.z, mt.x, mt.y, false, 6000)
-          .then(dec => { if (dec && layer._map && !layer._zoomAnimating) layer._scheduleLabelDraw(); })
-          .catch(() => {})
-          .finally(() => layer._fetchingVec.delete(mt.key));
+        (async () => {
+          let dec = await gVecFetchDecodedTile(mt.z, mt.x, mt.y, isOffNow, 6000);
+          if (!dec && mt.z > 6) {
+            for (let az = mt.z - 1; az >= Math.max(6, mt.z - 3); az--) {
+              const ax = mt.x >> (mt.z - az), ay = mt.y >> (mt.z - az);
+              const hit = await gVecFetchDecodedTile(az, ax, ay, true);
+              if (hit) { dec = hit; break; }
+            }
+          }
+          if (dec && layer._map && !layer._zoomAnimating) layer._scheduleLabelDraw();
+        })().catch(() => {}).finally(() => layer._fetchingVec.delete(mt.key));
       }
     }
   }
-  if (!layer._dragging && gAtTileWorkQueue.length === 0 && resolved.prefetch.length && typeof gVecFetchDecodedTile === 'function' && layer._fetchingVec.size < 8) {
+  if (!isOffNow && !layer._dragging && gAtTileWorkQueue.length === 0 && resolved.prefetch.length && typeof gVecFetchDecodedTile === 'function' && layer._fetchingVec.size < 8) {
     const budget = Math.min(resolved.prefetch.length, 6);
     for (let i = 0; i < budget; i++) {
       const pt = resolved.prefetch[i];
@@ -2063,28 +2086,29 @@ const AlpTopoLayer = L.GridLayer.extend({
           return;
         }
 
-        // 1) Fetch Vector MVT tile (online or offline cached country)
+        // 1) Cache-First Vector MVT tile (native up to Z14, crisp overzoom on Z15-Z19)
+        const isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
         const tryZ = Math.min(z, 14);
         let srcZ = tryZ, srcX = coords.x >> (z - tryZ), srcY = coords.y >> (z - tryZ);
         let hasOfflineAnc = false;
-        if (tryZ > 12 && typeof gMvtIdxReady !== 'undefined' && gMvtIdxReady) {
-          for (let az = 12; az >= 10; az--) {
+        if (typeof gMvtIdxReady !== 'undefined' && gMvtIdxReady) {
+          for (let az = Math.min(tryZ, 14); az >= 10; az--) {
             if (gMvtSuffixUrlMap.has('/' + az + '/' + (coords.x >> (z - az)) + '/' + (coords.y >> (z - az)) + '.pbf')) {
               hasOfflineAnc = true; break;
             }
           }
         }
 
-        // 2) Start shared Terrarium DEM relief + contours in parallel with vector fetch
+        // 2) Start shared Terrarium DEM relief + contours in parallel with vector fetch (Cache-First!)
         let demDone = false;
         let demResult = null;
         const demPromise = gAtBuildTileDemInfo(z, coords.x, coords.y, null, isAlive, tilePrio + 0.5)
           .then(res => { demDone = true; demResult = res; return res; });
 
         const vecPromise = (async () => {
-          let dec = await gVecFetchDecodedTile(srcZ, srcX, srcY, false, hasOfflineAnc ? 2400 : 7500);
-          if (!dec && tryZ > 10) {
-            for (let az = Math.min(tryZ - 1, 12); az >= 10; az--) {
+          let dec = await gVecFetchDecodedTile(srcZ, srcX, srcY, isOffline, hasOfflineAnc ? 2400 : 7500);
+          if (!dec && tryZ > 6) {
+            for (let az = tryZ - 1; az >= 6; az--) {
               const ax = coords.x >> (z - az);
               const ay = coords.y >> (z - az);
               const hit = await gVecFetchDecodedTile(az, ax, ay, true);

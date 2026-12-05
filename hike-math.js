@@ -4337,6 +4337,132 @@
   }
 
   /**
+   * Explicit Terrarium DEM source specification shared by Alpska Topo rendering and offline downloads.
+   * Keeping maxzoom=12, tileSize=256, encoding='terrarium' consistent prevents mixed-zoom hillshade seams.
+   */
+  const ALPTOPO_DEM_SOURCE = Object.freeze({
+    url: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+    encoding: 'terrarium',
+    tileSize: 256,
+    minzoom: 7,
+    maxzoom: 12
+  });
+
+  const ALPTOPO_OFFLINE_PRESETS = Object.freeze([
+    Object.freeze({ id: 'full', label: 'Puni detalj (Z14 + DEM Z12)', vecMinZ: 6, vecMaxZ: 14, demMinZ: 7, demMaxZ: 12 }),
+    Object.freeze({ id: 'balanced', label: 'Srednji (Z13 + DEM Z12)', vecMinZ: 6, vecMaxZ: 13, demMinZ: 7, demMaxZ: 12 }),
+    Object.freeze({ id: 'compact', label: 'Kompakt (Z12 + DEM Z11)', vecMinZ: 6, vecMaxZ: 12, demMinZ: 7, demMaxZ: 11 })
+  ]);
+
+  /**
+   * Enumerates Web Mercator tiles covering `bbox = [s, w, n, e]` across `[zMin, zMax]`.
+   * Optional `haloPad` adds a neighbor ring (e.g. +1 tile on DEM maxzoom so border hillshade stitches seamlessly).
+   */
+  function enumerateBboxTilesWithHalo(bbox, zMin, zMax, haloPad = 0) {
+    if (!Array.isArray(bbox) || bbox.length !== 4) return [];
+    const [s, w, n, e] = bbox;
+    const pad = Math.max(0, Math.min(2, Math.floor(Number(haloPad) || 0)));
+    const out = [];
+    for (let z = zMin; z <= zMax; z++) {
+      const lim = Math.pow(2, z) - 1;
+      const nw = latLngToTilePx(n, w, z);
+      const se = latLngToTilePx(s, e, z);
+      const p = z === zMax ? pad : 0;
+      const x0 = Math.max(0, Math.min(lim, nw.tx - p));
+      const x1 = Math.max(0, Math.min(lim, se.tx + p));
+      const y0 = Math.max(0, Math.min(lim, nw.ty - p));
+      const y1 = Math.max(0, Math.min(lim, se.ty + p));
+      for (let x = x0; x <= x1; x++) {
+        for (let y = y0; y <= y1; y++) {
+          out.push({ z, x, y });
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Guru Maps-style offline package planner for Alpska Topo:
+   * - Vector MVT tiles up to Z14 (crisp overzoom on Z15-Z18)
+   * - Terrarium DEM tiles up to Z12 (256px, encoding='terrarium') + 1-tile border halo for seamless hillshade
+   * - Font glyphs (Noto Sans / Noto Serif) + procedural icons/style metadata
+   */
+  function planAlpTopoCountryDownload(country, opts = {}) {
+    if (!country || !Array.isArray(country.bbox)) return null;
+    const presetId = String(opts.preset || 'full');
+    const preset = ALPTOPO_OFFLINE_PRESETS.find(p => p.id === presetId) || ALPTOPO_OFFLINE_PRESETS[0];
+    const vecMinZ = Number.isFinite(opts.vecMinZ) ? opts.vecMinZ : preset.vecMinZ;
+    const vecMaxZ = Math.max(vecMinZ, Math.min(14, Number.isFinite(opts.vecMaxZ) ? opts.vecMaxZ : preset.vecMaxZ));
+    const demMinZ = Number.isFinite(opts.demMinZ) ? opts.demMinZ : preset.demMinZ;
+    const demMaxZ = Math.max(demMinZ, Math.min(ALPTOPO_DEM_SOURCE.maxzoom, Number.isFinite(opts.demMaxZ) ? opts.demMaxZ : preset.demMaxZ));
+    const demHalo = opts.demHalo === false ? 0 : 1;
+    const [s, w, n, e] = country.bbox;
+
+    const countRange = (z0, z1, padAtMax) => {
+      let tot = 0;
+      for (let z = z0; z <= z1; z++) {
+        const lim = Math.pow(2, z) - 1;
+        const nw = latLngToTilePx(n, w, z);
+        const se = latLngToTilePx(s, e, z);
+        const p = (z === z1) ? padAtMax : 0;
+        const x0 = Math.max(0, Math.min(lim, nw.tx - p));
+        const x1 = Math.max(0, Math.min(lim, se.tx + p));
+        const y0 = Math.max(0, Math.min(lim, nw.ty - p));
+        const y1 = Math.max(0, Math.min(lim, se.ty + p));
+        tot += (x1 - x0 + 1) * (y1 - y0 + 1);
+      }
+      return tot;
+    };
+
+    const vecTilesCount = countRange(vecMinZ, vecMaxZ, 0);
+    const demTilesCount = countRange(demMinZ, demMaxZ, demHalo);
+    const totalTiles = vecTilesCount + demTilesCount;
+    // Empirical averages: OpenFreeMap MVT (~19 KB) + AWS Terrarium DEM PNG (~95 KB) + Noto font glyphs (~0.3 MB)
+    const vecMb = Math.round(vecTilesCount * 0.019 * 10) / 10;
+    const demMb = Math.round(demTilesCount * 0.095 * 10) / 10;
+    const estMb = Math.max(1, Math.round(vecMb + demMb + 0.3));
+    return {
+      id: country.id,
+      name: country.name,
+      preset: preset.id,
+      presetLabel: preset.label,
+      vecMinZ,
+      vecMaxZ,
+      overzoomMaxZ: 18,
+      demMinZ,
+      demMaxZ,
+      demHalo,
+      demTileSize: ALPTOPO_DEM_SOURCE.tileSize,
+      demEncoding: ALPTOPO_DEM_SOURCE.encoding,
+      vecTilesCount,
+      demTilesCount,
+      totalTiles,
+      vecMb,
+      demMb,
+      estMb
+    };
+  }
+
+  /**
+   * Extracts unique HTTPS font asset URLs (.woff2/.woff/.ttf) from a Google Fonts CSS stylesheet
+   * so Alpska Topo glyphs (Noto Sans / Noto Serif) can be pre-cached for 100% offline rendering.
+   */
+  function extractFontAssetUrlsFromCss(cssText) {
+    const out = [];
+    const seen = new Set();
+    const re = /url\(\s*['"]?(https:\/\/[^'")\s]+)['"]?\s*\)/gi;
+    let m;
+    while ((m = re.exec(String(cssText || ''))) !== null) {
+      const u = m[1];
+      if (!seen.has(u)) {
+        seen.add(u);
+        out.push(u);
+      }
+    }
+    return out;
+  }
+
+  /**
    * Enumerates exact IndexedDB tile keys (`"topo/z/x/y"`, `"street/z/x/y"`) for a saved
    * OpenTopoMap / Street offline region record.
    */
@@ -6964,7 +7090,12 @@
     WORLD_OFFLINE_CATALOG,
     detectCountryAtPoint,
     enumerateBboxTiles,
+    enumerateBboxTilesWithHalo,
     planCountryOfflineDownload,
+    ALPTOPO_DEM_SOURCE,
+    ALPTOPO_OFFLINE_PRESETS,
+    planAlpTopoCountryDownload,
+    extractFontAssetUrlsFromCss,
     computeTopoRegionTileKeys,
     computeDeletableTopoTileKeys,
     calcHorizonZoomFov,
