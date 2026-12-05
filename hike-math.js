@@ -4349,10 +4349,97 @@
   });
 
   const ALPTOPO_OFFLINE_PRESETS = Object.freeze([
-    Object.freeze({ id: 'full', label: 'Puni detalj (Z14 + DEM Z12)', vecMinZ: 6, vecMaxZ: 14, demMinZ: 7, demMaxZ: 12 }),
-    Object.freeze({ id: 'balanced', label: 'Srednji (Z13 + DEM Z12)', vecMinZ: 6, vecMaxZ: 13, demMinZ: 7, demMaxZ: 12 }),
-    Object.freeze({ id: 'compact', label: 'Kompakt (Z12 + DEM Z11)', vecMinZ: 6, vecMaxZ: 12, demMinZ: 7, demMaxZ: 11 })
+    Object.freeze({ id: 'full', label: 'Puni detalj (Z14 + DEM Z12)', shortLabel: 'Z14 + DEM Z12', vecMinZ: 6, vecMaxZ: 14, demMinZ: 7, demMaxZ: 12 }),
+    Object.freeze({ id: 'balanced', label: 'Srednji (Z13 + DEM Z12)', shortLabel: 'Z13 + DEM Z12', vecMinZ: 6, vecMaxZ: 13, demMinZ: 7, demMaxZ: 12 }),
+    Object.freeze({ id: 'compact', label: 'Kompakt (Z12 + DEM Z11)', shortLabel: 'Z12 + DEM Z11', vecMinZ: 6, vecMaxZ: 12, demMinZ: 7, demMaxZ: 11 })
   ]);
+
+  /**
+   * Sub-country hiking regions for Alpska Topo offline downloads so users can download
+   * compact mountain/regional packs (~150–350 MB) instead of an entire country (> 1 GB).
+   * Each region uses exact [south, west, north, east] bounding boxes with light border overlap.
+   */
+  const WORLD_COUNTRY_REGIONS = Object.freeze({
+    BA: Object.freeze([
+      Object.freeze({ id: 'BA-CEN', parentId: 'BA', cont: 'EU', name: 'Centralna Bosna', desc: 'Sarajevo, Zenica, Travnik, Bjelašnica, Vlašić, Vranica, Treskavica', bbox: [43.55, 17.25, 44.52, 18.65] }),
+      Object.freeze({ id: 'BA-HER', parentId: 'BA', cont: 'EU', name: 'Hercegovina', desc: 'Mostar, Konjic, Prenj, Čvrsnica, Velež, Trebinje, Neum', bbox: [42.55, 17.05, 43.75, 18.75] }),
+      Object.freeze({ id: 'BA-KRA', parentId: 'BA', cont: 'EU', name: 'Krajina', desc: 'Banja Luka, Bihać, Una, Kozara, Klekovača, Šator, Dinara', bbox: [43.70, 15.72, 45.28, 17.65] }),
+      Object.freeze({ id: 'BA-SIB', parentId: 'BA', cont: 'EU', name: 'Sjeveroistočna Bosna', desc: 'Tuzla, Brčko, Bijeljina, Doboj, Majevica, Konjuh, Ozren', bbox: [44.15, 17.85, 45.12, 19.38] }),
+      Object.freeze({ id: 'BA-IST', parentId: 'BA', cont: 'EU', name: 'Istočna Bosna / Podrinje', desc: 'Foča, Goražde, Višegrad, Srebrenica, Maglić, Zelengora, Jahorina', bbox: [43.18, 18.35, 44.62, 19.62] })
+    ]),
+    HR: Object.freeze([
+      Object.freeze({ id: 'HR-CEN', parentId: 'HR', cont: 'EU', name: 'Središnja Hrvatska i Zagreb', desc: 'Medvednica, Žumberak, Samoborsko gorje, Karlovac', bbox: [44.95, 15.05, 46.55, 17.15] }),
+      Object.freeze({ id: 'HR-IST', parentId: 'HR', cont: 'EU', name: 'Istra, Kvarner i Gorski kotar', desc: 'Učka, Risnjak, Sjeverni Velebit, Rijeka, Pula', bbox: [44.65, 13.49, 45.68, 15.45] }),
+      Object.freeze({ id: 'HR-DAL', parentId: 'HR', cont: 'EU', name: 'Dalmacija, Velebit i Dinara', desc: 'Paklenica, Biokovo, Mosor, Split, Zadar, Dubrovnik', bbox: [42.38, 14.70, 44.75, 18.55] }),
+      Object.freeze({ id: 'HR-SLA', parentId: 'HR', cont: 'EU', name: 'Slavonija i Baranja', desc: 'Papuk, Psunj, Krndija, Osijek, Slavonski Brod', bbox: [44.82, 16.95, 46.05, 19.45] })
+    ]),
+    ME: Object.freeze([
+      Object.freeze({ id: 'ME-SJV', parentId: 'ME', cont: 'EU', name: 'Sjeverna Crna Gora', desc: 'Durmitor, Bjelasica, Komovi, Prokletije, Žabljak', bbox: [42.52, 18.65, 43.56, 20.36] }),
+      Object.freeze({ id: 'ME-JUG', parentId: 'ME', cont: 'EU', name: 'Primorje, Lovćen i Podgorica', desc: 'Boka Kotorska, Orjen, Lovćen, Rumija, Skadarsko jezero', bbox: [41.85, 18.43, 42.65, 19.55] })
+    ]),
+    RS: Object.freeze([
+      Object.freeze({ id: 'RS-VOJ', parentId: 'RS', cont: 'EU', name: 'Vojvodina i Fruška gora', desc: 'Novi Sad, Subotica, Fruška gora, Vršačke planine', bbox: [44.62, 18.83, 46.19, 21.55] }),
+      Object.freeze({ id: 'RS-ZAP', parentId: 'RS', cont: 'EU', name: 'Zapadna Srbija i Šumadija', desc: 'Beograd, Tara, Zlatibor, Golija, Kopaonik, Valjevske planine', bbox: [42.85, 19.15, 44.82, 21.35] }),
+      Object.freeze({ id: 'RS-IST', parentId: 'RS', cont: 'EU', name: 'Istočna i Južna Srbija', desc: 'Niš, Stara planina, Rtanj, Suva planina, Đerdap, Besna Kobila', bbox: [42.23, 21.15, 44.75, 23.01] })
+    ]),
+    SI: Object.freeze([
+      Object.freeze({ id: 'SI-ZAP', parentId: 'SI', cont: 'EU', name: 'Zapadna Slovenija (Julijske Alpe)', desc: 'Triglav, Bohinj, Bled, Soča, Ljubljana, Kras', bbox: [45.42, 13.38, 46.56, 14.95] }),
+      Object.freeze({ id: 'SI-IST', parentId: 'SI', cont: 'EU', name: 'Istočna Slovenija (Kamniške i Pohorje)', desc: 'Kamniško-Savinjske Alpe, Pohorje, Maribor, Celje', bbox: [45.55, 14.80, 46.88, 16.61] })
+    ]),
+    AT: Object.freeze([
+      Object.freeze({ id: 'AT-ZAP', parentId: 'AT', cont: 'EU', name: 'Tirol i Vorarlberg', desc: 'Innsbruck, Zillertal, Ötztal, Arlberg', bbox: [46.65, 9.53, 47.76, 12.97] }),
+      Object.freeze({ id: 'AT-CEN', parentId: 'AT', cont: 'EU', name: 'Salzburg i Koruška', desc: 'Grossglockner, Hohe Tauern, Dachstein, Villach', bbox: [46.37, 12.10, 48.05, 15.10] }),
+      Object.freeze({ id: 'AT-IST', parentId: 'AT', cont: 'EU', name: 'Beč, Štajerska i Donja Austrija', desc: 'Graz, Gesäuse, Hochschwab, Schneeberg, Beč', bbox: [46.60, 14.50, 49.02, 17.16] })
+    ])
+  });
+
+  function getCountryRegions(countryId) {
+    if (!countryId) return [];
+    const list = WORLD_COUNTRY_REGIONS[String(countryId)];
+    return Array.isArray(list) ? list : [];
+  }
+
+  function findAlpTopoItem(itemId) {
+    if (!itemId) return null;
+    const id = String(itemId);
+    const country = WORLD_OFFLINE_CATALOG.find(c => c.id === id);
+    if (country) return country;
+    const keys = Object.keys(WORLD_COUNTRY_REGIONS);
+    for (let i = 0; i < keys.length; i++) {
+      const regs = WORLD_COUNTRY_REGIONS[keys[i]];
+      for (let j = 0; j < regs.length; j++) {
+        if (regs[j].id === id) return regs[j];
+      }
+    }
+    return null;
+  }
+
+  function searchAlpTopoCatalog(query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return [];
+    const out = [];
+    for (let i = 0; i < WORLD_OFFLINE_CATALOG.length; i++) {
+      const c = WORLD_OFFLINE_CATALOG[i];
+      if (c.name.toLowerCase().includes(q) || c.id.toLowerCase() === q) {
+        out.push(c);
+      }
+    }
+    const keys = Object.keys(WORLD_COUNTRY_REGIONS);
+    for (let i = 0; i < keys.length; i++) {
+      const regs = WORLD_COUNTRY_REGIONS[keys[i]];
+      for (let j = 0; j < regs.length; j++) {
+        const r = regs[j];
+        if (
+          r.name.toLowerCase().includes(q) ||
+          (r.desc && r.desc.toLowerCase().includes(q)) ||
+          r.id.toLowerCase() === q
+        ) {
+          out.push(r);
+        }
+      }
+    }
+    return out;
+  }
 
   /**
    * Enumerates Web Mercator tiles covering `bbox = [s, w, n, e]` across `[zMin, zMax]`.
@@ -4420,7 +4507,8 @@
     // Empirical averages: OpenFreeMap MVT (~19 KB) + AWS Terrarium DEM PNG (~95 KB) + Noto font glyphs (~0.3 MB)
     const vecMb = Math.round(vecTilesCount * 0.019 * 10) / 10;
     const demMb = Math.round(demTilesCount * 0.095 * 10) / 10;
-    const estMb = Math.max(1, Math.round(vecMb + demMb + 0.3));
+    const rawMb = vecMb + demMb + 0.3;
+    const estMb = rawMb < 10 ? Math.max(0.4, Math.round(rawMb * 10) / 10) : Math.round(rawMb);
     return {
       id: country.id,
       name: country.name,
@@ -7094,6 +7182,10 @@
     planCountryOfflineDownload,
     ALPTOPO_DEM_SOURCE,
     ALPTOPO_OFFLINE_PRESETS,
+    WORLD_COUNTRY_REGIONS,
+    getCountryRegions,
+    findAlpTopoItem,
+    searchAlpTopoCatalog,
     planAlpTopoCountryDownload,
     extractFontAssetUrlsFromCss,
     computeTopoRegionTileKeys,

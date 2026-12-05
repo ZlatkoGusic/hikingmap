@@ -2254,6 +2254,7 @@ function gKey(k, fast = false) {
     if (k === 'back') {
       gBeep(false);
       if (gOffQuery) { gOffQuery = ''; gOffHubIdx = 0; offHubRender(); }
+      else if (gOffCountry) { gOffCountry = null; gOffHubIdx = 2; offHubRender(); }
       else if (gOffCont) { gOffCont = null; gOffHubIdx = 2; offHubRender(); }
       else offHubClose();
       return;

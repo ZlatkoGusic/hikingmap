@@ -553,7 +553,7 @@
     border-width: 1.5px !important;
   }
   .ohName, .ohContBtn { color: var(--ui-text) !important; }
-  .ohMeta, .ohSecTitle, .ohContBtn small { color: var(--ui-text-sub) !important; }
+  .ohMeta, .ohSecTitle, .ohContBtn small, .ohDesc, .ohHint { color: var(--ui-text-sub) !important; }
   .ohSearch, .ofdNameIn {
     background: var(--ui-input) !important; color: var(--ui-text) !important;
     border-color: var(--ui-border) !important;
@@ -569,6 +569,11 @@
     color: var(--ui-btn-sec-ink) !important;
   }
   .ohBtn.sec * { color: var(--ui-btn-sec-ink) !important; }
+  .ohBtn.upd {
+    background: linear-gradient(180deg, #d97706 0%, #b45309 100%) !important;
+    border-color: #f59e0b !important; color: #ffffff !important;
+  }
+  .ohBtn.upd * { color: #ffffff !important; }
   .ohBtn.red {
     background: linear-gradient(180deg, var(--ui-btn-red-top) 0%, var(--ui-btn-red) 100%) !important;
     border-color: var(--ui-btn-red-bdr) !important; color: #ffffff !important;
@@ -584,9 +589,18 @@
   body:not([data-theme="night"]) .ohBadge.ok { background: #15803d; border-color: #15803d; color: #ffffff; }
   body:not([data-theme="night"]) .ohBadge.upd { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
   body:not([data-theme="night"]) .ohProg { background: #f8fafc !important; border-color: #cbd5e1 !important; color: #0f172a !important; }
+  body:not([data-theme="night"]) #gOffFrameProg { color: #15803d !important; }
   #gOffFrameTop, #gOffFrameDock {
     background: var(--ui-surface) !important; color: var(--ui-text) !important;
     border-color: var(--ui-border) !important;
+  }
+  #gOffFrameDock .ofdChip {
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border-color: var(--ui-btn-sec-bdr) !important;
+  }
+  #gOffFrameDock .ofdChip.on {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    border-color: var(--ui-pri-bdr) !important; color: #ffffff !important;
   }
   #gOffFrameTop b { color: var(--ui-text) !important; }
   #gOffFrameTop span, #gOffFrameEst { color: var(--ui-text-sub) !important; }

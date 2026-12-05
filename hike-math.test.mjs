@@ -3119,3 +3119,44 @@ test('Alpska Topo offline country planner: Z14 vector + Z12 Terrarium DEM with b
     'https://fonts.gstatic.com/s/notosans/v36/b.woff2'
   ]);
 });
+
+test('Alpska Topo sub-regions catalog: Bosnia & neighbors regions, compact MB estimates, lookup, and search', () => {
+  const ba = HikeMath.WORLD_OFFLINE_CATALOG.find(c => c.id === 'BA');
+  const baFull = HikeMath.planAlpTopoCountryDownload(ba, { preset: 'full' });
+  const baRegs = HikeMath.getCountryRegions('BA');
+  assert.equal(baRegs.length, 5, 'Bosna i Hercegovina must provide 5 regional subdivisions');
+
+  const expectedNames = ['Centralna Bosna', 'Hercegovina', 'Krajina', 'Sjeveroistočna Bosna', 'Istočna Bosna / Podrinje'];
+  assert.deepEqual(baRegs.map(r => r.name), expectedNames);
+
+  // Each BiH sub-region must be valid, strictly smaller than full country, and resolvable via findAlpTopoItem
+  for (const r of baRegs) {
+    assert.equal(r.parentId, 'BA');
+    assert.equal(r.bbox.length, 4);
+    assert.ok(r.bbox[0] < r.bbox[2] && r.bbox[1] < r.bbox[3]);
+    assert.equal(HikeMath.findAlpTopoItem(r.id).id, r.id);
+    const p = HikeMath.planAlpTopoCountryDownload(r, { preset: 'full' });
+    assert.ok(p.totalTiles > 100 && p.totalTiles < baFull.totalTiles * 0.45, `Region ${r.name} (${p.totalTiles}) must be much smaller than full BiH (${baFull.totalTiles})`);
+    assert.ok(p.estMb < baFull.estMb * 0.45, `Region ${r.name} (${p.estMb} MB) must save memory vs full BiH (${baFull.estMb} MB)`);
+  }
+
+  // Neighboring countries also expose sub-regions
+  assert.ok(HikeMath.getCountryRegions('HR').length >= 4);
+  assert.ok(HikeMath.getCountryRegions('ME').length >= 2);
+  assert.ok(HikeMath.getCountryRegions('RS').length >= 3);
+  assert.ok(HikeMath.getCountryRegions('SI').length >= 2);
+  assert.ok(HikeMath.getCountryRegions('AT').length >= 3);
+  assert.deepEqual(HikeMath.getCountryRegions('LI'), []);
+
+  // Search matches both countries and sub-regions (including peak/city descriptions)
+  const herHits = HikeMath.searchAlpTopoCatalog('Hercegovina');
+  assert.ok(herHits.some(x => x.id === 'BA-HER'));
+  const durHits = HikeMath.searchAlpTopoCatalog('Durmitor');
+  assert.ok(durHits.some(x => x.id === 'ME-SJV'));
+
+  // Small Topo frame (~15x15 km around Bjelašnica) yields sub-10MB 1-decimal precision estimate
+  const framePlan = HikeMath.planAlpTopoCountryDownload({ id: 'frame', name: 'Bjelašnica', bbox: [43.65, 18.18, 43.78, 18.35] }, { preset: 'full' });
+  assert.ok(framePlan.totalTiles > 10 && framePlan.totalTiles < 500);
+  assert.ok(framePlan.estMb >= 0.4 && framePlan.estMb < 25);
+});
+

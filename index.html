@@ -149,34 +149,38 @@
   <button onclick="gHorizMapZoom(-1)" aria-label="Umanji donju kartu"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
   <button id="hzMapFitBtn" class="hzFitBtn fit-on" onclick="gHorizMapZoom(0)" aria-label="Prilagodi kartu dokle seže pogled" title="Prilagodi kartu dokle seže pogled"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22"/></svg></button>
 </div>
-<div id="gOffHub" role="dialog" aria-label="Offline mape svijeta i regija">
+<div id="gOffHub" role="dialog" aria-label="Offline mape — Alpska Topo">
   <div class="ohHd">
-    <div class="ohTitle"><span class="ohHdRow"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><path d="M12 2.5a14.5 14.5 0 0 0 0 19 14.5 14.5 0 0 0 0-19"/></svg>OFFLINE MAPE</span><small id="ohHeadSub">Države i Topo regije</small></div>
+    <div class="ohTitle"><span class="ohHdRow"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/><path d="M4.2 15.1c2.6-2 4.6-2 7.2 0 2.7 2 4.7 2 7.4 0"/></svg>OFFLINE MAPE</span><small id="ohHeadSub">Alpska Topo · Vektor Z14 + DEM Z12 + Fontovi</small></div>
   </div>
   <div class="ohTabs" role="tablist">
-    <button id="ohTabWorld" class="ohTab on" role="tab" aria-selected="true" onclick="offHubSetTab('world')"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><path d="M12 2.5a14.5 14.5 0 0 0 0 19 14.5 14.5 0 0 0 0-19"/></svg>Države</button>
-    <button id="ohTabAlp" class="ohTab" role="tab" aria-selected="false" onclick="offHubSetTab('alptopo')"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/><path d="M4.2 15.1c2.6-2 4.6-2 7.2 0 2.7 2 4.7 2 7.4 0"/></svg>Alpska Topo</button>
+    <button id="ohTabAlp" class="ohTab on" role="tab" aria-selected="true" onclick="offHubSetTab('alptopo')"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/><path d="M4.2 15.1c2.6-2 4.6-2 7.2 0 2.7 2 4.7 2 7.4 0"/></svg>Države i regije</button>
     <button id="ohTabFrame" class="ohTab" role="tab" aria-selected="false" onclick="offStartFrame()"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v4M18 2v4M2 6h4M18 6h4M6 18v4M18 18v4M2 18h4M18 18h4"/><rect x="6" y="6" width="12" height="12" rx="1"/></svg>Topo okvir</button>
   </div>
   <div class="ohBody" id="ohBody"></div>
 </div>
-<div id="gOffFrame" aria-label="Okvir za preuzimanje OpenTopoMap regije">
+<div id="gOffFrame" aria-label="Alpska Topo okvir za preuzimanje">
   <div id="gOffFrameTop">
     <div>
-      <b><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg>Topo okvir</b>
+      <b><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg>Alpska Topo okvir</b>
       <span id="gOffFrameSub">Pomjeri i zumiraj kartu na željeno područje</span>
     </div>
   </div>
   <div id="gOffFrameBox"><span id="gOffFrameTag">OKVIR ZA PREUZIMANJE</span></div>
   <div id="gOffFrameDock">
-    <input id="ofdNameIn" class="ofdNameIn" type="text" placeholder="Naziv regije (opciono)" autocomplete="off">
+    <input id="ofdNameIn" class="ofdNameIn" type="text" placeholder="Naziv područja (opciono)" autocomplete="off">
+    <div class="ofdRow ofdPresets" id="ofdPresets" role="radiogroup" aria-label="Kvalitet Alpske Topo">
+      <button type="button" class="ofdChip on" data-preset="full" aria-checked="true" onclick="offFrameSetPreset('full')">Z14 + DEM Z12</button>
+      <button type="button" class="ofdChip" data-preset="balanced" aria-checked="false" onclick="offFrameSetPreset('balanced')">Z13 + DEM Z12</button>
+      <button type="button" class="ofdChip" data-preset="compact" aria-checked="false" onclick="offFrameSetPreset('compact')">Z12 + DEM Z11</button>
+    </div>
     <div class="ofdRow ofdZoomRow">
       <div id="gOffFrameEst" style="flex:1;min-width:0">Uokviri područje…</div>
       <button class="ofdZoom" onclick="map.zoomIn(1)" aria-label="Uvećaj"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
       <button class="ofdZoom" onclick="map.zoomOut(1)" aria-label="Umanji"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
     </div>
     <div id="gOffFrameProg"></div>
-    <div class="ofdRow">
+    <div class="ofdRow" id="ofdActRow">
       <button class="ohBtn" style="flex:1" id="ofdGoBtn" onclick="offGo()"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Preuzmi uokvireno</button>
       <button class="ohBtn sec" id="ofdBackBtn" onclick="offCloseFrame(true)">← Mape</button>
     </div>
