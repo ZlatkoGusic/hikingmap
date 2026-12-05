@@ -10,7 +10,21 @@ const gAtDemInfoCache = new Map();
 const gAtBaseTileCache = new Map();
 const gAtMeasureCache = new Map();
 let gAtDemCvs = null, gAtDemCtx = null;
-let gAtHsOffCvs = null, gAtHsOffCtx = null, gAtHsImgData = null, gAtHsRes = 0;
+
+const gAtIsMobile = (typeof gIsMobileSafariLike !== 'undefined')
+  ? gIsMobileSafariLike
+  : ((typeof navigator !== 'undefined') && (/iP(hone|ad|od)|Android/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && typeof window !== 'undefined' && window.innerWidth < 1024)));
+const G_AT_MAX_BASE_TILES = gAtIsMobile ? 44 : 160;
+const G_AT_MAX_DEM_ELEV = gAtIsMobile ? 72 : 160;
+const G_AT_MAX_DEM_INFO = gAtIsMobile ? 96 : 200;
+const gAtDemFetchPool = (typeof gCreateFetchPool === 'function')
+  ? gCreateFetchPool(gAtIsMobile ? 6 : 8)
+  : (fn => fn());
+
+function gAtReleaseCanvas(cvs) {
+  if (!cvs) return;
+  try { cvs.width = 0; cvs.height = 0; } catch (e) {}
+}
 
 function gAtGetContourSig(z, latRad, optScaleMeters) {
   const latDegBand = Math.round((latRad * 180 / Math.PI) / 4) * 4;
@@ -46,6 +60,9 @@ function gAtLookupBaseTileCanvas(z, tx, ty, optDpr, optScaleMeters) {
 
 function gAtGetTileDpr() {
   const raw = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
+  // On iOS Safari/mobile, cap tile canvas backing store to 1.5x (~44% less GPU IOSurface RAM than 2x)
+  // while keeping crisp vector/relief detail (all typography renders at full native 2x on the overlay canvas).
+  if (gAtIsMobile) return Math.min(1.5, raw);
   const wide = (typeof window !== 'undefined' && window.innerWidth >= 900);
   return Math.min(2, wide ? Math.max(1.5, raw) : raw);
 }
@@ -89,9 +106,25 @@ function gAtStoreBaseTileCanvas(z, tx, ty, optDpr, optScaleMeters, cvs) {
   const latRad = gAtTileCenterLat(z, ty);
   const { contourSig } = gAtGetContourSig(z, latRad, optScaleMeters);
   const key = gAtMakeBaseTileKey(z, tx, ty, dpr, contourSig);
-  if (gAtBaseTileCache.has(key)) gAtBaseTileCache.delete(key);
-  else if (gAtBaseTileCache.size >= 180) gAtBaseTileCache.delete(gAtBaseTileCache.keys().next().value);
-  gAtBaseTileCache.set(key, cvs);
+  if (gAtBaseTileCache.has(key)) {
+    const prev = gAtBaseTileCache.get(key);
+    gAtBaseTileCache.delete(key);
+    if (prev && prev !== cvs) gAtReleaseCanvas(prev);
+  } else if (gAtBaseTileCache.size >= G_AT_MAX_BASE_TILES) {
+    const oldestKey = gAtBaseTileCache.keys().next().value;
+    const oldestCvs = gAtBaseTileCache.get(oldestKey);
+    gAtBaseTileCache.delete(oldestKey);
+    if (oldestCvs && oldestCvs !== cvs) gAtReleaseCanvas(oldestCvs);
+  }
+  // Store an independent snapshot canvas so Leaflet unloading/zeroing live DOM tiles never corrupts cache
+  const snap = document.createElement('canvas');
+  snap.width = cvs.width;
+  snap.height = cvs.height;
+  const sCtx = snap.getContext('2d');
+  if (sCtx) {
+    sCtx.drawImage(cvs, 0, 0);
+    gAtBaseTileCache.set(key, snap);
+  }
 }
 
 function gAtMeasureCached(ctx, font, txt, maxChars) {
@@ -130,8 +163,11 @@ function gAtDecodeTerrariumBlob(blob) {
           gAtDemCvs = document.createElement('canvas');
           gAtDemCvs.width = 256;
           gAtDemCvs.height = 256;
-          gAtDemCtx = gAtDemCvs.getContext('2d', { willReadFrequently: true });
+          // Force sRGB so Wide-Gamut Display-P3 iOS screens never shift raw Terrarium RGB elevation bytes
+          gAtDemCtx = gAtDemCvs.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })
+            || gAtDemCvs.getContext('2d', { willReadFrequently: true });
         }
+        if (!gAtDemCtx) { resolve(null); return; }
         gAtDemCtx.clearRect(0, 0, 256, 256);
         gAtDemCtx.drawImage(img, 0, 0, 256, 256);
         const px = gAtDemCtx.getImageData(0, 0, 256, 256).data;
@@ -166,7 +202,7 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
         for (let i = 0, p = 0; i < elev.length; i++, p += 4) {
           elev[i] = (px[p] * 256 + px[p + 1] + px[p + 2] * 0.00390625) - 32768;
         }
-        if (gAtDemElevCache.size >= 160) gAtDemElevCache.delete(gAtDemElevCache.keys().next().value);
+        if (gAtDemElevCache.size >= G_AT_MAX_DEM_ELEV) gAtDemElevCache.delete(gAtDemElevCache.keys().next().value);
         gAtDemElevCache.set(key, elev);
         return elev;
       }
@@ -184,24 +220,35 @@ async function gAtFetchDemTile(z, tx, ty, cacheOnly = false) {
     } catch (e) {}
 
     if (!blob && !cacheOnly && navigator.onLine !== false) {
-      for (let attempt = 0; attempt < 2 && !blob; attempt++) {
+      const delays = [0, 300, 900];
+      for (let attempt = 0; attempt < delays.length && !blob; attempt++) {
+        if (attempt > 0) await new Promise(r => setTimeout(r, delays[attempt]));
         try {
-          if (attempt > 0) await new Promise(r => setTimeout(r, 180));
-          const ctrl = new AbortController();
-          const tid = setTimeout(() => ctrl.abort(), 7500);
-          const res = await fetch(url, { mode: 'cors', signal: ctrl.signal });
-          clearTimeout(tid);
-          if (res && res.ok) {
-            if (cache) cache.put(url, res.clone()).catch(() => {});
-            blob = await res.blob();
-          }
+          blob = await gAtDemFetchPool(async () => {
+            const ctrl = new AbortController();
+            const tid = setTimeout(() => ctrl.abort(), 8500);
+            try {
+              const res = await fetch(url, { mode: 'cors', cache: 'default', signal: ctrl.signal });
+              if (res && res.ok) {
+                if (cache) cache.put(url, res.clone()).catch(() => {});
+                return await res.blob();
+              }
+              if (res && (res.status === 429 || res.status === 503)) {
+                const ra = parseInt(res.headers.get('Retry-After') || '0', 10);
+                if (ra > 0 && ra <= 4) await new Promise(r => setTimeout(r, ra * 1000));
+              }
+              return null;
+            } finally {
+              clearTimeout(tid);
+            }
+          });
         } catch (e) {}
       }
     }
     if (!blob) return null;
     const elev = await gAtDecodeTerrariumBlob(blob);
     if (!elev) return null;
-    if (gAtDemElevCache.size >= 160) gAtDemElevCache.delete(gAtDemElevCache.keys().next().value);
+    if (gAtDemElevCache.size >= G_AT_MAX_DEM_ELEV) gAtDemElevCache.delete(gAtDemElevCache.keys().next().value);
     gAtDemElevCache.set(key, elev);
     return elev;
   })();
@@ -223,21 +270,24 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive, priority)
     return hit;
   }
 
-  let dZ = Math.min(z, 12);
+  const targetDZ = Math.min(z, 12);
+  let dZ = targetDZ;
   let dX = tx >> (z - dZ);
   let dY = ty >> (z - dZ);
   let elev256 = await gAtFetchDemTile(dZ, dX, dY, false);
   if (isAlive && !isAlive()) return null;
   if (!elev256 && dZ > 10) {
+    // Only use already-cached offline ancestor tiles as fallback (never mix random online zoom levels!)
     for (let az = dZ - 1; az >= 10 && !elev256; az--) {
       const ax = tx >> (z - az);
       const ay = ty >> (z - az);
-      const hit = await gAtFetchDemTile(az, ax, ay, false);
+      const hit = await gAtFetchDemTile(az, ax, ay, true);
       if (isAlive && !isAlive()) return null;
       if (hit) { elev256 = hit; dZ = az; dX = ax; dY = ay; }
     }
   }
   if (!elev256 || (isAlive && !isAlive())) return null;
+  const isNativeDemZ = (dZ === targetDZ);
 
   const dz = z - dZ;
   const demScale = Math.pow(2, dz);
@@ -291,19 +341,17 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive, priority)
   if (needE && needN) queueNb(1, -1);
   if (needW && needS) queueNb(-1, 1);
   if (needE && needS) queueNb(1, 1);
-  let nbComplete = true;
+  let nbComplete = isNativeDemZ;
   if (nbTasks.length) {
     let timedOut = false;
     await Promise.race([
       Promise.all(nbTasks),
-      new Promise(r => setTimeout(() => { timedOut = true; r(); }, 2200))
+      new Promise(r => setTimeout(() => { timedOut = true; r(); }, gAtIsMobile ? 3500 : 2400))
     ]);
     if (isAlive && !isAlive()) return null;
-    if (timedOut) {
-      let got = 0;
-      for (let i = 0; i < 9; i++) if (i !== 4 && nbGrid[i]) got++;
-      if (got < nbNeeded) nbComplete = false;
-    }
+    let got = 0;
+    for (let i = 0; i < 9; i++) if (i !== 4 && nbGrid[i]) got++;
+    if (timedOut || got < nbNeeded) nbComplete = false;
   }
 
   const computeInfo = () => {
@@ -398,7 +446,7 @@ async function gAtBuildTileDemInfo(z, tx, ty, optScaleMeters, isAlive, priority)
 
     const info = { rgba, res: R, bleed: 1, contours, contourStyle, contourSig, cCols: C, complete: nbComplete };
     if (nbComplete) {
-      if (gAtDemInfoCache.size >= 200) gAtDemInfoCache.delete(gAtDemInfoCache.keys().next().value);
+      if (gAtDemInfoCache.size >= G_AT_MAX_DEM_INFO) gAtDemInfoCache.delete(gAtDemInfoCache.keys().next().value);
       gAtDemInfoCache.set(cacheKey, info);
     }
     return info;
@@ -690,25 +738,28 @@ function gAtDrawBaseTileCanvas(cvs, layers, demInfo, scale, offX, offY, dispZ, o
   if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  // 1) Base warm alpine parchment or shaded DEM relief (1px RGBA bleed eliminates all drawImage border seams!)
+  // 1) Base warm alpine parchment or shaded DEM relief.
+  // Use a dedicated immutable offscreen canvas per draw (never reuse a shared mutable canvas!):
+  // on iOS Safari Metal GPU, mutating a shared canvas via putImageData while earlier drawImage
+  // commands are still queued causes torn/dark rectangular hillshade blocks & cross-tile corruption.
   if (demInfo && demInfo.rgba && demInfo.res) {
     const R = demInfo.res;
     const bleed = demInfo.bleed || 0;
     const srcW = R + bleed * 2;
-    if (!gAtHsOffCvs || gAtHsRes !== srcW) {
-      gAtHsOffCvs = document.createElement('canvas');
-      gAtHsOffCvs.width = srcW;
-      gAtHsOffCvs.height = srcW;
-      gAtHsOffCtx = gAtHsOffCvs.getContext('2d');
-      gAtHsImgData = gAtHsOffCtx ? gAtHsOffCtx.createImageData(srcW, srcW) : null;
-      gAtHsRes = srcW;
-    }
-    if (gAtHsOffCtx && gAtHsImgData) {
-      gAtHsImgData.data.set(demInfo.rgba);
-      gAtHsOffCtx.putImageData(gAtHsImgData, 0, 0);
+    const hsCvs = document.createElement('canvas');
+    hsCvs.width = srcW;
+    hsCvs.height = srcW;
+    const hsCtx = hsCvs.getContext('2d');
+    if (hsCtx) {
+      const imgData = hsCtx.createImageData(srcW, srcW);
+      imgData.data.set(demInfo.rgba);
+      hsCtx.putImageData(imgData, 0, 0);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(gAtHsOffCvs, bleed, bleed, R, R, 0, 0, S, S);
+      ctx.drawImage(hsCvs, bleed, bleed, R, R, 0, 0, S, S);
+    } else {
+      ctx.fillStyle = '#f3efdc';
+      ctx.fillRect(0, 0, S, S);
     }
   } else {
     ctx.fillStyle = '#f3efdc';
@@ -1913,6 +1964,10 @@ const AlpTopoLayer = L.GridLayer.extend({
         const tok = this._activeTokens.get(tk);
         if (tok) { tok.alive = false; this._activeTokens.delete(tk); }
       }
+      // Explicitly release GPU IOSurface backing store on iOS Safari to stay well below WebKit's canvas cap
+      if (ev && ev.tile && ev.tile.tagName === 'CANVAS') {
+        gAtReleaseCanvas(ev.tile);
+      }
     };
     map.on('movestart', this._onMapMoveStart);
     map.on('move', this._onMapMove);
@@ -1936,7 +1991,10 @@ const AlpTopoLayer = L.GridLayer.extend({
     if (this._onMapZoomEnd) map.off('zoomend', this._onMapZoomEnd);
     if (this._onMapViewReset) map.off('viewreset resize', this._onMapViewReset);
     if (this._onTileUnload) this.off('tileunload', this._onTileUnload);
-    if (this._labelCvs && this._labelCvs.parentNode) this._labelCvs.parentNode.removeChild(this._labelCvs);
+    if (this._labelCvs) {
+      gAtReleaseCanvas(this._labelCvs);
+      if (this._labelCvs.parentNode) this._labelCvs.parentNode.removeChild(this._labelCvs);
+    }
     this._labelCvs = null;
     this._zoomAnimating = false;
     this._lblTopLeftLL = null;
@@ -2072,12 +2130,37 @@ const AlpTopoLayer = L.GridLayer.extend({
         await gAtEnqueueTileWork(() => {
           gAtDrawBaseTileCanvas(cvs, decoded, demInfo, scale, subX * 256, subY * 256, z, dpr);
           cvs.dataset.atStage = (demInfo || z < 7) ? 'full' : 'vec';
-          // Only cache COMPLETE tiles (vector + full neighbor-stitched DEM) so a partial tile never poisons LRU cache
+          // Only cache COMPLETE tiles (vector + full neighbor-stitched native-zoom DEM)
           if (decoded && (z < 7 || (demInfo && demInfo.complete !== false))) {
             gAtStoreBaseTileCanvas(z, coords.x, coords.y, dpr, null, cvs);
           }
         }, isAlive, tilePrio + 0.25);
         if (!isAlive()) { finishDone(); return; }
+
+        // If LTE/429 caused a missing vector or incomplete DEM on a still-visible tile, schedule one calm recovery retry
+        const needsRecovery = (!decoded || (z >= 7 && (!demInfo || demInfo.complete === false))) && navigator.onLine !== false;
+        if (needsRecovery) {
+          setTimeout(async () => {
+            if (!isAlive() || navigator.onLine === false) return;
+            try {
+              const rDec = decoded || await gVecFetchDecodedTile(srcZ, srcX, srcY, false, 7500);
+              if (!isAlive()) return;
+              const rDem = (demInfo && demInfo.complete !== false)
+                ? demInfo
+                : await gAtBuildTileDemInfo(z, coords.x, coords.y, null, isAlive, tilePrio + 2);
+              if (!isAlive()) return;
+              if (rDec || rDem) {
+                await gAtEnqueueTileWork(() => {
+                  gAtDrawBaseTileCanvas(cvs, rDec || decoded, rDem || demInfo, scale, subX * 256, subY * 256, z, dpr);
+                  cvs.dataset.atStage = ((rDem || demInfo) || z < 7) ? 'full' : 'vec';
+                  if ((rDec || decoded) && (z < 7 || (rDem && rDem.complete !== false))) {
+                    gAtStoreBaseTileCanvas(z, coords.x, coords.y, dpr, null, cvs);
+                  }
+                }, isAlive, tilePrio + 2);
+              }
+            } catch (e) {}
+          }, 1800);
+        }
 
         // Convert contour labels to geographic coords for crisp overlay rendering
         let contourLabels = null;

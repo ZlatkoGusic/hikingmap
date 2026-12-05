@@ -411,10 +411,40 @@ function gVecDrawTileCanvas(cvs, layers, scale, offX, offY, dispZ) {
   }
 }
 
+// Bounded async concurrency limiter prevents iOS Safari LTE socket saturation & HTTP 429 bursts
+function gCreateFetchPool(maxConcurrent) {
+  let active = 0;
+  const q = [];
+  const next = () => {
+    while (active < maxConcurrent && q.length) {
+      active++;
+      const item = q.shift();
+      Promise.resolve().then(item.fn).then(
+        v => { active--; next(); item.resolve(v); },
+        e => { active--; next(); item.reject(e); }
+      );
+    }
+  };
+  return (fn) => new Promise((resolve, reject) => {
+    q.push({ fn, resolve, reject });
+    next();
+  });
+}
+
+const gIsMobileSafariLike = (typeof navigator !== 'undefined') && (
+  /iP(hone|ad|od)|Android/i.test(navigator.userAgent || '') ||
+  (navigator.maxTouchPoints > 1 && typeof window !== 'undefined' && window.innerWidth < 1024)
+);
+const gVecFetchPool = gCreateFetchPool(gIsMobileSafariLike ? 6 : 8);
 const gVecPending = new Map();
 async function gVecFetchDecodedTile(z, x, y, cacheOnly = false, timeoutMs = 7500) {
   const key = z + '/' + x + '/' + y;
-  if (gVecDecodedCache.has(key)) return gVecDecodedCache.get(key);
+  if (gVecDecodedCache.has(key)) {
+    const hit = gVecDecodedCache.get(key);
+    gVecDecodedCache.delete(key);
+    gVecDecodedCache.set(key, hit);
+    return hit;
+  }
   if (!cacheOnly && gVecPending.has(key)) return gVecPending.get(key);
   const task = (async () => {
     const tpl = await gGetOpenFreeMapTileTemplate();
@@ -428,20 +458,35 @@ async function gVecFetchDecodedTile(z, x, y, cacheOnly = false, timeoutMs = 7500
       }
     } catch (e) {}
     if (!buf && !cacheOnly && navigator.onLine !== false) {
-      try {
-        const ctrl = new AbortController();
-        const tid = setTimeout(() => ctrl.abort(), timeoutMs);
-        const r = await fetch(url, { mode: 'cors', signal: ctrl.signal });
-        clearTimeout(tid);
-        if (r.ok) {
-          if (cache) cache.put(url, r.clone()).then(() => gMvtTrackPut(url)).catch(() => {});
-          buf = await r.arrayBuffer();
-        }
-      } catch (e) {}
+      const delays = [0, 300, 850];
+      for (let attempt = 0; attempt < delays.length && !buf; attempt++) {
+        if (attempt > 0) await new Promise(r => setTimeout(r, delays[attempt]));
+        try {
+          buf = await gVecFetchPool(async () => {
+            const ctrl = new AbortController();
+            const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+            try {
+              const r = await fetch(url, { mode: 'cors', cache: 'default', signal: ctrl.signal });
+              if (r.ok) {
+                if (cache) cache.put(url, r.clone()).then(() => gMvtTrackPut(url)).catch(() => {});
+                return await r.arrayBuffer();
+              }
+              if (r.status === 429 || r.status === 503) {
+                const ra = parseInt(r.headers.get('Retry-After') || '0', 10);
+                if (ra > 0 && ra <= 4) await new Promise(res => setTimeout(res, ra * 1000));
+              }
+              return null;
+            } finally {
+              clearTimeout(tid);
+            }
+          });
+        } catch (e) {}
+      }
     }
     if (!buf) return null;
     const decoded = HikeMath.decodeMvtVectorTile(new Uint8Array(buf));
-    if (gVecDecodedCache.size > 140) {
+    const maxVecCache = gIsMobileSafariLike ? 90 : 140;
+    if (gVecDecodedCache.size >= maxVecCache) {
       gVecDecodedCache.delete(gVecDecodedCache.keys().next().value);
     }
     gVecDecodedCache.set(key, decoded);
