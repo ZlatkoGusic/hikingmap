@@ -56,6 +56,24 @@
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   }
   #tZoomStack button .uiIco { width: 20px; height: 20px; }
+  #tLayersBtn {
+    position: absolute; top: 10px; right: 10px; z-index: 950;
+    display: none; align-items: center; justify-content: center;
+    width: 46px; height: 46px; padding: 0; border-radius: 14px;
+    background: rgba(16, 22, 27, .92); color: #f2f7f4; border: 1.5px solid #3b4b57;
+    box-shadow: 0 5px 14px rgba(0, 0, 0, .45); cursor: pointer;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    -webkit-tap-highlight-color: transparent;
+  }
+  #tLayersBtn.show { display: flex !important; }
+  #tLayersBtn .uiIco { width: 20px; height: 20px; }
+  #tLayersBtn:active { transform: scale(.94); }
+  #gScreen #calPill { top: 18px; right: 64px; }
+  #gScreen #ip:not(.route-dock) { top: 64px !important; }
+  body.nav-on #gScreen #tLayersBtn { top: 140px; }
+  body.horiz-on #gScreen #tLayersBtn,
+  body.off-ui-on #gScreen #tLayersBtn,
+  body.nav-car #gScreen #tLayersBtn { display: none !important; }
   @media (max-width: 390px) {
     #gTouchBar { left: 8px; right: 8px; gap: 6px; }
     #gTouchBar .tbGrp { gap: 6px; }
@@ -63,6 +81,9 @@
     .tFab.ico, .tFab.backBtn, .tFab.okBtn, .tFab.pri.ico { width: 46px; padding: 0; }
     #tZoomStack { right: 8px; bottom: calc(116px + var(--safe-b)); gap: 6px; }
     #tZoomStack button { width: 44px; height: 44px; border-radius: 13px; }
+    #tLayersBtn { top: 8px; right: 8px; width: 44px; height: 44px; border-radius: 13px; }
+    #gScreen #calPill { top: 16px; right: 60px; }
+    #gScreen #ip:not(.route-dock) { top: 60px !important; }
   }
 
   /* Status strip */

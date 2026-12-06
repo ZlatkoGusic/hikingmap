@@ -1216,7 +1216,7 @@
       this._domMarkers = new Set();
       this._styleReady = false;
       this._ovRaf = 0;
-      this._activeBase = 'topo';
+      this._activeBase = 'alptopo';
       this._trailsVisible = false;
       this._zoomAnimTarget = null;
       this._zoomAnimUntil = 0;

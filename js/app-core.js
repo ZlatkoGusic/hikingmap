@@ -635,11 +635,16 @@ async function gVecFetchDecodedTile(z, x, y, cacheOnly = false, timeoutMs = 5500
   }
 }
 
+const alptopo = L.baseLayer('alptopo', {
+  id: 'alptopo',
+  maxZoom: 19,
+  attribution: '© OpenFreeMap · © OpenStreetMap · © Mapzen Terrain'
+});
 const vec = L.baseLayer('vec', { id: 'vec', maxZoom: 19, attribution: '© OpenFreeMap · © OpenStreetMap' });
 const trails = L.baseLayer('trails', { id: 'trails', maxZoom: 19, maxNativeZoom: 18, opacity: 0.85, attribution: '© Waymarked Trails' });
 let trailsOn = false;
 try { trailsOn = localStorage.getItem('hike_trails') === '1'; } catch (e) {}
-const map = L.map('map', { layers: trailsOn ? [topo, trails] : [topo] }).setView([44.2, 17.9], 8);
+const map = L.map('map', { layers: trailsOn ? [alptopo, trails] : [alptopo] }).setView([44.2, 17.9], 8);
 let mapRot = false, mapAng = 0, mapRotDeg = 0, rotSnapT = 0, rotOrigY = 0.5, locLock = false;
 function setRotOrig(y) { rotOrigY = y; }
 map.on('dragstart', () => { locLock = false; });

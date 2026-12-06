@@ -443,12 +443,16 @@ function offOpenCountryRegions(countryId) {
 }
 
 function offEnsureAlpTopoLayer() {
+  if (typeof gSelectLayerById === 'function') {
+    gSelectLayerById('alptopo', true);
+    return;
+  }
   const aIdx = typeof alptopo !== 'undefined' ? gLayers.findIndex(x => x.layer === alptopo) : -1;
   if (aIdx >= 0 && aIdx !== gLayIdx) {
     map.removeLayer(gLayers[gLayIdx].layer);
     gLayIdx = aIdx;
     map.addLayer(gLayers[gLayIdx].layer);
-    try { localStorage.setItem('hike_lay_idx', String(gLayIdx)); } catch (e) {}
+    try { localStorage.setItem('hike_lay_id', 'alptopo'); } catch (e) {}
     if (trailsOn) trails.bringToFront();
   }
 }
@@ -468,18 +472,10 @@ function offSwitchToAlpTopo(itemId) {
 function offShowTopoRegion(regId) {
   const reg = offLoadTopoRegions().find(r => r.id === regId);
   if (!reg) return;
-  if (reg.kind === 'alptopo' || !reg.layerId) {
+  if (reg.kind === 'alptopo' || !reg.layerId || reg.layerId === 'topo') {
     offEnsureAlpTopoLayer();
-  } else {
-    const targetLayer = reg.layerId === 'street' ? street : topo;
-    const idx = gLayers.findIndex(x => x.layer === targetLayer);
-    if (idx >= 0 && idx !== gLayIdx) {
-      map.removeLayer(gLayers[gLayIdx].layer);
-      gLayIdx = idx;
-      map.addLayer(gLayers[gLayIdx].layer);
-      try { localStorage.setItem('hike_lay_idx', String(gLayIdx)); } catch (e) {}
-      if (trailsOn) trails.bringToFront();
-    }
+  } else if (typeof gSelectLayerById === 'function') {
+    gSelectLayerById(reg.layerId === 'street' ? 'street' : 'alptopo', true);
   }
   offHubClose();
   locLock = false;
@@ -1769,7 +1765,10 @@ function offCloseFrame(reopenHub = false) {
       map.addLayer(gLayers[gLayIdx].layer);
       if (trailsOn) trails.bringToFront();
     } else if (gOffFrameDidDl) {
-      try { localStorage.setItem('hike_lay_idx', String(gLayIdx)); } catch (e) {}
+      try {
+        const curLay = gLayers[gLayIdx];
+        if (curLay && curLay.id) localStorage.setItem('hike_lay_id', curLay.id);
+      } catch (e) {}
     }
     gOffFramePrevLayIdx = -1;
   }

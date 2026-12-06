@@ -9161,6 +9161,34 @@
     return Math.max(0, Math.min(maxPitch, next));
   }
 
+  /**
+   * Resolves the initial base layer ID on startup.
+   * Always defaults to 'alptopo' (Alpska Topo) and falls back to 'alptopo' if legacy
+   * OpenTopoMap ('topo' or legacy hike_lay_idx === '0') was previously stored.
+   */
+  function resolveInitialBaseLayerId(savedLayId, savedLegacyIdx, visibleIds = ['alptopo', 'vec', 'street', 'sat']) {
+    const allowed = Array.isArray(visibleIds) && visibleIds.length ? visibleIds : ['alptopo'];
+    const fallback = allowed.includes('alptopo') ? 'alptopo' : allowed[0];
+
+    const idStr = typeof savedLayId === 'string' ? savedLayId.trim().toLowerCase() : '';
+    if (idStr) {
+      if (idStr === 'topo') return fallback;
+      if (allowed.includes(idStr)) return idStr;
+      return fallback;
+    }
+
+    if (savedLegacyIdx != null && String(savedLegacyIdx).trim() !== '') {
+      const idx = parseInt(String(savedLegacyIdx), 10);
+      const legacyMap = ['topo', 'vec', 'street', 'sat', 'alptopo'];
+      if (Number.isFinite(idx) && idx >= 0 && idx < legacyMap.length) {
+        const mapped = legacyMap[idx];
+        if (mapped !== 'topo' && allowed.includes(mapped)) return mapped;
+      }
+    }
+
+    return fallback;
+  }
+
   return {
     ALPTOPO_QGIS_PALETTE,
     ALPTOPO_GLYPHS_REMOTE_URL,
@@ -9171,6 +9199,7 @@
     buildAlpTopoMapLibreStyle,
     resolvePitchTerrainAction,
     calcMiddleMousePitch,
+    resolveInitialBaseLayerId,
     normAngle180,
     normAngle360,
     shouldRestartGpsWatch,

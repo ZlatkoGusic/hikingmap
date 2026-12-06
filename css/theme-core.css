@@ -177,7 +177,8 @@
   .tFab.okBtn[data-kind="check"],
   #tLocBtn[data-state="north"],
   #tLocBtn[data-state="rot"],
-  #tZoomStack button.active {
+  #tZoomStack button.active,
+  #tLayersBtn.active {
     background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
     border-color: #15803d !important;
     color: #ffffff !important;
@@ -187,7 +188,8 @@
     border-color: var(--ui-btn-red-bdr) !important;
     color: var(--ui-btn-red-ink) !important;
   }
-  #tZoomStack button {
+  #tZoomStack button,
+  #tLayersBtn {
     background: var(--ui-fab-bg) !important;
     color: var(--ui-fab-ink) !important;
     border: 1.5px solid var(--ui-fab-bdr) !important;

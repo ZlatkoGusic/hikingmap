@@ -3576,6 +3576,30 @@ test('calcMiddleMousePitch tilts up on upward drag, down on downward drag, and c
   assert.equal(HikeMath.calcMiddleMousePitch(10, 200), 0);
 });
 
+test('resolveInitialBaseLayerId defaults to alptopo and automatically falls back from legacy OpenTopoMap', () => {
+  // Fresh launch with no localStorage -> Alpska Topo
+  assert.equal(HikeMath.resolveInitialBaseLayerId(null, null), 'alptopo');
+  assert.equal(HikeMath.resolveInitialBaseLayerId('', ''), 'alptopo');
+
+  // Legacy OpenTopoMap ('topo' or old hike_lay_idx='0') -> automatic fallback to Alpska Topo
+  assert.equal(HikeMath.resolveInitialBaseLayerId('topo', null), 'alptopo');
+  assert.equal(HikeMath.resolveInitialBaseLayerId(null, '0'), 'alptopo');
+
+  // Valid visible layers are preserved (both new string ID and legacy index migration)
+  assert.equal(HikeMath.resolveInitialBaseLayerId('street', null), 'street');
+  assert.equal(HikeMath.resolveInitialBaseLayerId('sat', null), 'sat');
+  assert.equal(HikeMath.resolveInitialBaseLayerId('vec', null), 'vec');
+  assert.equal(HikeMath.resolveInitialBaseLayerId(null, '1'), 'vec');
+  assert.equal(HikeMath.resolveInitialBaseLayerId(null, '2'), 'street');
+  assert.equal(HikeMath.resolveInitialBaseLayerId(null, '3'), 'sat');
+  assert.equal(HikeMath.resolveInitialBaseLayerId(null, '4'), 'alptopo');
+
+  // Unknown or corrupted values -> safe fallback to Alpska Topo
+  assert.equal(HikeMath.resolveInitialBaseLayerId('unknown', null), 'alptopo');
+  assert.equal(HikeMath.resolveInitialBaseLayerId(null, '99'), 'alptopo');
+});
+
+
 
 
 
