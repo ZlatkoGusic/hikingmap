@@ -3484,6 +3484,47 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
   assert.ok(glyphUrls.includes('https://tiles.openfreemap.org/fonts/Noto%20Sans%20Italic/0-255.pbf'));
 });
 
+test('buildAlpTopoMapLibreStyle defines dedicated terrain-dem source sharing AWS Terrarium cache and alpine 3D sky', () => {
+  const sharedUrl = 'dem://https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+  const style = HikeMath.buildAlpTopoMapLibreStyle({
+    activeBase: 'alptopo',
+    demTilesUrl: sharedUrl,
+    terrainDemTilesUrl: sharedUrl,
+    themeId: 'day',
+  });
+
+  // Hillshade and 3D terrain MUST be distinct source IDs to prevent MapLibre WebGL conflicts,
+  // while pointing at the exact same Terrarium URL/cache so zero duplicate tiles are fetched.
+  const hillshadeDem = style.sources['terrarium-dem'];
+  const terrainDem = style.sources['terrain-dem'];
+  assert.ok(hillshadeDem, 'terrarium-dem source must exist for hillshade');
+  assert.ok(terrainDem, 'terrain-dem source must exist for 3D terrain');
+  assert.notEqual(hillshadeDem, terrainDem, 'terrarium-dem and terrain-dem must be distinct source definitions');
+  assert.equal(terrainDem.type, 'raster-dem');
+  assert.equal(terrainDem.encoding, 'terrarium');
+  assert.equal(terrainDem.tileSize, 256);
+  assert.equal(terrainDem.maxzoom, 12);
+  assert.deepEqual(terrainDem.tiles, hillshadeDem.tiles);
+  assert.equal(terrainDem.tiles[0], sharedUrl);
+
+  // Hillshade layer keeps using terrarium-dem (never terrain-dem)
+  const hillshadeLayer = style.layers.find(l => l.id === 'at-hillshade');
+  assert.equal(hillshadeLayer.source, 'terrarium-dem');
+
+  // Alpine sky specification for Day & Night themes
+  assert.equal(typeof HikeMath.getTerrain3dSkySpec, 'function');
+  const daySky = HikeMath.getTerrain3dSkySpec('day');
+  const nightSky = HikeMath.getTerrain3dSkySpec('night');
+  assert.deepEqual(style.sky, daySky);
+  assert.ok(daySky['sky-color'] && daySky['horizon-color'] && daySky['fog-color']);
+  assert.ok(nightSky['sky-color'] && nightSky['horizon-color'] && nightSky['fog-color']);
+  assert.notEqual(daySky['sky-color'], nightSky['sky-color']);
+
+  const nightStyle = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', themeId: 'night' });
+  assert.deepEqual(nightStyle.sky, nightSky);
+});
+
+
 
 
 

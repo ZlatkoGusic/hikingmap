@@ -1674,6 +1674,11 @@ function gSyncTouchBar() {
   if (searchBtn) searchBtn.classList.toggle('active', sbOpen);
   const folderBtn = $('tFolderBtn');
   if (folderBtn) folderBtn.classList.toggle('active', (menuOpen && curMenuId === 'folder') || offOpenNow);
+  const btn3d = $('t3dBtn');
+  if (btn3d) {
+    btn3d.classList.toggle('active', t3dOnNow);
+    btn3d.setAttribute('aria-pressed', t3dOnNow ? 'true' : 'false');
+  }
   const st = $('gStatus');
   if (st) {
     // Never duplicate #gStatExit red button in Touch Mode — #tBackBtn handles Back/Exit cleanly
@@ -2271,8 +2276,20 @@ function gKey(k, fast = false) {
     }
     return;
   }
-  if (k === 'zin') { gBeep(false); gAutoZoomUntil = 0; gAutoZoomPauseUntil = Date.now() + 18000; if (!locLock && map.clearFollowPadding) map.clearFollowPadding(); map.zoomIn(1, { duration: 250 }); return; }
-  if (k === 'zout') { gBeep(false); gAutoZoomUntil = 0; gAutoZoomPauseUntil = Date.now() + 18000; if (!locLock && map.clearFollowPadding) map.clearFollowPadding(); map.zoomOut(1, { duration: 250 }); return; }
+  if (k === 'zin') {
+    if (map.isTerrainTransitioning && map.isTerrainTransitioning()) return;
+    gBeep(false); gAutoZoomUntil = 0; gAutoZoomPauseUntil = Date.now() + 18000;
+    if (!locLock && map.clearFollowPadding) map.clearFollowPadding();
+    map.zoomIn(1, { duration: 250 });
+    return;
+  }
+  if (k === 'zout') {
+    if (map.isTerrainTransitioning && map.isTerrainTransitioning()) return;
+    gBeep(false); gAutoZoomUntil = 0; gAutoZoomPauseUntil = Date.now() + 18000;
+    if (!locLock && map.clearFollowPadding) map.clearFollowPadding();
+    map.zoomOut(1, { duration: 250 });
+    return;
+  }
   if (k === 'back') {
     gBeep(false);
     if (menuOpen) {

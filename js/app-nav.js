@@ -545,6 +545,9 @@ function calSun(shadow) {
 function calToggle(on) {
   calOn = on == null ? !calOn : !!on;
   if (calOn) {
+    if (typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive() && typeof gTerrain3dExit === 'function') {
+      gTerrain3dExit(true, true);
+    }
     calInitOff = hdgOff;
     calSkyAligned = false;
     sheet(); closeSearch(); $('ip').style.display = 'none'; $('nav').style.display = 'none';

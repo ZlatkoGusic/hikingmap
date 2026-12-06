@@ -815,6 +815,7 @@ function computeCarAutoZoom(pos) {
 }
 function centerOnMe(z, anim = false) {
   if (!me) return;
+  if (anim && map.isTerrainTransitioning && map.isTerrainTransitioning()) return;
   const tz = z != null ? z : map.getZoom();
   if (calOn) {
     setRotOrig(0.5);
@@ -842,7 +843,9 @@ function onPos(pos) {
   else { meMarker.setLatLng(me); meCircle.setLatLng(me).setRadius(c.accuracy); }
   if (firstFix) { locLock = true; markAutoZoom(650); centerOnMe(15, false); firstFix = false; }
   else if (locLock || follow) {
-    if (!map.isZoomAnimating || !map.isZoomAnimating()) {
+    const busyZoom = map.isZoomAnimating && map.isZoomAnimating();
+    const busy3d = map.isTerrainTransitioning && map.isTerrainTransitioning();
+    if (!busyZoom && !busy3d) {
       const curZ = map.getZoom(), tz = computeCarAutoZoom(pos);
       if (Math.abs(tz - curZ) > 0.001) markAutoZoom(650);
       centerOnMe(tz, true);

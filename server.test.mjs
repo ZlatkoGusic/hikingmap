@@ -28,6 +28,7 @@ test('Express static server routes', async (t) => {
     assert.match(body, /\.\/css\/theme-core\.css/);
     assert.match(body, /\.\/css\/theme-views\.css/);
     assert.match(body, /\.\/js\/app-core\.js/);
+    assert.match(body, /id="t3dBtn"/);
     assert.match(body, /\.\/manifest\.json/);
   });
 
@@ -43,7 +44,7 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /hike-v118/);
+    assert.match(body, /hike-v119/);
     assert.match(body, /alptopo-glyph/);
     assert.match(body, /canonicalTileKey/);
     assert.match(body, /PERSISTENT_CACHES/);

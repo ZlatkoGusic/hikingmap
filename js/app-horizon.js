@@ -1382,6 +1382,9 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
   if (typeof gMenuClose === 'function') gMenuClose();
   sheet(); closeSearch();
   if (calOn) calToggle(false);
+  if (typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive() && typeof gTerrain3dExit === 'function') {
+    gTerrain3dExit(true, true);
+  }
   const pt = customPt || (me ? me : map.getCenter());
   const isMe = !customPt && !!me;
   const initEle = isMe && meAlt != null && isFinite(meAlt) ? Math.round(meAlt) : null;

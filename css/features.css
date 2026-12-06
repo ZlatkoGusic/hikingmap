@@ -541,30 +541,7 @@
   body.nav-car #gScreen #gOffBgPill { display: none !important; }
 
 
-  /* Real WebGL 3D Mountain Relief Layer (gesture-activated in free mode only, zero 2D/3D icon) */
-  #t3dWrap {
-    position: absolute;
-    inset: 0;
-    z-index: 410;
-    display: none;
-    opacity: 0;
-    transition: opacity 0.16s ease-out;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-    cursor: grab;
-    overflow: hidden;
-  }
-  #t3dWrap.t3d-ready { opacity: 1; }
-  #t3dWrap:active { cursor: grabbing; }
-  #t3dGl, #t3dHud {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    display: block;
-  }
-  #t3dHud { pointer-events: none; }
+  /* Native MapLibre GL JS 3D terrain mode HUD cleanup */
   body.terrain3d-on #gCross,
   body.terrain3d-on #sight,
   body.terrain3d-on #gScaleBar,

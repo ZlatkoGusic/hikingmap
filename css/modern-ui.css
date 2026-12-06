@@ -56,6 +56,12 @@
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   }
   #tZoomStack button .uiIco { width: 20px; height: 20px; }
+  #t3dBtn .t3dLbl {
+    font: 800 13.5px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+    letter-spacing: 0.02em;
+    display: block;
+  }
+  #t3dBtn.t3d-busy { opacity: 0.72; pointer-events: none; }
   @media (max-width: 390px) {
     #gTouchBar { left: 8px; right: 8px; gap: 6px; }
     #gTouchBar .tbGrp { gap: 6px; }

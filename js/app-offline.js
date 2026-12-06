@@ -1706,6 +1706,9 @@ function offFrameKey(k, fast = false) {
 
 function offStartFrame() {
   if (gOffHubOn) { gOffHubOn = false; $('gOffHub').classList.remove('on'); }
+  if (typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive() && typeof gTerrain3dExit === 'function') {
+    gTerrain3dExit(true, true);
+  }
   const resumingActive = gOffFrameBusy && gOffFrameState;
   gOffFrameOn = true;
   if (!resumingActive) gOffFrameDidDl = false;

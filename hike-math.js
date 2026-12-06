@@ -7703,10 +7703,32 @@
    * clean offline vector base layer, Waymarked hiking trails overlay, and interactive
    * GeoJSON vector overlay layers (routes, tracks, ruler, markers).
    */
+  function getTerrain3dSkySpec(themeId) {
+    if (themeId === 'night') {
+      return {
+        'sky-color': '#101d2e',
+        'horizon-color': '#233247',
+        'fog-color': '#1b2636',
+        'sky-horizon-blend': 0.6,
+        'horizon-fog-blend': 0.7,
+        'fog-ground-blend': 0.75
+      };
+    }
+    return {
+      'sky-color': '#8fc3ee',
+      'horizon-color': '#eaf2f8',
+      'fog-color': '#e9efe9',
+      'sky-horizon-blend': 0.55,
+      'horizon-fog-blend': 0.65,
+      'fog-ground-blend': 0.68
+    };
+  }
+
   function buildAlpTopoMapLibreStyle(opts = {}) {
     const P = ALPTOPO_QGIS_PALETTE;
     const vecTilesUrl = opts.vecTilesUrl || 'alptopo-vec://{z}/{x}/{y}';
     const demTilesUrl = opts.demTilesUrl || 'alptopo-dem://{z}/{x}/{y}';
+    const terrainDemTilesUrl = opts.terrainDemTilesUrl || demTilesUrl;
     const contourTilesUrl = opts.contourTilesUrl || 'alptopo-contour://{z}/{x}/{y}';
     const glyphsUrl = opts.glyphsUrl || 'alptopo-glyph://{fontstack}/{range}.pbf';
     const activeBase = opts.activeBase || 'topo';
@@ -7876,6 +7898,17 @@
       'terrarium-dem': {
         type: 'raster-dem',
         tiles: [demTilesUrl],
+        tileSize: ALPTOPO_DEM_SOURCE.tileSize,
+        encoding: ALPTOPO_DEM_SOURCE.encoding,
+        minzoom: ALPTOPO_DEM_SOURCE.minzoom,
+        maxzoom: ALPTOPO_DEM_SOURCE.maxzoom,
+        attribution: '© Mapzen Terrain'
+      },
+      // Dedicated raster-dem source for 3D map.setTerrain() sharing the exact same Terrarium URL/offline cache
+      // so hillshade ('terrarium-dem') and 3D terrain ('terrain-dem') never contend on the same WebGL DEM texture.
+      'terrain-dem': {
+        type: 'raster-dem',
+        tiles: [terrainDemTilesUrl],
         tileSize: ALPTOPO_DEM_SOURCE.tileSize,
         encoding: ALPTOPO_DEM_SOURCE.encoding,
         minzoom: ALPTOPO_DEM_SOURCE.minzoom,
@@ -9070,6 +9103,7 @@
       version: 8,
       name: 'ViaPeak — Alpska Topo GPU',
       glyphs: glyphsUrl,
+      sky: getTerrain3dSkySpec(opts.themeId || 'day'),
       sources,
       layers
     };
@@ -9081,6 +9115,7 @@
     ALPTOPO_GLYPH_FONTS,
     ALPTOPO_GLYPH_RANGES,
     enumerateAlpTopoGlyphUrls,
+    getTerrain3dSkySpec,
     buildAlpTopoMapLibreStyle,
     normAngle180,
     normAngle360,

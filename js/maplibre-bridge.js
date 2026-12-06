@@ -501,6 +501,16 @@
       _demSource.setupMaplibre(ml);
     }
 
+    // Fallback cache-first Terrarium DEM protocol if maplibre-contour DemSource is unavailable
+    ml.addProtocol('alptopo-terrain-dem', async (params, abortController) => {
+      const m = String(params.url || '').match(/^alptopo-terrain-dem:\/\/(\d+)\/(\d+)\/(\d+)/);
+      if (!m) throw new Error('Invalid alptopo-terrain-dem URL');
+      const netUrl = TERRARIUM_URL_TPL.replace('{z}', m[1]).replace('{x}', m[2]).replace('{y}', m[3]);
+      const res = await cachedDemGetTile(netUrl, abortController);
+      const ab = res && res.data && typeof res.data.arrayBuffer === 'function' ? await res.data.arrayBuffer() : res.data;
+      return { data: ab, cacheControl: res && res.cacheControl, expires: res && res.expires };
+    });
+
     // 4) Raster base layers + Waymarked Trails (checks legacy IndexedDB 'tiles' first, then network)
     const RASTER_SUBS = ['a', 'b', 'c'];
     ml.addProtocol('hike-raster', async (params, abortController) => {
@@ -1212,6 +1222,8 @@
       this._zoomAnimUntil = 0;
       this._pendingBearing = null;
       this._followPaddingTop = 0;
+      this._terrain3dActive = false;
+      this._terrainTransitionUntil = 0;
       this._detailTimer = 0;
       this._detailSeq = 0;
       this._detailAbort = null;
@@ -1248,11 +1260,12 @@
 
       const demUrl = (_demSource && _demSource.sharedDemProtocolUrl)
         ? _demSource.sharedDemProtocolUrl
-        : TERRARIUM_URL_TPL;
+        : 'alptopo-terrain-dem://{z}/{x}/{y}';
 
       const styleSpec = global.HikeMath.buildAlpTopoMapLibreStyle({
         vecTilesUrl: 'alptopo-vec://{z}/{x}/{y}',
         demTilesUrl: demUrl,
+        terrainDemTilesUrl: demUrl,
         contourTilesUrl: contourUrl,
         glyphsUrl: 'alptopo-glyph://{fontstack}/{range}.pbf',
         activeBase: this._activeBase,
@@ -1266,6 +1279,7 @@
         zoom: 7,
         minZoom: 1,
         maxZoom: 18,
+        maxPitch: 75,
         antialias: true,
         fadeDuration: 0,
         attributionControl: false,
@@ -1304,6 +1318,14 @@
         this._applyLayerVisibilities();
         this._flushOverlays();
         this._scheduleDetailSync();
+        if (this._terrain3dActive && this._ml.getSource('terrain-dem')) {
+          try {
+            this._ml.setTerrain({ source: 'terrain-dem', exaggeration: 1.3 });
+          } catch (err) {}
+          if (typeof global.gTerrain3dRedrawTheme === 'function') {
+            try { global.gTerrain3dRedrawTheme(); } catch (err) {}
+          }
+        }
         this._fire('load', {});
       });
 
@@ -1632,6 +1654,20 @@
       return Date.now() < this._zoomAnimUntil;
     }
 
+    setTerrain3dState(on) {
+      this._terrain3dActive = !!on;
+      return this;
+    }
+
+    setTerrainTransitionLock(ms = 0) {
+      this._terrainTransitionUntil = ms > 0 ? (Date.now() + Number(ms)) : 0;
+      return this;
+    }
+
+    isTerrainTransitioning() {
+      return Date.now() < this._terrainTransitionUntil;
+    }
+
     clearFollowPadding() {
       const curPad = this._ml && typeof this._ml.getPadding === 'function' ? this._ml.getPadding() : null;
       if ((curPad && (curPad.top > 0 || curPad.bottom > 0 || curPad.left > 0 || curPad.right > 0)) || this._followPaddingTop > 0) {
@@ -1673,6 +1709,7 @@
     }
 
     zoomTo(zoom, opts = {}) {
+      if (this.isTerrainTransitioning()) return this;
       const zMl = Math.max(1, Math.min(18, Number(zoom) - 1));
       if (opts && opts.animate === false) {
         this._zoomAnimTarget = null;
@@ -1692,6 +1729,7 @@
     }
 
     zoomIn(delta = 1, opts = {}) {
+      if (this.isTerrainTransitioning()) return this;
       const locked = (typeof locLock !== 'undefined' && !!locLock) || !!global.locLock;
       if (!locked && this._followPaddingTop > 0) {
         this.clearFollowPadding();
@@ -1704,6 +1742,7 @@
     }
 
     zoomOut(delta = 1, opts = {}) {
+      if (this.isTerrainTransitioning()) return this;
       const locked = (typeof locLock !== 'undefined' && !!locLock) || !!global.locLock;
       if (!locked && this._followPaddingTop > 0) {
         this.clearFollowPadding();
@@ -1759,8 +1798,12 @@
 
     setBearing(deg, smooth = false) {
       const b = ((Number(deg) || 0) % 360 + 360) % 360;
-      // Never abort an active zoomTo() animation from 60 FPS compass ticks!
-      if (Date.now() < this._zoomAnimUntil || (typeof this._ml.isZooming === 'function' && this._ml.isZooming())) {
+      // Never abort an active zoomTo() or 2D<->3D pitch animation from 60 FPS compass ticks!
+      if (
+        this.isTerrainTransitioning() ||
+        Date.now() < this._zoomAnimUntil ||
+        (typeof this._ml.isZooming === 'function' && this._ml.isZooming())
+      ) {
         this._pendingBearing = b;
         return this;
       }
