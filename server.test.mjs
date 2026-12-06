@@ -30,6 +30,7 @@ test('Express static server routes', async (t) => {
     assert.match(body, /\.\/js\/app-core\.js/);
     assert.doesNotMatch(body, /id="t3dBtn"/);
     assert.match(body, /id="tLayersBtn"/);
+    assert.match(body, /id="tNorthBtn"/);
     assert.match(body, /\.\/manifest\.json/);
   });
 
@@ -45,7 +46,7 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /hike-v122/);
+    assert.match(body, /hike-v123/);
     assert.match(body, /alptopo-glyph/);
     assert.match(body, /canonicalTileKey/);
     assert.match(body, /PERSISTENT_CACHES/);

@@ -3621,6 +3621,30 @@ test('calcMiddleMouseCamera computes simultaneous bearing (dx) and pitch (dy) wi
   assert.equal(c4.pitch, 0);
 });
 
+test('calcNorthNeedleDeg and computeNorthAlignState rotate strictly to North without enabling GPS follow or altering center/zoom/pitch', () => {
+  assert.equal(HikeMath.calcNorthNeedleDeg(0), 0);
+  assert.equal(HikeMath.calcNorthNeedleDeg(60), -60);
+  assert.equal(HikeMath.calcNorthNeedleDeg(-45), 45);
+  assert.equal(HikeMath.calcNorthNeedleDeg(270), 90);
+
+  // When browsing a remote area (locLock=false, follow=false) with heading-up active (mapRot=true):
+  // aligning north disables mapRot, keeps locLock/follow strictly FALSE, and passes ONLY { bearing: 0, duration: 300 }
+  const remotePlan = HikeMath.computeNorthAlignState({ locLock: false, follow: false, mapRot: true });
+  assert.deepEqual(remotePlan.easeToOpts, { bearing: 0, duration: 300 });
+  assert.equal('center' in remotePlan.easeToOpts, false);
+  assert.equal('zoom' in remotePlan.easeToOpts, false);
+  assert.equal('pitch' in remotePlan.easeToOpts, false);
+  assert.equal(remotePlan.nextMapRot, false);
+  assert.equal(remotePlan.nextLocLock, false);
+  assert.equal(remotePlan.nextFollow, false);
+
+  // When GPS follow was already on (locLock=true), it stays on without forcing a separate jump
+  const lockedPlan = HikeMath.computeNorthAlignState({ locLock: true, follow: true, mapRot: true });
+  assert.equal(lockedPlan.nextMapRot, false);
+  assert.equal(lockedPlan.nextLocLock, true);
+  assert.equal(lockedPlan.nextFollow, true);
+});
+
 
 
 

@@ -54,6 +54,42 @@ window.gReleaseCompassBearingLock = function () {
   mapRotDeg = 0; mapAng = 0; lastCrDeg = 0;
   updRotLabel();
 };
+function gSyncNorthBtn() {
+  const btn = $('tNorthBtn');
+  const needle = $('tNorthNeedle');
+  const b = (map && typeof map.getBearing === 'function') ? Number(map.getBearing()) || 0 : 0;
+  const deg = (typeof HikeMath !== 'undefined' && typeof HikeMath.calcNorthNeedleDeg === 'function')
+    ? HikeMath.calcNorthNeedleDeg(b)
+    : (((( -b + 180) % 360) + 360) % 360) - 180;
+  if (needle) {
+    needle.setAttribute('transform', 'rotate(' + deg.toFixed(1) + ' 12 12)');
+  }
+  if (btn) {
+    const isRotated = Math.abs(deg) > 0.5 || !!mapRot;
+    btn.classList.toggle('rotated', isRotated);
+    btn.dataset.bearing = String(Math.round(b));
+  }
+}
+window.gAlignNorth = function () {
+  clearTimeout(rotSnapT);
+  if (typeof gBeep === 'function') gBeep(true);
+  const plan = (typeof HikeMath !== 'undefined' && typeof HikeMath.computeNorthAlignState === 'function')
+    ? HikeMath.computeNorthAlignState({ locLock: !!locLock, follow: !!(typeof follow !== 'undefined' && follow), mapRot: !!mapRot }, { duration: 300 })
+    : { easeToOpts: { bearing: 0, duration: 300 }, nextMapRot: false };
+  if (map && typeof map.clearPendingBearing === 'function') map.clearPendingBearing();
+  if (mapRot) {
+    mapRot = plan.nextMapRot;
+    mapRotDeg = 0; mapAng = 0; lastCrDeg = 0;
+    updRotLabel();
+  }
+  if (map && typeof map.alignNorth === 'function') {
+    map.alignNorth(plan.easeToOpts.duration);
+  } else if (map && map._ml && typeof map._ml.easeTo === 'function') {
+    map._ml.easeTo(plan.easeToOpts);
+  }
+  gSyncNorthBtn();
+  if (typeof gTickHud === 'function') gTickHud();
+};
 const CAL_HINT = 'Strelice ◄► poravnavaju kompas po 1°, OK sprema, NAZAD izlazi.';
 const norm180 = a => ((((a + 180) % 360) + 360) % 360) - 180;
 const fmtSign = n => (n > 0 ? '+' : '') + Math.round(n) + '°';
@@ -132,6 +168,7 @@ function updRotLabel() {
     lb.setAttribute('aria-label', lbl);
     lb.setAttribute('title', lbl);
   }
+  gSyncNorthBtn();
   updCalPill(); updCalMeta();
 }
 let lastNavHdg = 0;
@@ -158,12 +195,16 @@ function renderHdg() {
   if (calOn) updCalMeta();
 }
 map.on('rotate', () => {
+  gSyncNorthBtn();
   const el = meMarker && meMarker.getElement();
   if (el && el.firstChild) {
     const b = map && typeof map.getBearing === 'function' ? map.getBearing() : 0;
     const arrowDeg = mapRot ? (hdg - b) : (rot - b);
     el.firstChild.style.transform = 'rotate(' + arrowDeg.toFixed(2) + 'deg)';
   }
+});
+map.on('rotateend', () => {
+  gSyncNorthBtn();
 });
 function hdgStep(ts) {
   const dt = hdgTs ? Math.min(50, Math.max(4, ts - hdgTs)) : 16;

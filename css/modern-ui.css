@@ -399,6 +399,8 @@
   #tLocBtn:not([data-state]) .icoLoc { display: block; }
   #tLocBtn[data-state="north"] .icoN { display: block; }
   #tLocBtn[data-state="rot"] .icoH { display: block; }
+  #tNorthBtn .tNorthSvg { width: 25px; height: 25px; display: block; flex-shrink: 0; }
+  #tNorthBtn.rotated { border-color: #dc2626 !important; }
 
   /* Single Red Back button in Touch Mode: #tBackBtn handles Main Menu & submenus cleanly, hide duplicate header back button */
   body.g-touch #gMenuHd #gMenuBackBtn { display: none !important; }

@@ -1993,7 +1993,7 @@ function gSubItems(id) {
   }
   if (id === 'cal') return [
     { ico: 'nav', tone: 'green', t: 'Po smjeru' + (mapRot ? ' ✓' : ''), s: 'Rotira kartu prema kretanju', fn: () => { compassListen(); setMapRot(true); gMenuRender(); gTickHud(); } },
-    { ico: 'compass', tone: 'sky', t: 'Po sjeveru' + (!mapRot ? ' ✓' : ''), s: 'Sjever fiksno gore', fn: () => { setMapRot(false); gMenuRender(); gTickHud(); } },
+    { ico: 'compass', tone: 'sky', t: 'Po sjeveru' + (!mapRot ? ' ✓' : ''), s: 'Sjever fiksno gore', fn: () => { if (typeof gAlignNorth === 'function') gAlignNorth(); else setMapRot(false); gMenuRender(); gTickHud(); } },
     { ico: 'target', tone: 'amber', t: 'Poravnaj po objektu (krstić)', s: 'Nanišani poznat objekat + OK', fn: () => {
         gMenuClose(); gObjPick = true; calToggle(true); locLock = false;
         $('calHint').textContent = 'Pomjeri krstić (▲▼◄►) na poznat objekat na mapi i pritisni OK.';

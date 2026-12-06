@@ -9180,6 +9180,31 @@
   }
 
   /**
+   * Computes the compass needle SVG rotation (degrees) for a given map bearing.
+   * When map bearing is +60° (clockwise), North points -60° (counterclockwise).
+   */
+  function calcNorthNeedleDeg(bearing) {
+    const b = Number(bearing) || 0;
+    const deg = normAngle180(-b);
+    return Math.abs(deg) < 0.05 ? 0 : deg;
+  }
+
+  /**
+   * Computes the strictly bearing-only state transition when the user clicks the North/Compass button.
+   * Preserves center, zoom, pitch, locLock, and follow untouched; disables compass heading-up rotation (mapRot).
+   */
+  function computeNorthAlignState(state = {}, opts = {}) {
+    const duration = opts.duration != null ? Math.max(0, Number(opts.duration)) : 300;
+    return {
+      easeToOpts: { bearing: 0, duration },
+      nextMapRot: false,
+      nextLocLock: !!(state && state.locLock),
+      nextFollow: !!(state && state.follow),
+      needleDeg: 0
+    };
+  }
+
+  /**
    * Resolves the initial base layer ID on startup.
    * Always defaults to 'alptopo' (Alpska Topo) and falls back to 'alptopo' if legacy
    * OpenTopoMap ('topo' or legacy hike_lay_idx === '0') was previously stored.
@@ -9218,6 +9243,8 @@
     resolvePitchTerrainAction,
     calcMiddleMousePitch,
     calcMiddleMouseCamera,
+    calcNorthNeedleDeg,
+    computeNorthAlignState,
     resolveInitialBaseLayerId,
     normAngle180,
     normAngle360,

@@ -1869,12 +1869,18 @@
       }
       this._pendingBearing = null;
       if (smooth) {
-        this._ml.easeTo({ bearing: b, duration: 240 });
+        this._ml.easeTo({ bearing: b, duration: 300 });
       } else {
         const cur = ((this._ml.getBearing() % 360) + 360) % 360;
         const diff = Math.abs((((b - cur + 540) % 360) - 180));
         if (diff >= 0.05) this._ml.setBearing(b);
       }
+      return this;
+    }
+
+    alignNorth(duration = 300) {
+      this._pendingBearing = null;
+      this._ml.easeTo({ bearing: 0, duration: Number(duration) || 300 });
       return this;
     }
 
