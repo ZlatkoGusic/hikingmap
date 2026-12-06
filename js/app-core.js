@@ -71,24 +71,12 @@ const dbGet = (s, k) => idb(s, 'readonly', o => o.get(k)).catch(() => null);
 const dbSet = (s, k, v) => idb(s, 'readwrite', o => o.put(v, k)).catch(() => null);
 const dbDel = (s, k) => idb(s, 'readwrite', o => o.delete(k)).catch(() => null);
 
-/* ---------- Mapa + offline tile slojevi ---------- */
+/* ---------- Mapa + GPU / offline slojevi (MapLibre GL JS) ---------- */
 const LAY = { topo: { url: 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png', max: 17, att: '© OpenStreetMap, SRTM | © OpenTopoMap' },
               street: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, att: '© OpenStreetMap' } };
-const Cached = L.TileLayer.extend({
-  createTile(c, done) {
-    const img = document.createElement('img'); img.alt = '';
-    const url = this.getTileUrl(c);
-    img.onload = () => { if (img._u) URL.revokeObjectURL(img._u); done(null, img); }; img.onerror = e => done(e, img);
-    dbGet('tiles', this.options.id + '/' + c.z + '/' + c.x + '/' + c.y).then(b => {
-      if (!this._map) { done(null, img); return; }
-      if (b) img.src = img._u = URL.createObjectURL(b);
-      else img.src = url;
-    });
-    return img;
-  } });
-const topo = new Cached(LAY.topo.url.replace('a.', '{s}.'), { id: 'topo', maxZoom: 19, maxNativeZoom: 17, subdomains: 'abc', attribution: LAY.topo.att });
-const street = new Cached(LAY.street.url, { id: 'street', maxZoom: 19, attribution: LAY.street.att });
-const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' });
+const topo = L.baseLayer('topo', { id: 'topo', maxZoom: 19, maxNativeZoom: 17, attribution: LAY.topo.att });
+const street = L.baseLayer('street', { id: 'street', maxZoom: 19, attribution: LAY.street.att });
+const sat = L.baseLayer('sat', { id: 'sat', maxZoom: 19, attribution: 'Tiles © Esri' });
 /* ---------- Zero-dependency Canvas 2D Offline Vector Map Layer (OpenFreeMap MVT) ---------- */
 const gVecDecodedCache = new Map();
 const gMvtSuffixUrlMap = new Map();
@@ -647,84 +635,14 @@ async function gVecFetchDecodedTile(z, x, y, cacheOnly = false, timeoutMs = 5500
   }
 }
 
-const OfflineVecLayer = L.GridLayer.extend({
-  createTile(coords, done) {
-    const cvs = document.createElement('canvas');
-    cvs.width = 256; cvs.height = 256;
-    cvs.style.width = '256px'; cvs.style.height = '256px';
-    (async () => {
-      try {
-        const z = coords.z;
-        // Max native vector zoom is 14 online; offline overzooms crisply from cached z=12/11/10!
-        const tryZ = Math.min(z, 14);
-        let srcZ = tryZ, srcX = coords.x >> (z - tryZ), srcY = coords.y >> (z - tryZ);
-        // On deep zoom (>12), check if an offline z=12/11/10 ancestor exists so weak mountain signal falls back quickly
-        let hasOfflineAnc = false;
-        if (tryZ > 12 && gMvtIdxReady) {
-          for (let az = 12; az >= 10; az--) {
-            if (gMvtSuffixUrlMap.has('/' + az + '/' + (coords.x >> (z - az)) + '/' + (coords.y >> (z - az)) + '.pbf')) {
-              hasOfflineAnc = true; break;
-            }
-          }
-        }
-        let decoded = await gVecFetchDecodedTile(srcZ, srcX, srcY, false, hasOfflineAnc ? 2400 : 7500);
-        // Walk up cached ancestor tiles if zoomed deeper than downloaded country zoom (e.g. z=15 over z=12)
-        if (!decoded && tryZ > 10) {
-          for (let az = Math.min(tryZ - 1, 12); az >= 10; az--) {
-            const ax = coords.x >> (z - az);
-            const ay = coords.y >> (z - az);
-            const hit = await gVecFetchDecodedTile(az, ax, ay, true);
-            if (hit) { decoded = hit; srcZ = az; srcX = ax; srcY = ay; break; }
-          }
-        }
-        const dz = z - srcZ;
-        const scale = Math.pow(2, dz);
-        const subX = coords.x - (srcX << dz);
-        const subY = coords.y - (srcY << dz);
-        gVecDrawTileCanvas(cvs, decoded, scale, subX * 256, subY * 256, z);
-      } catch (e) {}
-      done(null, cvs);
-    })();
-    return cvs;
-  }
-});
-const vec = new OfflineVecLayer({ maxZoom: 19, attribution: '© OpenFreeMap · © OpenStreetMap' });
-const trails = L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', { maxZoom: 19, maxNativeZoom: 18, opacity: 0.85, attribution: '© Waymarked Trails' });
+const vec = L.baseLayer('vec', { id: 'vec', maxZoom: 19, attribution: '© OpenFreeMap · © OpenStreetMap' });
+const trails = L.baseLayer('trails', { id: 'trails', maxZoom: 19, maxNativeZoom: 18, opacity: 0.85, attribution: '© Waymarked Trails' });
 let trailsOn = false;
 try { trailsOn = localStorage.getItem('hike_trails') === '1'; } catch (e) {}
-const map = L.map('map', { layers: trailsOn ? [topo, trails] : [topo], zoomControl: false, zoomSnap: 0, zoomDelta: 1, wheelPxPerZoomLevel: 100, bounceAtZoomLimits: false }).setView([44.2, 17.9], 8);
-const rotPane = L.DomUtil.create('div', '', map._container); rotPane.id = 'rotPane';
-map._container.insertBefore(rotPane, map._controlContainer); rotPane.appendChild(map._mapPane);
+const map = L.map('map', { layers: trailsOn ? [topo, trails] : [topo] }).setView([44.2, 17.9], 8);
 let mapRot = false, mapAng = 0, mapRotDeg = 0, rotSnapT = 0, rotOrigY = 0.5, locLock = false;
-function setRotOrig(y) { if (rotOrigY === y) return; rotOrigY = y; rotPane.style.transformOrigin = '50% ' + Math.round(y * 100) + '%'; }
-const _origTPB = L.GridLayer.prototype._getTiledPixelBounds;
-L.GridLayer.prototype._getTiledPixelBounds = function(center) {
-  if (!mapRot || Math.abs(mapAng) < 0.01) return _origTPB.call(this, center);
-  const m = this._map, z = m._animatingZoom ? Math.max(m._animateToZoom, m.getZoom()) : m.getZoom(),
-        sc = m.getZoomScale(z, this._tileZoom), c = m.project(center, this._tileZoom).floor(),
-        sz = m.getSize();
-  // Exact inverse-rotation of all 4 viewport corners around (W/2, H*rotOrigY) prevents diagonal gray cuts!
-  const rb = HikeMath.computeRotatedViewportPixelBounds(sz.x, sz.y, rotOrigY, mapAng, 64);
-  return new L.Bounds(
-    c.add([Math.floor(rb.minDx / sc), Math.floor(rb.minDy / sc)]),
-    c.add([Math.ceil(rb.maxDx / sc), Math.ceil(rb.maxDy / sc)])
-  );
-};
-const _origME2CP = map.mouseEventToContainerPoint.bind(map);
-map.mouseEventToContainerPoint = function(e) {
-  const pt = _origME2CP(e); if (!mapAng) return pt;
-  const sz = this.getSize(), c = L.point(sz.x / 2, sz.y * rotOrigY), dx = pt.x - c.x, dy = pt.y - c.y, ca = Math.cos(-mapAng), sa = Math.sin(-mapAng);
-  return L.point(c.x + dx * ca - dy * sa, c.y + dx * sa + dy * ca);
-};
+function setRotOrig(y) { rotOrigY = y; }
 map.on('dragstart', () => { locLock = false; });
-const _drg = map.dragging && map.dragging._draggable;
-if (_drg) _drg.on('predrag', e => {
-  if (!mapAng) return;
-  const ev = e.originalEvent, pt = ev && ev.touches && ev.touches.length === 1 ? ev.touches[0] : ev;
-  if (!pt || pt.clientX == null) return;
-  const dx = pt.clientX - _drg._startPoint.x, dy = pt.clientY - _drg._startPoint.y, ca = Math.cos(-mapAng), sa = Math.sin(-mapAng);
-  _drg._newPos = _drg._startPos.add([dx * ca - dy * sa, dx * sa + dy * ca]);
-});
 const tools = L.layerGroup().addTo(map), trk = L.layerGroup().addTo(map), info = $('info'), prof = $('prof');
 
 /* ---------- Geo pomoćne ---------- */
@@ -897,11 +815,15 @@ function computeCarAutoZoom(pos) {
 function centerOnMe(z, anim = false) {
   if (!me) return;
   if (mapRot && !calOn) setRotOrig(0.68);
-  const tz = z != null ? z : map.getZoom(), h = map.getSize().y;
-  if (calOn) { map.setView(me, tz, { animate: anim }); return; }
-  const off = (0.68 - rotOrigY) * h, ux = off * Math.sin(mapAng), uy = (rotOrigY - 0.5) * h + off * Math.cos(mapAng);
+  const tz = z != null ? z : map.getZoom();
+  if (calOn || !mapRot) { map.setView(me, tz, { animate: anim }); return; }
+  // Offset forward along current bearing so GPS arrow rests at 68% down the screen in Heading-Up mode
+  const h = map.getSize().y;
+  const shiftPx = (rotOrigY - 0.5) * h;
+  const brgRad = rad(map.getBearing());
   const p = map.project(me, tz);
-  map.setView(map.unproject(L.point(p.x - ux, p.y - uy), tz), tz, { animate: anim });
+  const target = map.unproject(L.point(p.x + shiftPx * Math.sin(brgRad), p.y - shiftPx * Math.cos(brgRad)), tz);
+  map.setView(target, tz, { animate: anim });
 }
 function onPos(pos) {
   const c = pos.coords; me = L.latLng(c.latitude, c.longitude); meAlt = c.altitude; meAcc = c.accuracy;

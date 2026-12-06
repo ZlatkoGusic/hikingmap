@@ -7517,7 +7517,1228 @@
     }
   }
 
+  // ==================== GPU MAPLIBRE STYLE SPEC (skripta_v6.py + existing zoom tiers) ====================
+  const ALPTOPO_QGIS_PALETTE = Object.freeze({
+    ground: '#f3efdc',
+    paper: '#f6f1e4',
+    demLow: '#dfe8d0',
+    demMid: '#f0e6c8',
+    demHigh: '#f7f4e6',
+    forest: '#b8cf94',
+    forestOpacity: 0.38,
+    hsDark: '#96834e',
+    hsMid: '#c2b07c',
+    hsOpacity: 0.68,
+    contourMinor: '#b59b63',
+    contourIndex: '#876d38',
+    contourLabel: '#7a602e',
+    lakeFill: '#a9d3ee',
+    lakeOutline: '#4a8fc2',
+    riverMajor: '#2e82c4',
+    riverMinor: '#3a8fd0',
+    buildingFill: '#d6c7b4',
+    buildingOutline: '#b8a58f',
+    roadPrimaryFill: '#d99b38',
+    roadPrimaryCasing: '#262626',
+    roadSecondaryFill: '#ffffff',
+    roadSecondaryCasing: '#303030',
+    roadMinorFill: '#faf8f2',
+    roadMinorCasing: '#4a4a4a',
+    trackCasing: '#4a3c2c',
+    trackFill: '#f4efe1',
+    trailHighlight: '#ffe531',
+    trailCenter: '#111111',
+    textCountry: '#5a4a38',
+    textCity: '#14181e',
+    textTown: '#1e252d',
+    textVillage: '#263038',
+    textHamlet: '#3c464f',
+    textLocality: '#59462d',
+    textPeak: '#3b1d0c',
+    textPeakEle: '#542d16',
+    textLake: '#0b4f8c',
+    textRiver: '#0d5696',
+    textStream: '#1565a8',
+    textHut: '#5c260e',
+    textPoi: '#222b33'
+  });
+
+  const ALPTOPO_GLYPHS_REMOTE_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+  const ALPTOPO_GLYPH_FONTS = Object.freeze([
+    'Noto Sans Regular',
+    'Noto Sans Bold',
+    'Noto Sans Italic'
+  ]);
+  const ALPTOPO_GLYPH_RANGES = Object.freeze([
+    '0-255',
+    '256-511'
+  ]);
+
+  function enumerateAlpTopoGlyphUrls(
+    glyphsTpl = ALPTOPO_GLYPHS_REMOTE_URL,
+    fonts = ALPTOPO_GLYPH_FONTS,
+    ranges = ALPTOPO_GLYPH_RANGES
+  ) {
+    const out = [];
+    for (let i = 0; i < fonts.length; i++) {
+      const fEnc = encodeURIComponent(fonts[i]);
+      for (let j = 0; j < ranges.length; j++) {
+        out.push(
+          String(glyphsTpl)
+            .replace('{fontstack}', fEnc)
+            .replace('{range}', ranges[j])
+        );
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Builds the complete WebGL/GPU MapLibre GL JS style specification for Hiking mapa,
+   * embedding the exact skripta_v6.py ("natgeo") Alpska Topo cartography, existing zoom-tier
+   * visibility thresholds (Z_ML = Z_L - 1), upright Noto Sans labels, raster base layers,
+   * clean offline vector base layer, Waymarked hiking trails overlay, and interactive
+   * GeoJSON vector overlay layers (routes, tracks, ruler, markers).
+   */
+  function buildAlpTopoMapLibreStyle(opts = {}) {
+    const P = ALPTOPO_QGIS_PALETTE;
+    const vecTilesUrl = opts.vecTilesUrl || 'alptopo-vec://{z}/{x}/{y}';
+    const demTilesUrl = opts.demTilesUrl || 'alptopo-dem://{z}/{x}/{y}';
+    const contourTilesUrl = opts.contourTilesUrl || 'alptopo-contour://{z}/{x}/{y}';
+    const glyphsUrl = opts.glyphsUrl || 'alptopo-glyph://{fontstack}/{range}.pbf';
+    const activeBase = opts.activeBase || 'topo';
+    const trailsOn = !!opts.trailsOn;
+
+    const vis = (baseId) => (activeBase === baseId ? 'visible' : 'none');
+    const nameExpr = [
+      'coalesce',
+      ['get', 'name:bs'],
+      ['get', 'name:hr'],
+      ['get', 'name:sr-Latn'],
+      ['get', 'name:latin'],
+      ['get', 'name'],
+      ''
+    ];
+    const hasNameExpr = ['>', ['length', nameExpr], 0];
+    const peakEleNum = ['to-number', ['get', 'ele'], -1];
+    const peakLabelExpr = [
+      'case',
+      ['all', hasNameExpr, ['>', peakEleNum, 0]],
+      [
+        'format',
+        nameExpr, { 'font-scale': 1.0, 'text-color': P.textPeak },
+        '\n', {},
+        ['concat', ['to-string', ['round', peakEleNum]], ' m'], { 'font-scale': 0.92, 'text-color': P.textPeakEle }
+      ],
+      hasNameExpr,
+      nameExpr,
+      ['>', peakEleNum, 0],
+      ['concat', ['to-string', ['round', peakEleNum]], ' m'],
+      ''
+    ];
+
+    const poiMajorClasses = [
+      'alpine_hut', 'wilderness_hut', 'shelter', 'camp_site', 'caravan_site',
+      'drinking_water', 'water_well', 'spring', 'viewpoint', 'waterfall',
+      'guidepost', 'saddle', 'pass'
+    ];
+    const poiMedClasses = [
+      'parking', 'fuel', 'restaurant', 'cafe', 'fast_food', 'bar', 'pub',
+      'pharmacy', 'hospital', 'clinic', 'supermarket', 'grocery', 'convenience',
+      'hotel', 'motel', 'hostel', 'guest_house', 'chalet', 'place_of_worship',
+      'castle', 'ruins', 'monument', 'cave_entrance', 'picnic_site', 'information', 'bus_stop'
+    ];
+
+    const poiIconExpr = [
+      'match',
+      ['coalesce', ['get', 'subclass'], ['get', 'class'], ''],
+      'alpine_hut', 'at-poi-dom',
+      'wilderness_hut', 'at-poi-koliba',
+      'shelter', 'at-poi-koliba',
+      'camp_site', 'at-poi-kamp',
+      'caravan_site', 'at-poi-kamp',
+      'viewpoint', 'at-poi-vidikovac',
+      'spring', 'at-poi-izvor',
+      'drinking_water', 'at-poi-izvor',
+      'water_well', 'at-poi-izvor',
+      'waterfall', 'at-poi-vodopad',
+      'guidepost', 'at-poi-putokaz',
+      'parking', 'at-poi-parking',
+      'fuel', 'at-poi-fuel',
+      'at-poi-generic'
+    ];
+
+    const poiTextColorExpr = [
+      'match',
+      ['coalesce', ['get', 'subclass'], ['get', 'class'], ''],
+      ['spring', 'drinking_water', 'water_well', 'waterfall'], P.textLake,
+      ['alpine_hut', 'wilderness_hut', 'shelter'], P.textHut,
+      P.textPoi
+    ];
+
+    const atVis = vis('alptopo');
+    const vecVis = vis('vec');
+
+    const sources = {
+      openmaptiles: {
+        type: 'vector',
+        tiles: [vecTilesUrl],
+        minzoom: 0,
+        maxzoom: ALPTOPO_VEC_SOURCE.maxzoom,
+        attribution: '© OpenFreeMap · © OpenStreetMap'
+      },
+      'terrarium-dem': {
+        type: 'raster-dem',
+        tiles: [demTilesUrl],
+        tileSize: ALPTOPO_DEM_SOURCE.tileSize,
+        encoding: ALPTOPO_DEM_SOURCE.encoding,
+        minzoom: ALPTOPO_DEM_SOURCE.minzoom,
+        maxzoom: ALPTOPO_DEM_SOURCE.maxzoom,
+        attribution: '© Mapzen Terrain'
+      },
+      contours: {
+        type: 'vector',
+        tiles: [contourTilesUrl],
+        minzoom: 10,
+        maxzoom: 15
+      },
+      'base-topo': {
+        type: 'raster',
+        tiles: ['hike-raster://topo/{z}/{x}/{y}'],
+        tileSize: 256,
+        maxzoom: 17,
+        attribution: '© OpenStreetMap, SRTM | © OpenTopoMap'
+      },
+      'base-street': {
+        type: 'raster',
+        tiles: ['hike-raster://street/{z}/{x}/{y}'],
+        tileSize: 256,
+        maxzoom: 19,
+        attribution: '© OpenStreetMap'
+      },
+      'base-sat': {
+        type: 'raster',
+        tiles: ['hike-raster://sat/{z}/{x}/{y}'],
+        tileSize: 256,
+        maxzoom: 19,
+        attribution: 'Tiles © Esri'
+      },
+      'overlay-trails': {
+        type: 'raster',
+        tiles: ['hike-raster://trails/{z}/{x}/{y}'],
+        tileSize: 256,
+        maxzoom: 18,
+        attribution: '© Waymarked Trails'
+      },
+      'hike-overlays': {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] }
+      }
+    };
+
+    const layers = [
+      // ==================== 0. BACKGROUND ====================
+      {
+        id: 'app-bg',
+        type: 'background',
+        paint: { 'background-color': P.ground }
+      },
+
+      // ==================== 1. RASTER BASE LAYERS (Topo, Street, Satelit) ====================
+      {
+        id: 'base-topo-layer',
+        type: 'raster',
+        source: 'base-topo',
+        layout: { visibility: vis('topo') },
+        paint: { 'raster-fade-duration': 0 }
+      },
+      {
+        id: 'base-street-layer',
+        type: 'raster',
+        source: 'base-street',
+        layout: { visibility: vis('street') },
+        paint: { 'raster-fade-duration': 0 }
+      },
+      {
+        id: 'base-sat-layer',
+        type: 'raster',
+        source: 'base-sat',
+        layout: { visibility: vis('sat') },
+        paint: { 'raster-fade-duration': 0 }
+      },
+
+      // ==================== 2. CLEAN VECTOR BASE LAYER (Vektor Offline) ====================
+      {
+        id: 'vec-bg',
+        type: 'background',
+        layout: { visibility: vecVis },
+        paint: { 'background-color': '#eef1e9' }
+      },
+      {
+        id: 'vec-landcover-wood',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['==', ['get', 'class'], 'wood'],
+        layout: { visibility: vecVis },
+        paint: { 'fill-color': '#cbe2bc', 'fill-opacity': 0.85 }
+      },
+      {
+        id: 'vec-landcover-grass',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['in', ['get', 'class'], ['literal', ['grass', 'farmland']]],
+        layout: { visibility: vecVis },
+        paint: { 'fill-color': '#dcebc8', 'fill-opacity': 0.65 }
+      },
+      {
+        id: 'vec-landuse-res',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landuse',
+        filter: ['in', ['get', 'class'], ['literal', ['residential', 'suburb', 'neighbourhood']]],
+        layout: { visibility: vecVis },
+        paint: { 'fill-color': '#e2e0d7', 'fill-opacity': 0.7 }
+      },
+      {
+        id: 'vec-water',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'water',
+        layout: { visibility: vecVis },
+        paint: { 'fill-color': '#8cc4e8', 'fill-outline-color': '#6daed9' }
+      },
+      {
+        id: 'vec-waterway',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'waterway',
+        layout: { visibility: vecVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#5da6d6',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.8, 14, 2.2]
+        }
+      },
+      {
+        id: 'vec-roads-minor',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 10,
+        filter: ['in', ['get', 'class'], ['literal', ['minor', 'service', 'track', 'path']]],
+        layout: { visibility: vecVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['match', ['get', 'class'], 'path', '#8d5b34', 'track', '#9c7c58', '#ffffff'],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.7, 15, 2.2]
+        }
+      },
+      {
+        id: 'vec-roads-major',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']]],
+        layout: { visibility: vecVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['match', ['get', 'class'], ['motorway', 'trunk'], '#e59a3a', 'primary', '#f2bd57', '#ffffff'],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.9, 12, 2.6, 16, 5.5]
+        }
+      },
+      {
+        id: 'vec-places',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village', 'hamlet']]],
+        layout: {
+          visibility: vecVis,
+          'text-field': nameExpr,
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 6, 11, 12, 14, 15, 16],
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport'
+        },
+        paint: { 'text-color': '#1f2937', 'text-halo-color': '#ffffff', 'text-halo-width': 1.2 }
+      },
+
+      // ==================== 3. ALPSKA TOPO GPU (skripta_v6.py "natgeo") ====================
+      {
+        id: 'at-bg',
+        type: 'background',
+        layout: { visibility: atVis },
+        paint: { 'background-color': P.ground }
+      },
+      {
+        id: 'at-landcover-grass',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['==', ['get', 'class'], 'grass'],
+        layout: { visibility: atVis },
+        paint: { 'fill-color': P.demLow, 'fill-opacity': 0.52 }
+      },
+      {
+        id: 'at-landcover-farmland',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['==', ['get', 'class'], 'farmland'],
+        layout: { visibility: atVis },
+        paint: { 'fill-color': P.demMid, 'fill-opacity': 0.36 }
+      },
+      {
+        id: 'at-landcover-rock',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['in', ['get', 'class'], ['literal', ['rock', 'sand']]],
+        layout: { visibility: atVis },
+        paint: { 'fill-color': '#dbd2bc', 'fill-opacity': 0.55 }
+      },
+      {
+        id: 'at-landcover-wetland',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['==', ['get', 'class'], 'wetland'],
+        layout: { visibility: atVis },
+        paint: { 'fill-color': '#cbe0d4', 'fill-opacity': 0.45 }
+      },
+      {
+        id: 'at-landcover-ice',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['==', ['get', 'class'], 'ice'],
+        layout: { visibility: atVis },
+        paint: { 'fill-color': P.demHigh, 'fill-opacity': 0.85 }
+      },
+      {
+        id: 'at-forest',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['==', ['get', 'class'], 'wood'],
+        layout: { visibility: atVis },
+        paint: { 'fill-color': P.forest, 'fill-opacity': P.forestOpacity }
+      },
+      {
+        id: 'at-landuse-residential',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landuse',
+        minzoom: 10,
+        filter: ['in', ['get', 'class'], ['literal', ['residential', 'suburb', 'neighbourhood']]],
+        layout: { visibility: atVis },
+        paint: { 'fill-color': '#ece4d2', 'fill-opacity': 0.58 }
+      },
+      {
+        id: 'at-park-fill',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'park',
+        layout: { visibility: atVis },
+        paint: { 'fill-color': P.forest, 'fill-opacity': 0.14 }
+      },
+      {
+        id: 'at-park-outline',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'park',
+        minzoom: 9,
+        layout: { visibility: atVis },
+        paint: {
+          'line-color': '#4d824b',
+          'line-width': 1.1,
+          'line-opacity': 0.55,
+          'line-dasharray': [4, 3]
+        }
+      },
+
+      // GPU Terrarium Hillshade (NW 315°, seamless scaling from DEM maxzoom 12 to Z19)
+      {
+        id: 'at-hillshade',
+        type: 'hillshade',
+        source: 'terrarium-dem',
+        minzoom: 6,
+        layout: { visibility: atVis },
+        paint: {
+          'hillshade-illumination-direction': 315,
+          'hillshade-illumination-anchor': 'map',
+          'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 6, 0.36, 10, 0.48, 13, 0.52, 16, 0.44],
+          'hillshade-shadow-color': P.hsDark,
+          'hillshade-highlight-color': P.demHigh,
+          'hillshade-accent-color': P.hsMid
+        }
+      },
+
+      // GPU Contours from maplibre-contour (20m minor + 100m index, exact skripta_v6.py colors)
+      {
+        id: 'at-contour-minor',
+        type: 'line',
+        source: 'contours',
+        'source-layer': 'contours',
+        minzoom: 12,
+        filter: ['==', ['get', 'level'], 0],
+        layout: { visibility: atVis, 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': P.contourMinor,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.55, 13, 0.72, 15, 0.90],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0.36, 12.8, 0.76, 14, 0.88]
+        }
+      },
+      {
+        id: 'at-contour-index',
+        type: 'line',
+        source: 'contours',
+        'source-layer': 'contours',
+        minzoom: 10,
+        filter: ['>=', ['get', 'level'], 1],
+        layout: { visibility: atVis, 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': P.contourIndex,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.45, 11, 0.55, 12, 0.95, 13, 1.38, 15, 1.60],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.14, 11, 0.20, 12, 0.58, 13, 0.88, 14, 0.94]
+        }
+      },
+
+      // Water bodies & waterways (skripta_v6.py OSM_C)
+      {
+        id: 'at-water-fill',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'water',
+        layout: { visibility: atVis },
+        paint: { 'fill-color': P.lakeFill }
+      },
+      {
+        id: 'at-water-outline',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'water',
+        minzoom: 8,
+        layout: { visibility: atVis },
+        paint: { 'line-color': P.lakeOutline, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.5, 13, 1.15] }
+      },
+      {
+        id: 'at-waterway-stream',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'waterway',
+        minzoom: 11.5,
+        filter: ['in', ['get', 'class'], ['literal', ['stream', 'ditch', 'drain']]],
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': P.riverMinor,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11.5, 0.65, 14, 1.25, 16, 1.7]
+        }
+      },
+      {
+        id: 'at-waterway-river',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'waterway',
+        minzoom: 8,
+        filter: ['in', ['get', 'class'], ['literal', ['river', 'canal']]],
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': P.riverMajor,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.8, 11, 1.5, 14, 2.6, 16, 3.6]
+        }
+      },
+
+      // Buildings (skripta_v6.py OSM_C)
+      {
+        id: 'at-buildings',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'building',
+        minzoom: 12.5,
+        layout: { visibility: atVis },
+        paint: {
+          'fill-color': P.buildingFill,
+          'fill-outline-color': P.buildingOutline,
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 12.5, 0.45, 13.5, 0.92]
+        }
+      },
+
+      // National & regional borders
+      {
+        id: 'at-boundary-country',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'boundary',
+        filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]],
+        layout: { visibility: atVis, 'line-join': 'round' },
+        paint: {
+          'line-color': '#786248',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1.1, 10, 2.0],
+          'line-opacity': 0.72,
+          'line-dasharray': [5, 2.5, 1.5, 2.5]
+        }
+      },
+
+      // Hiking trails: signature skripta_v6.py NatGeo yellow glow (#ffe531) + black dashed center (#111111)
+      {
+        id: 'at-trail-highlight',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 11.2,
+        filter: ['==', ['get', 'class'], 'path'],
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': P.trailHighlight,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11.2, 2.4, 13, 3.6, 15, 4.6, 17, 5.4],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 11.2, 0.55, 12.2, 0.88]
+        }
+      },
+      {
+        id: 'at-trail-dash',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 11.2,
+        filter: ['==', ['get', 'class'], 'path'],
+        layout: { visibility: atVis, 'line-cap': 'butt', 'line-join': 'round' },
+        paint: {
+          'line-color': P.trailCenter,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11.2, 0.9, 13, 1.25, 15, 1.55],
+          'line-dasharray': [3.2, 1.6]
+        }
+      },
+
+      // Forest tracks / Makadam (skripta_v6.py brown dashed #4a3c2c + pale center #f4efe1)
+      {
+        id: 'at-track-casing',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 10.8,
+        filter: ['==', ['get', 'class'], 'track'],
+        layout: { visibility: atVis, 'line-cap': 'butt', 'line-join': 'round' },
+        paint: {
+          'line-color': P.trackCasing,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 10.8, 1.4, 13, 2.2, 15, 2.9],
+          'line-dasharray': [2.8, 1.2]
+        }
+      },
+      {
+        id: 'at-track-fill',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 11.2,
+        filter: ['==', ['get', 'class'], 'track'],
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': P.trackFill,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11.2, 0.7, 13, 1.1, 15, 1.45]
+        }
+      },
+
+      // Minor / residential / service roads (skripta_v6.py casing #4a4a4a + fill #faf8f2)
+      {
+        id: 'at-road-minor-casing',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 11,
+        filter: ['in', ['get', 'class'], ['literal', ['minor', 'service']]],
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': P.roadMinorCasing,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 13, 2.4, 15, 3.8, 17, 5.4]
+        }
+      },
+      {
+        id: 'at-road-minor-fill',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 11,
+        filter: ['in', ['get', 'class'], ['literal', ['minor', 'service']]],
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': P.roadMinorFill,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.65, 13, 1.45, 15, 2.45, 17, 3.8]
+        }
+      },
+
+      // Secondary / Tertiary roads (skripta_v6.py casing #303030 + fill #ffffff)
+      {
+        id: 'at-road-secondary-casing',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 8.5,
+        filter: ['in', ['get', 'class'], ['literal', ['secondary', 'tertiary']]],
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': P.roadSecondaryCasing,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 8.5, 1.1, 11, 2.2, 13, 3.4, 15, 5.2, 17, 7.2]
+        }
+      },
+      {
+        id: 'at-road-secondary-fill',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 8.5,
+        filter: ['in', ['get', 'class'], ['literal', ['secondary', 'tertiary']]],
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': P.roadSecondaryFill,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 8.5, 0.5, 11, 1.25, 13, 2.15, 15, 3.6, 17, 5.2]
+        }
+      },
+
+      // Primary / Trunk / Motorway (skripta_v6.py casing #262626 + fill #d99b38)
+      {
+        id: 'at-road-primary-casing',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 5.5,
+        filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary']]],
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': P.roadPrimaryCasing,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.2, 9, 2.2, 12, 3.8, 15, 6.2, 17, 8.6]
+        }
+      },
+      {
+        id: 'at-road-primary-fill',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 5.5,
+        filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary']]],
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': P.roadPrimaryFill,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.6, 9, 1.35, 12, 2.55, 15, 4.4, 17, 6.4]
+        }
+      },
+
+      // Railways
+      {
+        id: 'at-rail-casing',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 10,
+        filter: ['in', ['get', 'class'], ['literal', ['rail', 'transit']]],
+        layout: { visibility: atVis },
+        paint: {
+          'line-color': '#353535',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 14, 2.6]
+        }
+      },
+      {
+        id: 'at-rail-dash',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 10,
+        filter: ['in', ['get', 'class'], ['literal', ['rail', 'transit']]],
+        layout: { visibility: atVis },
+        paint: {
+          'line-color': '#ffffff',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 14, 1.5],
+          'line-dasharray': [3, 3]
+        }
+      },
+
+      // ==================== 4. ALPSKA TOPO LABELS (EXACT EXISTING ZOOM TIERS + UPRIGHT NOTO SANS) ====================
+      // 4a) 100m Index Contour Elevation Numbers (<= 500 m scale: Z_L >= 13.5 => Z_ML >= 12.5)
+      {
+        id: 'at-contour-labels',
+        type: 'symbol',
+        source: 'contours',
+        'source-layer': 'contours',
+        minzoom: 12.5,
+        filter: ['>=', ['get', 'level'], 1],
+        layout: {
+          visibility: atVis,
+          'symbol-placement': 'line',
+          'symbol-spacing': 320,
+          'text-field': ['to-string', ['get', 'ele']],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 12.5, 9.0, 14.5, 9.6, 16.5, 10.2],
+          'text-keep-upright': true,
+          'text-max-angle': 30,
+          'text-padding': 8
+        },
+        paint: {
+          'text-color': P.contourLabel,
+          'text-halo-color': 'rgba(243, 239, 220, 0.88)',
+          'text-halo-width': 1.4
+        }
+      },
+
+      // 4b) Rivers (<= 2 km scale: Z_ML >= 10.5) & Streams (<= 500 m scale: Z_ML >= 12.6)
+      {
+        id: 'at-waterway-river-label',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'waterway',
+        minzoom: 10.5,
+        filter: ['all', ['in', ['get', 'class'], ['literal', ['river', 'canal']]], hasNameExpr],
+        layout: {
+          visibility: atVis,
+          'symbol-placement': 'line',
+          'symbol-spacing': 340,
+          'text-field': nameExpr,
+          'text-font': ['Noto Sans Italic'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 10.5, 10.4, 13, 11.4, 16, 12.8],
+          'text-keep-upright': true,
+          'text-max-angle': 35,
+          'text-padding': 10
+        },
+        paint: { 'text-color': P.textRiver }
+      },
+      {
+        id: 'at-waterway-stream-label',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'waterway',
+        minzoom: 12.6,
+        filter: ['all', ['==', ['get', 'class'], 'stream'], hasNameExpr],
+        layout: {
+          visibility: atVis,
+          'symbol-placement': 'line',
+          'symbol-spacing': 360,
+          'text-field': nameExpr,
+          'text-font': ['Noto Sans Italic'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 12.6, 9.6, 15, 10.8],
+          'text-keep-upright': true,
+          'text-max-angle': 35,
+          'text-padding': 10
+        },
+        paint: { 'text-color': P.textStream }
+      },
+
+      // 4c) Lakes (<= 5 km scale: Z_ML >= 9.5)
+      {
+        id: 'at-water-label',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'water_name',
+        minzoom: 9.5,
+        filter: hasNameExpr,
+        layout: {
+          visibility: atVis,
+          'text-field': nameExpr,
+          'text-font': ['Noto Sans Italic'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 9.5, 11.4, 12, 12.8, 15, 14.6],
+          'text-max-width': 8,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport',
+          'text-padding': 12
+        },
+        paint: { 'text-color': P.textLake }
+      },
+
+      // 4d) Localities (<= 200 m scale: Z_ML >= 13.8)
+      {
+        id: 'at-place-locality',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        minzoom: 13.8,
+        filter: ['all', ['in', ['get', 'class'], ['literal', ['locality', 'isolated_dwelling']]], hasNameExpr],
+        layout: {
+          visibility: atVis,
+          'text-field': nameExpr,
+          'text-font': ['Noto Sans Italic'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 13.8, 10.4, 16, 11.4],
+          'text-max-width': 9,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport',
+          'text-padding': 8
+        },
+        paint: { 'text-color': P.textLocality }
+      },
+
+      // 4e) Secondary POIs (<= 500 m scale: Z_ML >= 12.6)
+      {
+        id: 'at-poi-minor',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'poi',
+        minzoom: 12.6,
+        filter: ['in', ['coalesce', ['get', 'subclass'], ['get', 'class'], ''], ['literal', poiMedClasses]],
+        layout: {
+          visibility: atVis,
+          'icon-image': poiIconExpr,
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 12.6, 0.72, 14.5, 0.88, 17, 1.0],
+          'icon-rotation-alignment': 'viewport',
+          'text-field': nameExpr,
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 12.6, 9.6, 15, 10.8],
+          'text-offset': [0, 1.1],
+          'text-anchor': 'top',
+          'text-max-width': 9,
+          'text-optional': true,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport',
+          'text-padding': 6
+        },
+        paint: { 'text-color': poiTextColorExpr }
+      },
+
+      // 4f) Major Hiking POIs (<= 1 km scale: Z_ML >= 11.6)
+      {
+        id: 'at-poi-major',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'poi',
+        minzoom: 11.6,
+        filter: ['in', ['coalesce', ['get', 'subclass'], ['get', 'class'], ''], ['literal', poiMajorClasses]],
+        layout: {
+          visibility: atVis,
+          'icon-image': poiIconExpr,
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 11.6, 0.78, 13.5, 0.96, 16, 1.12],
+          'icon-rotation-alignment': 'viewport',
+          'text-field': nameExpr,
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 11.6, 10.2, 14, 11.2, 16, 12.0],
+          'text-offset': [0, 1.2],
+          'text-anchor': 'top',
+          'text-max-width': 9,
+          'text-optional': true,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport',
+          'text-padding': 6
+        },
+        paint: { 'text-color': poiTextColorExpr }
+      },
+
+      // 4g) Hamlets & Suburbs (<= 1 km scale: Z_ML >= 11.6)
+      {
+        id: 'at-place-hamlet',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        minzoom: 11.6,
+        filter: ['all', ['in', ['get', 'class'], ['literal', ['hamlet', 'suburb']]], hasNameExpr],
+        layout: {
+          visibility: atVis,
+          'icon-image': 'at-hamlet-dot',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 11.6, 0.85, 15, 1.05],
+          'icon-rotation-alignment': 'viewport',
+          'text-field': nameExpr,
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 11.6, 11.4, 14, 12.8, 17, 14.0],
+          'text-offset': [0, 0.72],
+          'text-anchor': 'top',
+          'text-max-width': 9,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport',
+          'text-padding': 10
+        },
+        paint: { 'text-color': P.textHamlet }
+      },
+
+      // 4h) Mountain Peaks — Strictly Tiered by Scale!
+      // Tier 3 (<= 500 m: Z_ML >= 12.6): all remaining named peaks & spot elevations
+      {
+        id: 'at-peak-tier3',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'mountain_peak',
+        minzoom: 12.6,
+        filter: ['all', ['<', peakEleNum, 850], ['any', hasNameExpr, ['>', peakEleNum, 0]]],
+        layout: {
+          visibility: atVis,
+          'symbol-sort-key': ['-', 10000, peakEleNum],
+          'icon-image': 'at-peak-2',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 12.6, 0.85, 16, 1.05],
+          'icon-rotation-alignment': 'viewport',
+          'text-field': peakLabelExpr,
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 12.6, 10.6, 15, 11.8, 17, 12.4],
+          'text-offset': [0, 0.85],
+          'text-anchor': 'top',
+          'text-max-width': 8,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport',
+          'text-padding': 8
+        },
+        paint: { 'text-color': P.textPeak }
+      },
+      // Tier 2 (<= 1 km: Z_ML >= 11.6): prominent named peaks 850–1199 m
+      {
+        id: 'at-peak-tier2',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'mountain_peak',
+        minzoom: 11.6,
+        filter: ['all', hasNameExpr, ['>=', peakEleNum, 850], ['<', peakEleNum, 1200]],
+        layout: {
+          visibility: atVis,
+          'symbol-sort-key': ['-', 10000, peakEleNum],
+          'icon-image': 'at-peak-2',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 11.6, 0.9, 15, 1.1],
+          'icon-rotation-alignment': 'viewport',
+          'text-field': peakLabelExpr,
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 11.6, 10.6, 14, 11.6, 17, 12.6],
+          'text-offset': [0, 0.85],
+          'text-anchor': 'top',
+          'text-max-width': 8,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport',
+          'text-padding': 10
+        },
+        paint: { 'text-color': P.textPeak }
+      },
+      // Tier 1 (<= 2 km: Z_ML >= 10.5): dominant named summits >= 1200 m
+      {
+        id: 'at-peak-tier1',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'mountain_peak',
+        minzoom: 10.5,
+        filter: ['all', hasNameExpr, ['>=', peakEleNum, 1200]],
+        layout: {
+          visibility: atVis,
+          'symbol-sort-key': ['-', 10000, peakEleNum],
+          'icon-image': 'at-peak-1',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 10.5, 0.92, 14, 1.12, 17, 1.25],
+          'icon-rotation-alignment': 'viewport',
+          'text-field': peakLabelExpr,
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 10.5, 11.2, 13, 12.2, 16, 13.4],
+          'text-offset': [0, 0.9],
+          'text-anchor': 'top',
+          'text-max-width': 9,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport',
+          'text-padding': 12
+        },
+        paint: { 'text-color': P.textPeak }
+      },
+
+      // 4i) Villages (<= 5 km scale: Z_ML >= 9.5)
+      {
+        id: 'at-place-village',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        minzoom: 9.5,
+        filter: ['all', ['==', ['get', 'class'], 'village'], hasNameExpr],
+        layout: {
+          visibility: atVis,
+          'symbol-sort-key': ['to-number', ['get', 'rank'], 50],
+          'icon-image': 'at-village-dot',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 9.5, 0.85, 14, 1.1],
+          'icon-rotation-alignment': 'viewport',
+          'text-field': nameExpr,
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 9.5, 12.0, 12, 13.4, 15, 15.0, 17, 16.0],
+          'text-offset': [0, 0.78],
+          'text-anchor': 'top',
+          'text-max-width': 9,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport',
+          'text-padding': 14
+        },
+        paint: { 'text-color': P.textVillage }
+      },
+
+      // 4j) Towns (major rank <= 8 at <= 10 km: Z_ML >= 8.5; all towns at <= 5 km: Z_ML >= 9.5)
+      {
+        id: 'at-place-town-all',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        minzoom: 9.5,
+        filter: ['all', ['==', ['get', 'class'], 'town'], ['>', ['to-number', ['get', 'rank'], 50], 8], hasNameExpr],
+        layout: {
+          visibility: atVis,
+          'symbol-sort-key': ['to-number', ['get', 'rank'], 30],
+          'icon-image': 'at-town-dot',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 9.5, 0.9, 14, 1.15],
+          'icon-rotation-alignment': 'viewport',
+          'text-field': nameExpr,
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 9.5, 14.2, 12, 16.0, 15, 17.8, 17, 19.0],
+          'text-offset': [0, 0.85],
+          'text-anchor': 'top',
+          'text-max-width': 10,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport',
+          'text-padding': 14
+        },
+        paint: { 'text-color': P.textTown }
+      },
+      {
+        id: 'at-place-town-major',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        minzoom: 8.5,
+        filter: ['all', ['==', ['get', 'class'], 'town'], ['<=', ['to-number', ['get', 'rank'], 50], 8], hasNameExpr],
+        layout: {
+          visibility: atVis,
+          'symbol-sort-key': ['to-number', ['get', 'rank'], 10],
+          'icon-image': 'at-town-dot',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 8.5, 0.88, 13, 1.12],
+          'icon-rotation-alignment': 'viewport',
+          'text-field': nameExpr,
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 8.5, 14.0, 11, 15.6, 14, 17.4, 17, 19.0],
+          'text-offset': [0, 0.85],
+          'text-anchor': 'top',
+          'text-max-width': 10,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport',
+          'text-padding': 14
+        },
+        paint: { 'text-color': P.textTown }
+      },
+
+      // 4k) Cities (highest settlement priority at every zoom)
+      {
+        id: 'at-place-city',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        minzoom: 4,
+        filter: ['all', ['==', ['get', 'class'], 'city'], hasNameExpr],
+        layout: {
+          visibility: atVis,
+          'symbol-sort-key': ['to-number', ['get', 'rank'], 5],
+          'icon-image': 'at-city-dot',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.85, 10, 1.05, 15, 1.2],
+          'icon-rotation-alignment': 'viewport',
+          'text-field': nameExpr,
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 5, 14.8, 9, 17.2, 13, 19.6, 17, 21.8],
+          'text-offset': [0, 0.92],
+          'text-anchor': 'top',
+          'text-max-width': 10,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport',
+          'text-padding': 14
+        },
+        paint: { 'text-color': P.textCity }
+      },
+
+      // 4l) Countries (>= 20 km scale: Z_ML <= 8.5)
+      {
+        id: 'at-place-country',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        minzoom: 2,
+        maxzoom: 8.5,
+        filter: ['all', ['==', ['get', 'class'], 'country'], hasNameExpr],
+        layout: {
+          visibility: atVis,
+          'text-field': ['upcase', nameExpr],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 3, 13.5, 6, 14.8, 8, 16.0],
+          'text-letter-spacing': 0.14,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport',
+          'text-padding': 20
+        },
+        paint: { 'text-color': P.textCountry }
+      },
+
+      // ==================== 5. WAYMARKED HIKING TRAILS OVERLAY ====================
+      {
+        id: 'overlay-trails-layer',
+        type: 'raster',
+        source: 'overlay-trails',
+        layout: { visibility: trailsOn ? 'visible' : 'none' },
+        paint: { 'raster-opacity': 0.85, 'raster-fade-duration': 0 }
+      },
+
+      // ==================== 6. INTERACTIVE VECTOR OVERLAYS (Routes, Tracks, Ruler, Circles) ====================
+      {
+        id: 'hike-ov-fill',
+        type: 'fill',
+        source: 'hike-overlays',
+        filter: ['==', ['geometry-type'], 'Polygon'],
+        paint: {
+          'fill-color': ['coalesce', ['get', 'fillColor'], ['get', 'color'], '#3388ff'],
+          'fill-opacity': ['coalesce', ['get', 'fillOpacity'], 0.2]
+        }
+      },
+      {
+        id: 'hike-ov-poly-outline',
+        type: 'line',
+        source: 'hike-overlays',
+        filter: ['==', ['geometry-type'], 'Polygon'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['coalesce', ['get', 'color'], '#3388ff'],
+          'line-width': ['coalesce', ['get', 'weight'], 2],
+          'line-opacity': ['coalesce', ['get', 'opacity'], 0.9]
+        }
+      },
+      {
+        id: 'hike-ov-line-solid',
+        type: 'line',
+        source: 'hike-overlays',
+        filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'dashed'], true]],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['coalesce', ['get', 'color'], '#3388ff'],
+          'line-width': ['coalesce', ['get', 'weight'], 3],
+          'line-opacity': ['coalesce', ['get', 'opacity'], 0.95]
+        }
+      },
+      {
+        id: 'hike-ov-line-dashed',
+        type: 'line',
+        source: 'hike-overlays',
+        filter: ['all', ['==', ['geometry-type'], 'LineString'], ['==', ['get', 'dashed'], true]],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['coalesce', ['get', 'color'], '#3388ff'],
+          'line-width': ['coalesce', ['get', 'weight'], 3],
+          'line-opacity': ['coalesce', ['get', 'opacity'], 0.95],
+          'line-dasharray': [2.2, 2.0]
+        }
+      },
+      {
+        id: 'hike-ov-circle',
+        type: 'circle',
+        source: 'hike-overlays',
+        filter: ['==', ['geometry-type'], 'Point'],
+        paint: {
+          'circle-radius': ['coalesce', ['get', 'radius'], 6],
+          'circle-color': ['coalesce', ['get', 'fillColor'], ['get', 'color'], '#e8710a'],
+          'circle-opacity': ['coalesce', ['get', 'fillOpacity'], 1],
+          'circle-stroke-color': ['coalesce', ['get', 'color'], '#ffffff'],
+          'circle-stroke-width': ['coalesce', ['get', 'weight'], 2],
+          'circle-stroke-opacity': ['coalesce', ['get', 'opacity'], 1]
+        }
+      }
+    ];
+
+    return {
+      version: 8,
+      name: 'Hiking mapa — Alpska Topo GPU',
+      glyphs: glyphsUrl,
+      sources,
+      layers
+    };
+  }
+
   return {
+    ALPTOPO_QGIS_PALETTE,
+    ALPTOPO_GLYPHS_REMOTE_URL,
+    ALPTOPO_GLYPH_FONTS,
+    ALPTOPO_GLYPH_RANGES,
+    enumerateAlpTopoGlyphUrls,
+    buildAlpTopoMapLibreStyle,
     normAngle180,
     normAngle360,
     shouldRestartGpsWatch,

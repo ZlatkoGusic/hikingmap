@@ -540,30 +540,6 @@
   body.terrain3d-on #gScreen #gOffBgPill,
   body.nav-car #gScreen #gOffBgPill { display: none !important; }
 
-  /* Alpska Topo instant tile swap (zero fade lag on zoom-out) & compact CACHE/NETWORK/ERROR debug indicator */
-  .alptopo-grid .leaflet-tile { transition: none !important; }
-  .alptopo-grid .leaflet-tile-loaded { opacity: 1 !important; }
-  #gAtDbgBadge {
-    position: absolute; top: 54px; left: 10px; z-index: 970;
-    display: none; align-items: center; gap: 5px;
-    padding: 3px 7px; border-radius: 7px; pointer-events: none;
-    background: rgba(15, 21, 26, .84); color: #e2edf3;
-    border: 1px solid rgba(255, 255, 255, .16);
-    font: 700 10.5px/1.15 ui-monospace, Menlo, Consolas, monospace;
-    font-variant-numeric: tabular-nums; letter-spacing: .01em;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, .28);
-    white-space: nowrap; max-width: calc(100% - 90px); overflow: hidden; text-overflow: ellipsis;
-  }
-  body.alptopo-on #gScreen #gAtDbgBadge.on { display: inline-flex; }
-  #gAtDbgBadge .atDbgDot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: #94a3b8; }
-  #gAtDbgBadge.src-cache .atDbgDot { background: #22c55e; box-shadow: 0 0 0 2px rgba(34, 197, 94, .28); }
-  #gAtDbgBadge.src-net .atDbgDot { background: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, .28); }
-  #gAtDbgBadge.src-err .atDbgDot { background: #ef4444; box-shadow: 0 0 0 2px rgba(239, 68, 68, .3); }
-  body.nav-on #gScreen #gAtDbgBadge { top: 184px; }
-  body.off-ui-on #gScreen #gAtDbgBadge,
-  body.horiz-on #gScreen #gAtDbgBadge,
-  body.terrain3d-on #gScreen #gAtDbgBadge,
-  body.nav-car #gScreen #gAtDbgBadge { display: none !important; }
 
   /* Real WebGL 3D Mountain Relief Layer (gesture-activated in free mode only, zero 2D/3D icon) */
   #t3dWrap {

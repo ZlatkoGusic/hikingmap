@@ -1375,10 +1375,8 @@ function gHaptic(mode = 'tap') {
 function gBeep(strong = false) { gHaptic(strong ? 'ok' : 'tap'); calTick(strong); }
 function gAimActive() { return !!(pickCb || mode || gObjPick); }
 function gViewAtCross(ll, z, anim = false) {
-  const tz = z != null ? z : map.getZoom(), sz = map.getSize(), dys = (0.5 - rotOrigY) * sz.y;
-  const ox = dys * Math.sin(mapAng), oy = (rotOrigY - 0.5) * sz.y + dys * Math.cos(mapAng);
-  const p = map.project(ll, tz);
-  map.setView(map.unproject(L.point(p.x - ox, p.y - oy), tz), tz, { animate: anim });
+  const tz = z != null ? z : map.getZoom();
+  map.setView(ll, tz, { animate: anim });
 }
 function gCheckSnap() {
   const prevRt = gSnapRtIdx, prevAlt = gSnapAltIdx, prevOpen = gSnapRouteOpen, prevMk = gSnapMk;
@@ -2180,15 +2178,13 @@ function gPanDir(sx, sy, fast = false) {
   const z = map.getZoom();
   let step = gAimActive() ? (z >= 16 ? 14 : z >= 13 ? 22 : 32) : (z >= 16 ? 20 : z >= 13 ? 32 : 52);
   if (fast) step = Math.round(step * 2.6);
-  const ca = Math.cos(-mapAng), sa = Math.sin(-mapAng);
-  map.panBy([sx * step * ca - sy * step * sa, sx * step * sa + sy * step * ca], { animate: !fast, duration: 0.12 });
+  map.panBy([sx * step, sy * step], { animate: !fast, duration: 0.12 });
   if (!fast) setTimeout(() => { gCheckSnap(); gUpdateCross(); gTickHud(); }, 150);
   else { gUpdateCross(); gTickHud(); }
 }
 function gCrossLatLng() {
   const sz = map.getSize();
-  const pt = HikeMath.calcRotatedCrossPoint(sz.x, sz.y, rotOrigY, mapAng);
-  return map.containerPointToLatLng(L.point(pt.x, pt.y));
+  return map.containerPointToLatLng(L.point(sz.x / 2, sz.y / 2));
 }
 async function gPickCenter() {
   if (!routeViaMode) {

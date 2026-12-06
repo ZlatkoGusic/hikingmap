@@ -13,8 +13,11 @@ export function createApp() {
   const staticOpts = {
     dotfiles: 'ignore',
     index: false,
-    setHeaders: (res) => {
+    setHeaders: (res, filePath) => {
       res.setHeader('Cache-Control', 'no-cache');
+      if (filePath && filePath.endsWith('.mjs')) {
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      }
     }
   };
 

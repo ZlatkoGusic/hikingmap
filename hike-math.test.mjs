@@ -3364,6 +3364,78 @@ test('Alpska Topo rendered tile cache keys, cache-first ancestor strategy, and c
   assert.equal(pool.stats().skippedDead, 1);
 });
 
+test('buildAlpTopoMapLibreStyle translates skripta_v6.py natgeo palette, DEM/vector maxzooms, upright Noto Sans labels, and valid OpenFreeMap glyphs', () => {
+  const P = HikeMath.ALPTOPO_QGIS_PALETTE;
+  assert.equal(P.ground, '#f3efdc');
+  assert.equal(P.forest, '#b8cf94');
+  assert.equal(P.forestOpacity, 0.38);
+  assert.equal(P.trailHighlight, '#ffe531');
+  assert.equal(P.contourMinor, '#b59b63');
+  assert.equal(P.contourIndex, '#876d38');
+
+  const style = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', trailsOn: true });
+  assert.equal(style.version, 8);
+  assert.equal(style.glyphs, 'alptopo-glyph://{fontstack}/{range}.pbf');
+
+  // Sources: MVT maxzoom 14 (overzoom to Z18+), DEM Terrarium 256px maxzoom 12, contours vector, interactive GeoJSON
+  assert.equal(style.sources['openmaptiles'].type, 'vector');
+  assert.equal(style.sources['openmaptiles'].maxzoom, 14);
+  assert.equal(style.sources['terrarium-dem'].type, 'raster-dem');
+  assert.equal(style.sources['terrarium-dem'].encoding, 'terrarium');
+  assert.equal(style.sources['terrarium-dem'].tileSize, 256);
+  assert.equal(style.sources['terrarium-dem'].maxzoom, 12);
+  assert.equal(style.sources['contours'].type, 'vector');
+  assert.equal(style.sources['hike-overlays'].type, 'geojson');
+
+  // Unique layer IDs and visibility isolation
+  const ids = style.layers.map(l => l.id);
+  assert.equal(new Set(ids).size, ids.length, 'all MapLibre layer IDs must be unique');
+  const byId = Object.fromEntries(style.layers.map(l => [l.id, l]));
+
+  assert.equal(byId['at-bg'].layout.visibility, 'visible');
+  assert.equal(byId['base-topo-layer'].layout.visibility, 'none');
+  assert.equal(byId['overlay-trails-layer'].layout.visibility, 'visible');
+
+  // Exact skripta_v6.py GPU hillshade + contours + trails
+  assert.equal(byId['at-hillshade'].type, 'hillshade');
+  assert.equal(byId['at-hillshade'].paint['hillshade-illumination-direction'], 315);
+  assert.equal(byId['at-forest'].paint['fill-color'], '#b8cf94');
+  assert.equal(byId['at-forest'].paint['fill-opacity'], 0.38);
+  assert.equal(byId['at-contour-minor'].paint['line-color'], '#b59b63');
+  assert.equal(byId['at-contour-index'].paint['line-color'], '#876d38');
+  assert.equal(byId['at-trail-highlight'].paint['line-color'], '#ffe531');
+
+  // All symbol layers must use ONLY verified OpenFreeMap Noto Sans Regular/Bold/Italic fonts and remain upright during compass rotation
+  const allowedFonts = new Set(['Noto Sans Regular', 'Noto Sans Bold', 'Noto Sans Italic']);
+  const symbolLayers = style.layers.filter(l => l.type === 'symbol');
+  assert.ok(symbolLayers.length >= 12);
+  for (const sl of symbolLayers) {
+    const fonts = sl.layout && sl.layout['text-font'];
+    assert.ok(Array.isArray(fonts) && fonts.length > 0, `symbol layer ${sl.id} must specify text-font`);
+    for (const f of fonts) {
+      assert.ok(allowedFonts.has(f), `symbol layer ${sl.id} uses unsupported OpenFreeMap font "${f}"`);
+    }
+    if (sl.layout['symbol-placement'] === 'line') {
+      assert.equal(sl.layout['text-keep-upright'], true, `line label ${sl.id} must keep upright`);
+    } else {
+      assert.equal(sl.layout['text-rotation-alignment'], 'viewport', `point label ${sl.id} must stay upright in viewport`);
+    }
+  }
+
+  // Zoom-tier minzoom progression (Z_ML = Z_L - 1)
+  assert.ok(byId['at-place-city'].minzoom < byId['at-place-village'].minzoom);
+  assert.ok(byId['at-place-village'].minzoom < byId['at-place-hamlet'].minzoom);
+  assert.ok(byId['at-peak-tier1'].minzoom < byId['at-peak-tier2'].minzoom);
+  assert.ok(byId['at-peak-tier2'].minzoom < byId['at-peak-tier3'].minzoom);
+
+  // Offline SDF glyph URL enumerator covers all 3 Noto Sans styles x Latin + Latin Extended-A ranges
+  const glyphUrls = HikeMath.enumerateAlpTopoGlyphUrls();
+  assert.equal(glyphUrls.length, 6);
+  assert.ok(glyphUrls.includes('https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf'));
+  assert.ok(glyphUrls.includes('https://tiles.openfreemap.org/fonts/Noto%20Sans%20Bold/256-511.pbf'));
+  assert.ok(glyphUrls.includes('https://tiles.openfreemap.org/fonts/Noto%20Sans%20Italic/0-255.pbf'));
+});
+
 
 
 

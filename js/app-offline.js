@@ -917,6 +917,34 @@ async function offCacheAlpFontsAndStyle(ctrlSet, isCancelled, forceUpdate = fals
     }
   } catch (e) {}
   try {
+    const fontCache = await caches.open(G_OFF_FONT_CACHE_NAME);
+    const sdfUrls = (typeof HikeMath !== 'undefined' && HikeMath.enumerateAlpTopoGlyphUrls)
+      ? HikeMath.enumerateAlpTopoGlyphUrls()
+      : [];
+    let gi = 0;
+    const gWorker = async () => {
+      while (gi < sdfUrls.length && !isCancelled()) {
+        const gu = sdfUrls[gi++];
+        try {
+          const m = gu.match(/\/fonts\/([^/]+)\/(\d+-\d+\.pbf)(?:$|[?#])/i);
+          const canonKey = m ? ('/__alptopo_cache__/alptopo-glyph/' + encodeURIComponent(decodeURIComponent(m[1])) + '/' + m[2]) : gu;
+          const hit = !forceUpdate ? (await fontCache.match(canonKey) || await fontCache.match(gu)) : null;
+          if (!hit || hit.status !== 200) {
+            const r = await offFetchWithRetry(gu, { mode: 'cors', asBlob: false, timeoutMs: 8000, ctrlSet, isCancelled });
+            if (r && r.ok && r.body && r.body.byteLength > 0 && !isCancelled()) {
+              await fontCache.put(canonKey, new Response(r.body, {
+                status: 200,
+                headers: { 'Content-Type': r.contentType || 'application/x-protobuf' }
+              }));
+            }
+          }
+          fontsCached++;
+        } catch (e) {}
+      }
+    };
+    if (sdfUrls.length) await Promise.all(Array.from({ length: 4 }, gWorker));
+  } catch (e) {}
+  try {
     const mvtCache = await caches.open(G_MVT_CACHE_NAME);
     const tjUrl = 'https://tiles.openfreemap.org/planet';
     const hitTj = !forceUpdate ? await mvtCache.match(tjUrl) : null;

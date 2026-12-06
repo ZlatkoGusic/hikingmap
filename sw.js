@@ -1,4 +1,4 @@
-const C = 'hike-v114';
+const C = 'hike-v115';
 const MVT_CACHE = 'hike-mvt-v1';
 const DEM_CACHE = 'hike-dem-v1';
 const FONT_CACHE = 'hike-fonts-v1';
@@ -6,10 +6,11 @@ const RENDERED_CACHE = 'hike-alptopo-rendered-v1';
 const PERSISTENT_CACHES = new Set([C, MVT_CACHE, DEM_CACHE, FONT_CACHE, RENDERED_CACHE]);
 const PRECACHE = [
   './', 'index.html', 'manifest.json', 'hike-math.js',
-  'css/leaflet.css', 'css/base.css', 'css/overlays.css', 'css/features.css',
+  'css/maplibre-gl.css', 'css/base.css', 'css/overlays.css', 'css/features.css',
   'css/modern-ui.css', 'css/theme-core.css', 'css/theme-views.css',
   'css/architects-daughter-latin.woff2', 'css/architects-daughter-latin-ext.woff2',
-  'js/leaflet.min.js', 'js/app-core.js', 'js/app-alptopo.js', 'js/app-search.js', 'js/app-offline.js',
+  'js/maplibre-gl.mjs', 'js/maplibre-gl-worker.mjs', 'js/maplibre-contour.min.js', 'js/maplibre-bridge.js',
+  'js/app-core.js', 'js/app-alptopo.js', 'js/app-search.js', 'js/app-offline.js',
   'js/app-nav.js', 'js/app-ui.js', 'js/app-horizon.js', 'js/app-terrain3d.js', 'js/app-boot.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'
 ];
@@ -37,6 +38,15 @@ function canonicalTileKey(reqUrl, sourceId) {
   } else if (sourceId === 'alptopo-dem') {
     const m = String(reqUrl || '').match(/\/terrarium\/(\d+)\/(\d+)\/(\d+)\.png(?:$|[?#])/i);
     if (m) return '/__alptopo_cache__/alptopo-dem/' + m[1] + '/' + m[2] + '/' + m[3];
+  } else if (sourceId === 'alptopo-glyph') {
+    const m = String(reqUrl || '').match(/\/fonts\/([^/]+)\/(\d+-\d+\.pbf)(?:$|[?#])/i);
+    if (m) {
+      try {
+        return '/__alptopo_cache__/alptopo-glyph/' + encodeURIComponent(decodeURIComponent(m[1])) + '/' + m[2];
+      } catch (e) {
+        return '/__alptopo_cache__/alptopo-glyph/' + m[1] + '/' + m[2];
+      }
+    }
   }
   return '';
 }
@@ -99,6 +109,12 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const u = new URL(e.request.url);
 
+  // Cache-First for MapLibre SDF font glyphs (.pbf) from OpenFreeMap
+  if (u.hostname === 'tiles.openfreemap.org' && u.pathname.startsWith('/fonts/') && u.pathname.endsWith('.pbf')) {
+    e.respondWith(cacheFirstTile(e.request, FONT_CACHE, 'alptopo-glyph'));
+    return;
+  }
+
   // Cache-First with canonical sourceId/z/x/y normalization for Alpska Topo MVT vector tiles + TileJSON
   if ((u.hostname === 'tiles.openfreemap.org' && (u.pathname.endsWith('.pbf') || u.pathname === '/planet')) ||
       /\/\d+\/\d+\/\d+\.pbf$/i.test(u.pathname)) {
@@ -113,13 +129,13 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // Cache-First for Google Fonts CSS & .woff2 glyphs (Noto Sans & Noto Serif for Alpska Topo labels)
+  // Cache-First for Google Fonts CSS & .woff2 glyphs (Noto Sans for UI/labels)
   if (u.hostname === 'fonts.googleapis.com' || u.hostname === 'fonts.gstatic.com') {
     e.respondWith(cacheFirstTile(e.request, FONT_CACHE, ''));
     return;
   }
 
-  // Same-origin app shell (Network-First with offline fallback to precache)
+  // Same-origin app shell (Network-First with offline fallback to precache; ignoreSearch supports ?v=6.21.0 worker URLs)
   if (u.origin !== location.origin) return;
   e.respondWith(
     fetch(e.request)
@@ -130,6 +146,6 @@ self.addEventListener('fetch', e => {
         }
         return r;
       })
-      .catch(() => caches.match(e.request))
+      .catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
 });

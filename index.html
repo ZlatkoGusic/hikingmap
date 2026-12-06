@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@500;600;700&family=Noto+Serif:ital,wght@1,500;1,600&display=swap">
-<link rel="stylesheet" href="./css/leaflet.css">
+<link rel="stylesheet" href="./css/maplibre-gl.css">
 <link rel="stylesheet" href="./css/base.css">
 <link rel="stylesheet" href="./css/overlays.css">
 <link rel="stylesheet" href="./css/features.css">
@@ -36,7 +36,6 @@
 <div id="gScreen">
 <div id="map"></div>
 <div id="gScaleBar" aria-label="Razmjer karte"><span id="gScaleTxt">5 km</span><div class="scLine" id="gScaleLine"></div></div>
-<div id="gAtDbgBadge" aria-live="off" title="Alpska Topo izvor učitavanja pločica"><span class="atDbgDot" aria-hidden="true"></span><span id="gAtDbgTxt">AT: —</span></div>
 <button id="gOffBgPill" type="button" onclick="offOpenActiveDownload()" aria-label="Aktivno preuzimanje Alpske Topo"><span class="bgDot" aria-hidden="true"></span><span id="gOffBgTxt">Alpska Topo · 0%</span><span class="bgBar" aria-hidden="true"><i id="gOffBgFill"></i></span></button>
 <div id="gPlaceSign" role="status" aria-live="polite" onclick="gHideTravelPlace()" title="Dodirni za zatvaranje">
   <div class="psHd"><span id="gPlaceKind">ULAZITE U · NASELJE</span></div>
@@ -227,18 +226,23 @@
 <input type="checkbox" id="gHap" switch style="position:fixed;left:-9999px;opacity:0;pointer-events:none"><label for="gHap" id="gHapL" style="position:fixed;left:-9999px;opacity:0;pointer-events:none"></label>
 
 <!-- Pure math & catalog module -->
-<script src="./hike-math.js"></script>
-<!-- Bundled offline Leaflet 1.9.4 -->
-<script src="./js/leaflet.min.js"></script>
+<script defer src="./hike-math.js"></script>
+<!-- Bundled offline MapLibre GL JS (WebGL/GPU) & maplibre-contour -->
+<script type="module">
+  import * as maplibregl from './js/maplibre-gl.mjs';
+  window.maplibregl = maplibregl;
+</script>
+<script defer src="./js/maplibre-contour.min.js"></script>
+<script defer src="./js/maplibre-bridge.js"></script>
 <!-- Modular application scripts (zero-bundler, GitHub Pages & Capacitor ready) -->
-<script src="./js/app-core.js"></script>
-<script src="./js/app-alptopo.js"></script>
-<script src="./js/app-search.js"></script>
-<script src="./js/app-offline.js"></script>
-<script src="./js/app-nav.js"></script>
-<script src="./js/app-ui.js"></script>
-<script src="./js/app-horizon.js"></script>
-<script src="./js/app-terrain3d.js"></script>
-<script src="./js/app-boot.js"></script>
+<script defer src="./js/app-core.js"></script>
+<script defer src="./js/app-alptopo.js"></script>
+<script defer src="./js/app-search.js"></script>
+<script defer src="./js/app-offline.js"></script>
+<script defer src="./js/app-nav.js"></script>
+<script defer src="./js/app-ui.js"></script>
+<script defer src="./js/app-horizon.js"></script>
+<script defer src="./js/app-terrain3d.js"></script>
+<script defer src="./js/app-boot.js"></script>
 </body>
 </html>

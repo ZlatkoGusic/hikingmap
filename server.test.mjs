@@ -41,11 +41,12 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /hike-v114/);
-    assert.match(body, /hike-alptopo-rendered-v1/);
+    assert.match(body, /hike-v115/);
+    assert.match(body, /alptopo-glyph/);
     assert.match(body, /canonicalTileKey/);
     assert.match(body, /PERSISTENT_CACHES/);
     assert.match(body, /hike-fonts-v1/);
+    assert.match(body, /maplibre-gl\.mjs/);
     assert.match(body, /css\/theme-core\.css/);
     assert.match(body, /css\/theme-views\.css/);
   });
@@ -56,6 +57,7 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /calcRouteEtaMs/);
+    assert.match(body, /buildAlpTopoMapLibreStyle/);
   });
 
   await t.test('GET /manifest.json and modular CSS/JS/icon assets return 200', async () => {
@@ -68,10 +70,11 @@ test('Express static server routes', async (t) => {
     assert.ok(man.icons.some(i => i.sizes === '512x512' && i.purpose === 'maskable'));
 
     for (const p of [
-      '/css/leaflet.css', '/css/base.css', '/css/overlays.css', '/css/features.css',
+      '/css/maplibre-gl.css', '/css/base.css', '/css/overlays.css', '/css/features.css',
       '/css/modern-ui.css', '/css/theme-core.css', '/css/theme-views.css',
       '/css/architects-daughter-latin.woff2', '/css/architects-daughter-latin-ext.woff2',
-      '/js/leaflet.min.js', '/js/app-core.js', '/js/app-alptopo.js', '/js/app-search.js',
+      '/js/maplibre-gl.mjs', '/js/maplibre-gl-worker.mjs', '/js/maplibre-contour.min.js', '/js/maplibre-bridge.js',
+      '/js/app-core.js', '/js/app-alptopo.js', '/js/app-search.js',
       '/js/app-offline.js', '/js/app-nav.js', '/js/app-ui.js',
       '/js/app-horizon.js', '/js/app-terrain3d.js', '/js/app-boot.js',
       '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png',
@@ -79,6 +82,9 @@ test('Express static server routes', async (t) => {
     ]) {
       const r = await fetch(`${baseUrl}${p}`);
       assert.equal(r.status, 200, `Expected 200 for ${p}`);
+      if (p.endsWith('.mjs')) {
+        assert.match(r.headers.get('content-type') || '', /javascript/, `Expected JS MIME type for ${p}`);
+      }
     }
   });
 

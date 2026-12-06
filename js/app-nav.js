@@ -28,46 +28,22 @@ try { hdgOff = parseFloat(localStorage.getItem('hike_hdgOff')) || 0; declOn = lo
 let lastCrDeg = 0, lastTileRotDeg = 0, hdgTgt = 0, hdgRaf = 0, hdgTs = 0, lastHdgTxt = -1, mapRotAnimUntil = 0;
 function applyMapRot(smooth = false) {
   clearTimeout(rotSnapT);
-  if (smooth) {
-    mapRotAnimUntil = Date.now() + 290;
-    rotPane.style.transition = 'transform .28s ease-out';
-    rotPane.style.setProperty('--crt', '.28s ease-out');
-  } else if (Date.now() >= mapRotAnimUntil) {
-    rotPane.style.transition = 'none';
-    rotPane.style.setProperty('--crt', '0s');
-  }
   if (mapRot) {
     const d = (((-hdg - mapRotDeg) % 360) + 540) % 360 - 180;
     mapRotDeg += d; mapAng = rad(mapRotDeg);
-    rotPane.style.transform = 'rotate(' + mapRotDeg.toFixed(2) + 'deg) translateZ(0)';
-    if (smooth || Math.abs(mapRotDeg - lastCrDeg) >= 0.4) {
-      lastCrDeg = mapRotDeg;
-      rotPane.style.setProperty('--cr', (-mapRotDeg).toFixed(2) + 'deg');
-    }
-    if (Math.abs(mapRotDeg - lastTileRotDeg) >= 12) {
-      lastTileRotDeg = mapRotDeg;
-      map.eachLayer(l => l._update && l._tileZoom != null && l._update());
-      if (typeof alptopo !== 'undefined' && alptopo._map && alptopo._scheduleLabelDraw) {
-        alptopo._scheduleLabelDraw();
-      }
-    }
+    map.setBearing(hdg, smooth);
   } else {
-    const nearest = Math.round(mapRotDeg / 360) * 360;
-    mapRotDeg = nearest; mapAng = 0; lastCrDeg = nearest;
-    rotPane.style.transform = 'rotate(' + nearest + 'deg) translateZ(0)';
-    rotPane.style.setProperty('--cr', (-nearest) + 'deg');
-    rotSnapT = setTimeout(() => { if (!mapRot) { rotPane.style.transition = 'none'; mapRotDeg = 0; lastCrDeg = 0; rotPane.style.transform = ''; rotPane.style.setProperty('--crt', '0s'); rotPane.style.setProperty('--cr', '0deg'); setRotOrig(0.5); } }, 295);
+    mapRotDeg = 0; mapAng = 0; lastCrDeg = 0;
+    map.setBearing(0, smooth);
+    setRotOrig(0.5);
   }
 }
 function setMapRot(on) {
   mapRot = !!on; if (mapRot) compassListen();
   updRotLabel();
-  L.SVG.prototype.options.padding = mapRot ? 0.85 : 0.1;
-  if (map._renderer) { map._renderer.options.padding = mapRot ? 0.85 : 0.1; map._renderer._update(); }
   if (mapRot && !calOn) { setRotOrig(0.68); if (me) { locLock = true; centerOnMe(map.getZoom(), false); } }
   else if (calOn) setRotOrig(0.5);
   applyMapRot(true);
-  if (mapRot) map.eachLayer(l => l._update && l._tileZoom != null && l._update());
 }
 const CAL_HINT = 'Strelice ◄► poravnavaju kompas po 1°, OK sprema, NAZAD izlazi.';
 const norm180 = a => ((((a + 180) % 360) + 360) % 360) - 180;
@@ -157,8 +133,12 @@ function renderHdg() {
     const ht = $('gHdgTop');
     if (ht && (gotOri || gpsMode)) ht.textContent = brg(hdg);
   }
-  const el = meMarker && meMarker.getElement(); if (el && el.firstChild) el.firstChild.style.transform = 'rotate(' + rot.toFixed(2) + 'deg)';
   if (mapRot) applyMapRot(false);
+  const el = meMarker && meMarker.getElement();
+  if (el && el.firstChild) {
+    const arrowDeg = mapRot ? (hdg - map.getBearing()) : rot;
+    el.firstChild.style.transform = 'rotate(' + arrowDeg.toFixed(2) + 'deg)';
+  }
   if (gRadProt) updateProtractorHeading();
   if (navT) {
     if (navT.returnPtrOn && typeof updateTrailReturnArrow === 'function') updateTrailReturnArrow();
