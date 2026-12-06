@@ -539,127 +539,200 @@
       c.lineWidth = 2.0; c.strokeStyle = '#263038'; c.stroke();
     });
 
-    // Peak Tier 1 cross (skripta_v6.py cross2 in alpine umber)
-    add('at-peak-1', 20, 20, (c) => {
-      c.strokeStyle = '#3b1d0c'; c.lineWidth = 3.2; c.lineCap = 'round';
-      c.beginPath();
-      c.moveTo(4, 4); c.lineTo(16, 16);
-      c.moveTo(16, 4); c.lineTo(4, 16);
-      c.stroke();
+    // Peak Tier 1 cross (crisp bold alpine X)
+    add('at-peak-1', 22, 22, (c) => {
+      c.strokeStyle = 'rgba(255,255,255,0.72)'; c.lineWidth = 4.8; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(4.5, 4.5); c.lineTo(17.5, 17.5); c.moveTo(17.5, 4.5); c.lineTo(4.5, 17.5); c.stroke();
+      c.strokeStyle = '#1c140e'; c.lineWidth = 3.0; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(4.5, 4.5); c.lineTo(17.5, 17.5); c.moveTo(17.5, 4.5); c.lineTo(4.5, 17.5); c.stroke();
     });
 
     // Peak Tier 2/3 cross
-    add('at-peak-2', 16, 16, (c) => {
-      c.strokeStyle = '#3b1d0c'; c.lineWidth = 2.6; c.lineCap = 'round';
-      c.beginPath();
-      c.moveTo(3.5, 3.5); c.lineTo(12.5, 12.5);
-      c.moveTo(12.5, 3.5); c.lineTo(3.5, 12.5);
-      c.stroke();
+    add('at-peak-2', 18, 18, (c) => {
+      c.strokeStyle = 'rgba(255,255,255,0.72)'; c.lineWidth = 4.2; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(4, 4); c.lineTo(14, 14); c.moveTo(14, 4); c.lineTo(4, 14); c.stroke();
+      c.strokeStyle = '#1c140e'; c.lineWidth = 2.5; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(4, 4); c.lineTo(14, 14); c.moveTo(14, 4); c.lineTo(4, 14); c.stroke();
     });
 
-    // Helper: crisp rounded badge background for hiking POIs
-    const badge = (c, bg, stroke) => {
-      c.beginPath();
-      c.arc(16, 16, 13.5, 0, Math.PI * 2);
-      c.fillStyle = bg;
-      c.fill();
-      c.lineWidth = 2.0;
-      c.strokeStyle = stroke;
-      c.stroke();
+    // Helper: crisp concentric bullseye dot (Smještaj, Znamenitost, Restoran, Market)
+    const bullseye = (c, color) => {
+      c.beginPath(); c.arc(12, 12, 9.2, 0, Math.PI * 2);
+      c.fillStyle = '#ffffff'; c.fill();
+      c.beginPath(); c.arc(12, 12, 7.6, 0, Math.PI * 2);
+      c.strokeStyle = color; c.lineWidth = 2.4; c.stroke();
+      c.beginPath(); c.arc(12, 12, 3.0, 0, Math.PI * 2);
+      c.fillStyle = color; c.fill();
     };
 
-    // Planinarski dom (skripta_v6.py alpine hut)
+    // Planinarski dom (alpine_hut): white alpine house with pitched roof, thick black outline & black doorway
     add('at-poi-dom', 32, 32, (c) => {
-      badge(c, '#fffaf0', '#7a2b12');
-      c.fillStyle = '#9c3615';
-      c.beginPath(); c.moveTo(7, 16); c.lineTo(16, 8); c.lineTo(25, 16); c.closePath(); c.fill();
-      c.fillStyle = '#7a2b12';
-      c.fillRect(10, 16, 12, 8);
-      c.fillStyle = '#fffaf0';
-      c.fillRect(14.5, 19, 3, 5);
-    });
-
-    // Planinarska koliba / shelter
-    add('at-poi-koliba', 32, 32, (c) => {
-      badge(c, '#fffaf0', '#7a4a1a');
-      c.strokeStyle = '#7a4a1a'; c.lineWidth = 2.4; c.lineJoin = 'round';
-      c.beginPath(); c.moveTo(8, 17); c.lineTo(16, 9); c.lineTo(24, 17); c.stroke();
-      c.beginPath(); c.moveTo(10, 17); c.lineTo(10, 23); c.lineTo(22, 23); c.lineTo(22, 17); c.stroke();
-    });
-
-    // Kamp
-    add('at-poi-kamp', 32, 32, (c) => {
-      badge(c, '#f3faf1', '#2b6a2e');
-      c.fillStyle = '#2b6a2e';
-      c.beginPath(); c.moveTo(16, 8); c.lineTo(25, 23); c.lineTo(7, 23); c.closePath(); c.fill();
-      c.fillStyle = '#f3faf1';
-      c.beginPath(); c.moveTo(16, 16); c.lineTo(19.5, 23); c.lineTo(12.5, 23); c.closePath(); c.fill();
-    });
-
-    // Vidikovac (viewpoint)
-    add('at-poi-vidikovac', 32, 32, (c) => {
-      badge(c, '#fffdf5', '#2a4a30');
-      c.strokeStyle = '#2a4a30'; c.lineWidth = 2.2; c.lineCap = 'round';
-      c.beginPath(); c.arc(16, 17, 4, 0, Math.PI * 2); c.stroke();
-      const rays = [-1.1, -0.55, 0, 0.55, 1.1];
-      for (const a of rays) {
-        const ang = -Math.PI / 2 + a;
-        c.beginPath();
-        c.moveTo(16 + Math.cos(ang) * 7, 17 + Math.sin(ang) * 7);
-        c.lineTo(16 + Math.cos(ang) * 11, 17 + Math.sin(ang) * 11);
-        c.stroke();
-      }
-    });
-
-    // Izvor / pitka voda
-    add('at-poi-izvor', 32, 32, (c) => {
-      badge(c, '#eff7fd', '#0b5ea8');
-      c.fillStyle = '#0b5ea8';
+      c.lineJoin = 'round'; c.lineCap = 'round';
+      // Subtle outer white halo for terrain contrast
       c.beginPath();
-      c.moveTo(16, 7);
-      c.bezierCurveTo(22, 14, 22, 22, 16, 23);
-      c.bezierCurveTo(10, 22, 10, 14, 16, 7);
+      c.moveTo(16, 4.5); c.lineTo(28, 14.8); c.lineTo(25, 14.8); c.lineTo(25, 26.5);
+      c.lineTo(7, 26.5); c.lineTo(7, 14.8); c.lineTo(4, 14.8); c.closePath();
+      c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 4.8; c.stroke();
+      c.fillStyle = '#ffffff'; c.fill();
+      c.strokeStyle = '#111111'; c.lineWidth = 2.4; c.stroke();
+      // Solid dark rectangular doorway
+      c.fillStyle = '#111111';
+      c.fillRect(13.2, 18.2, 5.6, 8.3);
+    });
+
+    // Planinarska koliba / sklonište (shelter / wilderness_hut): white A-frame triangle, bold black outline & triangular doorway
+    add('at-poi-koliba', 32, 32, (c) => {
+      c.lineJoin = 'round'; c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(16, 5.0); c.lineTo(27.5, 26.0); c.lineTo(4.5, 26.0); c.closePath();
+      c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 4.8; c.stroke();
+      c.fillStyle = '#ffffff'; c.fill();
+      c.strokeStyle = '#111111'; c.lineWidth = 2.5; c.stroke();
+      // Solid dark triangular entrance
+      c.fillStyle = '#111111';
+      c.beginPath();
+      c.moveTo(16, 15.8); c.lineTo(20.2, 25.5); c.lineTo(11.8, 25.5); c.closePath();
       c.fill();
     });
 
-    // Vodopad
-    add('at-poi-vodopad', 32, 32, (c) => {
-      badge(c, '#eff7fd', '#0b5ea8');
-      c.strokeStyle = '#0b5ea8'; c.lineWidth = 2.4; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(11, 9); c.lineTo(11, 21); c.moveTo(16, 9); c.lineTo(16, 22); c.moveTo(21, 9); c.lineTo(21, 20); c.stroke();
-    });
-
-    // Putokaz (guidepost)
-    add('at-poi-putokaz', 32, 32, (c) => {
-      badge(c, '#fffbe6', '#5e4314');
-      c.strokeStyle = '#5e4314'; c.lineWidth = 2.4;
-      c.beginPath(); c.moveTo(16, 8); c.lineTo(16, 24); c.stroke();
-      c.fillStyle = '#5e4314';
-      c.beginPath(); c.moveTo(16, 10); c.lineTo(23, 10); c.lineTo(25.5, 12.5); c.lineTo(23, 15); c.lineTo(16, 15); c.closePath(); c.fill();
-    });
-
-    // Parking
-    add('at-poi-parking', 28, 28, (c) => {
-      c.fillStyle = '#1e5aa8';
-      c.beginPath(); c.roundRect(3, 3, 22, 22, 5); c.fill();
-      c.strokeStyle = '#ffffff'; c.lineWidth = 1.6; c.stroke();
+    // Putokaz (guidepost): dark brown wooden pole + two bright yellow directional arrow blades (right upper, left lower)
+    add('at-poi-putokaz', 34, 34, (c) => {
+      c.lineJoin = 'round'; c.lineCap = 'round';
+      // Vertical wooden pole
       c.fillStyle = '#ffffff';
-      c.font = 'bold 16px sans-serif';
+      c.fillRect(14.0, 4.0, 6.0, 26.0);
+      c.fillStyle = '#5a3418';
+      c.fillRect(15.2, 5.2, 3.6, 23.6);
+      c.strokeStyle = '#2d180a'; c.lineWidth = 1.6;
+      c.strokeRect(15.2, 5.2, 3.6, 23.6);
+
+      // Upper arrow blade pointing RIGHT
+      c.beginPath();
+      c.moveTo(17.0, 7.2); c.lineTo(26.5, 7.2); c.lineTo(30.5, 10.6); c.lineTo(26.5, 14.0); c.lineTo(17.0, 14.0); c.closePath();
+      c.fillStyle = '#ffd426'; c.fill();
+      c.strokeStyle = '#331c0b'; c.lineWidth = 1.9; c.stroke();
+
+      // Lower arrow blade pointing LEFT
+      c.beginPath();
+      c.moveTo(17.0, 14.8); c.lineTo(7.5, 14.8); c.lineTo(3.5, 18.2); c.lineTo(7.5, 21.6); c.lineTo(17.0, 21.6); c.closePath();
+      c.fillStyle = '#ffd426'; c.fill();
+      c.strokeStyle = '#331c0b'; c.lineWidth = 1.9; c.stroke();
+    });
+
+    // Vidikovac (viewpoint): crisp black-and-white stylized eye directly on map
+    add('at-poi-vidikovac', 32, 24, (c) => {
+      c.lineJoin = 'round'; c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(3.2, 12);
+      c.quadraticCurveTo(16, 2.2, 28.8, 12);
+      c.quadraticCurveTo(16, 21.8, 3.2, 12);
+      c.closePath();
+      c.strokeStyle = 'rgba(255,255,255,0.88)'; c.lineWidth = 4.6; c.stroke();
+      c.fillStyle = '#ffffff'; c.fill();
+      c.strokeStyle = '#111111'; c.lineWidth = 2.4; c.stroke();
+      // Pupil / iris
+      c.beginPath(); c.arc(16, 12, 4.6, 0, Math.PI * 2);
+      c.fillStyle = '#111111'; c.fill();
+      // White glint dot
+      c.beginPath(); c.arc(14.5, 10.4, 1.5, 0, Math.PI * 2);
+      c.fillStyle = '#ffffff'; c.fill();
+    });
+
+    // Izvor / pitka voda (spring / drinking_water): sky-blue water droplet with deep navy outline & white specular highlight
+    add('at-poi-izvor', 28, 32, (c) => {
+      c.lineJoin = 'round'; c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(14, 3.6);
+      c.bezierCurveTo(21.2, 12.6, 23.6, 17.6, 23.6, 21.2);
+      c.arc(14, 21.2, 9.6, 0, Math.PI, false);
+      c.bezierCurveTo(4.4, 17.6, 6.8, 12.6, 14, 3.6);
+      c.closePath();
+      c.strokeStyle = 'rgba(255,255,255,0.82)'; c.lineWidth = 4.2; c.stroke();
+      c.fillStyle = '#73ceff'; c.fill();
+      c.strokeStyle = '#0b4f8c'; c.lineWidth = 2.2; c.stroke();
+      // Crisp white specular highlight on left curve
+      c.beginPath();
+      c.moveTo(10.8, 15.2);
+      c.quadraticCurveTo(8.5, 19.6, 10.4, 23.5);
+      c.strokeStyle = 'rgba(255,255,255,0.88)'; c.lineWidth = 2.0; c.stroke();
+    });
+
+    // Kamp (camp_site / caravan_site): crisp green alpine tent directly on map
+    add('at-poi-kamp', 32, 30, (c) => {
+      c.lineJoin = 'round'; c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(16, 5.2); c.lineTo(27.5, 25.0); c.lineTo(4.5, 25.0); c.closePath();
+      c.strokeStyle = 'rgba(255,255,255,0.88)'; c.lineWidth = 4.4; c.stroke();
+      c.fillStyle = '#2e7d32'; c.fill();
+      c.strokeStyle = '#17471a'; c.lineWidth = 2.2; c.stroke();
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.moveTo(16, 14.5); c.lineTo(20.6, 24.4); c.lineTo(11.4, 24.4); c.closePath();
+      c.fill();
+    });
+
+    // Vodopad (waterfall): sky-blue cascading streams directly on map
+    add('at-poi-vodopad', 30, 30, (c) => {
+      c.lineCap = 'round';
+      const drawStreams = (col, lw) => {
+        c.strokeStyle = col; c.lineWidth = lw;
+        c.beginPath();
+        c.moveTo(8, 7); c.quadraticCurveTo(11, 13, 10, 22);
+        c.moveTo(15, 6); c.quadraticCurveTo(17, 13, 16, 23);
+        c.moveTo(22, 7); c.quadraticCurveTo(23, 13, 21.5, 21.5);
+        c.stroke();
+      };
+      drawStreams('rgba(255,255,255,0.85)', 4.8);
+      drawStreams('#0b5ea8', 2.6);
+      c.fillStyle = '#73ceff';
+      c.beginPath(); c.arc(10, 24.2, 2.2, 0, Math.PI * 2); c.arc(16, 25, 2.5, 0, Math.PI * 2); c.arc(21.5, 23.8, 2.1, 0, Math.PI * 2); c.fill();
+    });
+
+    // Parking: crisp royal-blue rounded square with white border and bold white P
+    add('at-poi-parking', 26, 26, (c) => {
+      c.fillStyle = '#1e64c8';
+      c.beginPath(); c.roundRect(2.5, 2.5, 21, 21, 4.5); c.fill();
+      c.strokeStyle = '#ffffff'; c.lineWidth = 2.0; c.stroke();
+      c.fillStyle = '#ffffff';
+      c.font = 'bold 15px sans-serif';
       c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText('P', 14, 14.8);
+      c.fillText('P', 13, 13.8);
     });
 
-    // Fuel
-    add('at-poi-fuel', 28, 28, (c) => {
-      c.fillStyle = '#334155';
-      c.beginPath(); c.roundRect(3, 3, 22, 22, 5); c.fill();
+    // Fuel: compact slate rounded square with white pump
+    add('at-poi-fuel', 26, 26, (c) => {
+      c.fillStyle = '#2f3b47';
+      c.beginPath(); c.roundRect(2.5, 2.5, 21, 21, 4.5); c.fill();
+      c.strokeStyle = '#ffffff'; c.lineWidth = 1.8; c.stroke();
       c.fillStyle = '#ffffff';
-      c.fillRect(8, 8, 8, 12);
-      c.fillStyle = '#334155';
-      c.fillRect(9.5, 10, 5, 4);
-      c.strokeStyle = '#ffffff'; c.lineWidth = 2;
-      c.beginPath(); c.moveTo(16, 11); c.lineTo(19, 11); c.lineTo(19, 18); c.stroke();
+      c.fillRect(7.2, 7.5, 7.6, 11.2);
+      c.fillStyle = '#2f3b47';
+      c.fillRect(8.6, 9.2, 4.8, 3.8);
+      c.strokeStyle = '#ffffff'; c.lineWidth = 1.8;
+      c.beginPath(); c.moveTo(14.8, 10.5); c.lineTo(18.0, 10.5); c.lineTo(18.0, 17.2); c.stroke();
     });
+
+    // Bolnica / apoteka (hospital / pharmacy): white square with red cross
+    add('at-poi-bolnica', 26, 26, (c) => {
+      c.fillStyle = '#ffffff';
+      c.beginPath(); c.roundRect(2.5, 2.5, 21, 21, 4.5); c.fill();
+      c.strokeStyle = '#c62828'; c.lineWidth = 2.0; c.stroke();
+      c.fillStyle = '#c62828';
+      c.fillRect(10.8, 6.2, 4.4, 13.6);
+      c.fillRect(6.2, 10.8, 13.6, 4.4);
+    });
+
+    // Smještaj (hotel / guest_house / chalet): blue concentric bullseye dot
+    add('at-poi-smjestaj', 24, 24, (c) => bullseye(c, '#2272c3'));
+
+    // Znamenitost / atrakcija (castle / ruins / monument / attraction / cave): warm brown bullseye dot
+    add('at-poi-znamenitost', 24, 24, (c) => bullseye(c, '#6e4728'));
+
+    // Restoran / kafić (restaurant / cafe): warm orange bullseye dot
+    add('at-poi-restoran', 24, 24, (c) => bullseye(c, '#d96b1f'));
+
+    // Market / trgovina (supermarket / grocery): teal-green bullseye dot
+    add('at-poi-market', 24, 24, (c) => bullseye(c, '#2a7d5c'));
 
     // Generic POI dot
     add('at-poi-generic', 18, 18, (c) => {
@@ -1078,6 +1151,10 @@
       this._ovRaf = 0;
       this._activeBase = 'topo';
       this._trailsVisible = false;
+      this._zoomAnimTarget = null;
+      this._zoomAnimUntil = 0;
+      this._pendingBearing = null;
+      this._followPaddingTop = 0;
 
       if (Array.isArray(opts.layers)) {
         for (let i = 0; i < opts.layers.length; i++) {
@@ -1182,8 +1259,18 @@
       this._ml.on('moveend', (e) => this._fire('moveend', e));
       this._ml.on('zoom', (e) => this._fire('zoom', e));
       this._ml.on('zoomstart', (e) => this._fire('zoomstart', e));
-      this._ml.on('zoomend', (e) => this._fire('zoomend', e));
+      this._ml.on('zoomend', (e) => {
+        this._zoomAnimTarget = null;
+        this._zoomAnimUntil = 0;
+        if (this._pendingBearing != null) {
+          const pb = this._pendingBearing;
+          this._pendingBearing = null;
+          try { this._ml.setBearing(pb); } catch (err) {}
+        }
+        this._fire('zoomend', e);
+      });
       this._ml.on('dragstart', (e) => this._fire('dragstart', e));
+      this._ml.on('dragend', (e) => this._fire('dragend', e));
       this._ml.on('resize', (e) => this._fire('resize', e));
 
       this._ml.on('click', (e) => {
@@ -1375,37 +1462,102 @@
       return new Point(el ? el.clientWidth : window.innerWidth, el ? el.clientHeight : window.innerHeight);
     }
 
+    isZoomAnimating() {
+      return Date.now() < this._zoomAnimUntil;
+    }
+
+    clearFollowPadding() {
+      const curPad = this._ml && typeof this._ml.getPadding === 'function' ? this._ml.getPadding() : null;
+      if ((curPad && (curPad.top > 0 || curPad.bottom > 0 || curPad.left > 0 || curPad.right > 0)) || this._followPaddingTop > 0) {
+        const sz = this.getSize();
+        const visCenter = this._ml.unproject([sz.x / 2, sz.y / 2]);
+        this._followPaddingTop = 0;
+        this._ml.jumpTo({
+          center: [visCenter.lng, visCenter.lat],
+          padding: { top: 0, bottom: 0, left: 0, right: 0 }
+        });
+      }
+      return this;
+    }
+
     setView(ll, zoom, opts = {}) {
       const p = toLatLng(ll);
       const zMl = zoom != null ? Math.max(1, Math.min(18, Number(zoom) - 1)) : this._ml.getZoom();
       const anim = opts && opts.animate === true;
+      const camOpts = { center: [p.lng, p.lat], zoom: zMl };
+      if (opts && opts.padding) {
+        camOpts.padding = opts.padding;
+        this._followPaddingTop = Number(opts.padding.top) || 0;
+      } else if (opts && opts.offset) {
+        camOpts.offset = opts.offset;
+      } else if (!opts || !opts.keepPadding) {
+        const curPad = typeof this._ml.getPadding === 'function' ? this._ml.getPadding() : null;
+        if ((curPad && curPad.top > 0) || this._followPaddingTop > 0) {
+          camOpts.padding = { top: 0, bottom: 0, left: 0, right: 0 };
+          this._followPaddingTop = 0;
+        }
+      }
       if (anim) {
-        this._ml.easeTo({ center: [p.lng, p.lat], zoom: zMl, duration: opts.duration ? opts.duration * 1000 : 240 });
+        camOpts.duration = opts.duration ? (opts.duration < 20 ? opts.duration * 1000 : opts.duration) : 240;
+        this._ml.easeTo(camOpts);
       } else {
-        this._ml.jumpTo({ center: [p.lng, p.lat], zoom: zMl });
+        this._ml.jumpTo(camOpts);
+      }
+      return this;
+    }
+
+    zoomTo(zoom, opts = {}) {
+      const zMl = Math.max(1, Math.min(18, Number(zoom) - 1));
+      if (opts && opts.animate === false) {
+        this._zoomAnimTarget = null;
+        this._zoomAnimUntil = 0;
+        this._ml.jumpTo({ zoom: zMl });
+      } else {
+        const dur = opts && opts.duration != null ? Number(opts.duration) : 250;
+        this._zoomAnimTarget = zMl;
+        this._zoomAnimUntil = Date.now() + dur + 80;
+        this._ml.zoomTo(zMl, { duration: dur });
       }
       return this;
     }
 
     setZoom(zoom, opts = {}) {
-      const zMl = Math.max(1, Math.min(18, Number(zoom) - 1));
-      if (opts && opts.animate === false) this._ml.jumpTo({ zoom: zMl });
-      else this._ml.easeTo({ zoom: zMl, duration: 200 });
-      return this;
+      return this.zoomTo(zoom, opts);
     }
 
     zoomIn(delta = 1, opts = {}) {
-      return this.setZoom(this.getZoom() + delta, opts);
+      const locked = (typeof locLock !== 'undefined' && !!locLock) || !!global.locLock;
+      if (!locked && this._followPaddingTop > 0) {
+        this.clearFollowPadding();
+      }
+      const baseMl = (this._zoomAnimTarget != null && Date.now() < this._zoomAnimUntil)
+        ? this._zoomAnimTarget
+        : this._ml.getZoom();
+      const targetMl = Math.max(1, Math.min(18, baseMl + Number(delta || 1)));
+      return this.zoomTo(targetMl + 1, opts);
     }
 
     zoomOut(delta = 1, opts = {}) {
-      return this.setZoom(this.getZoom() - delta, opts);
+      const locked = (typeof locLock !== 'undefined' && !!locLock) || !!global.locLock;
+      if (!locked && this._followPaddingTop > 0) {
+        this.clearFollowPadding();
+      }
+      const baseMl = (this._zoomAnimTarget != null && Date.now() < this._zoomAnimUntil)
+        ? this._zoomAnimTarget
+        : this._ml.getZoom();
+      const targetMl = Math.max(1, Math.min(18, baseMl - Number(delta || 1)));
+      return this.zoomTo(targetMl + 1, opts);
     }
 
     panTo(ll, opts = {}) {
       const p = toLatLng(ll);
-      if (opts && opts.animate === false) this._ml.jumpTo({ center: [p.lng, p.lat] });
-      else this._ml.easeTo({ center: [p.lng, p.lat], duration: 220 });
+      const camOpts = { center: [p.lng, p.lat] };
+      if (opts && opts.padding) {
+        camOpts.padding = opts.padding;
+        this._followPaddingTop = Number(opts.padding.top) || 0;
+      }
+      if (opts && opts.animate === false) this._ml.jumpTo(camOpts);
+      else this._ml.easeTo(Object.assign(camOpts, { duration: 220 }));
       return this;
     }
 
@@ -1419,6 +1571,7 @@
     fitBounds(bounds, opts = {}) {
       const b = bounds instanceof LatLngBounds ? bounds : new LatLngBounds(bounds);
       if (!b.isValid()) return this;
+      this._followPaddingTop = 0;
       let pad = 28;
       if (Array.isArray(opts.paddingTopLeft) || Array.isArray(opts.paddingBottomRight)) {
         const tl = opts.paddingTopLeft || [24, 24];
@@ -1440,8 +1593,19 @@
 
     setBearing(deg, smooth = false) {
       const b = ((Number(deg) || 0) % 360 + 360) % 360;
-      if (smooth) this._ml.easeTo({ bearing: b, duration: 240 });
-      else this._ml.setBearing(b);
+      // Never abort an active zoomTo() animation from 60 FPS compass ticks!
+      if (Date.now() < this._zoomAnimUntil || (typeof this._ml.isZooming === 'function' && this._ml.isZooming())) {
+        this._pendingBearing = b;
+        return this;
+      }
+      this._pendingBearing = null;
+      if (smooth) {
+        this._ml.easeTo({ bearing: b, duration: 240 });
+      } else {
+        const cur = ((this._ml.getBearing() % 360) + 360) % 360;
+        const diff = Math.abs((((b - cur + 540) % 360) - 180));
+        if (diff >= 0.05) this._ml.setBearing(b);
+      }
       return this;
     }
 

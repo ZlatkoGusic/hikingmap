@@ -7638,15 +7638,18 @@
     ];
 
     const poiMajorClasses = [
-      'alpine_hut', 'wilderness_hut', 'shelter', 'camp_site', 'caravan_site',
-      'drinking_water', 'water_well', 'spring', 'viewpoint', 'waterfall',
-      'guidepost', 'saddle', 'pass'
+      'alpine_hut', 'wilderness_hut', 'shelter', 'lean_to', 'basic_hut',
+      'camp_site', 'caravan_site', 'campsite',
+      'drinking_water', 'water_well', 'spring', 'fountain', 'water_tap',
+      'viewpoint', 'waterfall', 'guidepost', 'route_marker', 'saddle', 'pass'
     ];
     const poiMedClasses = [
-      'parking', 'fuel', 'restaurant', 'cafe', 'fast_food', 'bar', 'pub',
-      'pharmacy', 'hospital', 'clinic', 'supermarket', 'grocery', 'convenience',
-      'hotel', 'motel', 'hostel', 'guest_house', 'chalet', 'place_of_worship',
-      'castle', 'ruins', 'monument', 'cave_entrance', 'picnic_site', 'information', 'bus_stop'
+      'parking', 'fuel', 'restaurant', 'cafe', 'fast_food', 'bar', 'pub', 'biergarten',
+      'pharmacy', 'hospital', 'clinic', 'supermarket', 'grocery', 'convenience', 'bakery',
+      'hotel', 'motel', 'hostel', 'guest_house', 'chalet', 'apartment', 'lodging',
+      'place_of_worship', 'castle', 'ruins', 'monument', 'memorial', 'museum',
+      'attraction', 'archaeological_site', 'fort', 'tower', 'cave_entrance', 'cave',
+      'picnic_site', 'information', 'bus_stop'
     ];
 
     const poiIconExpr = [
@@ -7655,24 +7658,65 @@
       'alpine_hut', 'at-poi-dom',
       'wilderness_hut', 'at-poi-koliba',
       'shelter', 'at-poi-koliba',
+      'lean_to', 'at-poi-koliba',
+      'basic_hut', 'at-poi-koliba',
       'camp_site', 'at-poi-kamp',
       'caravan_site', 'at-poi-kamp',
+      'campsite', 'at-poi-kamp',
       'viewpoint', 'at-poi-vidikovac',
       'spring', 'at-poi-izvor',
       'drinking_water', 'at-poi-izvor',
       'water_well', 'at-poi-izvor',
+      'fountain', 'at-poi-izvor',
+      'water_tap', 'at-poi-izvor',
       'waterfall', 'at-poi-vodopad',
       'guidepost', 'at-poi-putokaz',
+      'route_marker', 'at-poi-putokaz',
+      'information', 'at-poi-putokaz',
       'parking', 'at-poi-parking',
       'fuel', 'at-poi-fuel',
+      'hospital', 'at-poi-bolnica',
+      'clinic', 'at-poi-bolnica',
+      'pharmacy', 'at-poi-bolnica',
+      'hotel', 'at-poi-smjestaj',
+      'motel', 'at-poi-smjestaj',
+      'hostel', 'at-poi-smjestaj',
+      'guest_house', 'at-poi-smjestaj',
+      'chalet', 'at-poi-smjestaj',
+      'apartment', 'at-poi-smjestaj',
+      'lodging', 'at-poi-smjestaj',
+      'restaurant', 'at-poi-restoran',
+      'cafe', 'at-poi-restoran',
+      'fast_food', 'at-poi-restoran',
+      'bar', 'at-poi-restoran',
+      'pub', 'at-poi-restoran',
+      'biergarten', 'at-poi-restoran',
+      'castle', 'at-poi-znamenitost',
+      'ruins', 'at-poi-znamenitost',
+      'monument', 'at-poi-znamenitost',
+      'memorial', 'at-poi-znamenitost',
+      'museum', 'at-poi-znamenitost',
+      'attraction', 'at-poi-znamenitost',
+      'place_of_worship', 'at-poi-znamenitost',
+      'cave_entrance', 'at-poi-znamenitost',
+      'cave', 'at-poi-znamenitost',
+      'archaeological_site', 'at-poi-znamenitost',
+      'fort', 'at-poi-znamenitost',
+      'tower', 'at-poi-znamenitost',
+      'supermarket', 'at-poi-market',
+      'grocery', 'at-poi-market',
+      'convenience', 'at-poi-market',
+      'bakery', 'at-poi-market',
       'at-poi-generic'
     ];
 
     const poiTextColorExpr = [
       'match',
       ['coalesce', ['get', 'subclass'], ['get', 'class'], ''],
-      ['spring', 'drinking_water', 'water_well', 'waterfall'], P.textLake,
-      ['alpine_hut', 'wilderness_hut', 'shelter'], P.textHut,
+      ['spring', 'drinking_water', 'water_well', 'fountain', 'water_tap', 'waterfall'], P.textLake,
+      ['alpine_hut', 'wilderness_hut', 'shelter', 'lean_to', 'basic_hut'], P.textHut,
+      ['hotel', 'motel', 'hostel', 'guest_house', 'chalet', 'apartment', 'lodging'], '#1d5da0',
+      ['restaurant', 'cafe', 'fast_food', 'bar', 'pub', 'biergarten'], '#8a4414',
       P.textPoi
     ];
 

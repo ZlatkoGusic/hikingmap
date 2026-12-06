@@ -1,4 +1,4 @@
-const C = 'hike-v116';
+const C = 'hike-v117';
 const MVT_CACHE = 'hike-mvt-v1';
 const DEM_CACHE = 'hike-dem-v1';
 const FONT_CACHE = 'hike-fonts-v1';

@@ -35,7 +35,7 @@ function applyMapRot(smooth = false) {
   } else {
     mapRotDeg = 0; mapAng = 0; lastCrDeg = 0;
     map.setBearing(0, smooth);
-    setRotOrig(0.5);
+    if (!locLock || calOn) setRotOrig(0.5);
   }
 }
 function setMapRot(on) {
@@ -548,10 +548,13 @@ function calToggle(on) {
     calInitOff = hdgOff;
     calSkyAligned = false;
     sheet(); closeSearch(); $('ip').style.display = 'none'; $('nav').style.display = 'none';
-    setRotOrig(0.5); compassListen(); if (!mapRot) setMapRot(true); if (me) map.panTo(me, { animate: false });
+    setRotOrig(0.5); compassListen(); if (!mapRot) setMapRot(true);
+    if (me) map.setView(me, map.getZoom(), { animate: false, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+    else if (map.clearFollowPadding) map.clearFollowPadding();
     $('calHint').textContent = (typeof gTouchMode !== 'undefined' && gTouchMode) ? 'Povuci skalu, dodirni objekat na karti ili koristi −1° / +1°.' : CAL_HINT;
   } else {
-    if (mapRot) { setRotOrig(0.68); if (me && locLock) centerOnMe(map.getZoom(), false); }
+    if (me && locLock) { setRotOrig(0.68); centerOnMe(map.getZoom(), false); }
+    else if (mapRot) { setRotOrig(0.68); }
     if (info.textContent.trim()) $('ip').style.display = 'block';
     if (navT) $('nav').style.display = 'flex';
     const wasAligned = calSkyAligned || Math.abs(hdgOff - calInitOff) >= 0.5 || (calTarget != null && !calSunSt && Math.abs(calErr()) <= 4);

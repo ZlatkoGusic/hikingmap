@@ -3429,6 +3429,19 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
   assert.ok(byId['at-peak-tier1'].minzoom < byId['at-peak-tier2'].minzoom);
   assert.ok(byId['at-peak-tier2'].minzoom < byId['at-peak-tier3'].minzoom);
 
+  // Restored original QGIS/skripta_v6.py POI sprite mappings (house huts, A-frame shelters, double-arrow guideposts, eye viewpoints, blue droplets, compact P/hospital/bullseye dots)
+  const poiExprJson = JSON.stringify(byId['at-poi-major'].layout['icon-image']);
+  for (const spriteId of [
+    'at-poi-dom', 'at-poi-koliba', 'at-poi-putokaz', 'at-poi-vidikovac',
+    'at-poi-izvor', 'at-poi-kamp', 'at-poi-vodopad', 'at-poi-parking',
+    'at-poi-fuel', 'at-poi-bolnica', 'at-poi-smjestaj', 'at-poi-restoran',
+    'at-poi-znamenitost', 'at-poi-market'
+  ]) {
+    assert.ok(poiExprJson.includes(spriteId), `at-poi-major icon-image expression must include ${spriteId}`);
+  }
+  assert.equal(byId['at-peak-tier1'].layout['icon-image'], 'at-peak-1');
+  assert.equal(byId['at-peak-tier2'].layout['icon-image'], 'at-peak-2');
+
   // Offline SDF glyph URL enumerator covers all 3 Noto Sans styles x Latin + Latin Extended-A ranges
   const glyphUrls = HikeMath.enumerateAlpTopoGlyphUrls();
   assert.equal(glyphUrls.length, 6);
