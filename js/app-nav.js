@@ -1,4 +1,4 @@
-// Hiking mapa — Compass (WMM-2025), Route Planner, Scale, Markers, Turn-by-Turn Nav, Sunset & SOS
+// ViaPeak — Compass (WMM-2025), Route Planner, Scale, Markers, Turn-by-Turn Nav, Sunset & SOS
 /* ---------- Kompas, strelica, ladica ---------- */
 let pickCb = null, routeEstMs = 0, MK = [], mkDraft = null, navT = null, navLine = null, navLineCasing = null, navSnapDot = null, navDot = null, navRot = 0, sunOff = 0, sosOn = false, lastFix = null, lastSave = 0;
 let hdg = 0, hdgAt = 0, lastOri = 0, meAlt = null, meAcc = null, rPts = [], rSegs = [], busy = false;
@@ -1237,7 +1237,7 @@ function markList() { const r = refPt(), a = MK.map(m => ({ m, d: dist(r, m) }))
     '<button class="red" onclick="markDel(\'' + m.id + '\',true)">Obriši</button></div></div>').join('') +
     '<div class="row actRow" style="margin-top:10px"><button class="gray" onclick="exportMarks()">Izvezi GPX</button></div>' : '<p class="sheetEmpty">Nema spremljenih markera.</p>')); }
 const markListRefresh = () => { if ($('sheet').style.display === 'block' && $('sheet').textContent.includes('MARKERI (')) markList(); };
-function exportMarks() { const x = '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="HikeMap" xmlns="http://www.topografix.com/GPX/1/1">' +
+function exportMarks() { const x = '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="ViaPeak" xmlns="http://www.topografix.com/GPX/1/1">' +
     MK.map(m => '<wpt lat="' + m.lat + '" lon="' + m.lng + '">' + (m.alt != null ? '<ele>' + m.alt + '</ele>' : '') + '<time>' + new Date(m.t).toISOString() + '</time><name>' + esc(m.name) + '</name><desc>' + esc(m.note || catOf(m.cat).n) + '</desc></wpt>').join('') + '</gpx>';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([x], { type: 'application/gpx+xml' })); a.download = 'markeri.gpx'; a.click(); }
 dbGet('meta', 'marks').then(v => { MK = v || []; drawMarks(); });

@@ -18,7 +18,9 @@ test('Express static server routes', async (t) => {
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /text\/html/);
     const body = await res.text();
-    assert.match(body, /<title>Hiking mapa<\/title>/);
+    assert.match(body, /<title>ViaPeak<\/title>/);
+    assert.match(body, /<meta name="application-name" content="ViaPeak">/);
+    assert.match(body, /<meta name="apple-mobile-web-app-title" content="ViaPeak">/);
     assert.match(body, /\.\/css\/base\.css/);
     assert.match(body, /\.\/css\/overlays\.css/);
     assert.match(body, /\.\/css\/features\.css/);
@@ -41,7 +43,7 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /hike-v115/);
+    assert.match(body, /hike-v116/);
     assert.match(body, /alptopo-glyph/);
     assert.match(body, /canonicalTileKey/);
     assert.match(body, /PERSISTENT_CACHES/);
@@ -64,6 +66,10 @@ test('Express static server routes', async (t) => {
     const manRes = await fetch(`${baseUrl}/manifest.json`);
     assert.equal(manRes.status, 200);
     const man = await manRes.json();
+    assert.equal(man.name, 'ViaPeak');
+    assert.equal(man.short_name, 'ViaPeak');
+    assert.equal(man.start_url, '/');
+    assert.equal(man.scope, '/');
     assert.equal(man.display, 'standalone');
     assert.ok(man.short_name.length <= 12);
     assert.ok(man.icons.some(i => i.sizes === '192x192' && i.purpose === 'any'));

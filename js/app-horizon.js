@@ -1,4 +1,4 @@
-// Hiking mapa — 1:1 2.5D Terrain Horizon (Full-HD DEM, Optical Zoom & Peak DB)
+// ViaPeak — 1:1 2.5D Terrain Horizon (Full-HD DEM, Optical Zoom & Peak DB)
 /* ---------- 1:1 2.5D Reljefni horizont (Dual-res Terrarium DEM + Globalna baza + 2D Karta) ---------- */
 const G_HORIZ_FOV = 56;
 const G_HORIZ_DEFAULT_ZOOM = 1.7;

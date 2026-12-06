@@ -1,4 +1,4 @@
-// Hiking mapa — Real WebGL 3D Mountain Relief Engine (Zero-dependency, Offline-capable)
+// ViaPeak — Real WebGL 3D Mountain Relief Engine (Zero-dependency, Offline-capable)
 // Activates ONLY in free browsing mode via two-finger vertical drag (touch) or middle-mouse drag (PC).
 // Zero 2D/3D icon buttons; tilting flat (~0 deg) or pressing Back/Esc smoothly returns to exact 2D Leaflet.
 

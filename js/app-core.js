@@ -1,4 +1,4 @@
-// Hiking mapa — Core: IndexedDB, Map, Offline Vector MVT Engine, Geo, GPS & Tools
+// ViaPeak — Core: IndexedDB, Map, Offline Vector MVT Engine, Geo, GPS & Tools
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const G_ICO_PATHS = {

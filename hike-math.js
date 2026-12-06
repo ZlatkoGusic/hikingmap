@@ -490,7 +490,7 @@
     ).join('\n');
     const descTag = desc ? '    <desc>' + escXml(desc) + '</desc>\n' : '';
     return '<?xml version="1.0" encoding="UTF-8"?>\n' +
-      '<gpx version="1.1" creator="HikingMapa" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+      '<gpx version="1.1" creator="ViaPeak" xmlns="http://www.topografix.com/GPX/1/1">\n' +
       '  <trk>\n' +
       '    <name>' + escXml(name || 'Planirana ruta') + '</name>\n' +
       descTag +
@@ -3568,7 +3568,7 @@
   }
 
   /**
-   * Zero-dependency protobuf decoder for Mapbox Vector Tile (MVT / .pbf) `mountain_peak`
+   * Zero-dependency protobuf decoder for Vector Tile (MVT / .pbf) `mountain_peak`
    * layers (OpenMapTiles / OpenFreeMap schema). Skips all other layers in O(1) and converts
    * point geometries into WGS84 peak records ready for `projectHorizonTargets`.
    */
@@ -7594,8 +7594,8 @@
   }
 
   /**
-   * Builds the complete WebGL/GPU MapLibre GL JS style specification for Hiking mapa,
-   * embedding the exact skripta_v6.py ("natgeo") Alpska Topo cartography, existing zoom-tier
+   * Builds the complete WebGL/GPU MapLibre GL JS style specification for ViaPeak,
+   * embedding the Alpska Topo cartography palette, existing zoom-tier
    * visibility thresholds (Z_ML = Z_L - 1), upright Noto Sans labels, raster base layers,
    * clean offline vector base layer, Waymarked hiking trails overlay, and interactive
    * GeoJSON vector overlay layers (routes, tracks, ruler, markers).
@@ -7862,7 +7862,7 @@
         paint: { 'text-color': '#1f2937', 'text-halo-color': '#ffffff', 'text-halo-width': 1.2 }
       },
 
-      // ==================== 3. ALPSKA TOPO GPU (skripta_v6.py "natgeo") ====================
+      // ==================== 3. ALPSKA TOPO GPU ====================
       {
         id: 'at-bg',
         type: 'background',
@@ -8079,7 +8079,7 @@
         }
       },
 
-      // Hiking trails: signature skripta_v6.py NatGeo yellow glow (#ffe531) + black dashed center (#111111)
+      // Hiking trails: high-contrast yellow glow (#ffe531) + black dashed center (#111111)
       {
         id: 'at-trail-highlight',
         type: 'line',
@@ -8725,7 +8725,7 @@
 
     return {
       version: 8,
-      name: 'Hiking mapa — Alpska Topo GPU',
+      name: 'ViaPeak — Alpska Topo GPU',
       glyphs: glyphsUrl,
       sources,
       layers

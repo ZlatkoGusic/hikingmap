@@ -64,6 +64,6 @@ if (isMainModule) {
   const app = createApp();
 
   app.listen(PORT, HOST, () => {
-    console.log(`Hiking mapa server listening on http://${HOST}:${PORT}`);
+    console.log(`ViaPeak server listening on http://${HOST}:${PORT}`);
   });
 }

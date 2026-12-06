@@ -1,6 +1,6 @@
 {
-  "appId": "ba.hikingmapa.app",
-  "appName": "Hiking mapa",
+  "appId": "app.viapeak.mobile",
+  "appName": "ViaPeak",
   "webDir": "www",
   "bundledWebRuntime": false,
   "server": {

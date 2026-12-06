@@ -1,4 +1,4 @@
-// Hiking mapa — Alpska Topo Offline Maps Hub (Countries, Sub-Regions & Alpska Topo Frame)
+// ViaPeak — Alpska Topo Offline Maps Hub (Countries, Sub-Regions & Alpska Topo Frame)
 /* ---------- Offline Mape (Isključivo Alpska Topo: Države, Regije i Topo okvir) ---------- */
 const G_OFF_ALP_COUNTRIES_KEY = 'hike_off_alptopo_v1';
 const G_OFF_TOPO_REGIONS_KEY = 'hike_off_topo_regions_v1';

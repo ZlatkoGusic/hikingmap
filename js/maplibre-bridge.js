@@ -1,4 +1,4 @@
-// Hiking mapa — WebGL/GPU MapLibre GL JS Engine, Cache-First Protocols & App Map Bridge
+// ViaPeak — WebGL/GPU MapLibre GL JS Engine, Cache-First Protocols & App Map Bridge
 (function (global) {
   'use strict';
 

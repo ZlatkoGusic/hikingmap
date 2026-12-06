@@ -1,4 +1,4 @@
-# Hiking mapa — Web (GitHub Pages), Google Play & Apple App Store
+# ViaPeak — Web (https://viapeak.app), Google Play & Apple App Store
 
 Aplikacija je čista, modularna Web / PWA aplikacija bez build koraka — radi direktno na GitHub Pages-u, a u potpunosti je pripremljena za kasniju konverziju u **Android (Google Play)** i **iOS (Apple App Store)** aplikaciju pomoću **Capacitora**.
 
@@ -48,6 +48,6 @@ npm run mobile:prepare && npx cap sync
 ### Apple App Store (iOS)
 1. Na Mac računaru (ili preko GitHub Actions macOS runnera) otvori iOS projekat: `npx cap open ios` (Xcode).
 2. U `ios/App/App/Info.plist` dodaj opis GPS dozvole (obavezno za App Store review):
-   - `NSLocationWhenInUseUsageDescription`: `"Hiking mapa koristi vašu GPS lokaciju za prikaz položaja na karti, snimanje planinarskih ruta i 2.5D horizont."`
-   - `NSMotionUsageDescription`: `"Hiking mapa koristi kompas za orijentaciju karte i prikaz vrhova na horizontu."`
+   - `NSLocationWhenInUseUsageDescription`: `"ViaPeak koristi vašu GPS lokaciju za prikaz položaja na karti, snimanje planinarskih ruta i 2.5D horizont."`
+   - `NSMotionUsageDescription`: `"ViaPeak koristi kompas za orijentaciju karte i prikaz vrhova na horizontu."`
 3. U Xcode-u odaberi svoj Apple Developer Team → **Product → Archive → Distribute App → App Store Connect**.

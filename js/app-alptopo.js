@@ -1,4 +1,4 @@
-// Hiking mapa — Alpska Topo WebGL/GPU Layer (MapLibre GL JS + Terrarium DEM + maplibre-contour)
+// ViaPeak — Alpska Topo WebGL/GPU Layer (MapLibre GL JS + Terrarium DEM + maplibre-contour)
 // Powered by GPU style specification built in HikeMath.buildAlpTopoMapLibreStyle (skripta_v6.py palette)
 const alptopo = L.baseLayer('alptopo', {
   id: 'alptopo',

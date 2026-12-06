@@ -1,4 +1,4 @@
-// Hiking mapa — Handheld/Touch UI, Main Menu, 5-Day Weather Ensemble & PWA/Native Platform Bridge
+// ViaPeak — Handheld/Touch UI, Main Menu, 5-Day Weather Ensemble & PWA/Native Platform Bridge
 /* === HANDHELD BUTTON-DECK + FULLSCREEN TOUCH MODE CONTROLLER === */
 let gTouchMode = true;
 try { gTouchMode = localStorage.getItem('hike_touch') !== '0'; } catch (e) {}
@@ -1853,14 +1853,14 @@ async function gOpenInstallApp() {
     if (ok) return;
   }
   if (HikePlatform.isIOS) {
-    sheet('<b>📲 Instaliraj Hiking mapu na iPhone / iPad</b>' +
+    sheet('<b>📲 Instaliraj ViaPeak na iPhone / iPad</b>' +
       '<div class="kv">1. Dodirni dugme <b>Dijeli (Share ⬆)</b> na dnu Safari preglednika.<br>' +
       '2. Pomjeri listu i izaberi <b>Dodaj na početni ekran</b> (Add to Home Screen).<br>' +
       '3. Potvrdi <b>Dodaj</b> — aplikacija radi preko cijelog ekrana i 100% offline.</div>' +
       '<div class="row"><button onclick="sheet()">Razumijem</button></div>');
     return;
   }
-  sheet('<b>📲 Instaliraj Hiking mapu kao aplikaciju</b>' +
+  sheet('<b>📲 Instaliraj ViaPeak kao aplikaciju</b>' +
     '<div class="kv">Otvori meni preglednika (<b>⋮</b> u gornjem desnom uglu Chrome/Edge) i izaberi <b>Instaliraj aplikaciju</b> ili <b>Dodaj na početni ekran</b>.<br>' +
     'Nakon instalacije otvara se bez adresne trake i čuva sve offline karte, rute i markere.</div>' +
     '<div class="row"><button onclick="sheet()">U redu</button></div>');

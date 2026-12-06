@@ -1,1 +1,1 @@
-# hikingmap
+# ViaPeak

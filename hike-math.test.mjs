@@ -301,7 +301,7 @@ test('buildRouteGpxXml builds valid escaped GPX 1.1 XML with optional elevation'
     ],
     'Planinarska staza'
   );
-  assert.match(xml, /<gpx version="1\.1"/);
+  assert.match(xml, /<gpx version="1\.1" creator="ViaPeak"/);
   assert.match(xml, /<name>Trebević &amp; Vidikovac &lt;1&gt;<\/name>/);
   assert.match(xml, /<desc>Planinarska staza<\/desc>/);
   assert.match(xml, /<trkpt lat="43\.845000" lon="18\.430000"><ele>764<\/ele><\/trkpt>/);
@@ -2092,7 +2092,7 @@ test('1:1 2.5D Terrain Relief & Global DB: visSpans ridge/skyline flags, aerial-
     if (prof.visSpans.flags[i] & 2) hasSkyFlag = true;
     assert.ok(prof.visSpans.shade[i] >= 0.14 && prof.visSpans.shade[i] <= 1.0);
   }
-  assert.equal(hasRidgeFlag, true, 'far ridge emerging behind near ridge must carry PeakFinder ridge flag (bit 1)');
+  assert.equal(hasRidgeFlag, true, 'far ridge emerging behind near ridge must carry horizon ridge flag (bit 1)');
   assert.equal(hasSkyFlag, true, 'top slice on ray must carry skyline flag (bit 2)');
 
   // 3) Strict 1:1 human-eye optical scale in calcHorizonPitchRange (pxPerDegY === pxPerDegX, zero stretching)
@@ -3364,7 +3364,7 @@ test('Alpska Topo rendered tile cache keys, cache-first ancestor strategy, and c
   assert.equal(pool.stats().skippedDead, 1);
 });
 
-test('buildAlpTopoMapLibreStyle translates skripta_v6.py natgeo palette, DEM/vector maxzooms, upright Noto Sans labels, and valid OpenFreeMap glyphs', () => {
+test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzooms, upright Noto Sans labels, and valid OpenFreeMap glyphs', () => {
   const P = HikeMath.ALPTOPO_QGIS_PALETTE;
   assert.equal(P.ground, '#f3efdc');
   assert.equal(P.forest, '#b8cf94');
@@ -3375,6 +3375,7 @@ test('buildAlpTopoMapLibreStyle translates skripta_v6.py natgeo palette, DEM/vec
 
   const style = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', trailsOn: true });
   assert.equal(style.version, 8);
+  assert.equal(style.name, 'ViaPeak — Alpska Topo GPU');
   assert.equal(style.glyphs, 'alptopo-glyph://{fontstack}/{range}.pbf');
 
   // Sources: MVT maxzoom 14 (overzoom to Z18+), DEM Terrarium 256px maxzoom 12, contours vector, interactive GeoJSON

@@ -1,4 +1,4 @@
-// Hiking mapa — Final App Boot Sequence (runs after all modules load)
+// ViaPeak — Final App Boot Sequence (runs after all modules load)
 if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }

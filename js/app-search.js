@@ -1,4 +1,4 @@
-// Hiking mapa — Search, Local Index, GPX Routes, Backup & Track Recording
+// ViaPeak — Search, Local Index, GPX Routes, Backup & Track Recording
 /* ---------- Pretraga (najbolja relevantnost + najbliže) ---------- */
 let sr = [];
 const RECENT_PLACES_KEY = 'hike_recent_places';
@@ -692,7 +692,7 @@ $('gpxIn').onchange = async e => { for (const f of e.target.files) { try { const
     if (!t.pts.length && !t.wpts.length) { info.textContent = 'GPX „' + f.name + '“ nema tačaka.'; continue; }
     t.id = 'trk' + Date.now() + Math.random().toString(36).slice(2, 5); await dbSet('tracks', t.id, t); showTrack(t); } catch (err) { info.textContent = 'Greška pri čitanju GPX-a.'; } } e.target.value = ''; };
 function exportGpx(id) { const t = trackCache[id];
-  const x = '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="HikeMap" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>' + esc(t.name) + '</name><trkseg>' +
+  const x = '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="ViaPeak" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>' + esc(t.name) + '</name><trkseg>' +
     t.pts.map(p => '<trkpt lat="' + p.lat + '" lon="' + p.lng + '">' + (p.alt != null ? '<ele>' + p.alt.toFixed(1) + '</ele>' : '') + (p.t ? '<time>' + new Date(p.t).toISOString() + '</time>' : '') + '</trkpt>').join('') + '</trkseg></trk></gpx>';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([x], { type: 'application/gpx+xml' })); a.download = t.name.replace(/[^\w\-]+/g, '_') + '.gpx'; a.click(); }
 async function tracksOpen() {
@@ -731,10 +731,10 @@ async function backupOpen() {
 }
 async function backupExport() {
   const trks = (await idb('tracks', 'readonly', o => o.getAll()).catch(() => [])).filter(t => t && t.id);
-  const payload = { app: 'HikingMapa', version: 1, exportedAt: new Date().toISOString(), marks: MK, tracks: trks };
+  const payload = { app: 'ViaPeak', version: 1, exportedAt: new Date().toISOString(), marks: MK, tracks: trks };
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
-  a.download = 'hiking-mapa-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  a.download = 'viapeak-backup-' + new Date().toISOString().slice(0, 10) + '.json';
   a.click();
   if ($('bkMsg')) $('bkMsg').innerHTML = '<span class="okc">✓ Backup preuzet (' + MK.length + ' markera, ' + trks.length + ' ruta).</span>';
 }

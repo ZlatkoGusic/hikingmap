@@ -1,6 +1,6 @@
 {
-  "name": "Hiking mapa",
-  "description": "Offline-capable hiking map and handheld GPS navigation web application.",
+  "name": "ViaPeak",
+  "description": "ViaPeak — Offline-capable topographic map and handheld GPS navigation web application.",
   "requestFramePermissions": [
     "geolocation"
   ]
