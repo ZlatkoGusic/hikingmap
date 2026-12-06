@@ -1289,7 +1289,6 @@ function gKbdRender() {
   el.innerHTML = out;
 }
 function gOpenSearch() {
-  if (typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive()) gTerrain3dExit(true);
   if (calOn) calToggle(false);
   sheet();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
@@ -1627,18 +1626,15 @@ function gSyncTouchBar() {
         hasDrawings
       })
     : { kind: menuOpen ? 'back' : 'hidden', label: 'Nazad / Zatvori' };
-  const t3dOnNow = typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive();
   const backBtn = $('tBackBtn');
   if (backBtn) {
-    const effKind = (t3dOnNow && actSt.kind === 'hidden') ? 'back' : actSt.kind;
-    const effLabel = (t3dOnNow && actSt.kind === 'hidden') ? 'Izađi iz 3D prikaza' : actSt.label;
-    if (backBtn.dataset.state !== effKind) backBtn.dataset.state = effKind;
-    if (effLabel && backBtn.getAttribute('aria-label') !== effLabel) {
-      backBtn.setAttribute('aria-label', effLabel);
-      backBtn.title = effLabel;
+    if (backBtn.dataset.state !== actSt.kind) backBtn.dataset.state = actSt.kind;
+    if (actSt.label && backBtn.getAttribute('aria-label') !== actSt.label) {
+      backBtn.setAttribute('aria-label', actSt.label);
+      backBtn.title = actSt.label;
     }
   }
-  if (tb) tb.classList.toggle('has-back', actSt.kind !== 'hidden' || t3dOnNow);
+  if (tb) tb.classList.toggle('has-back', actSt.kind !== 'hidden');
   if (typeof updRotLabel === 'function') updRotLabel();
   const curMenuId = menuOpen && gStack.length ? gStack[0].id : '';
   const okBtn = $('tOkBtn');
@@ -1674,11 +1670,6 @@ function gSyncTouchBar() {
   if (searchBtn) searchBtn.classList.toggle('active', sbOpen);
   const folderBtn = $('tFolderBtn');
   if (folderBtn) folderBtn.classList.toggle('active', (menuOpen && curMenuId === 'folder') || offOpenNow);
-  const btn3d = $('t3dBtn');
-  if (btn3d) {
-    btn3d.classList.toggle('active', t3dOnNow);
-    btn3d.setAttribute('aria-pressed', t3dOnNow ? 'true' : 'false');
-  }
   const st = $('gStatus');
   if (st) {
     // Never duplicate #gStatExit red button in Touch Mode — #tBackBtn handles Back/Exit cleanly
@@ -2141,7 +2132,6 @@ function gMenuToggle(force) {
   }
   const open = !!force;
   if (open) {
-    if (typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive()) gTerrain3dExit(true);
     gNavRulerMode = false;
     if ($('sheet').style.display === 'block' && $('mkC') && mkDraft) {
       mkDraft.name = $('mkN') ? $('mkN').value : mkDraft.name;
@@ -2777,10 +2767,8 @@ function gTickHud() {
   const now = new Date();
   const clk = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
   if ($('gClk')) $('gClk').textContent = clk;
-  if (!(typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive())) {
-    $('gAlt').textContent = '▲ ' + (meAlt != null ? Math.round(meAlt) + ' m' : '— m');
-    $('gHdgTop').textContent = gotOri || gpsMode ? brg(hdg) : '—°';
-  }
+  $('gAlt').textContent = '▲ ' + (meAlt != null ? Math.round(meAlt) + ' m' : '— m');
+  $('gHdgTop').textContent = gotOri || gpsMode ? brg(hdg) : '—°';
   const bars = me ? (meAcc <= 8 ? 4 : meAcc <= 18 ? 3 : meAcc <= 40 ? 2 : 1) : 0;
   $('gSig').querySelectorAll('i').forEach((el, i) => el.classList.toggle('on', i < bars));
   $('gGpsTxt').textContent = me ? 'GPS ±' + Math.round(meAcc) + 'm' : 'GPS —';

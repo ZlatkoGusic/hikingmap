@@ -1224,6 +1224,8 @@
       this._followPaddingTop = 0;
       this._terrain3dActive = false;
       this._terrainTransitionUntil = 0;
+      this._pitchDragging = false;
+      this._mlPitching = false;
       this._detailTimer = 0;
       this._detailSeq = 0;
       this._detailAbort = null;
@@ -1279,13 +1281,13 @@
         zoom: 7,
         minZoom: 1,
         maxZoom: 18,
-        maxPitch: 75,
+        maxPitch: 70,
         antialias: true,
         fadeDuration: 0,
         attributionControl: false,
         dragRotate: false,
         pitchWithRotate: false,
-        touchPitch: false,
+        touchPitch: true,
         canvasContextAttributes: { preserveDrawingBuffer: true }
       });
 
@@ -1318,7 +1320,7 @@
         this._applyLayerVisibilities();
         this._flushOverlays();
         this._scheduleDetailSync();
-        if (this._terrain3dActive && this._ml.getSource('terrain-dem')) {
+        if ((this._terrain3dActive || this._ml.getPitch() > 10) && this._ml.getSource('terrain-dem')) {
           try {
             this._ml.setTerrain({ source: 'terrain-dem', exaggeration: 1.3 });
           } catch (err) {}
@@ -1343,6 +1345,20 @@
       this._ml.on('moveend', (e) => {
         this._scheduleDetailSync();
         this._fire('moveend', e);
+      });
+      this._ml.on('pitchstart', (e) => {
+        this._mlPitching = true;
+        this._fire('pitchstart', e);
+      });
+      this._ml.on('pitch', (e) => this._fire('pitch', e));
+      this._ml.on('pitchend', (e) => {
+        this._mlPitching = false;
+        if (this._pendingBearing != null && !this._pitchDragging) {
+          const pb = this._pendingBearing;
+          this._pendingBearing = null;
+          try { this._ml.setBearing(pb); } catch (err) {}
+        }
+        this._fire('pitchend', e);
       });
       this._ml.on('zoom', (e) => this._fire('zoom', e));
       this._ml.on('zoomstart', (e) => this._fire('zoomstart', e));
@@ -1664,8 +1680,22 @@
       return this;
     }
 
+    setPitchDragging(on) {
+      this._pitchDragging = !!on;
+      if (!this._pitchDragging && this._pendingBearing != null && !this._mlPitching) {
+        const pb = this._pendingBearing;
+        this._pendingBearing = null;
+        try { this._ml.setBearing(pb); } catch (err) {}
+      }
+      return this;
+    }
+
+    isPitchDragging() {
+      return !!(this._pitchDragging || this._mlPitching);
+    }
+
     isTerrainTransitioning() {
-      return Date.now() < this._terrainTransitionUntil;
+      return !!(this._pitchDragging || this._mlPitching || Date.now() < this._terrainTransitionUntil);
     }
 
     clearFollowPadding() {

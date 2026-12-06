@@ -1,62 +1,32 @@
-// ViaPeak — Native MapLibre GL JS 3D Mountain Terrain Controller
-// Runs directly on the single active MapLibre instance (preserving Alpska Topo style, contours, trails & POIs)
-// with dedicated 'terrain-dem' source, smooth pitch transitions, double-click lock, and GPS/zoom coordination.
+// ViaPeak — Gesture-Only Native MapLibre GL JS 3D Mountain Terrain Controller
+// - Mobile (Touch): native MapLibre touchPitch (2-finger drag up/down)
+// - PC (Mouse): middle-button drag (e.button === 1, autoscroll blocked) up/down adjusts pitch [0..70°]
+// - Automatic DEM terrain on pitch hysteresis (> 10° enables terrain + sky, < 3° disables terrain & snaps to 0°)
+// - Full 3D navigation compatibility: GPS follow, compass bearing, panning, and +/- zoom never reset pitch
 (function () {
   'use strict';
 
   const TERRAIN_SOURCE_ID = 'terrain-dem';
   const TERRAIN_EXAGGERATION = 1.3;
-  const ENTER_PITCH = 60;
-  const ENTER_DURATION_MS = 500;
-  const EXIT_DURATION_MS = 400;
+  const MAX_PITCH = 70;
+  const TERRAIN_ENABLE_PITCH = 10;
+  const TERRAIN_DISABLE_PITCH = 3;
+  const MIDDLE_MOUSE_SENSITIVITY = 0.32; // deg per CSS px
+  const EXIT_DURATION_MS = 380;
 
   let active = false;
-  let isToggling3D = false;
-  let transitionSeq = 0;
-  let enteredAt = 0;
-  let fallbackTimer = 0;
-  let moveEndHandler = null;
-  let styleWaitHandler = null;
+  let middleDrag = null;
+  let touchPitching = false;
+  let snappingZero = false;
   let boundMlMap = null;
-  let mapMouseTilt = null;
-  let mapTouchTrack = null;
-  let suppressCtxUntil = 0;
+  let exitTimer = 0;
 
   function getMlMap() {
     return (typeof map !== 'undefined' && map && map._ml) ? map._ml : null;
   }
 
-  function getFreeModeSnapshot() {
-    const gMenu = typeof $ === 'function' ? $('gMenu') : document.getElementById('gMenu');
-    const sb = typeof $ === 'function' ? $('sb') : document.getElementById('sb');
-    const sh = typeof $ === 'function' ? $('sheet') : document.getElementById('sheet');
-    const ip = typeof $ === 'function' ? $('ip') : document.getElementById('ip');
-    return {
-      navActive: typeof navT !== 'undefined' && !!navT,
-      recActive: typeof rec !== 'undefined' && !!rec,
-      mode: typeof mode !== 'undefined' ? mode : null,
-      pickCb: typeof pickCb !== 'undefined' && !!pickCb,
-      markMode: typeof gMarkMode !== 'undefined' && !!gMarkMode,
-      objPick: typeof gObjPick !== 'undefined' && !!gObjPick,
-      calOn: typeof calOn !== 'undefined' && !!calOn,
-      radOn: typeof gRadOn !== 'undefined' && !!gRadOn,
-      wxOn: typeof gWxOn !== 'undefined' && !!gWxOn,
-      menuOpen: !!(gMenu && gMenu.classList.contains('on')),
-      searchOpen: !!(sb && (sb.classList.contains('g-open') || sb.style.display === 'flex' || sb.style.display === 'block')),
-      sheetOpen: !!(sh && sh.style.display === 'block'),
-      dockOpen: !!(ip && ip.style.display === 'block' && ip.classList.contains('route-dock')),
-      horizOpen: typeof gHorizOn !== 'undefined' && !!gHorizOn,
-      offOpen: (typeof gOffHubOn !== 'undefined' && !!gOffHubOn) || (typeof gOffFrameOn !== 'undefined' && !!gOffFrameOn),
-      oledOn: typeof gOledOn !== 'undefined' && !!gOledOn
-    };
-  }
-
-  function isFreeMode() {
-    if (typeof HikeMath !== 'undefined' && typeof HikeMath.isTerrain3dFreeMode === 'function') {
-      return HikeMath.isTerrain3dFreeMode(getFreeModeSnapshot());
-    }
-    const s = getFreeModeSnapshot();
-    return !s.navActive && !s.recActive && !s.mode && !s.menuOpen && !s.searchOpen && !s.sheetOpen && !s.horizOpen && !s.offOpen && !s.calOn && !s.oledOn;
+  function isGestureActive() {
+    return !!(middleDrag || touchPitching);
   }
 
   function applySky(mlMap) {
@@ -81,6 +51,10 @@
     if (!mlMap || typeof mlMap.setTerrain !== 'function') return false;
     try {
       if (!mlMap.getSource(TERRAIN_SOURCE_ID)) return false;
+      const cur = typeof mlMap.getTerrain === 'function' ? mlMap.getTerrain() : null;
+      if (cur && cur.source === TERRAIN_SOURCE_ID && cur.exaggeration === TERRAIN_EXAGGERATION) {
+        return true;
+      }
       mlMap.setTerrain({ source: TERRAIN_SOURCE_ID, exaggeration: TERRAIN_EXAGGERATION });
       return true;
     } catch (e) {
@@ -88,34 +62,12 @@
     }
   }
 
-  function set3dGestureHandlers(mlMap, enabled) {
-    if (!mlMap) return;
+  function disableTerrain(mlMap) {
+    if (!mlMap || typeof mlMap.setTerrain !== 'function') return;
     try {
-      if (enabled) {
-        if (mlMap.dragRotate && typeof mlMap.dragRotate.enable === 'function') mlMap.dragRotate.enable();
-        if (mlMap.touchPitch && typeof mlMap.touchPitch.enable === 'function') mlMap.touchPitch.enable();
-      } else {
-        if (mlMap.dragRotate && typeof mlMap.dragRotate.disable === 'function') mlMap.dragRotate.disable();
-        if (mlMap.touchPitch && typeof mlMap.touchPitch.disable === 'function') mlMap.touchPitch.disable();
-      }
+      const cur = typeof mlMap.getTerrain === 'function' ? mlMap.getTerrain() : null;
+      if (cur) mlMap.setTerrain(null);
     } catch (e) {}
-  }
-
-  function clearPendingTransition(mlMap) {
-    if (fallbackTimer) {
-      clearTimeout(fallbackTimer);
-      fallbackTimer = 0;
-    }
-    if (mlMap) {
-      if (moveEndHandler) {
-        try { mlMap.off('moveend', moveEndHandler); } catch (e) {}
-      }
-      if (styleWaitHandler) {
-        try { mlMap.off('style.load', styleWaitHandler); } catch (e) {}
-      }
-    }
-    moveEndHandler = null;
-    styleWaitHandler = null;
   }
 
   function publishState() {
@@ -125,12 +77,16 @@
     const bearing = mlMap ? mlMap.getBearing() : 0;
     const zoom = (typeof map !== 'undefined' && map && typeof map.getZoom === 'function') ? map.getZoom() : 0;
     const ter = (mlMap && typeof mlMap.getTerrain === 'function') ? mlMap.getTerrain() : null;
+    const maxPitch = (mlMap && typeof mlMap.getMaxPitch === 'function') ? mlMap.getMaxPitch() : MAX_PITCH;
+    const touchPitchEnabled = !!(mlMap && mlMap.touchPitch && typeof mlMap.touchPitch.isEnabled === 'function' && mlMap.touchPitch.isEnabled());
     window.__terrain3dState = {
       active,
-      isToggling3D,
+      gestureActive: isGestureActive(),
       terrainEnabled: !!ter,
       terrainSource: ter ? ter.source : null,
       exaggeration: ter ? ter.exaggeration : 0,
+      maxPitch,
+      touchPitchEnabled,
       activeBase: (typeof map !== 'undefined' && map) ? map._activeBase : '',
       pitchDeg: +Number(pitch || 0).toFixed(1),
       bearingDeg: +Number(bearing || 0).toFixed(1),
@@ -140,338 +96,259 @@
     };
   }
 
-  function syncUi() {
+  function syncUi(changed) {
     if (document.body) {
       document.body.dataset.terrain3d = active ? 'on' : 'off';
       document.body.classList.toggle('terrain3d-on', active);
     }
-    const btn = typeof $ === 'function' ? $('t3dBtn') : document.getElementById('t3dBtn');
-    if (btn) {
-      btn.classList.toggle('active', active);
-      btn.classList.toggle('t3d-busy', isToggling3D);
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-      btn.setAttribute('aria-busy', isToggling3D ? 'true' : 'false');
-      const lbl = active ? 'Vrati u 2D prikaz' : 'Uključi 3D prikaz terena';
-      btn.setAttribute('aria-label', lbl);
-      btn.title = lbl;
+    if (typeof map !== 'undefined' && map && typeof map.setTerrain3dState === 'function') {
+      map.setTerrain3dState(active);
     }
     publishState();
-    if (typeof gUpdateCross === 'function') gUpdateCross();
-    else if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
-  }
-
-  function bindMlLifecycle(mlMap) {
-    if (!mlMap || boundMlMap === mlMap) return;
-    boundMlMap = mlMap;
-
-    // Automatically re-apply 3D terrain & sky if the style ever reloads while 3D is active
-    mlMap.on('style.load', () => {
-      applySky(mlMap);
-      if (active) {
-        applyTerrain(mlMap);
-      }
-      publishState();
-    });
-
-    // Keep state synced when user manually tilts/orbits in 3D; auto-exit cleanly only after a real user pitchend flat
-    mlMap.on('pitchend', () => {
-      if (active && !isToggling3D && (performance.now() - enteredAt) > 600 && mlMap.getPitch() < 3) {
-        exit3d(true, true);
-        return;
-      }
-      publishState();
-    });
-    mlMap.on('moveend', () => {
-      publishState();
-    });
-  }
-
-  function enter3d(targetPitch = ENTER_PITCH) {
-    const mlMap = getMlMap();
-    if (!mlMap || isToggling3D || active) return false;
-    bindMlLifecycle(mlMap);
-
-    // Block rapid double-clicks & pause GPS/zoom/compass interference during 2D -> 3D animation
-    clearPendingTransition(mlMap);
-    isToggling3D = true;
-    active = true;
-    const seq = ++transitionSeq;
-    const pitch = Math.max(15, Math.min(75, Number(targetPitch) || ENTER_PITCH));
-
-    if (typeof map !== 'undefined' && map) {
-      if (typeof map.setTerrain3dState === 'function') map.setTerrain3dState(true);
-      if (typeof map.setTerrainTransitionLock === 'function') map.setTerrainTransitionLock(ENTER_DURATION_MS + 1200);
-    }
-    syncUi();
-
-    const finishEnter = (fromFallback = false) => {
-      if (seq !== transitionSeq) return;
-      clearPendingTransition(mlMap);
-      if (fromFallback && active && mlMap.getPitch() < 10) {
-        try { mlMap.jumpTo({ pitch }); } catch (e) {}
-      }
-      enteredAt = performance.now();
-      isToggling3D = false;
-      if (typeof map !== 'undefined' && map && typeof map.setTerrainTransitionLock === 'function') {
-        map.setTerrainTransitionLock(0);
-      }
-      // Resume compass heading smoothly if map rotation is active
-      if (typeof mapRot !== 'undefined' && mapRot && typeof applyMapRot === 'function') {
-        try { applyMapRot(false); } catch (e) {}
-      }
-      syncUi();
+    if (changed) {
+      if (typeof gUpdateCross === 'function') gUpdateCross();
+      else if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
       if (typeof updScale === 'function') updScale();
-      if (typeof gTickHud === 'function') gTickHud();
-    };
-
-    const runEnterAnimation = () => {
-      if (seq !== transitionSeq || !active) return;
-      requestAnimationFrame(() => {
-        if (seq !== transitionSeq || !active) return;
-        try { mlMap.stop(); } catch (e) {}
-        applySky(mlMap);
-        applyTerrain(mlMap);
-        set3dGestureHandlers(mlMap, true);
-
-        moveEndHandler = () => finishEnter(false);
-        mlMap.once('moveend', moveEndHandler);
-        fallbackTimer = setTimeout(() => finishEnter(true), ENTER_DURATION_MS + 1200);
-
-        try {
-          mlMap.easeTo({
-            pitch,
-            duration: ENTER_DURATION_MS,
-            essential: true
-          });
-        } catch (e) {
-          finishEnter(true);
-        }
-      });
-    };
-
-    const styleReady = (typeof mlMap.isStyleLoaded === 'function' ? mlMap.isStyleLoaded() : true) ||
-      !!mlMap.getSource(TERRAIN_SOURCE_ID);
-
-    if (styleReady) {
-      runEnterAnimation();
-    } else {
-      styleWaitHandler = () => {
-        if (seq !== transitionSeq || !active) return;
-        clearPendingTransition(mlMap);
-        runEnterAnimation();
-      };
-      mlMap.once('style.load', styleWaitHandler);
-      fallbackTimer = setTimeout(() => {
-        if (seq !== transitionSeq || !active) return;
-        clearPendingTransition(mlMap);
-        runEnterAnimation();
-      }, 1500);
     }
-    return true;
+  }
+
+  function syncTerrainForPitch(mlMap, gestureNow) {
+    if (!mlMap || snappingZero) return;
+    const pitch = mlMap.getPitch();
+    const curTer = typeof mlMap.getTerrain === 'function' ? !!mlMap.getTerrain() : active;
+
+    const action = (typeof HikeMath !== 'undefined' && typeof HikeMath.resolvePitchTerrainAction === 'function')
+      ? HikeMath.resolvePitchTerrainAction(pitch, active || curTer, gestureNow, {
+          enablePitch: TERRAIN_ENABLE_PITCH,
+          disablePitch: TERRAIN_DISABLE_PITCH
+        })
+      : {
+          enableTerrain: pitch > TERRAIN_ENABLE_PITCH && !(active || curTer),
+          disableTerrain: pitch < TERRAIN_DISABLE_PITCH && (active || curTer),
+          snapToZero: !gestureNow && pitch < TERRAIN_DISABLE_PITCH && pitch > 0,
+          nextActive: pitch > TERRAIN_ENABLE_PITCH ? true : (pitch < TERRAIN_DISABLE_PITCH ? false : active)
+        };
+
+    const prevActive = active;
+
+    if (action.enableTerrain) {
+      applySky(mlMap);
+      applyTerrain(mlMap);
+      active = true;
+    } else if (action.disableTerrain) {
+      disableTerrain(mlMap);
+      active = false;
+    } else {
+      active = action.nextActive;
+    }
+
+    if (action.snapToZero && pitch > 0) {
+      snappingZero = true;
+      try {
+        mlMap.setPitch(0);
+      } catch (e) {}
+      snappingZero = false;
+      disableTerrain(mlMap);
+      active = false;
+    }
+
+    syncUi(prevActive !== active);
   }
 
   function exit3d(syncToMap = true, immediate = false) {
     const mlMap = getMlMap();
-    if (!active && !isToggling3D) return false;
-    if (isToggling3D && !immediate) return false;
-    if (mlMap) bindMlLifecycle(mlMap);
+    if (exitTimer) { clearTimeout(exitTimer); exitTimer = 0; }
+    endMiddleDrag(false);
 
-    clearPendingTransition(mlMap);
-    active = false;
-    isToggling3D = !immediate;
-    const seq = ++transitionSeq;
-
-    if (typeof map !== 'undefined' && map) {
-      if (typeof map.setTerrain3dState === 'function') map.setTerrain3dState(false);
-      if (typeof map.setTerrainTransitionLock === 'function') {
-        map.setTerrainTransitionLock(immediate ? 0 : (EXIT_DURATION_MS + 180));
-      }
+    if (!mlMap) {
+      active = false;
+      syncUi(true);
+      return true;
     }
 
-    if (mlMap) set3dGestureHandlers(mlMap, false);
-    syncUi();
+    const curPitch = mlMap.getPitch();
+    const hasTerrain = typeof mlMap.getTerrain === 'function' ? !!mlMap.getTerrain() : false;
+    if (!active && !hasTerrain && curPitch < 0.5) {
+      if (curPitch > 0) {
+        try { mlMap.setPitch(0); } catch (e) {}
+      }
+      syncUi(false);
+      return false;
+    }
+
+    if (immediate || curPitch < 0.5) {
+      try { mlMap.stop(); } catch (e) {}
+      if (curPitch > 0) {
+        try { mlMap.setPitch(0); } catch (e) {}
+      }
+      disableTerrain(mlMap);
+      active = false;
+      syncUi(true);
+      if (syncToMap && typeof updScale === 'function') updScale();
+      return true;
+    }
+
+    if (typeof map !== 'undefined' && map && typeof map.setTerrainTransitionLock === 'function') {
+      map.setTerrainTransitionLock(EXIT_DURATION_MS + 160);
+    }
 
     const finishExit = () => {
-      if (seq !== transitionSeq) return;
-      clearPendingTransition(mlMap);
-      // Disable DEM terrain ONLY AFTER pitch has cleanly returned to 0 to avoid visual jump/stall
-      if (!active && mlMap && typeof mlMap.setTerrain === 'function') {
-        try { mlMap.setTerrain(null); } catch (e) {}
+      if (exitTimer) { clearTimeout(exitTimer); exitTimer = 0; }
+      if (mlMap.getPitch() > 0.5) {
+        try { mlMap.setPitch(0); } catch (e) {}
       }
-      isToggling3D = false;
+      disableTerrain(mlMap);
+      active = false;
       if (typeof map !== 'undefined' && map && typeof map.setTerrainTransitionLock === 'function') {
         map.setTerrainTransitionLock(0);
       }
-      if (typeof mapRot !== 'undefined' && mapRot && typeof applyMapRot === 'function') {
-        try { applyMapRot(false); } catch (e) {}
-      }
-      syncUi();
+      syncUi(true);
       if (syncToMap && typeof updScale === 'function') updScale();
-      if (typeof gTickHud === 'function') gTickHud();
     };
 
-    if (!mlMap) {
-      finishExit();
-      return true;
-    }
-
     try { mlMap.stop(); } catch (e) {}
-
-    const curPitch = mlMap.getPitch();
-    const curBearing = mlMap.getBearing();
-    const keepBearing = (typeof mapRot !== 'undefined' && !!mapRot);
-    const alreadyFlat = curPitch < 0.5 && (keepBearing || Math.abs(curBearing) < 0.5);
-
-    if (immediate || alreadyFlat) {
-      if (!alreadyFlat) {
-        const snapOpts = { pitch: 0 };
-        if (!keepBearing) snapOpts.bearing = 0;
-        try { mlMap.jumpTo(snapOpts); } catch (e) {}
-      }
-      finishExit();
-      return true;
-    }
-
-    // Safe exit order: smoothly ease pitch back to 0 FIRST, then turn off terrain on moveend (+ fallback)
-    const easeOpts = { pitch: 0, duration: EXIT_DURATION_MS, essential: true };
-    if (!keepBearing) easeOpts.bearing = 0;
-
-    moveEndHandler = () => finishExit();
-    mlMap.once('moveend', moveEndHandler);
-    fallbackTimer = setTimeout(() => {
-      if (!active && mlMap && mlMap.getPitch() > 0.5) {
-        try { mlMap.jumpTo(keepBearing ? { pitch: 0 } : { pitch: 0, bearing: 0 }); } catch (e) {}
-      }
-      finishExit();
-    }, EXIT_DURATION_MS + 800);
-
+    mlMap.once('moveend', finishExit);
+    exitTimer = setTimeout(finishExit, EXIT_DURATION_MS + 200);
     try {
-      mlMap.easeTo(easeOpts);
+      mlMap.easeTo({ pitch: 0, duration: EXIT_DURATION_MS, essential: true });
     } catch (e) {
       finishExit();
     }
     return true;
   }
 
-  function toggle3d() {
-    if (isToggling3D) return false;
-    if (active) return exit3d(true, false);
-    return enter3d(ENTER_PITCH);
+  function endMiddleDrag(settlePitch = true) {
+    if (!middleDrag) return;
+    middleDrag = null;
+    const mapEl = document.getElementById('map');
+    if (mapEl) mapEl.style.cursor = '';
+    if (typeof map !== 'undefined' && map && typeof map.setPitchDragging === 'function') {
+      map.setPitchDragging(false);
+    }
+    if (settlePitch) {
+      const mlMap = getMlMap();
+      if (mlMap) syncTerrainForPitch(mlMap, false);
+    }
   }
 
-  /* ---------- Free-Mode Entry Gestures & Keyboard Escape ---------- */
-  function bindEntryGestures() {
+  function bindMlLifecycle(mlMap) {
+    if (!mlMap || boundMlMap === mlMap) return;
+    boundMlMap = mlMap;
+
+    // Ensure maxPitch=70 and native touchPitch are always enabled on mobile
+    try {
+      if (typeof mlMap.setMaxPitch === 'function') mlMap.setMaxPitch(MAX_PITCH);
+      if (mlMap.touchPitch && typeof mlMap.touchPitch.enable === 'function') mlMap.touchPitch.enable();
+    } catch (e) {}
+
+    // Re-apply sky & 3D terrain automatically if style ever reloads while tilted in 3D
+    mlMap.on('style.load', () => {
+      applySky(mlMap);
+      if (active || mlMap.getPitch() > TERRAIN_ENABLE_PITCH) {
+        applyTerrain(mlMap);
+        active = true;
+      }
+      syncUi(false);
+    });
+
+    mlMap.on('pitchstart', () => {
+      if (!middleDrag) touchPitching = true;
+      publishState();
+    });
+
+    mlMap.on('pitch', () => {
+      syncTerrainForPitch(mlMap, isGestureActive());
+    });
+
+    mlMap.on('pitchend', () => {
+      touchPitching = false;
+      syncTerrainForPitch(mlMap, !!middleDrag);
+    });
+
+    mlMap.on('moveend', () => {
+      publishState();
+    });
+  }
+
+  function bindGestures() {
     const mlMap = getMlMap();
     if (mlMap) bindMlLifecycle(mlMap);
 
     const mapEl = document.getElementById('map');
     if (!mapEl) return;
 
-    mapEl.addEventListener('contextmenu', (e) => {
-      if (active || performance.now() < suppressCtxUntil) {
-        e.preventDefault();
+    // PC (Mouse — middle button / scroll wheel click): block autoscroll and smoothly adjust pitch
+    mapEl.addEventListener('mousedown', (e) => {
+      if (e.button !== 1) return;
+      const m = getMlMap();
+      if (!m) return;
+      bindMlLifecycle(m);
+      e.preventDefault();
+      e.stopPropagation();
+      try { m.stop(); } catch (err) {}
+      middleDrag = { lastY: e.clientY };
+      mapEl.style.cursor = 'ns-resize';
+      if (typeof map !== 'undefined' && map && typeof map.setPitchDragging === 'function') {
+        map.setPitchDragging(true);
       }
+      publishState();
     }, true);
 
-    // PC: Right-click or Ctrl+Left drag upward in free mode smoothly enters native MapLibre 3D
-    mapEl.addEventListener('mousedown', (e) => {
-      if (active || isToggling3D) return;
-      const isTiltBtn = (e.button === 2) || (e.button === 1) || (e.button === 0 && e.ctrlKey);
-      if (!isTiltBtn || !isFreeMode()) return;
-      mapMouseTilt = {
-        button: e.button,
-        startX: e.clientX,
-        startY: e.clientY,
-        moved: false
-      };
+    // Block default browser auxclick behavior (e.g. Linux middle-click paste / autoscroll release)
+    mapEl.addEventListener('auxclick', (e) => {
+      if (e.button === 1) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
     }, true);
 
     window.addEventListener('mousemove', (e) => {
-      if (!mapMouseTilt || active || isToggling3D) return;
-      const dy = e.clientY - mapMouseTilt.startY;
-      const dist = Math.hypot(e.clientX - mapMouseTilt.startX, dy);
-      if (dist >= 14 && dy <= -8) {
-        if (mapMouseTilt.button === 2) suppressCtxUntil = performance.now() + 500;
-        mapMouseTilt = null;
-        enter3d(ENTER_PITCH);
-      }
-    }, true);
+      if (!middleDrag) return;
+      const m = getMlMap();
+      if (!m) { endMiddleDrag(false); return; }
+      e.preventDefault();
+      const dy = e.clientY - middleDrag.lastY;
+      middleDrag.lastY = e.clientY;
+      if (dy === 0) return;
+
+      const curPitch = m.getPitch();
+      const nextPitch = (typeof HikeMath !== 'undefined' && typeof HikeMath.calcMiddleMousePitch === 'function')
+        ? HikeMath.calcMiddleMousePitch(curPitch, dy, { maxPitch: MAX_PITCH, sensitivity: MIDDLE_MOUSE_SENSITIVITY })
+        : Math.max(0, Math.min(MAX_PITCH, curPitch - dy * MIDDLE_MOUSE_SENSITIVITY));
+
+      try {
+        m.setPitch(nextPitch);
+      } catch (err) {}
+      syncTerrainForPitch(m, true);
+    }, { capture: true, passive: false });
 
     window.addEventListener('mouseup', (e) => {
-      if (mapMouseTilt && e.button === mapMouseTilt.button) {
-        mapMouseTilt = null;
+      if (middleDrag && e.button === 1) {
+        e.preventDefault();
+        endMiddleDrag(true);
       }
     }, true);
 
-    // Mobile Touch: Two-finger parallel vertical drag UP in free mode enters native MapLibre 3D
-    mapEl.addEventListener('touchstart', (e) => {
-      if (active || isToggling3D) return;
-      if (e.touches.length === 2 && isFreeMode()) {
-        mapTouchTrack = {
-          p0a: { x: e.touches[0].clientX, y: e.touches[0].clientY },
-          p0b: { x: e.touches[1].clientX, y: e.touches[1].clientY },
-          decided: 'undecided'
-        };
-      } else {
-        mapTouchTrack = null;
-      }
-    }, { capture: true, passive: true });
-
-    mapEl.addEventListener('touchmove', (e) => {
-      if (active || isToggling3D || !mapTouchTrack || e.touches.length < 2) return;
-      if (mapTouchTrack.decided === 'pinch') return;
-      if (typeof HikeMath === 'undefined' || typeof HikeMath.classifyTwoFingerGesture !== 'function') return;
-      const p1a = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-      const p1b = { x: e.touches[1].clientX, y: e.touches[1].clientY };
-      const res = HikeMath.classifyTwoFingerGesture(mapTouchTrack.p0a, mapTouchTrack.p0b, p1a, p1b);
-      if (res.kind === 'pinch') {
-        mapTouchTrack.decided = 'pinch';
-        return;
-      }
-      if (res.kind === 'tilt' && res.avgDy <= -14) {
-        mapTouchTrack = null;
-        enter3d(ENTER_PITCH);
-      }
-    }, { capture: true, passive: true });
-
-    mapEl.addEventListener('touchend', (e) => {
-      if (e.touches.length < 2) mapTouchTrack = null;
-    }, { capture: true, passive: true });
-
-    window.addEventListener('keydown', (e) => {
-      if (!active || isToggling3D) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        exit3d(true, false);
-      }
+    window.addEventListener('blur', () => {
+      if (middleDrag) endMiddleDrag(true);
     });
   }
 
   /* ---------- Global Integration Hooks ---------- */
-  window.gTerrain3dToggle = toggle3d;
-  window.gTerrain3dEnter = (pitch) => enter3d(pitch);
   window.gTerrain3dExit = (syncMap = true, immediate = false) => exit3d(syncMap, immediate);
   window.gTerrain3dIsActive = () => active;
-  window.gTerrain3dIsTransitioning = () => isToggling3D;
+  window.gTerrain3dIsTransitioning = () => isGestureActive();
   window.gTerrain3dRedrawTheme = () => {
     const mlMap = getMlMap();
     if (mlMap) applySky(mlMap);
-  };
-  window.gTerrain3dHandleKey = (k) => {
-    if (!active) return false;
-    if (k === 'back') {
-      exit3d(true, false);
-      return true;
-    }
-    return false;
   };
 
   if (document.body) document.body.dataset.terrain3d = 'off';
   publishState();
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bindEntryGestures);
+    document.addEventListener('DOMContentLoaded', bindGestures);
   } else {
-    bindEntryGestures();
+    bindGestures();
   }
 })();

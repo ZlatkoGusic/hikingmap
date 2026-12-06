@@ -3524,6 +3524,59 @@ test('buildAlpTopoMapLibreStyle defines dedicated terrain-dem source sharing AWS
   assert.deepEqual(nightStyle.sky, nightSky);
 });
 
+test('resolvePitchTerrainAction applies 10°/3° hysteresis and clean 0° snap without fighting active gestures', () => {
+  // Small accidental pitch during pinch-zoom (<= 10°) must NOT activate 3D terrain
+  assert.deepEqual(HikeMath.resolvePitchTerrainAction(0, false, false), {
+    enableTerrain: false, disableTerrain: false, snapToZero: false, nextActive: false
+  });
+  assert.deepEqual(HikeMath.resolvePitchTerrainAction(2.2, false, true), {
+    enableTerrain: false, disableTerrain: false, snapToZero: false, nextActive: false
+  });
+  assert.deepEqual(HikeMath.resolvePitchTerrainAction(9.8, false, true), {
+    enableTerrain: false, disableTerrain: false, snapToZero: false, nextActive: false
+  });
+
+  // Crossing above 10° enables 3D terrain & sky automatically
+  assert.deepEqual(HikeMath.resolvePitchTerrainAction(10.5, false, true), {
+    enableTerrain: true, disableTerrain: false, snapToZero: false, nextActive: true
+  });
+  // Already active above 10° does not redundantly re-enable
+  assert.deepEqual(HikeMath.resolvePitchTerrainAction(45, true, true), {
+    enableTerrain: false, disableTerrain: false, snapToZero: false, nextActive: true
+  });
+
+  // Hysteresis band (3°..10°) preserves active terrain smoothly without flickering
+  assert.deepEqual(HikeMath.resolvePitchTerrainAction(6.5, true, true), {
+    enableTerrain: false, disableTerrain: false, snapToZero: false, nextActive: true
+  });
+
+  // Dropping below 3° disables terrain immediately; snaps to 0° once gesture finishes
+  assert.deepEqual(HikeMath.resolvePitchTerrainAction(2.4, true, true), {
+    enableTerrain: false, disableTerrain: true, snapToZero: false, nextActive: false
+  });
+  assert.deepEqual(HikeMath.resolvePitchTerrainAction(2.4, true, false), {
+    enableTerrain: false, disableTerrain: true, snapToZero: true, nextActive: false
+  });
+  assert.deepEqual(HikeMath.resolvePitchTerrainAction(1.8, false, false), {
+    enableTerrain: false, disableTerrain: false, snapToZero: true, nextActive: false
+  });
+});
+
+test('calcMiddleMousePitch tilts up on upward drag, down on downward drag, and clamps to [0, 70]', () => {
+  // Dragging UP (deltaY < 0) increases pitch
+  const p1 = HikeMath.calcMiddleMousePitch(0, -100);
+  assert.ok(p1 > 25 && p1 < 40, `expected smooth upward pitch, got ${p1}`);
+
+  // Dragging further UP clamps strictly to maxPitch = 70
+  assert.equal(HikeMath.calcMiddleMousePitch(60, -200), 70);
+
+  // Dragging DOWN (deltaY > 0) decreases pitch and clamps at 0
+  const p2 = HikeMath.calcMiddleMousePitch(40, 50);
+  assert.ok(p2 < 40 && p2 > 15, `expected smooth downward pitch, got ${p2}`);
+  assert.equal(HikeMath.calcMiddleMousePitch(10, 200), 0);
+});
+
+
 
 
 

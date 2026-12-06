@@ -9109,6 +9109,58 @@
     };
   }
 
+  /**
+   * Resolves automatic 3D DEM terrain activation/deactivation from live camera pitch.
+   * Hysteresis:
+   * - pitch > 10° -> enable 3D terrain & sky (avoids false activation during normal pinch-zoom)
+   * - pitch < 3°  -> disable 3D terrain, and snap pitch cleanly to 0° once the gesture settles
+   * - 3°..10°     -> preserve current state without flickering
+   */
+  function resolvePitchTerrainAction(pitchDeg, isTerrainActive, isGestureActive = false, opts = {}) {
+    const p = Math.max(0, Number(pitchDeg) || 0);
+    const active = !!isTerrainActive;
+    const dragging = !!isGestureActive;
+    const enableAt = opts.enablePitch != null ? Number(opts.enablePitch) : 10;
+    const disableAt = opts.disablePitch != null ? Number(opts.disablePitch) : 3;
+
+    if (p > enableAt) {
+      return {
+        enableTerrain: !active,
+        disableTerrain: false,
+        snapToZero: false,
+        nextActive: true
+      };
+    }
+    if (p < disableAt) {
+      return {
+        enableTerrain: false,
+        disableTerrain: active,
+        snapToZero: !dragging && p > 0,
+        nextActive: false
+      };
+    }
+    return {
+      enableTerrain: false,
+      disableTerrain: false,
+      snapToZero: false,
+      nextActive: active
+    };
+  }
+
+  /**
+   * Computes next MapLibre pitch from vertical middle-mouse drag delta (curY - prevY).
+   * Dragging mouse UP (deltaY < 0) smoothly increases pitch toward maxPitch (default 70°);
+   * dragging mouse DOWN (deltaY > 0) smoothly decreases pitch toward 0°.
+   */
+  function calcMiddleMousePitch(currentPitch, deltaY, opts = {}) {
+    const cur = Math.max(0, Number(currentPitch) || 0);
+    const dy = Number(deltaY) || 0;
+    const maxPitch = opts.maxPitch != null ? Number(opts.maxPitch) : 70;
+    const sensitivity = opts.sensitivity != null ? Number(opts.sensitivity) : 0.32;
+    const next = cur - dy * sensitivity;
+    return Math.max(0, Math.min(maxPitch, next));
+  }
+
   return {
     ALPTOPO_QGIS_PALETTE,
     ALPTOPO_GLYPHS_REMOTE_URL,
@@ -9117,6 +9169,8 @@
     enumerateAlpTopoGlyphUrls,
     getTerrain3dSkySpec,
     buildAlpTopoMapLibreStyle,
+    resolvePitchTerrainAction,
+    calcMiddleMousePitch,
     normAngle180,
     normAngle360,
     shouldRestartGpsWatch,
