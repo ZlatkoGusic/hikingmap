@@ -332,6 +332,100 @@
   let _protocolsReady = false;
   let _demSource = null;
 
+  async function fetchMvtTileBuffer(z, x, y, abortController) {
+    const canonKey = '/__alptopo_cache__/alptopo-vec/' + z + '/' + x + '/' + y;
+    const cache = await openMvtCache();
+    if (cache) {
+      try {
+        let hit = await cache.match(canonKey);
+        if (!hit || hit.status !== 200) {
+          await ensureMvtSuffixIndex(cache);
+          const alt = _mvtSuffixMap.get('/' + z + '/' + x + '/' + y + '.pbf');
+          if (alt) hit = await cache.match(alt);
+        }
+        if (hit && hit.status === 200) {
+          const ab = await hit.arrayBuffer();
+          if (ab && ab.byteLength > 0) return ab;
+        }
+      } catch (e) {}
+    }
+
+    if (navigator.onLine === false) {
+      throw new Error('Offline MVT cache miss');
+    }
+
+    const tpl = await resolveOfmTileTemplate();
+    const netUrl = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+    if (cache) {
+      try {
+        const hitRaw = await cache.match(netUrl);
+        if (hitRaw && hitRaw.status === 200) {
+          const ab = await hitRaw.arrayBuffer();
+          if (ab && ab.byteLength > 0) return ab;
+        }
+      } catch (e) {}
+    }
+
+    const resp = await fetch(netUrl, { mode: 'cors', signal: abortController ? abortController.signal : undefined });
+    if (resp.status === 204 || resp.status === 404) {
+      return new ArrayBuffer(0);
+    }
+    if (!resp.ok || resp.status !== 200) {
+      throw new Error('MVT HTTP ' + resp.status);
+    }
+    const ab = await resp.arrayBuffer();
+    if (cache && ab && ab.byteLength > 0) {
+      cache.put(canonKey, new Response(ab.slice(0), {
+        status: 200,
+        headers: { 'Content-Type': 'application/vnd.mapbox-vector-tile' }
+      })).catch(() => {});
+      _mvtSuffixMap.set('/' + z + '/' + x + '/' + y + '.pbf', canonKey);
+    }
+    return ab;
+  }
+
+  // LRU cache of decoded { trails, pois } GeoJSON per Z13/Z14 MVT tile for instant mid-zoom rendering
+  const _detailTileLru = new Map();
+  const DETAIL_TILE_LRU_MAX = 160;
+
+  async function maybeGunzipBytes(ab) {
+    const u8 = new Uint8Array(ab);
+    if (u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
+      try {
+        const ds = new DecompressionStream('gzip');
+        const out = await new Response(new Blob([u8]).stream().pipeThrough(ds)).arrayBuffer();
+        return new Uint8Array(out);
+      } catch (e) {}
+    }
+    return u8;
+  }
+
+  async function loadDetailTileFeatures(z, x, y, abortController) {
+    const key = z + '/' + x + '/' + y;
+    const hit = _detailTileLru.get(key);
+    if (hit) {
+      _detailTileLru.delete(key);
+      _detailTileLru.set(key, hit);
+      return hit;
+    }
+    try {
+      const ab = await fetchMvtTileBuffer(z, x, y, abortController);
+      if (!ab || ab.byteLength === 0) return { trails: [], pois: [] };
+      const bytes = await maybeGunzipBytes(ab);
+      const parsed = (global.HikeMath && typeof global.HikeMath.extractAlpTopoDetailGeoJson === 'function')
+        ? global.HikeMath.extractAlpTopoDetailGeoJson(bytes, z, x, y)
+        : { trails: [], pois: [] };
+      if (_detailTileLru.size >= DETAIL_TILE_LRU_MAX) {
+        const oldest = _detailTileLru.keys().next().value;
+        if (oldest !== undefined) _detailTileLru.delete(oldest);
+      }
+      _detailTileLru.set(key, parsed);
+      return parsed;
+    } catch (e) {
+      return { trails: [], pois: [] };
+    }
+  }
+
   function ensureMapLibreProtocols() {
     if (_protocolsReady) return;
     _protocolsReady = true;
@@ -340,56 +434,7 @@
     ml.addProtocol('alptopo-vec', async (params, abortController) => {
       const m = String(params.url || '').match(/^alptopo-vec:\/\/(\d+)\/(\d+)\/(\d+)/);
       if (!m) throw new Error('Invalid alptopo-vec URL');
-      const z = Number(m[1]), x = Number(m[2]), y = Number(m[3]);
-      const canonKey = '/__alptopo_cache__/alptopo-vec/' + z + '/' + x + '/' + y;
-
-      const cache = await openMvtCache();
-      if (cache) {
-        try {
-          let hit = await cache.match(canonKey);
-          if (!hit || hit.status !== 200) {
-            await ensureMvtSuffixIndex(cache);
-            const alt = _mvtSuffixMap.get('/' + z + '/' + x + '/' + y + '.pbf');
-            if (alt) hit = await cache.match(alt);
-          }
-          if (hit && hit.status === 200) {
-            const ab = await hit.arrayBuffer();
-            if (ab && ab.byteLength > 0) return { data: ab };
-          }
-        } catch (e) {}
-      }
-
-      if (navigator.onLine === false) {
-        throw new Error('Offline MVT cache miss');
-      }
-
-      const tpl = await resolveOfmTileTemplate();
-      const netUrl = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
-      if (cache) {
-        try {
-          const hitRaw = await cache.match(netUrl);
-          if (hitRaw && hitRaw.status === 200) {
-            const ab = await hitRaw.arrayBuffer();
-            if (ab && ab.byteLength > 0) return { data: ab };
-          }
-        } catch (e) {}
-      }
-
-      const resp = await fetch(netUrl, { mode: 'cors', signal: abortController ? abortController.signal : undefined });
-      if (resp.status === 204 || resp.status === 404) {
-        return { data: new ArrayBuffer(0) };
-      }
-      if (!resp.ok || resp.status !== 200) {
-        throw new Error('MVT HTTP ' + resp.status);
-      }
-      const ab = await resp.arrayBuffer();
-      if (cache && ab && ab.byteLength > 0) {
-        cache.put(canonKey, new Response(ab.slice(0), {
-          status: 200,
-          headers: { 'Content-Type': 'application/vnd.mapbox-vector-tile' }
-        })).catch(() => {});
-        _mvtSuffixMap.set('/' + z + '/' + x + '/' + y + '.pbf', canonKey);
-      }
+      const ab = await fetchMvtTileBuffer(Number(m[1]), Number(m[2]), Number(m[3]), abortController);
       return { data: ab };
     });
 
@@ -491,21 +536,29 @@
   }
 
   // ==================== PROCEDURAL HIGH-DPI ALPINE SPRITE ICONS (skripta_v6.py, 100% OFFLINE) ====================
-  function makeCanvasIcon(w, h, drawFn) {
+  function makeCanvasIcon(w, h, drawFn, scale = 1) {
     const cvs = document.createElement('canvas');
-    cvs.width = w;
-    cvs.height = h;
+    cvs.width = Math.round(w * scale);
+    cvs.height = Math.round(h * scale);
     const ctx = cvs.getContext('2d');
-    ctx.clearRect(0, 0, w, h);
+    ctx.clearRect(0, 0, cvs.width, cvs.height);
+    if (scale !== 1) ctx.scale(scale, scale);
     drawFn(ctx, w, h);
-    return ctx.getImageData(0, 0, w, h);
+    return ctx.getImageData(0, 0, cvs.width, cvs.height);
   }
 
   function registerAlpTopoSprites(mlMap) {
     const add = (id, w, h, fn) => {
       if (mlMap.hasImage(id)) return;
       try {
-        mlMap.addImage(id, makeCanvasIcon(w, h, fn), { pixelRatio: 2 });
+        mlMap.addImage(id, makeCanvasIcon(w, h, fn, 1), { pixelRatio: 2 });
+      } catch (e) {}
+    };
+    // High-DPI 2x supersampled POI & peak sprites: crisp at ~1.8x-2.0x mobile display size with pixelRatio: 2
+    const addHiRes = (id, w, h, fn) => {
+      if (mlMap.hasImage(id)) return;
+      try {
+        mlMap.addImage(id, makeCanvasIcon(w, h, fn, 2), { pixelRatio: 2 });
       } catch (e) {}
     };
 
@@ -539,16 +592,16 @@
       c.lineWidth = 2.0; c.strokeStyle = '#263038'; c.stroke();
     });
 
-    // Peak Tier 1 cross (crisp bold alpine X)
-    add('at-peak-1', 22, 22, (c) => {
+    // Peak Tier 1 cross (crisp bold alpine X, hi-res 2x backing)
+    addHiRes('at-peak-1', 22, 22, (c) => {
       c.strokeStyle = 'rgba(255,255,255,0.72)'; c.lineWidth = 4.8; c.lineCap = 'round';
       c.beginPath(); c.moveTo(4.5, 4.5); c.lineTo(17.5, 17.5); c.moveTo(17.5, 4.5); c.lineTo(4.5, 17.5); c.stroke();
       c.strokeStyle = '#1c140e'; c.lineWidth = 3.0; c.lineCap = 'round';
       c.beginPath(); c.moveTo(4.5, 4.5); c.lineTo(17.5, 17.5); c.moveTo(17.5, 4.5); c.lineTo(4.5, 17.5); c.stroke();
     });
 
-    // Peak Tier 2/3 cross
-    add('at-peak-2', 18, 18, (c) => {
+    // Peak Tier 2/3 cross (hi-res 2x backing)
+    addHiRes('at-peak-2', 18, 18, (c) => {
       c.strokeStyle = 'rgba(255,255,255,0.72)'; c.lineWidth = 4.2; c.lineCap = 'round';
       c.beginPath(); c.moveTo(4, 4); c.lineTo(14, 14); c.moveTo(14, 4); c.lineTo(4, 14); c.stroke();
       c.strokeStyle = '#1c140e'; c.lineWidth = 2.5; c.lineCap = 'round';
@@ -566,7 +619,7 @@
     };
 
     // Planinarski dom (alpine_hut): white alpine house with pitched roof, thick black outline & black doorway
-    add('at-poi-dom', 32, 32, (c) => {
+    addHiRes('at-poi-dom', 32, 32, (c) => {
       c.lineJoin = 'round'; c.lineCap = 'round';
       // Subtle outer white halo for terrain contrast
       c.beginPath();
@@ -581,7 +634,7 @@
     });
 
     // Planinarska koliba / sklonište (shelter / wilderness_hut): white A-frame triangle, bold black outline & triangular doorway
-    add('at-poi-koliba', 32, 32, (c) => {
+    addHiRes('at-poi-koliba', 32, 32, (c) => {
       c.lineJoin = 'round'; c.lineCap = 'round';
       c.beginPath();
       c.moveTo(16, 5.0); c.lineTo(27.5, 26.0); c.lineTo(4.5, 26.0); c.closePath();
@@ -596,7 +649,7 @@
     });
 
     // Putokaz (guidepost): dark brown wooden pole + two bright yellow directional arrow blades (right upper, left lower)
-    add('at-poi-putokaz', 34, 34, (c) => {
+    addHiRes('at-poi-putokaz', 34, 34, (c) => {
       c.lineJoin = 'round'; c.lineCap = 'round';
       // Vertical wooden pole
       c.fillStyle = '#ffffff';
@@ -620,7 +673,7 @@
     });
 
     // Vidikovac (viewpoint): crisp black-and-white stylized eye directly on map
-    add('at-poi-vidikovac', 32, 24, (c) => {
+    addHiRes('at-poi-vidikovac', 32, 24, (c) => {
       c.lineJoin = 'round'; c.lineCap = 'round';
       c.beginPath();
       c.moveTo(3.2, 12);
@@ -639,7 +692,7 @@
     });
 
     // Izvor / pitka voda (spring / drinking_water): sky-blue water droplet with deep navy outline & white specular highlight
-    add('at-poi-izvor', 28, 32, (c) => {
+    addHiRes('at-poi-izvor', 28, 32, (c) => {
       c.lineJoin = 'round'; c.lineCap = 'round';
       c.beginPath();
       c.moveTo(14, 3.6);
@@ -658,7 +711,7 @@
     });
 
     // Kamp (camp_site / caravan_site): crisp green alpine tent directly on map
-    add('at-poi-kamp', 32, 30, (c) => {
+    addHiRes('at-poi-kamp', 32, 30, (c) => {
       c.lineJoin = 'round'; c.lineCap = 'round';
       c.beginPath();
       c.moveTo(16, 5.2); c.lineTo(27.5, 25.0); c.lineTo(4.5, 25.0); c.closePath();
@@ -672,7 +725,7 @@
     });
 
     // Vodopad (waterfall): sky-blue cascading streams directly on map
-    add('at-poi-vodopad', 30, 30, (c) => {
+    addHiRes('at-poi-vodopad', 30, 30, (c) => {
       c.lineCap = 'round';
       const drawStreams = (col, lw) => {
         c.strokeStyle = col; c.lineWidth = lw;
@@ -689,7 +742,7 @@
     });
 
     // Parking: crisp royal-blue rounded square with white border and bold white P
-    add('at-poi-parking', 26, 26, (c) => {
+    addHiRes('at-poi-parking', 26, 26, (c) => {
       c.fillStyle = '#1e64c8';
       c.beginPath(); c.roundRect(2.5, 2.5, 21, 21, 4.5); c.fill();
       c.strokeStyle = '#ffffff'; c.lineWidth = 2.0; c.stroke();
@@ -700,7 +753,7 @@
     });
 
     // Fuel: compact slate rounded square with white pump
-    add('at-poi-fuel', 26, 26, (c) => {
+    addHiRes('at-poi-fuel', 26, 26, (c) => {
       c.fillStyle = '#2f3b47';
       c.beginPath(); c.roundRect(2.5, 2.5, 21, 21, 4.5); c.fill();
       c.strokeStyle = '#ffffff'; c.lineWidth = 1.8; c.stroke();
@@ -713,7 +766,7 @@
     });
 
     // Bolnica / apoteka (hospital / pharmacy): white square with red cross
-    add('at-poi-bolnica', 26, 26, (c) => {
+    addHiRes('at-poi-bolnica', 26, 26, (c) => {
       c.fillStyle = '#ffffff';
       c.beginPath(); c.roundRect(2.5, 2.5, 21, 21, 4.5); c.fill();
       c.strokeStyle = '#c62828'; c.lineWidth = 2.0; c.stroke();
@@ -723,19 +776,19 @@
     });
 
     // Smještaj (hotel / guest_house / chalet): blue concentric bullseye dot
-    add('at-poi-smjestaj', 24, 24, (c) => bullseye(c, '#2272c3'));
+    addHiRes('at-poi-smjestaj', 24, 24, (c) => bullseye(c, '#2272c3'));
 
     // Znamenitost / atrakcija (castle / ruins / monument / attraction / cave): warm brown bullseye dot
-    add('at-poi-znamenitost', 24, 24, (c) => bullseye(c, '#6e4728'));
+    addHiRes('at-poi-znamenitost', 24, 24, (c) => bullseye(c, '#6e4728'));
 
     // Restoran / kafić (restaurant / cafe): warm orange bullseye dot
-    add('at-poi-restoran', 24, 24, (c) => bullseye(c, '#d96b1f'));
+    addHiRes('at-poi-restoran', 24, 24, (c) => bullseye(c, '#d96b1f'));
 
     // Market / trgovina (supermarket / grocery): teal-green bullseye dot
-    add('at-poi-market', 24, 24, (c) => bullseye(c, '#2a7d5c'));
+    addHiRes('at-poi-market', 24, 24, (c) => bullseye(c, '#2a7d5c'));
 
     // Generic POI dot
-    add('at-poi-generic', 18, 18, (c) => {
+    addHiRes('at-poi-generic', 18, 18, (c) => {
       c.beginPath(); c.arc(9, 9, 5.2, 0, Math.PI * 2);
       c.fillStyle = '#ffffff'; c.fill();
       c.lineWidth = 2.2; c.strokeStyle = '#475569'; c.stroke();
@@ -1126,12 +1179,16 @@
       'at-landcover-wetland', 'at-landcover-ice', 'at-forest', 'at-landuse-residential',
       'at-park-fill', 'at-park-outline', 'at-hillshade', 'at-contour-minor',
       'at-contour-index', 'at-water-fill', 'at-water-outline', 'at-waterway-stream',
-      'at-waterway-river', 'at-buildings', 'at-boundary-country', 'at-trail-highlight',
-      'at-trail-dash', 'at-track-casing', 'at-track-fill', 'at-road-minor-casing',
+      'at-waterway-river', 'at-buildings', 'at-boundary-country',
+      'at-trail-detail-casing', 'at-trail-casing', 'at-trail-detail-highlight', 'at-trail-highlight',
+      'at-trail-detail-center-low', 'at-trail-detail-dash', 'at-trail-dash',
+      'at-track-detail-casing', 'at-track-casing', 'at-track-detail-fill', 'at-track-fill',
+      'at-road-minor-casing',
       'at-road-minor-fill', 'at-road-secondary-casing', 'at-road-secondary-fill',
       'at-road-primary-casing', 'at-road-primary-fill', 'at-rail-casing', 'at-rail-dash',
       'at-contour-labels', 'at-waterway-river-label', 'at-waterway-stream-label',
-      'at-water-label', 'at-place-locality', 'at-poi-minor', 'at-poi-major',
+      'at-water-label', 'at-place-locality',
+      'at-poi-detail-minor', 'at-poi-minor', 'at-poi-detail-major', 'at-poi-major',
       'at-place-hamlet', 'at-peak-tier3', 'at-peak-tier2', 'at-peak-tier1',
       'at-place-village', 'at-place-town-all', 'at-place-town-major', 'at-place-city',
       'at-place-country'
@@ -1155,6 +1212,10 @@
       this._zoomAnimUntil = 0;
       this._pendingBearing = null;
       this._followPaddingTop = 0;
+      this._detailTimer = 0;
+      this._detailSeq = 0;
+      this._detailAbort = null;
+      this._detailActiveKey = '';
 
       if (Array.isArray(opts.layers)) {
         for (let i = 0; i < opts.layers.length; i++) {
@@ -1242,6 +1303,7 @@
         registerAlpTopoSprites(this._ml);
         this._applyLayerVisibilities();
         this._flushOverlays();
+        this._scheduleDetailSync();
         this._fire('load', {});
       });
 
@@ -1256,7 +1318,10 @@
 
       this._ml.on('move', (e) => this._fire('move', e));
       this._ml.on('movestart', (e) => this._fire('movestart', e));
-      this._ml.on('moveend', (e) => this._fire('moveend', e));
+      this._ml.on('moveend', (e) => {
+        this._scheduleDetailSync();
+        this._fire('moveend', e);
+      });
       this._ml.on('zoom', (e) => this._fire('zoom', e));
       this._ml.on('zoomstart', (e) => this._fire('zoomstart', e));
       this._ml.on('zoomend', (e) => {
@@ -1329,6 +1394,107 @@
         const bg = this._activeBase === 'alptopo' ? '#f3efdc' : (this._activeBase === 'vec' ? '#eef1e9' : '#e2e6ea');
         this._ml.setPaintProperty('app-bg', 'background-color', bg);
       }
+      this._scheduleDetailSync();
+    }
+
+    _scheduleDetailSync() {
+      if (!this._styleReady || !this._ml) return;
+      if (this._detailTimer) clearTimeout(this._detailTimer);
+      this._detailTimer = setTimeout(() => {
+        this._detailTimer = 0;
+        this._syncAlpTopoDetail();
+      }, 60);
+    }
+
+    async _syncAlpTopoDetail() {
+      if (!this._styleReady || !this._ml) return;
+      const trailSrc = this._ml.getSource('alptopo-detail-trails');
+      const poiSrc = this._ml.getSource('alptopo-detail-pois');
+      if (!trailSrc || !poiSrc) return;
+
+      const zMl = this._ml.getZoom();
+      if (this._activeBase !== 'alptopo' || zMl < 11 || zMl >= 14) {
+        if (this._detailAbort) { try { this._detailAbort.abort(); } catch (e) {} this._detailAbort = null; }
+        if (this._detailActiveKey) {
+          this._detailActiveKey = '';
+          const emptyFc = { type: 'FeatureCollection', features: [] };
+          trailSrc.setData(emptyFc);
+          poiSrc.setData(emptyFc);
+        }
+        return;
+      }
+
+      const b = this._ml.getBounds();
+      const sLat = Math.max(-85, Math.min(85, b.getSouth()));
+      const nLat = Math.max(-85, Math.min(85, b.getNorth()));
+      const wLng = Math.max(-180, Math.min(180, b.getWest()));
+      const eLng = Math.max(-180, Math.min(180, b.getEast()));
+
+      const rangeForZ = (tz) => {
+        const n = Math.pow(2, tz);
+        const lngToX = (lg) => Math.max(0, Math.min(n - 1, Math.floor(((lg + 180) / 360) * n)));
+        const latToY = (lt) => {
+          const r = lt * Math.PI / 180;
+          return Math.max(0, Math.min(n - 1, Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)));
+        };
+        const x0 = lngToX(wLng), x1 = lngToX(eLng);
+        const y0 = latToY(nLat), y1 = latToY(sLat);
+        return { z: tz, x0, x1, y0, y1, count: (x1 - x0 + 1) * (y1 - y0 + 1) };
+      };
+
+      // Use full Z14 tiles whenever zoom >= 11.75 (1 km / 500 m scales) or viewport <= 36 Z14 tiles;
+      // use lightweight Z13 tiles at 2 km scale (Z11..11.75) so wide views stay instantaneous on mobile.
+      let rng = rangeForZ(14);
+      if (zMl < 11.75 && rng.count > 36) {
+        rng = rangeForZ(13);
+      }
+      if (rng.count > 64) {
+        // Clamp extreme wide desktop screens safely around viewport center
+        const cx = Math.floor((rng.x0 + rng.x1) / 2);
+        const cy = Math.floor((rng.y0 + rng.y1) / 2);
+        rng = { z: rng.z, x0: Math.max(0, cx - 3), x1: cx + 3, y0: Math.max(0, cy - 3), y1: cy + 3, count: 49 };
+      }
+
+      const wantPois = zMl >= 11.75 && rng.z === 14;
+      const viewKey = rng.z + ':' + rng.x0 + ',' + rng.y0 + ',' + rng.x1 + ',' + rng.y1 + ':' + (wantPois ? 'p' : 't');
+      if (viewKey === this._detailActiveKey) return;
+
+      if (this._detailAbort) { try { this._detailAbort.abort(); } catch (e) {} }
+      const ac = new AbortController();
+      this._detailAbort = ac;
+      const seq = ++this._detailSeq;
+
+      const coords = [];
+      for (let x = rng.x0; x <= rng.x1; x++) {
+        for (let y = rng.y0; y <= rng.y1; y++) {
+          coords.push([x, y]);
+        }
+      }
+
+      const trails = [];
+      const pois = [];
+      let cursor = 0;
+      const workers = [];
+      const concurrency = Math.min(6, coords.length);
+      for (let w = 0; w < concurrency; w++) {
+        workers.push((async () => {
+          while (cursor < coords.length) {
+            if (seq !== this._detailSeq) return;
+            const [tx, ty] = coords[cursor++];
+            const res = await loadDetailTileFeatures(rng.z, tx, ty, ac);
+            if (seq !== this._detailSeq) return;
+            for (let i = 0; i < res.trails.length; i++) trails.push(res.trails[i]);
+            if (wantPois) {
+              for (let i = 0; i < res.pois.length; i++) pois.push(res.pois[i]);
+            }
+          }
+        })());
+      }
+      await Promise.all(workers);
+      if (seq !== this._detailSeq) return;
+      this._detailActiveKey = viewKey;
+      trailSrc.setData({ type: 'FeatureCollection', features: trails });
+      poiSrc.setData({ type: 'FeatureCollection', features: pois });
     }
 
     _scheduleOverlaySync() {

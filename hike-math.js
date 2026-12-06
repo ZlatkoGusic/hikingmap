@@ -3839,14 +3839,14 @@
    * building, boundary, transportation, place, mountain_peak, transportation_name) and skips
    * unused layers in O(1).
    */
-  function decodeMvtVectorTile(rawBytes) {
+  function decodeMvtVectorTile(rawBytes, wantedOverride) {
     const empty = {};
     if (!rawBytes) return empty;
     const buf = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes);
     const totalLen = buf.length;
     if (!totalLen) return empty;
 
-    const WANTED = {
+    const WANTED = wantedOverride || {
       landcover: 1, landuse: 1, park: 1, water: 1, water_name: 1, waterway: 1,
       building: 1, boundary: 1, transportation: 1, place: 1,
       mountain_peak: 1, transportation_name: 1, poi: 1
@@ -4105,6 +4105,109 @@
     }
 
     return layers;
+  }
+
+  /**
+   * Fast O(1)-skip extractor converting ONLY hiking trails, forest tracks, and alpine/civic POIs
+   * from a cached OpenFreeMap MVT PBF tile (z, x, y) into WGS84 GeoJSON features for mid-zoom
+   * display (Z11-Z13.99 trails & tracks, Z12-Z13.99 POIs) where OpenMapTiles omits them from
+   * lower-zoom vector tiles.
+   */
+  const ALPTOPO_DETAIL_TRAIL_SUBS = Object.freeze({
+    path: 1, footway: 1, steps: 1, bridleway: 1, hiking: 1, trail: 1
+  });
+  const ALPTOPO_DETAIL_POI_ALLOWED = Object.freeze({
+    alpine_hut: 1, wilderness_hut: 1, shelter: 1, lean_to: 1, basic_hut: 1,
+    camp_site: 1, caravan_site: 1, campsite: 1,
+    drinking_water: 1, water_well: 1, spring: 1, fountain: 1, water_tap: 1,
+    viewpoint: 1, waterfall: 1, guidepost: 1, route_marker: 1, saddle: 1, pass: 1,
+    parking: 1, fuel: 1, restaurant: 1, cafe: 1, fast_food: 1, bar: 1, pub: 1, biergarten: 1,
+    pharmacy: 1, hospital: 1, clinic: 1, supermarket: 1, grocery: 1, convenience: 1, bakery: 1,
+    hotel: 1, motel: 1, hostel: 1, guest_house: 1, chalet: 1, apartment: 1, lodging: 1,
+    place_of_worship: 1, castle: 1, ruins: 1, monument: 1, memorial: 1, museum: 1,
+    attraction: 1, archaeological_site: 1, fort: 1, tower: 1, cave_entrance: 1, cave: 1,
+    picnic_site: 1, information: 1, bus_stop: 1
+  });
+
+  function extractAlpTopoDetailGeoJson(rawBytes, z, x, y) {
+    const trails = [];
+    const pois = [];
+    if (!rawBytes || !Number.isFinite(z) || !Number.isFinite(x) || !Number.isFinite(y)) {
+      return { trails, pois };
+    }
+    const decoded = decodeMvtVectorTile(rawBytes, { transportation: 1, poi: 1 });
+    const n = Math.pow(2, z);
+    const radToDeg = 180 / Math.PI;
+    const toLngLat = (tx, ty, ext) => {
+      const lng = ((x + tx / ext) / n) * 360 - 180;
+      const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + ty / ext) / n))) * radToDeg;
+      return [lng, lat];
+    };
+
+    const trans = decoded.transportation;
+    if (trans && Array.isArray(trans.features)) {
+      const ext = trans.extent || 4096;
+      for (let i = 0; i < trans.features.length; i++) {
+        const f = trans.features[i];
+        if (f.type !== 2 || !f.rings || !f.rings.length) continue;
+        const p = f.props || {};
+        const cls = p.class || '';
+        const sub = p.subclass || '';
+        const isTrail = cls === 'path' || !!ALPTOPO_DETAIL_TRAIL_SUBS[sub];
+        const isTrack = !isTrail && cls === 'track';
+        if (!isTrail && !isTrack) continue;
+        const props = { class: cls, subclass: sub };
+        for (let r = 0; r < f.rings.length; r++) {
+          const ring = f.rings[r];
+          if (!ring || ring.length < 4) continue;
+          const coords = [];
+          for (let j = 0; j + 1 < ring.length; j += 2) {
+            coords.push(toLngLat(ring[j], ring[j + 1], ext));
+          }
+          if (coords.length >= 2) {
+            trails.push({
+              type: 'Feature',
+              properties: props,
+              geometry: { type: 'LineString', coordinates: coords }
+            });
+          }
+        }
+      }
+    }
+
+    const poiLayer = decoded.poi;
+    if (poiLayer && Array.isArray(poiLayer.features)) {
+      const ext = poiLayer.extent || 4096;
+      for (let i = 0; i < poiLayer.features.length; i++) {
+        const f = poiLayer.features[i];
+        if (f.type !== 1 || !f.rings || !f.rings.length) continue;
+        const p = f.props || {};
+        const key = p.subclass || p.class || '';
+        if (!ALPTOPO_DETAIL_POI_ALLOWED[key]) continue;
+        const props = {
+          class: p.class || '',
+          subclass: p.subclass || ''
+        };
+        if (p['name:bs']) props['name:bs'] = p['name:bs'];
+        if (p['name:hr']) props['name:hr'] = p['name:hr'];
+        if (p['name:sr-Latn']) props['name:sr-Latn'] = p['name:sr-Latn'];
+        if (p['name:latin']) props['name:latin'] = p['name:latin'];
+        if (p.name) props.name = p.name;
+        for (let r = 0; r < f.rings.length; r++) {
+          const pt = f.rings[r];
+          if (!pt || pt.length < 2) continue;
+          // Exclude tile-buffer duplicates outside [0, extent) so adjacent Z14 tiles never double-place POIs
+          if (pt[0] < 0 || pt[0] >= ext || pt[1] < 0 || pt[1] >= ext) continue;
+          pois.push({
+            type: 'Feature',
+            properties: props,
+            geometry: { type: 'Point', coordinates: toLngLat(pt[0], pt[1], ext) }
+          });
+        }
+      }
+    }
+
+    return { trails, pois };
   }
 
   /**
@@ -7723,6 +7826,35 @@
     const atVis = vis('alptopo');
     const vecVis = vis('vec');
 
+    const trailFilter = [
+      'any',
+      ['==', ['get', 'class'], 'path'],
+      ['in', ['get', 'subclass'], ['literal', ['path', 'footway', 'steps', 'bridleway', 'hiking', 'trail']]]
+    ];
+
+    const poiMajorSortKeyExpr = [
+      'match',
+      ['coalesce', ['get', 'subclass'], ['get', 'class'], ''],
+      'alpine_hut', 10,
+      ['spring', 'drinking_water', 'water_well', 'fountain', 'water_tap'], 15,
+      ['wilderness_hut', 'shelter', 'lean_to', 'basic_hut'], 20,
+      ['viewpoint', 'waterfall'], 25,
+      ['camp_site', 'caravan_site', 'campsite'], 30,
+      ['guidepost', 'route_marker'], 40,
+      50
+    ];
+
+    const poiMinorSortKeyExpr = [
+      'match',
+      ['coalesce', ['get', 'subclass'], ['get', 'class'], ''],
+      ['hospital', 'clinic', 'pharmacy'], 60,
+      ['parking', 'fuel'], 70,
+      ['hotel', 'motel', 'hostel', 'guest_house', 'chalet', 'apartment', 'lodging'], 80,
+      ['castle', 'ruins', 'monument', 'memorial', 'museum', 'attraction', 'cave_entrance', 'cave', 'fort', 'tower'], 85,
+      ['restaurant', 'cafe', 'fast_food', 'bar', 'pub', 'biergarten', 'supermarket', 'grocery', 'convenience', 'bakery'], 95,
+      110
+    ];
+
     const sources = {
       openmaptiles: {
         type: 'vector',
@@ -7730,6 +7862,16 @@
         minzoom: 0,
         maxzoom: ALPTOPO_VEC_SOURCE.maxzoom,
         attribution: '© OpenFreeMap · © OpenStreetMap'
+      },
+      // Mid-zoom detail GeoJSON feeds populated from cached Z13/Z14 MVT tiles so hiking trails appear
+      // continuously from Z11 (~2 km) and all Z14 POIs appear from Z12 (~1 km), handing off cleanly to openmaptiles at Z14.
+      'alptopo-detail-trails': {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] }
+      },
+      'alptopo-detail-pois': {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] }
       },
       'terrarium-dem': {
         type: 'raster-dem',
@@ -8123,19 +8265,90 @@
         }
       },
 
-      // Hiking trails: high-contrast yellow glow (#ffe531) + black dashed center (#111111)
+      // Hiking trails: continuous from Z11 (~2 km scale) with dark relief casing + bright yellow glow (#ffe531) + crisp center
+      // Mid-zoom [11, 14) layers read from alptopo-detail-trails (Z13/Z14 cached MVT); Z14+ hand off seamlessly to openmaptiles.
+      {
+        id: 'at-trail-detail-casing',
+        type: 'line',
+        source: 'alptopo-detail-trails',
+        minzoom: 11,
+        maxzoom: 14,
+        filter: trailFilter,
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#3a2d14',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.0, 12, 3.8, 13, 4.6, 14, 5.4],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0.72, 12.5, 0.62, 14, 0.50]
+        }
+      },
+      {
+        id: 'at-trail-casing',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 14,
+        filter: trailFilter,
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#3a2d14',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 5.4, 16, 6.4],
+          'line-opacity': 0.50
+        }
+      },
+      {
+        id: 'at-trail-detail-highlight',
+        type: 'line',
+        source: 'alptopo-detail-trails',
+        minzoom: 11,
+        maxzoom: 14,
+        filter: trailFilter,
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': P.trailHighlight,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.0, 12, 2.7, 13, 3.5, 14, 4.3],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0.90, 12, 0.94, 14, 0.96]
+        }
+      },
       {
         id: 'at-trail-highlight',
         type: 'line',
         source: 'openmaptiles',
         'source-layer': 'transportation',
-        minzoom: 11.2,
-        filter: ['==', ['get', 'class'], 'path'],
+        minzoom: 14,
+        filter: trailFilter,
         layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': P.trailHighlight,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 11.2, 2.4, 13, 3.6, 15, 4.6, 17, 5.4],
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 11.2, 0.55, 12.2, 0.88]
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 4.3, 16, 5.2],
+          'line-opacity': 0.96
+        }
+      },
+      {
+        id: 'at-trail-detail-center-low',
+        type: 'line',
+        source: 'alptopo-detail-trails',
+        minzoom: 11,
+        maxzoom: 13,
+        filter: trailFilter,
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': P.trailCenter,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.75, 12, 0.90, 13, 1.05],
+          'line-opacity': 0.85
+        }
+      },
+      {
+        id: 'at-trail-detail-dash',
+        type: 'line',
+        source: 'alptopo-detail-trails',
+        minzoom: 13,
+        maxzoom: 14,
+        filter: trailFilter,
+        layout: { visibility: atVis, 'line-cap': 'butt', 'line-join': 'round' },
+        paint: {
+          'line-color': P.trailCenter,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1.15, 14, 1.35],
+          'line-dasharray': [2.6, 1.4]
         }
       },
       {
@@ -8143,29 +8356,54 @@
         type: 'line',
         source: 'openmaptiles',
         'source-layer': 'transportation',
-        minzoom: 11.2,
-        filter: ['==', ['get', 'class'], 'path'],
+        minzoom: 14,
+        filter: trailFilter,
         layout: { visibility: atVis, 'line-cap': 'butt', 'line-join': 'round' },
         paint: {
           'line-color': P.trailCenter,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 11.2, 0.9, 13, 1.25, 15, 1.55],
-          'line-dasharray': [3.2, 1.6]
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1.35, 16, 1.65],
+          'line-dasharray': [2.6, 1.4]
         }
       },
 
-      // Forest tracks / Makadam (skripta_v6.py brown dashed #4a3c2c + pale center #f4efe1)
+      // Forest tracks / Makadam (unified minzoom: 11 via alptopo-detail-trails, handing off cleanly to openmaptiles at Z14)
+      {
+        id: 'at-track-detail-casing',
+        type: 'line',
+        source: 'alptopo-detail-trails',
+        minzoom: 11,
+        maxzoom: 14,
+        filter: ['==', ['get', 'class'], 'track'],
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': P.trackCasing,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 12, 1.9, 14, 2.6]
+        }
+      },
       {
         id: 'at-track-casing',
         type: 'line',
         source: 'openmaptiles',
         'source-layer': 'transportation',
-        minzoom: 10.8,
+        minzoom: 14,
         filter: ['==', ['get', 'class'], 'track'],
-        layout: { visibility: atVis, 'line-cap': 'butt', 'line-join': 'round' },
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': P.trackCasing,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 10.8, 1.4, 13, 2.2, 15, 2.9],
-          'line-dasharray': [2.8, 1.2]
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 2.6, 16, 3.2]
+        }
+      },
+      {
+        id: 'at-track-detail-fill',
+        type: 'line',
+        source: 'alptopo-detail-trails',
+        minzoom: 11,
+        maxzoom: 14,
+        filter: ['==', ['get', 'class'], 'track'],
+        layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': P.trackFill,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.65, 12, 0.9, 14, 1.3]
         }
       },
       {
@@ -8173,12 +8411,12 @@
         type: 'line',
         source: 'openmaptiles',
         'source-layer': 'transportation',
-        minzoom: 11.2,
+        minzoom: 14,
         filter: ['==', ['get', 'class'], 'track'],
         layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': P.trackFill,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 11.2, 0.7, 13, 1.1, 15, 1.45]
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1.3, 16, 1.65]
         }
       },
 
@@ -8406,56 +8644,114 @@
         paint: { 'text-color': P.textLocality }
       },
 
-      // 4e) Secondary POIs (<= 500 m scale: Z_ML >= 12.6)
+      // 4e) Secondary POIs (visible from ~1 km scale: Z_ML >= 12 via alptopo-detail-pois, handing off seamlessly to openmaptiles at Z14)
+      {
+        id: 'at-poi-detail-minor',
+        type: 'symbol',
+        source: 'alptopo-detail-pois',
+        minzoom: 12,
+        maxzoom: 14,
+        filter: ['in', ['coalesce', ['get', 'subclass'], ['get', 'class'], ''], ['literal', poiMedClasses]],
+        layout: {
+          visibility: atVis,
+          'symbol-sort-key': poiMinorSortKeyExpr,
+          'icon-image': poiIconExpr,
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.68, 14, 0.85],
+          'icon-padding': 2,
+          'icon-rotation-alignment': 'viewport',
+          'text-field': nameExpr,
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 12, 9.8, 14, 10.6],
+          'text-offset': [0, 1.4],
+          'text-anchor': 'top',
+          'text-max-width': 9,
+          'text-optional': true,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport',
+          'text-padding': 4
+        },
+        paint: { 'text-color': poiTextColorExpr }
+      },
       {
         id: 'at-poi-minor',
         type: 'symbol',
         source: 'openmaptiles',
         'source-layer': 'poi',
-        minzoom: 12.6,
+        minzoom: 14,
         filter: ['in', ['coalesce', ['get', 'subclass'], ['get', 'class'], ''], ['literal', poiMedClasses]],
         layout: {
           visibility: atVis,
+          'symbol-sort-key': poiMinorSortKeyExpr,
           'icon-image': poiIconExpr,
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 12.6, 0.72, 14.5, 0.88, 17, 1.0],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.85, 16, 0.98],
+          'icon-padding': 2,
           'icon-rotation-alignment': 'viewport',
           'text-field': nameExpr,
           'text-font': ['Noto Sans Regular'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 12.6, 9.6, 15, 10.8],
-          'text-offset': [0, 1.1],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10.6, 16, 11.4],
+          'text-offset': [0, 1.4],
           'text-anchor': 'top',
           'text-max-width': 9,
           'text-optional': true,
           'text-rotation-alignment': 'viewport',
           'text-pitch-alignment': 'viewport',
-          'text-padding': 6
+          'text-padding': 4
         },
         paint: { 'text-color': poiTextColorExpr }
       },
 
-      // 4f) Major Hiking POIs (<= 1 km scale: Z_ML >= 11.6)
+      // 4f) Major Hiking POIs (huts, shelters, springs, viewpoints, camps, guideposts — visible from ~1 km scale: Z_ML >= 12)
+      {
+        id: 'at-poi-detail-major',
+        type: 'symbol',
+        source: 'alptopo-detail-pois',
+        minzoom: 12,
+        maxzoom: 14,
+        filter: ['in', ['coalesce', ['get', 'subclass'], ['get', 'class'], ''], ['literal', poiMajorClasses]],
+        layout: {
+          visibility: atVis,
+          'symbol-sort-key': poiMajorSortKeyExpr,
+          'icon-image': poiIconExpr,
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.72, 14, 0.90],
+          'icon-padding': 1,
+          'icon-rotation-alignment': 'viewport',
+          'text-field': nameExpr,
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10.2, 14, 11.2],
+          'text-offset': [0, 1.55],
+          'text-anchor': 'top',
+          'text-max-width': 9,
+          'text-optional': true,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport',
+          'text-padding': 3
+        },
+        paint: { 'text-color': poiTextColorExpr }
+      },
       {
         id: 'at-poi-major',
         type: 'symbol',
         source: 'openmaptiles',
         'source-layer': 'poi',
-        minzoom: 11.6,
+        minzoom: 14,
         filter: ['in', ['coalesce', ['get', 'subclass'], ['get', 'class'], ''], ['literal', poiMajorClasses]],
         layout: {
           visibility: atVis,
+          'symbol-sort-key': poiMajorSortKeyExpr,
           'icon-image': poiIconExpr,
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 11.6, 0.78, 13.5, 0.96, 16, 1.12],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.90, 16, 1.05],
+          'icon-padding': 1,
           'icon-rotation-alignment': 'viewport',
           'text-field': nameExpr,
           'text-font': ['Noto Sans Regular'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 11.6, 10.2, 14, 11.2, 16, 12.0],
-          'text-offset': [0, 1.2],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11.2, 16, 12.0],
+          'text-offset': [0, 1.55],
           'text-anchor': 'top',
           'text-max-width': 9,
           'text-optional': true,
           'text-rotation-alignment': 'viewport',
           'text-pitch-alignment': 'viewport',
-          'text-padding': 6
+          'text-padding': 3
         },
         paint: { 'text-color': poiTextColorExpr }
       },
@@ -8486,34 +8782,35 @@
         paint: { 'text-color': P.textHamlet }
       },
 
-      // 4h) Mountain Peaks — Strictly Tiered by Scale!
-      // Tier 3 (<= 500 m: Z_ML >= 12.6): all remaining named peaks & spot elevations
+      // 4h) Mountain Peaks — All peaks visible by ~1 km scale (Z_ML >= 12), prominent summits even earlier, ~1.8x crisp 2x icons
+      // Tier 3 (<= 1 km: Z_ML >= 12): all remaining named peaks & spot elevations
       {
         id: 'at-peak-tier3',
         type: 'symbol',
         source: 'openmaptiles',
         'source-layer': 'mountain_peak',
-        minzoom: 12.6,
+        minzoom: 12,
         filter: ['all', ['<', peakEleNum, 850], ['any', hasNameExpr, ['>', peakEleNum, 0]]],
         layout: {
           visibility: atVis,
           'symbol-sort-key': ['-', 10000, peakEleNum],
           'icon-image': 'at-peak-2',
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 12.6, 0.85, 16, 1.05],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.70, 14, 0.84, 16, 0.96],
+          'icon-padding': 1,
           'icon-rotation-alignment': 'viewport',
           'text-field': peakLabelExpr,
           'text-font': ['Noto Sans Bold'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 12.6, 10.6, 15, 11.8, 17, 12.4],
-          'text-offset': [0, 0.85],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10.6, 15, 11.8, 17, 12.4],
+          'text-offset': [0, 1.05],
           'text-anchor': 'top',
           'text-max-width': 8,
           'text-rotation-alignment': 'viewport',
           'text-pitch-alignment': 'viewport',
-          'text-padding': 8
+          'text-padding': 4
         },
         paint: { 'text-color': P.textPeak }
       },
-      // Tier 2 (<= 1 km: Z_ML >= 11.6): prominent named peaks 850–1199 m
+      // Tier 2 (<= 1.2 km: Z_ML >= 11.6): prominent named peaks 850–1199 m
       {
         id: 'at-peak-tier2',
         type: 'symbol',
@@ -8525,17 +8822,18 @@
           visibility: atVis,
           'symbol-sort-key': ['-', 10000, peakEleNum],
           'icon-image': 'at-peak-2',
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 11.6, 0.9, 15, 1.1],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 11.6, 0.72, 12, 0.76, 14, 0.90, 16, 1.02],
+          'icon-padding': 1,
           'icon-rotation-alignment': 'viewport',
           'text-field': peakLabelExpr,
           'text-font': ['Noto Sans Bold'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 11.6, 10.6, 14, 11.6, 17, 12.6],
-          'text-offset': [0, 0.85],
+          'text-offset': [0, 1.05],
           'text-anchor': 'top',
           'text-max-width': 8,
           'text-rotation-alignment': 'viewport',
           'text-pitch-alignment': 'viewport',
-          'text-padding': 10
+          'text-padding': 4
         },
         paint: { 'text-color': P.textPeak }
       },
@@ -8551,17 +8849,18 @@
           visibility: atVis,
           'symbol-sort-key': ['-', 10000, peakEleNum],
           'icon-image': 'at-peak-1',
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 10.5, 0.92, 14, 1.12, 17, 1.25],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 10.5, 0.68, 12, 0.78, 14, 0.92, 16, 1.05],
+          'icon-padding': 1,
           'icon-rotation-alignment': 'viewport',
           'text-field': peakLabelExpr,
           'text-font': ['Noto Sans Bold'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 10.5, 11.2, 13, 12.2, 16, 13.4],
-          'text-offset': [0, 0.9],
+          'text-offset': [0, 1.1],
           'text-anchor': 'top',
           'text-max-width': 9,
           'text-rotation-alignment': 'viewport',
           'text-pitch-alignment': 'viewport',
-          'text-padding': 12
+          'text-padding': 5
         },
         paint: { 'text-color': P.textPeak }
       },
@@ -8946,7 +9245,8 @@
     evaluateTravelPlaceChange,
     formatWeatherSearchResults,
     insertRouteWaypoint,
-    sampleDemBSpline
+    sampleDemBSpline,
+    extractAlpTopoDetailGeoJson
   };
 });
 

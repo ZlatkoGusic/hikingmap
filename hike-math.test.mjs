@@ -3429,6 +3429,40 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
   assert.ok(byId['at-peak-tier1'].minzoom < byId['at-peak-tier2'].minzoom);
   assert.ok(byId['at-peak-tier2'].minzoom < byId['at-peak-tier3'].minzoom);
 
+  // Mid-zoom detail GeoJSON feeds for Z11 (~2 km) continuous trails and Z12 (~1 km) POIs handing off seamlessly at Z14
+  assert.equal(style.sources['alptopo-detail-trails'].type, 'geojson');
+  assert.equal(style.sources['alptopo-detail-pois'].type, 'geojson');
+  assert.equal(typeof HikeMath.extractAlpTopoDetailGeoJson, 'function');
+
+  // Unified Z11 yellow hiking trail stack (dark relief casing + bright yellow highlight + solid low-zoom center + Z13+ dash) & connecting tracks
+  assert.equal(byId['at-trail-detail-casing'].minzoom, 11);
+  assert.equal(byId['at-trail-detail-casing'].maxzoom, 14);
+  assert.equal(byId['at-trail-casing'].minzoom, 14);
+  assert.equal(byId['at-trail-detail-highlight'].minzoom, 11);
+  assert.equal(byId['at-trail-detail-highlight'].maxzoom, 14);
+  assert.equal(byId['at-trail-highlight'].minzoom, 14);
+  assert.equal(byId['at-trail-detail-center-low'].minzoom, 11);
+  assert.equal(byId['at-trail-detail-center-low'].maxzoom, 13);
+  assert.equal(byId['at-trail-detail-dash'].minzoom, 13);
+  assert.equal(byId['at-trail-detail-dash'].maxzoom, 14);
+  assert.equal(byId['at-trail-dash'].minzoom, 14);
+  assert.equal(byId['at-track-detail-casing'].minzoom, 11);
+  assert.equal(byId['at-track-detail-fill'].minzoom, 11);
+
+  // POIs and peaks visible from Z12 (~1 km scale) with compact icon-padding and priority symbol-sort-key
+  assert.equal(byId['at-poi-detail-major'].minzoom, 12);
+  assert.equal(byId['at-poi-detail-major'].maxzoom, 14);
+  assert.equal(byId['at-poi-major'].minzoom, 14);
+  assert.equal(byId['at-poi-major'].layout['icon-padding'], 1);
+  assert.ok(byId['at-poi-major'].layout['symbol-sort-key']);
+  assert.equal(byId['at-poi-detail-minor'].minzoom, 12);
+  assert.equal(byId['at-poi-detail-minor'].maxzoom, 14);
+  assert.equal(byId['at-poi-minor'].minzoom, 14);
+  assert.equal(byId['at-poi-minor'].layout['icon-padding'], 2);
+  assert.ok(byId['at-poi-minor'].layout['symbol-sort-key']);
+  assert.equal(byId['at-peak-tier3'].minzoom, 12);
+  assert.equal(byId['at-peak-tier1'].layout['icon-padding'], 1);
+
   // Restored original QGIS/skripta_v6.py POI sprite mappings (house huts, A-frame shelters, double-arrow guideposts, eye viewpoints, blue droplets, compact P/hospital/bullseye dots)
   const poiExprJson = JSON.stringify(byId['at-poi-major'].layout['icon-image']);
   for (const spriteId of [
