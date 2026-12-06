@@ -635,8 +635,11 @@
   body.g-touch #gScreen { margin: 0 !important; border: 0 !important; border-radius: 0 !important; }
   body.g-touch #gScreen, body.g-touch #gScreen * { pointer-events: auto !important; }
   body.g-touch #gScreen #gCross,
+  body.g-touch #gScreen #gCross *,
   body.g-touch #gScreen #sight,
+  body.g-touch #gScreen #sight *,
   body.g-touch #gScreen #gScaleBar,
+  body.g-touch #gScreen #gScaleBar *,
   body.g-touch #gScreen #gOffFrame,
   body.g-touch #gScreen #gOffFrameBox,
   body.g-touch #gScreen #gOffFrameTag { pointer-events: none !important; }

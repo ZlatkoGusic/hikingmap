@@ -11,11 +11,14 @@
   const MAX_PITCH = 70;
   const TERRAIN_ENABLE_PITCH = 10;
   const TERRAIN_DISABLE_PITCH = 3;
-  const MIDDLE_MOUSE_SENSITIVITY = 0.32; // deg per CSS px
+  const MIDDLE_MOUSE_SENSITIVITY = 0.32; // pitch deg per CSS px
+  const MIDDLE_MOUSE_BEARING_SENSITIVITY = 0.35; // bearing deg per CSS px
   const EXIT_DURATION_MS = 380;
 
   let active = false;
   let middleDrag = null;
+  let rightDrag = null;
+  let suppressContextUntil = 0;
   let touchPitching = false;
   let snappingZero = false;
   let boundMlMap = null;
@@ -79,6 +82,7 @@
     const ter = (mlMap && typeof mlMap.getTerrain === 'function') ? mlMap.getTerrain() : null;
     const maxPitch = (mlMap && typeof mlMap.getMaxPitch === 'function') ? mlMap.getMaxPitch() : MAX_PITCH;
     const touchPitchEnabled = !!(mlMap && mlMap.touchPitch && typeof mlMap.touchPitch.isEnabled === 'function' && mlMap.touchPitch.isEnabled());
+    const dragRotateEnabled = !!(mlMap && mlMap.dragRotate && typeof mlMap.dragRotate.isEnabled === 'function' && mlMap.dragRotate.isEnabled());
     window.__terrain3dState = {
       active,
       gestureActive: isGestureActive(),
@@ -87,6 +91,7 @@
       exaggeration: ter ? ter.exaggeration : 0,
       maxPitch,
       touchPitchEnabled,
+      dragRotateEnabled,
       activeBase: (typeof map !== 'undefined' && map) ? map._activeBase : '',
       pitchDeg: +Number(pitch || 0).toFixed(1),
       bearingDeg: +Number(bearing || 0).toFixed(1),
@@ -235,10 +240,11 @@
     if (!mlMap || boundMlMap === mlMap) return;
     boundMlMap = mlMap;
 
-    // Ensure maxPitch=70 and native touchPitch are always enabled on mobile
+    // Ensure maxPitch=70, native touchPitch (mobile), and dragRotate (PC) are enabled
     try {
       if (typeof mlMap.setMaxPitch === 'function') mlMap.setMaxPitch(MAX_PITCH);
       if (mlMap.touchPitch && typeof mlMap.touchPitch.enable === 'function') mlMap.touchPitch.enable();
+      if (mlMap.dragRotate && typeof mlMap.dragRotate.enable === 'function') mlMap.dragRotate.enable();
     } catch (e) {}
 
     // Re-apply sky & 3D terrain automatically if style ever reloads while tilted in 3D
@@ -277,8 +283,14 @@
     const mapEl = document.getElementById('map');
     if (!mapEl) return;
 
-    // PC (Mouse — middle button / scroll wheel click): block autoscroll and smoothly adjust pitch
+    // PC (Mouse):
+    // - Middle button (e.button === 1): block autoscroll; vertical drag adjusts pitch, horizontal drag rotates bearing
+    // - Right button (e.button === 2): track drag displacement so contextmenu is blocked ONLY during/after drag
     mapEl.addEventListener('mousedown', (e) => {
+      if (e.button === 2) {
+        rightDrag = { startX: e.clientX, startY: e.clientY, dragged: false };
+        return;
+      }
       if (e.button !== 1) return;
       const m = getMlMap();
       if (!m) return;
@@ -286,12 +298,27 @@
       e.preventDefault();
       e.stopPropagation();
       try { m.stop(); } catch (err) {}
-      middleDrag = { lastY: e.clientY };
-      mapEl.style.cursor = 'ns-resize';
-      if (typeof map !== 'undefined' && map && typeof map.setPitchDragging === 'function') {
-        map.setPitchDragging(true);
+      middleDrag = {
+        startX: e.clientX,
+        startY: e.clientY,
+        startBearing: m.getBearing(),
+        startPitch: m.getPitch(),
+        rotated: false
+      };
+      mapEl.style.cursor = 'grabbing';
+      if (typeof map !== 'undefined' && map) {
+        if (typeof map.clearPendingBearing === 'function') map.clearPendingBearing();
+        if (typeof map.setPitchDragging === 'function') map.setPitchDragging(true);
       }
       publishState();
+    }, true);
+
+    // Suppress browser contextmenu strictly when right-clicking was used to drag-rotate the map
+    mapEl.addEventListener('contextmenu', (e) => {
+      if ((rightDrag && rightDrag.dragged) || Date.now() < suppressContextUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
     }, true);
 
     // Block default browser auxclick behavior (e.g. Linux middle-click paste / autoscroll release)
@@ -303,26 +330,49 @@
     }, true);
 
     window.addEventListener('mousemove', (e) => {
+      if (rightDrag && !rightDrag.dragged) {
+        if (Math.hypot(e.clientX - rightDrag.startX, e.clientY - rightDrag.startY) >= 3) {
+          rightDrag.dragged = true;
+        }
+      }
       if (!middleDrag) return;
       const m = getMlMap();
       if (!m) { endMiddleDrag(false); return; }
       e.preventDefault();
-      const dy = e.clientY - middleDrag.lastY;
-      middleDrag.lastY = e.clientY;
-      if (dy === 0) return;
 
-      const curPitch = m.getPitch();
-      const nextPitch = (typeof HikeMath !== 'undefined' && typeof HikeMath.calcMiddleMousePitch === 'function')
-        ? HikeMath.calcMiddleMousePitch(curPitch, dy, { maxPitch: MAX_PITCH, sensitivity: MIDDLE_MOUSE_SENSITIVITY })
-        : Math.max(0, Math.min(MAX_PITCH, curPitch - dy * MIDDLE_MOUSE_SENSITIVITY));
+      const dx = e.clientX - middleDrag.startX;
+      const dy = e.clientY - middleDrag.startY;
+      if (dx === 0 && dy === 0) return;
+
+      if (!middleDrag.rotated && Math.abs(dx) >= 1.5) {
+        middleDrag.rotated = true;
+        if (typeof window.gReleaseCompassBearingLock === 'function') {
+          try { window.gReleaseCompassBearingLock(); } catch (err) {}
+        }
+      }
+
+      const cam = (typeof HikeMath !== 'undefined' && typeof HikeMath.calcMiddleMouseCamera === 'function')
+        ? HikeMath.calcMiddleMouseCamera(middleDrag.startBearing, middleDrag.startPitch, dx, dy, {
+            maxPitch: MAX_PITCH,
+            bearingSensitivity: MIDDLE_MOUSE_BEARING_SENSITIVITY,
+            pitchSensitivity: MIDDLE_MOUSE_SENSITIVITY
+          })
+        : {
+            bearing: middleDrag.startBearing + dx * MIDDLE_MOUSE_BEARING_SENSITIVITY,
+            pitch: Math.max(0, Math.min(MAX_PITCH, middleDrag.startPitch - dy * MIDDLE_MOUSE_SENSITIVITY))
+          };
 
       try {
-        m.setPitch(nextPitch);
+        m.jumpTo({ bearing: cam.bearing, pitch: cam.pitch });
       } catch (err) {}
       syncTerrainForPitch(m, true);
     }, { capture: true, passive: false });
 
     window.addEventListener('mouseup', (e) => {
+      if (rightDrag && e.button === 2) {
+        if (rightDrag.dragged) suppressContextUntil = Date.now() + 250;
+        rightDrag = null;
+      }
       if (middleDrag && e.button === 1) {
         e.preventDefault();
         endMiddleDrag(true);
@@ -330,6 +380,7 @@
     }, true);
 
     window.addEventListener('blur', () => {
+      rightDrag = null;
       if (middleDrag) endMiddleDrag(true);
     });
   }

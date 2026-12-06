@@ -1226,6 +1226,7 @@
       this._terrainTransitionUntil = 0;
       this._pitchDragging = false;
       this._mlPitching = false;
+      this._mlRotating = false;
       this._detailTimer = 0;
       this._detailSeq = 0;
       this._detailAbort = null;
@@ -1285,8 +1286,8 @@
         antialias: true,
         fadeDuration: 0,
         attributionControl: false,
-        dragRotate: false,
-        pitchWithRotate: false,
+        dragRotate: true,
+        pitchWithRotate: true,
         touchPitch: true,
         canvasContextAttributes: { preserveDrawingBuffer: true }
       });
@@ -1297,6 +1298,7 @@
         enabled: () => { try { return !!(h && h.isEnabled && h.isEnabled()); } catch (e) { return false; } }
       });
       this.dragging = wrapHandler(this._ml.dragPan);
+      this.dragRotate = wrapHandler(this._ml.dragRotate);
       this.touchZoom = wrapHandler(this._ml.touchZoomRotate);
       this.doubleClickZoom = wrapHandler(this._ml.doubleClickZoom);
       this.scrollWheelZoom = wrapHandler(this._ml.scrollZoom);
@@ -1353,12 +1355,27 @@
       this._ml.on('pitch', (e) => this._fire('pitch', e));
       this._ml.on('pitchend', (e) => {
         this._mlPitching = false;
-        if (this._pendingBearing != null && !this._pitchDragging) {
+        if (this._pendingBearing != null && !this._pitchDragging && !this._mlRotating) {
           const pb = this._pendingBearing;
           this._pendingBearing = null;
           try { this._ml.setBearing(pb); } catch (err) {}
         }
         this._fire('pitchend', e);
+      });
+      this._ml.on('rotatestart', (e) => {
+        this._mlRotating = true;
+        if (e && e.originalEvent) {
+          this._pendingBearing = null;
+          if (typeof global.gReleaseCompassBearingLock === 'function') {
+            try { global.gReleaseCompassBearingLock(); } catch (err) {}
+          }
+        }
+        this._fire('rotatestart', e);
+      });
+      this._ml.on('rotate', (e) => this._fire('rotate', e));
+      this._ml.on('rotateend', (e) => {
+        this._mlRotating = false;
+        this._fire('rotateend', e);
       });
       this._ml.on('zoom', (e) => this._fire('zoom', e));
       this._ml.on('zoomstart', (e) => this._fire('zoomstart', e));
@@ -1680,9 +1697,14 @@
       return this;
     }
 
+    clearPendingBearing() {
+      this._pendingBearing = null;
+      return this;
+    }
+
     setPitchDragging(on) {
       this._pitchDragging = !!on;
-      if (!this._pitchDragging && this._pendingBearing != null && !this._mlPitching) {
+      if (!this._pitchDragging && this._pendingBearing != null && !this._mlPitching && !this._mlRotating) {
         const pb = this._pendingBearing;
         this._pendingBearing = null;
         try { this._ml.setBearing(pb); } catch (err) {}
@@ -1694,8 +1716,12 @@
       return !!(this._pitchDragging || this._mlPitching);
     }
 
+    isManualRotating() {
+      return !!(this._mlRotating || this._pitchDragging);
+    }
+
     isTerrainTransitioning() {
-      return !!(this._pitchDragging || this._mlPitching || Date.now() < this._terrainTransitionUntil);
+      return !!(this._pitchDragging || this._mlPitching || this._mlRotating || Date.now() < this._terrainTransitionUntil);
     }
 
     clearFollowPadding() {
@@ -1828,6 +1854,10 @@
 
     setBearing(deg, smooth = false) {
       const b = ((Number(deg) || 0) % 360 + 360) % 360;
+      if (this._mlRotating) {
+        this._pendingBearing = null;
+        return this;
+      }
       // Never abort an active zoomTo() or 2D<->3D pitch animation from 60 FPS compass ticks!
       if (
         this.isTerrainTransitioning() ||

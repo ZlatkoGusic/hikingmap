@@ -28,6 +28,7 @@ try { hdgOff = parseFloat(localStorage.getItem('hike_hdgOff')) || 0; declOn = lo
 let lastCrDeg = 0, lastTileRotDeg = 0, hdgTgt = 0, hdgRaf = 0, hdgTs = 0, lastHdgTxt = -1, mapRotAnimUntil = 0;
 function applyMapRot(smooth = false) {
   clearTimeout(rotSnapT);
+  if (map && typeof map.isManualRotating === 'function' && map.isManualRotating()) return;
   if (mapRot) {
     const d = (((-hdg - mapRotDeg) % 360) + 540) % 360 - 180;
     mapRotDeg += d; mapAng = rad(mapRotDeg);
@@ -45,6 +46,14 @@ function setMapRot(on) {
   else if (calOn) setRotOrig(0.5);
   applyMapRot(true);
 }
+window.gReleaseCompassBearingLock = function () {
+  clearTimeout(rotSnapT);
+  if (map && typeof map.clearPendingBearing === 'function') map.clearPendingBearing();
+  if (!mapRot) return;
+  mapRot = false;
+  mapRotDeg = 0; mapAng = 0; lastCrDeg = 0;
+  updRotLabel();
+};
 const CAL_HINT = 'Strelice ◄► poravnavaju kompas po 1°, OK sprema, NAZAD izlazi.';
 const norm180 = a => ((((a + 180) % 360) + 360) % 360) - 180;
 const fmtSign = n => (n > 0 ? '+' : '') + Math.round(n) + '°';
@@ -136,7 +145,8 @@ function renderHdg() {
   if (mapRot) applyMapRot(false);
   const el = meMarker && meMarker.getElement();
   if (el && el.firstChild) {
-    const arrowDeg = mapRot ? (hdg - map.getBearing()) : rot;
+    const b = map && typeof map.getBearing === 'function' ? map.getBearing() : 0;
+    const arrowDeg = mapRot ? (hdg - b) : (rot - b);
     el.firstChild.style.transform = 'rotate(' + arrowDeg.toFixed(2) + 'deg)';
   }
   if (gRadProt) updateProtractorHeading();
@@ -147,6 +157,14 @@ function renderHdg() {
   }
   if (calOn) updCalMeta();
 }
+map.on('rotate', () => {
+  const el = meMarker && meMarker.getElement();
+  if (el && el.firstChild) {
+    const b = map && typeof map.getBearing === 'function' ? map.getBearing() : 0;
+    const arrowDeg = mapRot ? (hdg - b) : (rot - b);
+    el.firstChild.style.transform = 'rotate(' + arrowDeg.toFixed(2) + 'deg)';
+  }
+});
 function hdgStep(ts) {
   const dt = hdgTs ? Math.min(50, Math.max(4, ts - hdgTs)) : 16;
   hdgTs = ts;

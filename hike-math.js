@@ -9162,6 +9162,24 @@
   }
 
   /**
+   * Computes simultaneous MapLibre bearing and pitch from middle-mouse drag deltas.
+   * Horizontal drag (deltaX) smoothly rotates bearing (startBearing + deltaX * bearingSensitivity);
+   * vertical drag (deltaY) smoothly adjusts pitch within [0, maxPitch].
+   */
+  function calcMiddleMouseCamera(baseBearing, basePitch, deltaX, deltaY, opts = {}) {
+    const startBearing = Number(baseBearing) || 0;
+    const dx = Number(deltaX) || 0;
+    const bearingSens = opts.bearingSensitivity != null ? Number(opts.bearingSensitivity) : 0.35;
+    const rawBearing = startBearing + dx * bearingSens;
+    const bearing = normAngle180(rawBearing);
+    const pitch = calcMiddleMousePitch(basePitch, deltaY, {
+      maxPitch: opts.maxPitch != null ? opts.maxPitch : 70,
+      sensitivity: opts.pitchSensitivity != null ? opts.pitchSensitivity : 0.32
+    });
+    return { bearing, pitch };
+  }
+
+  /**
    * Resolves the initial base layer ID on startup.
    * Always defaults to 'alptopo' (Alpska Topo) and falls back to 'alptopo' if legacy
    * OpenTopoMap ('topo' or legacy hike_lay_idx === '0') was previously stored.
@@ -9199,6 +9217,7 @@
     buildAlpTopoMapLibreStyle,
     resolvePitchTerrainAction,
     calcMiddleMousePitch,
+    calcMiddleMouseCamera,
     resolveInitialBaseLayerId,
     normAngle180,
     normAngle360,

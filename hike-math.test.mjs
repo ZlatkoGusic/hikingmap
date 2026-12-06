@@ -3599,6 +3599,28 @@ test('resolveInitialBaseLayerId defaults to alptopo and automatically falls back
   assert.equal(HikeMath.resolveInitialBaseLayerId(null, '99'), 'alptopo');
 });
 
+test('calcMiddleMouseCamera computes simultaneous bearing (dx) and pitch (dy) with clean wrap-around and [0, 70] pitch clamp', () => {
+  // Dragging right (+100px) and up (-100px) from 0°, 0°
+  const c1 = HikeMath.calcMiddleMouseCamera(0, 0, 100, -100);
+  assert.equal(c1.bearing, 35);
+  assert.equal(c1.pitch, 32);
+
+  // Dragging left (-100px) from 10° rotates counterclockwise to -25°
+  const c2 = HikeMath.calcMiddleMouseCamera(10, 40, -100, 50);
+  assert.equal(c2.bearing, -25);
+  assert.equal(c2.pitch, 24);
+
+  // Wrap-around across +180° stays cleanly inside [-180, 180]
+  const c3 = HikeMath.calcMiddleMouseCamera(170, 50, 100, -200);
+  assert.equal(c3.bearing, -155);
+  assert.equal(c3.pitch, 70);
+
+  // Downward drag clamps pitch at 0 while preserving bearing rotation
+  const c4 = HikeMath.calcMiddleMouseCamera(-170, 15, -100, 200);
+  assert.equal(c4.bearing, 155);
+  assert.equal(c4.pitch, 0);
+});
+
 
 
 
