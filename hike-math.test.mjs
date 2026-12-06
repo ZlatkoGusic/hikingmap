@@ -3416,7 +3416,7 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
     for (const f of fonts) {
       assert.ok(allowedFonts.has(f), `symbol layer ${sl.id} uses unsupported OpenFreeMap font "${f}"`);
     }
-    if (sl.layout['symbol-placement'] === 'line') {
+    if (sl.layout['symbol-placement'] === 'line' || sl.layout['symbol-placement'] === 'line-center') {
       assert.equal(sl.layout['text-keep-upright'], true, `line label ${sl.id} must keep upright`);
     } else {
       assert.equal(sl.layout['text-rotation-alignment'], 'viewport', `point label ${sl.id} must stay upright in viewport`);
@@ -3429,25 +3429,28 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
   assert.ok(byId['at-peak-tier1'].minzoom < byId['at-peak-tier2'].minzoom);
   assert.ok(byId['at-peak-tier2'].minzoom < byId['at-peak-tier3'].minzoom);
 
-  // Mid-zoom detail GeoJSON feeds for Z11 (~2 km) continuous trails and Z12 (~1 km) POIs handing off seamlessly at Z14
+  // Mid-zoom detail GeoJSON feeds for Z10+ 3D-safe trails, Z12+ POIs, and Z13+ dynamic red segment distance labels
   assert.equal(style.sources['alptopo-detail-trails'].type, 'geojson');
   assert.equal(style.sources['alptopo-detail-pois'].type, 'geojson');
+  assert.equal(style.sources['alptopo-seg-distances'].type, 'geojson');
   assert.equal(typeof HikeMath.extractAlpTopoDetailGeoJson, 'function');
 
-  // Unified Z11 yellow hiking trail stack (dark relief casing + bright yellow highlight + solid low-zoom center + Z13+ dash) & connecting tracks
-  assert.equal(byId['at-trail-detail-casing'].minzoom, 11);
+  // Unified Z10/Z13 3D-stable yellow hiking trail stack & connecting tracks (identical minzoom & trailFilter on native layers)
+  assert.equal(byId['at-trail-detail-casing'].minzoom, 10);
   assert.equal(byId['at-trail-detail-casing'].maxzoom, 14);
-  assert.equal(byId['at-trail-casing'].minzoom, 14);
-  assert.equal(byId['at-trail-detail-highlight'].minzoom, 11);
+  assert.equal(byId['at-trail-casing'].minzoom, 13);
+  assert.equal(byId['at-trail-detail-highlight'].minzoom, 10);
   assert.equal(byId['at-trail-detail-highlight'].maxzoom, 14);
-  assert.equal(byId['at-trail-highlight'].minzoom, 14);
-  assert.equal(byId['at-trail-detail-center-low'].minzoom, 11);
+  assert.equal(byId['at-trail-highlight'].minzoom, 13);
+  assert.equal(byId['at-trail-detail-center-low'].minzoom, 10);
   assert.equal(byId['at-trail-detail-center-low'].maxzoom, 13);
   assert.equal(byId['at-trail-detail-dash'].minzoom, 13);
   assert.equal(byId['at-trail-detail-dash'].maxzoom, 14);
-  assert.equal(byId['at-trail-dash'].minzoom, 14);
-  assert.equal(byId['at-track-detail-casing'].minzoom, 11);
-  assert.equal(byId['at-track-detail-fill'].minzoom, 11);
+  assert.equal(byId['at-trail-dash'].minzoom, 13);
+  assert.equal(byId['at-track-detail-casing'].minzoom, 10);
+  assert.equal(byId['at-track-detail-fill'].minzoom, 10);
+  assert.equal(byId['at-track-casing'].minzoom, 13);
+  assert.equal(byId['at-track-fill'].minzoom, 13);
 
   // POIs and peaks visible from Z12 (~1 km scale) with compact icon-padding and priority symbol-sort-key
   assert.equal(byId['at-poi-detail-major'].minzoom, 12);
@@ -3643,6 +3646,75 @@ test('calcNorthNeedleDeg and computeNorthAlignState rotate strictly to North wit
   assert.equal(lockedPlan.nextMapRot, false);
   assert.equal(lockedPlan.nextLocLock, true);
   assert.equal(lockedPlan.nextFollow, true);
+});
+
+test('3D yellow hiking trails enforce anti-flicker LOD, layer ordering above relief, >=1px width, and clean Z13+ dash', () => {
+  const style = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo' });
+  const idxOf = (id) => style.layers.findIndex(l => l.id === id);
+  const byId = Object.fromEntries(style.layers.map(l => [l.id, l]));
+
+  // All yellow trail layers must render strictly above forest, hillshade, and contours
+  const reliefTop = Math.max(idxOf('at-forest'), idxOf('at-hillshade'), idxOf('at-contour-minor'), idxOf('at-contour-index'));
+  for (const id of ['at-trail-detail-casing', 'at-trail-casing', 'at-trail-detail-highlight', 'at-trail-highlight', 'at-trail-detail-center-low', 'at-trail-detail-dash', 'at-trail-dash']) {
+    assert.ok(idxOf(id) > reliefTop, `${id} must be above relief/forest/hillshade/contours`);
+  }
+
+  // Native casing, highlight, and dash share identical minzoom (13) and filter
+  assert.equal(byId['at-trail-casing'].minzoom, byId['at-trail-highlight'].minzoom);
+  assert.equal(byId['at-trail-highlight'].minzoom, byId['at-trail-dash'].minzoom);
+  assert.deepEqual(byId['at-trail-casing'].filter, byId['at-trail-highlight'].filter);
+  assert.deepEqual(byId['at-trail-highlight'].filter, byId['at-trail-dash'].filter);
+
+  // Solid center line below Z13 (no dasharray) with minimum width >= 1.0px; crisp [3.4, 2.0] dash from Z13+
+  assert.equal(byId['at-trail-detail-center-low'].paint['line-dasharray'], undefined);
+  assert.ok(byId['at-trail-detail-center-low'].paint['line-width'][4] >= 1.0, 'Z10 trail center width must be >= 1px for 3D stability');
+  assert.deepEqual(byId['at-trail-dash'].paint['line-dasharray'], [3.4, 2.0]);
+  assert.deepEqual(byId['at-trail-detail-dash'].paint['line-dasharray'], [3.4, 2.0]);
+
+  // Red road/trail segment distance symbol layer configured with alpine red + white halo + line-center from Z13+
+  const segLayer = byId['at-road-seg-dist'];
+  assert.ok(segLayer);
+  assert.equal(segLayer.source, 'alptopo-seg-distances');
+  assert.equal(segLayer.minzoom, 13);
+  assert.equal(segLayer.layout['symbol-placement'], 'line-center');
+  assert.equal(segLayer.layout['text-keep-upright'], true);
+  assert.equal(segLayer.paint['text-color'], '#c62828');
+  assert.equal(segLayer.paint['text-halo-color'], '#ffffff');
+});
+
+test('formatSegmentDistanceLabel and buildRoadSegmentDistanceLabels split junctions, stitch tile cuts, and cap labels', () => {
+  assert.equal(HikeMath.formatSegmentDistanceLabel(452), '450 m');
+  assert.equal(HikeMath.formatSegmentDistanceLabel(996), '1.0 km');
+  assert.equal(HikeMath.formatSegmentDistanceLabel(1240), '1.2 km');
+  assert.equal(HikeMath.formatSegmentDistanceLabel(12400), '12 km');
+  assert.equal(HikeMath.formatSegmentDistanceLabel(0), '');
+
+  // Build synthetic trail network near Sarajevo (lat ~43.85):
+  // - West arm: 18.400 -> 18.405 -> 18.410 (~800 m stitched across tile boundary!)
+  // - East arm: 18.410 -> 18.420 (~800 m)
+  // - North T-branch: 18.410,43.850 -> 18.410,43.856 (~667 m)
+  // - Tiny 55m spur: should be filtered out (< 150 m)
+  const features = [
+    { type: 'Feature', properties: { class: 'path', subclass: 'path' }, geometry: { type: 'LineString', coordinates: [[18.400, 43.850], [18.405, 43.850]] } },
+    { type: 'Feature', properties: { class: 'path', subclass: 'path' }, geometry: { type: 'LineString', coordinates: [[18.405, 43.850], [18.410, 43.850], [18.420, 43.850]] } },
+    { type: 'Feature', properties: { class: 'path', subclass: 'path' }, geometry: { type: 'LineString', coordinates: [[18.410, 43.850], [18.410, 43.856]] } },
+    { type: 'Feature', properties: { class: 'path', subclass: 'path' }, geometry: { type: 'LineString', coordinates: [[18.420, 43.850], [18.420, 43.8505]] } }
+  ];
+
+  const fc = HikeMath.buildRoadSegmentDistanceLabels(features, { minDistM: 150, maxLabels: 20, minLabelSpacingM: 100 });
+  assert.equal(fc.type, 'FeatureCollection');
+  assert.equal(fc.features.length, 3);
+  const dists = fc.features.map(f => f.properties.distM).sort((a, b) => a - b);
+  assert.ok(dists[0] >= 620 && dists[0] <= 710, `expected north arm ~667m, got ${dists[0]}`);
+  assert.ok(dists[1] >= 750 && dists[1] <= 860, `expected west stitched arm ~802m, got ${dists[1]}`);
+  assert.ok(dists[2] >= 750 && dists[2] <= 860, `expected east arm ~802m, got ${dists[2]}`);
+  for (const f of fc.features) {
+    assert.match(f.properties.label, /^(\d+ m|\d+\.\d km|\d+ km)$/);
+  }
+
+  // Enforces strict maxLabels cap for mobile 60 FPS
+  const capped = HikeMath.buildRoadSegmentDistanceLabels(features, { minDistM: 150, maxLabels: 2, minLabelSpacingM: 100 });
+  assert.equal(capped.features.length, 2);
 });
 
 

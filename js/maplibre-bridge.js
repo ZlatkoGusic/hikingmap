@@ -410,11 +410,11 @@
     }
     try {
       const ab = await fetchMvtTileBuffer(z, x, y, abortController);
-      if (!ab || ab.byteLength === 0) return { trails: [], pois: [] };
+      if (!ab || ab.byteLength === 0) return { trails: [], pois: [], roads: [] };
       const bytes = await maybeGunzipBytes(ab);
       const parsed = (global.HikeMath && typeof global.HikeMath.extractAlpTopoDetailGeoJson === 'function')
         ? global.HikeMath.extractAlpTopoDetailGeoJson(bytes, z, x, y)
-        : { trails: [], pois: [] };
+        : { trails: [], pois: [], roads: [] };
       if (_detailTileLru.size >= DETAIL_TILE_LRU_MAX) {
         const oldest = _detailTileLru.keys().next().value;
         if (oldest !== undefined) _detailTileLru.delete(oldest);
@@ -422,7 +422,7 @@
       _detailTileLru.set(key, parsed);
       return parsed;
     } catch (e) {
-      return { trails: [], pois: [] };
+      return { trails: [], pois: [], roads: [] };
     }
   }
 
@@ -1196,7 +1196,7 @@
       'at-road-minor-casing',
       'at-road-minor-fill', 'at-road-secondary-casing', 'at-road-secondary-fill',
       'at-road-primary-casing', 'at-road-primary-fill', 'at-rail-casing', 'at-rail-dash',
-      'at-contour-labels', 'at-waterway-river-label', 'at-waterway-stream-label',
+      'at-contour-labels', 'at-road-seg-dist', 'at-waterway-river-label', 'at-waterway-stream-label',
       'at-water-label', 'at-place-locality',
       'at-poi-detail-minor', 'at-poi-minor', 'at-poi-detail-major', 'at-poi-major',
       'at-place-hamlet', 'at-peak-tier3', 'at-peak-tier2', 'at-peak-tier1',
@@ -1231,6 +1231,10 @@
       this._detailSeq = 0;
       this._detailAbort = null;
       this._detailActiveKey = '';
+      this._distTimer = 0;
+      this._distSeq = 0;
+      this._distAbort = null;
+      this._distActiveKey = '';
 
       if (Array.isArray(opts.layers)) {
         for (let i = 0; i < opts.layers.length; i++) {
@@ -1345,7 +1349,10 @@
       this._ml.on('move', (e) => this._fire('move', e));
       this._ml.on('movestart', (e) => this._fire('movestart', e));
       this._ml.on('moveend', (e) => {
-        this._scheduleDetailSync();
+        if (!this.isTerrainTransitioning()) {
+          this._scheduleDetailSync();
+          this._scheduleSegDistSync();
+        }
         this._fire('moveend', e);
       });
       this._ml.on('pitchstart', (e) => {
@@ -1359,6 +1366,10 @@
           const pb = this._pendingBearing;
           this._pendingBearing = null;
           try { this._ml.setBearing(pb); } catch (err) {}
+        }
+        if (!this._pitchDragging && !this._mlRotating) {
+          this._scheduleDetailSync();
+          this._scheduleSegDistSync();
         }
         this._fire('pitchend', e);
       });
@@ -1375,6 +1386,10 @@
       this._ml.on('rotate', (e) => this._fire('rotate', e));
       this._ml.on('rotateend', (e) => {
         this._mlRotating = false;
+        if (!this._pitchDragging && !this._mlPitching) {
+          this._scheduleDetailSync();
+          this._scheduleSegDistSync();
+        }
         this._fire('rotateend', e);
       });
       this._ml.on('zoom', (e) => this._fire('zoom', e));
@@ -1450,6 +1465,7 @@
         this._ml.setPaintProperty('app-bg', 'background-color', bg);
       }
       this._scheduleDetailSync();
+      this._scheduleSegDistSync();
     }
 
     _scheduleDetailSync() {
@@ -1457,8 +1473,9 @@
       if (this._detailTimer) clearTimeout(this._detailTimer);
       this._detailTimer = setTimeout(() => {
         this._detailTimer = 0;
+        if (this.isTerrainTransitioning()) return;
         this._syncAlpTopoDetail();
-      }, 60);
+      }, 90);
     }
 
     async _syncAlpTopoDetail() {
@@ -1468,7 +1485,7 @@
       if (!trailSrc || !poiSrc) return;
 
       const zMl = this._ml.getZoom();
-      if (this._activeBase !== 'alptopo' || zMl < 11 || zMl >= 14) {
+      if (this._activeBase !== 'alptopo' || zMl < 10 || zMl >= 14) {
         if (this._detailAbort) { try { this._detailAbort.abort(); } catch (e) {} this._detailAbort = null; }
         if (this._detailActiveKey) {
           this._detailActiveKey = '';
@@ -1480,6 +1497,8 @@
       }
 
       const b = this._ml.getBounds();
+      const center = this._ml.getCenter();
+      const pitch = typeof this._ml.getPitch === 'function' ? this._ml.getPitch() : 0;
       const sLat = Math.max(-85, Math.min(85, b.getSouth()));
       const nLat = Math.max(-85, Math.min(85, b.getNorth()));
       const wLng = Math.max(-180, Math.min(180, b.getWest()));
@@ -1492,22 +1511,32 @@
           const r = lt * Math.PI / 180;
           return Math.max(0, Math.min(n - 1, Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)));
         };
+        const cx = lngToX(center.lng);
+        const cy = latToY(center.lat);
+        // In 3D (pitch > 10°), getBounds() stretches far toward the horizon and shifts on every bearing change.
+        // Anchor the tile window strictly around camera center (cx, cy) so 3D rotation never rebuilds or drops foreground trails!
+        if (pitch > 10) {
+          const half = tz === 14 ? 3 : 3;
+          const x0 = Math.max(0, cx - half), x1 = Math.min(n - 1, cx + half);
+          const y0 = Math.max(0, cy - half), y1 = Math.min(n - 1, cy + half);
+          return { z: tz, x0, x1, y0, y1, count: (x1 - x0 + 1) * (y1 - y0 + 1), cx, cy };
+        }
         const x0 = lngToX(wLng), x1 = lngToX(eLng);
         const y0 = latToY(nLat), y1 = latToY(sLat);
-        return { z: tz, x0, x1, y0, y1, count: (x1 - x0 + 1) * (y1 - y0 + 1) };
+        return { z: tz, x0, x1, y0, y1, count: (x1 - x0 + 1) * (y1 - y0 + 1), cx, cy };
       };
 
       // Use full Z14 tiles whenever zoom >= 11.75 (1 km / 500 m scales) or viewport <= 36 Z14 tiles;
-      // use lightweight Z13 tiles at 2 km scale (Z11..11.75) so wide views stay instantaneous on mobile.
+      // use lightweight Z13 tiles at Z10..11.75 so wide views and 3D horizons stay instantaneous on mobile.
       let rng = rangeForZ(14);
-      if (zMl < 11.75 && rng.count > 36) {
+      if (zMl < 11.75 && (rng.count > 36 || pitch > 10)) {
         rng = rangeForZ(13);
       }
       if (rng.count > 64) {
-        // Clamp extreme wide desktop screens safely around viewport center
-        const cx = Math.floor((rng.x0 + rng.x1) / 2);
-        const cy = Math.floor((rng.y0 + rng.y1) / 2);
-        rng = { z: rng.z, x0: Math.max(0, cx - 3), x1: cx + 3, y0: Math.max(0, cy - 3), y1: cy + 3, count: 49 };
+        const n = Math.pow(2, rng.z);
+        const x0 = Math.max(0, rng.cx - 3), x1 = Math.min(n - 1, rng.cx + 3);
+        const y0 = Math.max(0, rng.cy - 3), y1 = Math.min(n - 1, rng.cy + 3);
+        rng = { z: rng.z, x0, x1, y0, y1, count: (x1 - x0 + 1) * (y1 - y0 + 1), cx: rng.cx, cy: rng.cy };
       }
 
       const wantPois = zMl >= 11.75 && rng.z === 14;
@@ -1546,10 +1575,128 @@
         })());
       }
       await Promise.all(workers);
-      if (seq !== this._detailSeq) return;
+      if (seq !== this._detailSeq || this.isTerrainTransitioning()) return;
       this._detailActiveKey = viewKey;
       trailSrc.setData({ type: 'FeatureCollection', features: trails });
       poiSrc.setData({ type: 'FeatureCollection', features: pois });
+    }
+
+    _scheduleSegDistSync() {
+      if (!this._styleReady || !this._ml) return;
+      if (this._distTimer) clearTimeout(this._distTimer);
+      this._distTimer = setTimeout(() => {
+        this._distTimer = 0;
+        if (this.isTerrainTransitioning()) return;
+        this._syncSegDistances();
+      }, 160);
+    }
+
+    async _syncSegDistances() {
+      if (!this._styleReady || !this._ml) return;
+      const distSrc = this._ml.getSource('alptopo-seg-distances');
+      if (!distSrc) return;
+
+      const zMl = this._ml.getZoom();
+      if (
+        this._activeBase !== 'alptopo' ||
+        zMl < 13 ||
+        !global.HikeMath ||
+        typeof global.HikeMath.buildRoadSegmentDistanceLabels !== 'function'
+      ) {
+        if (this._distAbort) { try { this._distAbort.abort(); } catch (e) {} this._distAbort = null; }
+        if (this._distActiveKey) {
+          this._distActiveKey = '';
+          distSrc.setData({ type: 'FeatureCollection', features: [] });
+        }
+        return;
+      }
+
+      const center = this._ml.getCenter();
+      const b = this._ml.getBounds();
+      const pitch = typeof this._ml.getPitch === 'function' ? this._ml.getPitch() : 0;
+      const tz = 14;
+      const n = Math.pow(2, tz);
+      const lngToX = (lg) => Math.max(0, Math.min(n - 1, Math.floor(((lg + 180) / 360) * n)));
+      const latToY = (lt) => {
+        const r = Math.max(-85, Math.min(85, lt)) * Math.PI / 180;
+        return Math.max(0, Math.min(n - 1, Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)));
+      };
+
+      const cx = lngToX(center.lng);
+      const cy = latToY(center.lat);
+      let x0, x1, y0, y1;
+      if (pitch > 10) {
+        // Stable 5x5 Z14 tile window around camera center in 3D so rotating never recomputes
+        x0 = Math.max(0, cx - 2); x1 = Math.min(n - 1, cx + 2);
+        y0 = Math.max(0, cy - 2); y1 = Math.min(n - 1, cy + 2);
+      } else {
+        x0 = lngToX(Math.max(-180, Math.min(180, b.getWest())));
+        x1 = lngToX(Math.max(-180, Math.min(180, b.getEast())));
+        y0 = latToY(Math.max(-85, Math.min(85, b.getNorth())));
+        y1 = latToY(Math.max(-85, Math.min(85, b.getSouth())));
+        if ((x1 - x0 + 1) * (y1 - y0 + 1) > 25) {
+          x0 = Math.max(0, cx - 2); x1 = Math.min(n - 1, cx + 2);
+          y0 = Math.max(0, cy - 2); y1 = Math.min(n - 1, cy + 2);
+        }
+      }
+
+      const zBucket = zMl < 13.75 ? '13' : '14';
+      const distKey = zBucket + ':' + x0 + ',' + y0 + ',' + x1 + ',' + y1;
+      if (distKey === this._distActiveKey) return;
+
+      if (this._distAbort) { try { this._distAbort.abort(); } catch (e) {} }
+      const ac = new AbortController();
+      this._distAbort = ac;
+      const seq = ++this._distSeq;
+
+      const coords = [];
+      for (let x = x0; x <= x1; x++) {
+        for (let y = y0; y <= y1; y++) {
+          coords.push([x, y]);
+        }
+      }
+
+      const allLines = [];
+      let cursor = 0;
+      const workers = [];
+      const concurrency = Math.min(6, coords.length);
+      for (let w = 0; w < concurrency; w++) {
+        workers.push((async () => {
+          while (cursor < coords.length) {
+            if (seq !== this._distSeq) return;
+            const [tx, ty] = coords[cursor++];
+            const res = await loadDetailTileFeatures(tz, tx, ty, ac);
+            if (seq !== this._distSeq) return;
+            if (res.trails) {
+              for (let i = 0; i < res.trails.length; i++) allLines.push(res.trails[i]);
+            }
+            if (res.roads) {
+              for (let i = 0; i < res.roads.length; i++) allLines.push(res.roads[i]);
+            }
+          }
+        })());
+      }
+      await Promise.all(workers);
+      if (seq !== this._distSeq || this.isTerrainTransitioning()) return;
+
+      // Tile bounds matching the loaded tile window so labels stay valid across 3D rotations
+      const tileToLng = (tx) => (tx / n) * 360 - 180;
+      const tileToLat = (ty) => Math.atan(Math.sinh(Math.PI * (1 - 2 * ty / n))) * (180 / Math.PI);
+      const tileBounds = {
+        west: tileToLng(x0),
+        east: tileToLng(x1 + 1),
+        north: tileToLat(y0),
+        south: tileToLat(y1 + 1)
+      };
+
+      const fc = global.HikeMath.buildRoadSegmentDistanceLabels(allLines, {
+        bounds: tileBounds,
+        minDistM: zMl < 13.75 ? 220 : 150,
+        maxLabels: 55,
+        minLabelSpacingM: zMl < 14 ? 220 : 150
+      });
+      this._distActiveKey = distKey;
+      distSrc.setData(fc);
     }
 
     _scheduleOverlaySync() {
