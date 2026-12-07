@@ -7912,8 +7912,10 @@
     contourMinor: '#b59b63',
     contourIndex: '#876d38',
     contourLabel: '#7a602e',
-    lakeFill: '#a9d3ee',
-    lakeOutline: '#4a8fc2',
+    lakeFill: '#92c8eb',
+    lakeOutline: '#3f84ba',
+    wetlandWater: '#add6ef',
+    wetlandOutline: '#67a3cc',
     riverMajor: '#2e82c4',
     riverMinor: '#3a8fd0',
     buildingFill: '#d6c7b4',
@@ -8234,6 +8236,10 @@
       'hike-overlays': {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] }
+      },
+      'hike-radius': {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] }
       }
     };
 
@@ -8398,15 +8404,6 @@
         paint: { 'fill-color': '#dbd2bc', 'fill-opacity': 0.55 }
       },
       {
-        id: 'at-landcover-wetland',
-        type: 'fill',
-        source: 'openmaptiles',
-        'source-layer': 'landcover',
-        filter: ['==', ['get', 'class'], 'wetland'],
-        layout: { visibility: atVis },
-        paint: { 'fill-color': '#cbe0d4', 'fill-opacity': 0.45 }
-      },
-      {
         id: 'at-landcover-ice',
         type: 'fill',
         source: 'openmaptiles',
@@ -8504,23 +8501,54 @@
         }
       },
 
-      // Water bodies & waterways (skripta_v6.py OSM_C)
+      // Water bodies, seasonal/karst wetland basins & waterways — strictly ABOVE all landcover/landuse/forest/hillshade/contours
+      {
+        id: 'at-landcover-wetland',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        filter: ['==', ['get', 'class'], 'wetland'],
+        layout: { visibility: atVis },
+        paint: { 'fill-color': P.wetlandWater, 'fill-opacity': 0.72 }
+      },
+      {
+        id: 'at-landcover-wetland-outline',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'landcover',
+        minzoom: 9,
+        filter: ['==', ['get', 'class'], 'wetland'],
+        layout: { visibility: atVis },
+        paint: { 'line-color': P.wetlandOutline, 'line-width': 0.75, 'line-opacity': 0.58 }
+      },
+      {
+        id: 'at-landuse-water-basin',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landuse',
+        filter: ['in', ['get', 'class'], ['literal', ['reservoir', 'basin']]],
+        layout: { visibility: atVis },
+        paint: { 'fill-color': P.lakeFill, 'fill-opacity': 0.92 }
+      },
       {
         id: 'at-water-fill',
         type: 'fill',
         source: 'openmaptiles',
         'source-layer': 'water',
         layout: { visibility: atVis },
-        paint: { 'fill-color': P.lakeFill }
+        paint: {
+          'fill-color': ['case', ['==', ['get', 'intermittent'], 1], '#a1d1ee', P.lakeFill],
+          'fill-opacity': 1
+        }
       },
       {
         id: 'at-water-outline',
         type: 'line',
         source: 'openmaptiles',
         'source-layer': 'water',
-        minzoom: 8,
+        minzoom: 7,
         layout: { visibility: atVis },
-        paint: { 'line-color': P.lakeOutline, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.5, 13, 1.15] }
+        paint: { 'line-color': P.lakeOutline, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.55, 13, 1.25] }
       },
       {
         id: 'at-waterway-stream',
@@ -9418,6 +9446,89 @@
           'circle-stroke-width': ['coalesce', ['get', 'weight'], 2],
           'circle-stroke-opacity': ['coalesce', ['get', 'opacity'], 1]
         }
+      },
+
+      // ==================== 7. DEDICATED GEODETIC RADIUS LAYERS (2D & 3D terrain draped) ====================
+      {
+        id: 'hike-radius-fill',
+        type: 'fill',
+        source: 'hike-radius',
+        filter: ['==', ['get', 'kind'], 'outer'],
+        paint: {
+          'fill-color': '#f97316',
+          'fill-opacity': 0.11
+        }
+      },
+      {
+        id: 'hike-radius-half',
+        type: 'line',
+        source: 'hike-radius',
+        filter: ['==', ['get', 'kind'], 'half'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#f97316',
+          'line-width': 1.4,
+          'line-opacity': 0.65,
+          'line-dasharray': [4, 4]
+        }
+      },
+      {
+        id: 'hike-radius-casing',
+        type: 'line',
+        source: 'hike-radius',
+        filter: ['==', ['get', 'kind'], 'outer'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': 'rgba(12, 16, 14, 0.62)',
+          'line-width': 4.6,
+          'line-opacity': 0.85
+        }
+      },
+      {
+        id: 'hike-radius-line',
+        type: 'line',
+        source: 'hike-radius',
+        filter: ['==', ['get', 'kind'], 'outer'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#f97316',
+          'line-width': 2.5,
+          'line-opacity': 0.96
+        }
+      },
+      {
+        id: 'hike-radius-spoke-casing',
+        type: 'line',
+        source: 'hike-radius',
+        filter: ['==', ['get', 'kind'], 'spoke'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': 'rgba(20, 22, 24, 0.68)',
+          'line-width': 5.0
+        }
+      },
+      {
+        id: 'hike-radius-spoke',
+        type: 'line',
+        source: 'hike-radius',
+        filter: ['==', ['get', 'kind'], 'spoke'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#f97316',
+          'line-width': 2.6
+        }
+      },
+      {
+        id: 'hike-radius-points',
+        type: 'circle',
+        source: 'hike-radius',
+        filter: ['in', ['get', 'kind'], ['literal', ['center', 'edge']]],
+        paint: {
+          'circle-radius': ['match', ['get', 'kind'], 'center', 6, 5.5],
+          'circle-color': ['match', ['get', 'kind'], 'center', '#1a73e8', '#f97316'],
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 2.2
+        }
       }
     ];
 
@@ -9607,6 +9718,88 @@
     return 5;
   }
 
+  /**
+   * Computes an exact spherical geodetic circle ring of `steps` segments (default 64)
+   * around `{ lat, lng }` with radius `radiusM` in meters.
+   * Returns a closed array of `[lng, lat]` GeoJSON coordinates (length = `steps + 1`).
+   */
+  function buildGeodeticCircleRing(center, radiusM, steps = 64) {
+    const lat = Number(center && center.lat);
+    const lng = Number(center && center.lng);
+    const r = Math.max(0, Number(radiusM) || 0);
+    const n = Math.max(12, Math.min(256, Math.round(Number(steps) || 64)));
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || r <= 0) return [];
+    const ring = [];
+    for (let i = 0; i < n; i++) {
+      const brgDeg = (i / n) * 360;
+      const pt = destinationPoint(lat, lng, r, brgDeg);
+      ring.push([+pt.lng.toFixed(7), +pt.lat.toFixed(7)]);
+    }
+    ring.push([ring[0][0], ring[0][1]]);
+    return ring;
+  }
+
+  /**
+   * Builds a native MapLibre GeoJSON FeatureCollection for the Radius circle tool:
+   * - `kind: 'outer'`: 64-point geodetic Polygon for translucent fill + crisp perimeter line
+   * - `kind: 'half'`:  64-point geodetic LineString at 50% radius for dashed reference ring
+   * - `kind: 'spoke'`: optional center -> edge bearing LineString
+   * - `kind: 'center'` & optional `kind: 'edge'`: anchor Point markers
+   */
+  function buildRadiusGeoJson(center, radiusM, opts = {}) {
+    const empty = { type: 'FeatureCollection', features: [] };
+    if (!center) return empty;
+    const lat = Number(center.lat);
+    const lng = Number(center.lng);
+    const r = Math.max(0, Number(radiusM) || 0);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || r <= 0) return empty;
+    const steps = Math.max(12, Math.min(256, Math.round(Number(opts.steps) || 64)));
+    const outerRing = buildGeodeticCircleRing({ lat, lng }, r, steps);
+    if (outerRing.length < 4) return empty;
+
+    const features = [
+      {
+        type: 'Feature',
+        properties: { kind: 'outer', radiusM: r },
+        geometry: { type: 'Polygon', coordinates: [outerRing] }
+      }
+    ];
+
+    if (opts.includeHalf !== false && r >= 20) {
+      const halfRing = buildGeodeticCircleRing({ lat, lng }, r * 0.5, steps);
+      if (halfRing.length >= 4) {
+        features.push({
+          type: 'Feature',
+          properties: { kind: 'half', radiusM: r * 0.5 },
+          geometry: { type: 'LineString', coordinates: halfRing }
+        });
+      }
+    }
+
+    const edge = opts && opts.edge;
+    if (edge && Number.isFinite(Number(edge.lat)) && Number.isFinite(Number(edge.lng))) {
+      const eLat = Number(edge.lat), eLng = Number(edge.lng);
+      features.push({
+        type: 'Feature',
+        properties: { kind: 'spoke', radiusM: r },
+        geometry: { type: 'LineString', coordinates: [[lng, lat], [eLng, eLat]] }
+      });
+      features.push({
+        type: 'Feature',
+        properties: { kind: 'edge' },
+        geometry: { type: 'Point', coordinates: [eLng, eLat] }
+      });
+    }
+
+    features.push({
+      type: 'Feature',
+      properties: { kind: 'center' },
+      geometry: { type: 'Point', coordinates: [lng, lat] }
+    });
+
+    return { type: 'FeatureCollection', features };
+  }
+
   return {
     ALPTOPO_QGIS_PALETTE,
     ALPTOPO_GLYPHS_REMOTE_URL,
@@ -9623,6 +9816,8 @@
     resolveInitialBaseLayerId,
     computeGpsFollowCameraAction,
     calcBridgeMarkerZIndex,
+    buildGeodeticCircleRing,
+    buildRadiusGeoJson,
     normAngle180,
     normAngle360,
     shouldRestartGpsWatch,

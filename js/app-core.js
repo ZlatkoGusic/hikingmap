@@ -862,6 +862,7 @@ function onPos(pos) {
   if (walk) walkSample(c);
   if (!meMarker) { meCircle = L.circle(me, { radius: c.accuracy, weight: 1, color: '#d93025' }).addTo(map); meMarker = L.marker(me, { icon: ARROW, zIndexOffset: 1000, isUserLocation: true }).addTo(map); applyHdg(true); }
   else { meMarker.setLatLng(me); meCircle.setLatLng(me).setRadius(c.accuracy); }
+  if (gRadProt && gRadProt.followMe && me) updateRadiusCenter(me);
   if (firstFix) { locLock = true; markAutoZoom(650); centerOnMe(15, false); firstFix = false; }
   else if (locLock || follow) {
     const busyZoom = map.isZoomAnimating && map.isZoomAnimating();
@@ -1047,7 +1048,7 @@ function setMode(m, force = false) {
   if (typeof syncWakeLock === 'function') syncWakeLock();
   info.textContent = mode ? ({ measure: 'Označi tačke za mjerenje putanje.', bearing: me ? 'Označi tačku – azimut od tvoje lokacije.' : 'Označi početnu tačku, pa odredište.', radius: 'Označi centar, pa drugu tačku.', elev: 'Označi tačku za nadmorsku visinu (treba internet).', route: 'Planiraj rutu: označi A, pa B (' + HikeMath.getRouteProfile(rtProfVal).label + ').' })[mode] : 'Alat isključen.';
 }
-function resetTools() { tools.clearLayers(); rPts = []; rSegs = []; mPts = []; mLine = rCenter = bStart = null; routeDestName = ''; routeViaMode = false; if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null; if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null; if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false; prof.style.display = 'none'; token++; }
+function resetTools() { tools.clearLayers(); if (typeof clearRadius === 'function') clearRadius(true); rPts = []; rSegs = []; mPts = []; mLine = rCenter = bStart = null; routeDestName = ''; routeViaMode = false; if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null; if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null; if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false; prof.style.display = 'none'; token++; }
 function clearDrawings() { resetTools(); trk.clearLayers(); curTrack = null; if (typeof gSnapTrk !== 'undefined') gSnapTrk = null; info.textContent = 'Obrisano.'; }
 map.on('click', async e => {
   if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
@@ -1191,9 +1192,24 @@ function buildProtractorSvgHtml(spec, radiusLabel, halfLabel) {
   s += '</svg>';
   return s;
 }
+function getProtractorEl() {
+  if (!gRadProt || !gRadProt.marker) return null;
+  return typeof gRadProt.marker.getElement === 'function' ? gRadProt.marker.getElement() : gRadProt.marker._icon;
+}
+function syncProtractorBearing() {
+  const iconEl = getProtractorEl();
+  if (!iconEl) return;
+  const svg = iconEl.querySelector('.radProtSvg');
+  if (!svg) return;
+  const b = (map && typeof map.getBearing === 'function') ? (Number(map.getBearing()) || 0) : 0;
+  svg.style.transformOrigin = '50% 50%';
+  svg.style.transform = Math.abs(b) > 0.05 ? 'rotate(' + (-b).toFixed(2) + 'deg)' : '';
+  svg.style.setProperty('--cr', b.toFixed(2) + 'deg');
+  svg.style.setProperty('--crt', '0s');
+}
 function updateProtractorHeading() {
   if (!gRadProt || !gRadProt.spec || !gRadProt.marker || !tools.hasLayer(gRadProt.marker)) return;
-  const iconEl = gRadProt.marker._icon;
+  const iconEl = getProtractorEl();
   if (!iconEl) return;
   const grp = iconEl.querySelector('#radHdgGrp');
   if (!grp) return;
@@ -1215,16 +1231,19 @@ function updateProtractorHeading() {
     txt.textContent = pxRadius >= 55 ? brg(geom.angleNorm) : '';
   }
 }
+function removeProtractorMarker() {
+  if (gRadProt && gRadProt.marker) {
+    if (tools.hasLayer(gRadProt.marker)) tools.removeLayer(gRadProt.marker);
+    gRadProt.marker = null;
+    gRadProt.spec = null;
+  }
+}
 function redrawRadiusProtractor() {
   if (!gRadProt) return;
-  if (!gRadProt.circle || !tools.hasLayer(gRadProt.circle)) {
-    gRadProt = null;
-    return;
-  }
-  if (gRadProt.marker && tools.hasLayer(gRadProt.marker)) {
-    tools.removeLayer(gRadProt.marker);
-    gRadProt.marker = null;
-  }
+  removeProtractorMarker();
+  const pitch = (map && map._ml && typeof map._ml.getPitch === 'function') ? (Number(map._ml.getPitch()) || 0) : 0;
+  // In 3D tilted view, hide flat screen-space SVG protractor so native 3D-draped GeoJSON circle stays accurate
+  if (pitch > 5) return;
   const c = gRadProt.center;
   const r = gRadProt.radiusM;
   const east = HikeMath.destinationPoint(c.lat, c.lng, r, 90);
@@ -1243,34 +1262,153 @@ function redrawRadiusProtractor() {
     iconAnchor: [spec.cx, spec.cy]
   });
   gRadProt.marker = L.marker(c, { icon, interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(tools);
+  syncProtractorBearing();
   updateProtractorHeading();
 }
+function syncRadiusGeoJson() {
+  if (!gRadProt) {
+    if (map && typeof map.clearRadiusGeoJson === 'function') map.clearRadiusGeoJson();
+    return;
+  }
+  const fc = HikeMath.buildRadiusGeoJson(gRadProt.center, gRadProt.radiusM, {
+    edge: gRadProt.edge,
+    steps: 64
+  });
+  if (map && typeof map.setRadiusGeoJson === 'function') map.setRadiusGeoJson(fc);
+}
+function renderRadiusInfoCard() {
+  if (!gRadProt) return;
+  const r = gRadProt.radiusM;
+  const presets = [
+    { m: 250, l: '250m' },
+    { m: 500, l: '500m' },
+    { m: 1000, l: '1km' },
+    { m: 2000, l: '2km' },
+    { m: 5000, l: '5km' }
+  ];
+  let h = '<b class="big">Radius: ' + fmtD(r) + '</b><br>' +
+    'Promjer: ' + fmtD(2 * r) + ' · Obim: ' + fmtD(2 * Math.PI * r) + '<br>' +
+    'Površina: ' + (Math.PI * r * r / 1e6).toFixed(3) + ' km²';
+  if (gRadProt.edge) {
+    h += '<br>Azimut centar→rub: <b>' + brg(bearing(gRadProt.center, gRadProt.edge)) + '</b>';
+  }
+  h += '<br><span class="radFollowNote' + (gRadProt.followMe ? '' : ' fixed') + '">' + (gRadProt.followMe ? '● Prati moju GPS lokaciju' : '○ Fiksna tačka') + '</span>';
+  h += '<div class="radQuickRow">';
+  for (let i = 0; i < presets.length; i++) {
+    const p = presets[i];
+    const cls = Math.abs(r - p.m) < 0.5 ? 'radOn' : 'gray';
+    h += '<button type="button" class="' + cls + '" onclick="setRadiusSize(' + p.m + ')">' + p.l + '</button>';
+  }
+  h += '</div><div class="radActRow">' +
+    '<button type="button" class="gray" onclick="gOpenRadius(gRadProt&&!gRadProt.followMe?gRadProt.center:null)">Upiši m</button>' +
+    '<button type="button" class="' + (gRadProt.followMe ? 'on' : 'gray') + '" onclick="toggleRadiusFollow()">' + (gRadProt.followMe ? 'GPS: DA' : 'Prati GPS') + '</button>' +
+    '<button type="button" class="red" onclick="clearRadius()">Ugasi</button>' +
+    '</div>';
+  info.innerHTML = h;
+}
+function updateRadiusCenter(ll) {
+  if (!gRadProt || !ll) return;
+  gRadProt.center = L.latLng(ll.lat, ll.lng);
+  gRadProt.edge = null;
+  syncRadiusGeoJson();
+  const pitch = (map && map._ml && typeof map._ml.getPitch === 'function') ? (Number(map._ml.getPitch()) || 0) : 0;
+  if (pitch <= 5) {
+    if (gRadProt.marker && tools.hasLayer(gRadProt.marker)) {
+      gRadProt.marker.setLatLng(gRadProt.center);
+      syncProtractorBearing();
+      updateProtractorHeading();
+    } else {
+      redrawRadiusProtractor();
+    }
+  } else if (gRadProt.marker) {
+    removeProtractorMarker();
+  }
+}
+function setRadiusSize(meters) {
+  const r = Math.max(1, Math.round(Number(meters) || 0));
+  if (!r) return;
+  const center = (gRadProt && gRadProt.followMe && me)
+    ? me
+    : (gRadProt ? gRadProt.center : (me || map.getCenter()));
+  const followMe = gRadProt ? !!gRadProt.followMe : !!me;
+  drawRadius(center, r, null, { followMe, fit: true });
+}
+function toggleRadiusFollow() {
+  if (!gRadProt) return;
+  if (!gRadProt.followMe) {
+    if (!me) {
+      startWatch();
+      gRadProt.followMe = true;
+    } else {
+      gRadProt.followMe = true;
+      gRadProt.center = L.latLng(me.lat, me.lng);
+      gRadProt.edge = null;
+      syncRadiusGeoJson();
+      redrawRadiusProtractor();
+    }
+  } else {
+    gRadProt.followMe = false;
+  }
+  renderRadiusInfoCard();
+  if (typeof gTickHud === 'function') gTickHud();
+}
+function clearRadius(silent = false) {
+  removeProtractorMarker();
+  gRadProt = null;
+  rCenter = null;
+  if (map && typeof map.clearRadiusGeoJson === 'function') map.clearRadiusGeoJson();
+  if (!silent) {
+    info.innerHTML = '';
+    if (typeof gUpdateCross === 'function') gUpdateCross();
+    if (typeof gTickHud === 'function') gTickHud();
+  }
+}
+window.setRadiusSize = setRadiusSize;
+window.toggleRadiusFollow = toggleRadiusFollow;
+window.clearRadius = clearRadius;
+window.updateRadiusCenter = updateRadiusCenter;
+
 map.getContainer().addEventListener('touchstart', e => {
   if (e.touches && e.touches.length >= 2) { gAutoZoomUntil = 0; gAutoZoomPauseUntil = Date.now() + 18000; }
 }, { passive: true });
 map.on('zoomstart', () => {
   if (Date.now() > gAutoZoomUntil) gAutoZoomPauseUntil = Date.now() + 18000;
-  if (gRadProt && gRadProt.marker && gRadProt.marker._icon) gRadProt.marker._icon.style.opacity = '0';
+  const iconEl = getProtractorEl();
+  if (iconEl) iconEl.style.opacity = '0';
 });
 map.on('zoomend viewreset', redrawRadiusProtractor);
+map.on('rotate', () => {
+  if (gRadProt && gRadProt.marker) syncProtractorBearing();
+});
+map.on('pitch pitchend', () => {
+  if (!gRadProt) return;
+  const pitch = (map && map._ml && typeof map._ml.getPitch === 'function') ? (Number(map._ml.getPitch()) || 0) : 0;
+  if (pitch > 5) {
+    if (gRadProt.marker) removeProtractorMarker();
+  } else if (!gRadProt.marker) {
+    redrawRadiusProtractor();
+  }
+});
 
-function radiusClick(p) { if (!rCenter) { tools.clearLayers(); gRadProt = null; rCenter = p; dot(p, '#2e7d32'); label(p, 'C'); info.innerHTML = ''; gTickHud(); return; } drawRadius(rCenter, dist(rCenter, p), p); rCenter = null; }
-function drawRadius(c, r, edge) {
+function radiusClick(p) { if (!rCenter) { tools.clearLayers(); clearRadius(true); rCenter = p; dot(p, '#2e7d32'); label(p, 'C'); info.innerHTML = ''; gTickHud(); return; } drawRadius(rCenter, dist(rCenter, p), p, { followMe: false }); rCenter = null; }
+function drawRadius(c, r, edge, opts = {}) {
   compassListen();
   tools.clearLayers();
-  gRadProt = null;
-  const ci = L.circle(c, { radius: r, color: '#f97316', weight: 1.5, opacity: .35, fillColor: '#f97316', fillOpacity: .07, interactive: false }).addTo(tools);
-  let h = '<b class="big">Radius: ' + fmtD(r) + '</b><br>Promjer: ' + fmtD(2 * r) + ' · Obim: ' + fmtD(2 * Math.PI * r) + '<br>Površina: ' + (Math.PI * r * r / 1e6).toFixed(3) + ' km²';
-  if (edge) {
-    L.polyline([c, edge], { color: '#141618', weight: 5, opacity: .65, interactive: false }).addTo(tools);
-    L.polyline([c, edge], { color: '#f97316', weight: 2.6, interactive: false }).addTo(tools);
-    dot(edge, '#f97316');
-    h += '<br>Azimut centar→rub: <b>' + brg(bearing(c, edge)) + '</b>';
+  clearRadius(true);
+  const center = L.latLng(c.lat, c.lng);
+  const radiusM = Math.max(1, Number(r) || 0);
+  const edgePt = edge ? L.latLng(edge.lat, edge.lng) : null;
+  const followMe = !edgePt && Boolean(opts && opts.followMe);
+  gRadProt = { center, radiusM, edge: edgePt, followMe, marker: null, spec: null };
+  syncRadiusGeoJson();
+  renderRadiusInfoCard();
+  if (!opts || opts.fit !== false) {
+    const ring = HikeMath.buildGeodeticCircleRing(center, radiusM, 64);
+    if (ring && ring.length >= 4) {
+      const b = L.latLngBounds(ring.map(pt => L.latLng(pt[1], pt[0])));
+      map.fitBounds(b, { paddingTopLeft: [50, 186], paddingBottomRight: [50, 112] });
+    }
   }
-  dot(c, '#1a73e8');
-  gRadProt = { center: L.latLng(c.lat, c.lng), radiusM: r, edge: edge ? L.latLng(edge.lat, edge.lng) : null, circle: ci, marker: null, spec: null };
-  info.innerHTML = h;
-  map.fitBounds(ci.getBounds(), { paddingTopLeft: [50, 186], paddingBottomRight: [50, 112] });
   redrawRadiusProtractor();
 }
 async function elevAt(p) { tools.clearLayers(); dot(p); info.innerHTML = '<b>' + fmtLL(p) + '</b><br><i>Računam visinu…</i>';

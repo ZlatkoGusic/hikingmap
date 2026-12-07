@@ -160,9 +160,13 @@
     return new LatLng(lat, lng);
   }
 
-  function circleToPolygonRing(center, radiusM, steps = 48) {
+  function circleToPolygonRing(center, radiusM, steps = 64) {
     const c = toLatLng(center);
     const r = Math.max(0, Number(radiusM) || 0);
+    if (global.HikeMath && typeof global.HikeMath.buildGeodeticCircleRing === 'function') {
+      const ring = global.HikeMath.buildGeodeticCircleRing(c, r, steps);
+      if (ring && ring.length >= 4) return ring;
+    }
     const latRad = c.lat * DEG2RAD;
     const dLat = (r / EARTH_R) * RAD2DEG;
     const dLng = (r / (EARTH_R * Math.max(0.05, Math.cos(latRad)))) * RAD2DEG;
@@ -1154,6 +1158,7 @@
       return this;
     }
     getElement() { return this._el; }
+    get _icon() { return this._el; }
     on(ev, fn) {
       if (!this._handlers[ev]) this._handlers[ev] = [];
       this._handlers[ev].push(fn);
@@ -1226,9 +1231,10 @@
     ],
     alptopo: [
       'at-bg', 'at-landcover-grass', 'at-landcover-farmland', 'at-landcover-rock',
-      'at-landcover-wetland', 'at-landcover-ice', 'at-forest', 'at-landuse-residential',
+      'at-landcover-ice', 'at-forest', 'at-landuse-residential',
       'at-park-fill', 'at-park-outline', 'at-hillshade', 'at-contour-minor',
-      'at-contour-index', 'at-water-fill', 'at-water-outline', 'at-waterway-stream',
+      'at-contour-index', 'at-landcover-wetland', 'at-landcover-wetland-outline',
+      'at-landuse-water-basin', 'at-water-fill', 'at-water-outline', 'at-waterway-stream',
       'at-waterway-river', 'at-buildings', 'at-boundary-country',
       'at-trail-detail-casing', 'at-trail-casing', 'at-trail-detail-highlight', 'at-trail-highlight',
       'at-trail-detail-center-low', 'at-trail-detail-dash', 'at-trail-dash',
@@ -1254,6 +1260,7 @@
       this._layers = new Set();
       this._geoOverlays = new Set();
       this._domMarkers = new Set();
+      this._radiusGeoJson = { type: 'FeatureCollection', features: [] };
       this._styleReady = false;
       this._ovRaf = 0;
       this._activeBase = 'alptopo';
@@ -1366,6 +1373,7 @@
         registerAlpTopoSprites(this._ml);
         this._applyLayerVisibilities();
         this._flushOverlays();
+        this._flushRadius();
         this._scheduleDetailSync();
         if ((this._terrain3dActive || this._ml.getPitch() > 10) && this._ml.getSource('terrain-dem')) {
           try {
@@ -1385,6 +1393,7 @@
         }
         this._applyLayerVisibilities();
         this._flushOverlays();
+        this._flushRadius();
       });
 
       this._ml.on('move', (e) => this._fire('move', e));
@@ -1761,6 +1770,27 @@
       src.setData({ type: 'FeatureCollection', features });
     }
 
+    _flushRadius() {
+      if (!this._styleReady || !this._ml) return;
+      const src = this._ml.getSource('hike-radius');
+      if (!src) return;
+      src.setData(this._radiusGeoJson || { type: 'FeatureCollection', features: [] });
+    }
+
+    setRadiusGeoJson(fc) {
+      this._radiusGeoJson = (fc && fc.type === 'FeatureCollection' && Array.isArray(fc.features))
+        ? fc
+        : { type: 'FeatureCollection', features: [] };
+      this._flushRadius();
+      return this;
+    }
+
+    clearRadiusGeoJson() {
+      this._radiusGeoJson = { type: 'FeatureCollection', features: [] };
+      this._flushRadius();
+      return this;
+    }
+
     _mountChildLayer(layer) {
       if (layer._isGeoOverlay) {
         layer._map = this;
@@ -2100,6 +2130,14 @@
       const p = toPoint(pt);
       const ll = this._ml.unproject([p.x, p.y]);
       return new LatLng(ll.lat, ll.lng);
+    }
+
+    latLngToLayerPoint(ll) {
+      return this.latLngToContainerPoint(ll);
+    }
+
+    layerPointToLatLng(pt) {
+      return this.containerPointToLatLng(pt);
     }
 
     invalidateSize() {

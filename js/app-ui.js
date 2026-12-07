@@ -88,9 +88,10 @@ function gRadPress() {
   if (gRadR === 4) {
     const r = parseInt(gRadStr, 10);
     if (!r || r < 1) { gBeep(false); return; }
+    const hadCustomCenter = !!gRadCenter;
     const c = gRadCenter || me || gCrossLatLng();
     gRadCenter = null; gRadOn = false; gReturnMenu = null; sheet();
-    drawRadius(c, r);
+    drawRadius(c, r, null, { followMe: !hadCustomCenter && !!me });
     gUpdateCross(); gTickHud();
     return;
   }
@@ -1986,7 +1987,7 @@ function gSubItems(id) {
       { ico: 'ruler', tone: 'sky', t: 'Mjeri udaljenost', s: gTouchMode ? 'Dodirni tačke na karti' : 'Krstić + OK', fn: () => { gMenuClose(); locLock = false; setMode('measure', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } },
       { ico: 'compass', tone: 'sky', t: 'Azimut', s: gTouchMode ? 'Dodirni tačku na karti' : 'Linija na mapi', fn: () => { gMenuClose(); locLock = false; setMode('bearing', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } },
       { ico: 'mountain', tone: 'green', t: 'Nadmorska visina', s: gTouchMode ? 'Dodirni tačku na karti' : 'Krstić + OK', fn: () => { gMenuClose(); locLock = false; setMode('elev', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } },
-      { ico: 'circleDot', tone: 'amber', t: 'Radius (krug)', s: 'Od moje lokacije (m)', fn: () => { gMenuClose(true); gOpenRadius(); } },
+      { ico: 'circleDot', tone: 'amber', t: 'Radius (krug)' + (typeof gRadProt !== 'undefined' && gRadProt ? ' · ' + fmtD(gRadProt.radiusM) : ''), s: (typeof gRadProt !== 'undefined' && gRadProt) ? (gRadProt.followMe ? 'Aktivan · Prati moju lokaciju' : 'Aktivan · Promijeni ili ugasi') : 'Od moje lokacije (m)', fn: () => { gMenuClose(true); gOpenRadius(); } },
       { ico: 'sliders', tone: 'slate', t: 'Profil rute: ' + pi.short, s: 'Staza / Pješke / Auto', fn: () => { rtProfNext(false); gMenuRender(); } },
       { ico: 'route', tone: 'green', t: 'Planiraj rutu (' + pi.short + ')', s: 'A→B opcije · C+ vlastita ruta', fn: () => { gMenuClose(); locLock = false; setMode('route', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } }
     ];

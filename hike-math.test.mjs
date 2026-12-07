@@ -3802,6 +3802,100 @@ test('buildAlpTopoMapLibreStyle sets icon-pitch-alignment: viewport on every sym
   }
 });
 
+test('buildAlpTopoMapLibreStyle renders all water bodies, intermittent lakes, and wetland basins in blue strictly above terrain/forest/hillshade', () => {
+  const style = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', trailsOn: false });
+  const ids = style.layers.map(l => l.id);
+  const idx = (id) => ids.indexOf(id);
+
+  const waterFill = style.layers.find(l => l.id === 'at-water-fill');
+  const waterOutline = style.layers.find(l => l.id === 'at-water-outline');
+  const wetlandFill = style.layers.find(l => l.id === 'at-landcover-wetland');
+  const wetlandOutline = style.layers.find(l => l.id === 'at-landcover-wetland-outline');
+  const waterBasin = style.layers.find(l => l.id === 'at-landuse-water-basin');
+
+  assert.ok(waterFill, 'at-water-fill layer must exist');
+  assert.ok(waterOutline, 'at-water-outline layer must exist');
+  assert.ok(wetlandFill, 'at-landcover-wetland layer must exist');
+  assert.ok(wetlandOutline, 'at-landcover-wetland-outline layer must exist');
+  assert.ok(waterBasin, 'at-landuse-water-basin layer must exist');
+
+  // at-water-fill must NOT filter out intermittent/reservoir/pond water bodies
+  assert.equal(waterFill.filter, undefined, 'at-water-fill must not exclude any water classes or intermittent lakes');
+  assert.equal(waterFill['source-layer'], 'water');
+  assert.equal(waterFill.paint['fill-opacity'], 1);
+  assert.ok(JSON.stringify(waterFill.paint['fill-color']).includes('intermittent'), 'at-water-fill should explicitly style intermittent water in blue');
+
+  // Water & wetland basins must sit strictly ABOVE forest, grass, park, hillshade, and contours
+  for (const terrainId of ['at-landcover-grass', 'at-forest', 'at-park-fill', 'at-hillshade', 'at-contour-minor', 'at-contour-index']) {
+    assert.ok(idx('at-landcover-wetland') > idx(terrainId), `at-landcover-wetland must be above ${terrainId}`);
+    assert.ok(idx('at-landuse-water-basin') > idx(terrainId), `at-landuse-water-basin must be above ${terrainId}`);
+    assert.ok(idx('at-water-fill') > idx(terrainId), `at-water-fill must be above ${terrainId}`);
+  }
+  assert.ok(idx('at-water-fill') > idx('at-landcover-wetland'), 'permanent water fill sits on top of wetland basin fill');
+  assert.ok(idx('at-water-outline') > idx('at-water-fill'), 'water outline sits above water fill');
+});
+
+test('buildAlpTopoMapLibreStyle includes dedicated hike-radius GeoJSON source and fill/line/half/spoke/point layers', () => {
+  const style = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', trailsOn: false });
+  assert.ok(style.sources['hike-radius'], 'hike-radius GeoJSON source must exist');
+  assert.equal(style.sources['hike-radius'].type, 'geojson');
+
+  const expectedLayers = [
+    'hike-radius-fill',
+    'hike-radius-half',
+    'hike-radius-casing',
+    'hike-radius-line',
+    'hike-radius-spoke-casing',
+    'hike-radius-spoke',
+    'hike-radius-points'
+  ];
+  const ids = style.layers.map(l => l.id);
+  for (const layerId of expectedLayers) {
+    const layer = style.layers.find(l => l.id === layerId);
+    assert.ok(layer, `layer ${layerId} must exist`);
+    assert.equal(layer.source, 'hike-radius');
+  }
+  assert.ok(ids.indexOf('hike-radius-fill') > ids.indexOf('at-water-fill'), 'radius layers must sit above map terrain & water');
+  assert.ok(ids.indexOf('hike-radius-line') > ids.indexOf('hike-radius-fill'), 'radius line sits above radius fill');
+});
+
+test('buildGeodeticCircleRing and buildRadiusGeoJson compute exact 64-point geodetic circles at mid and high latitudes', () => {
+  const havM = (a, b) => {
+    const R = 6371008.8;
+    const dLat = (b.lat - a.lat) * Math.PI / 180;
+    const dLng = (b.lng - a.lng) * Math.PI / 180;
+    const s = Math.sin(dLat / 2) ** 2 +
+      Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+  };
+  for (const [lat, lng, radiusM] of [[43.4709, 17.1121, 1000], [60.1699, 24.9384, 2500]]) {
+    const ring = HikeMath.buildGeodeticCircleRing({ lat, lng }, radiusM, 64);
+    assert.equal(ring.length, 65, '64 segments must produce 65 closed coordinates');
+    assert.deepEqual(ring[0], ring[64], 'ring must be closed');
+    // Verify N (0), E (16), S (32), W (48) vertices match exact geodetic radius within 0.5%
+    for (const idx of [0, 16, 32, 48]) {
+      const pt = { lat: ring[idx][1], lng: ring[idx][0] };
+      const d = havM({ lat, lng }, pt);
+      const errPct = Math.abs(d - radiusM) / radiusM * 100;
+      assert.ok(errPct < 0.5, `vertex ${idx} at lat ${lat} expected ${radiusM}m, got ${d.toFixed(2)}m (${errPct.toFixed(3)}% err)`);
+    }
+  }
+
+  const center = { lat: 43.856, lng: 18.413 };
+  const edge = HikeMath.destinationPoint(center.lat, center.lng, 500, 45);
+  const fc = HikeMath.buildRadiusGeoJson(center, 500, { edge, steps: 64 });
+  assert.equal(fc.type, 'FeatureCollection');
+  const kinds = fc.features.map(f => f.properties.kind);
+  assert.ok(kinds.includes('outer'), 'includes outer polygon');
+  assert.ok(kinds.includes('half'), 'includes 50% reference ring');
+  assert.ok(kinds.includes('spoke'), 'includes center->edge spoke');
+  assert.ok(kinds.includes('center'), 'includes center point');
+  assert.ok(kinds.includes('edge'), 'includes edge point');
+  const outer = fc.features.find(f => f.properties.kind === 'outer');
+  assert.equal(outer.geometry.type, 'Polygon');
+  assert.equal(outer.geometry.coordinates[0].length, 65);
+});
+
 
 
 

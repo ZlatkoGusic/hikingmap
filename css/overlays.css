@@ -89,6 +89,24 @@
   .mkCardAct button.mkRoute { background: #26402e !important; border: 1px solid #7fb069 !important; color: #eef7ea !important; }
   .mkCardAct button.mkDir { background: #23313d !important; border: 1px solid #557a99 !important; color: #e2effa !important; }
   .mkCardAct button.gFocus { background: #e8ece9 !important; color: #111314 !important; border-color: #fff !important; }
+  .radQuickRow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 8px; }
+  .radQuickRow button {
+    margin: 0 !important; padding: 5px 2px !important; width: 100%;
+    font: 700 10.5px/1.1 ui-monospace, Menlo, monospace !important;
+    background: rgba(255,255,255,.07) !important; color: #e2e8f0 !important;
+    border: 1px solid rgba(255,255,255,.16) !important;
+  }
+  .radQuickRow button.on {
+    background: rgba(249,115,22,.26) !important; color: #ffedd5 !important;
+    border-color: #f97316 !important;
+  }
+  .radActRow { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; margin-top: 5px; }
+  .radActRow button {
+    margin: 0 !important; padding: 6px 4px !important; width: 100%;
+    font: 700 10.5px/1.15 system-ui !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .radActRow button.on { background: #26402e !important; border: 1px solid #7fb069 !important; color: #eef7ea !important; }
+  .radActRow button.off { background: rgba(239,68,68,.2) !important; border: 1px solid rgba(248,113,113,.55) !important; color: #fecaca !important; }
 
   #gScreen #sb {
     left: auto !important; right: 0 !important; top: 8px !important;
