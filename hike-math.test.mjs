@@ -3717,6 +3717,92 @@ test('formatSegmentDistanceLabel and buildRoadSegmentDistanceLabels split juncti
   assert.equal(capped.features.length, 2);
 });
 
+test('computeGpsFollowCameraAction pins user arrow in lower third with jumpTo on routine GPS ticks and cancelPrev', () => {
+  const tickNav = HikeMath.computeGpsFollowCameraAction({
+    viewportHeight: 844,
+    calOn: false,
+    isGpsTick: true,
+    animateRequested: true,
+    movedM: 8,
+    navActive: true,
+    headingUp: true,
+    currentPaddingTop: 295
+  });
+  assert.deepEqual(tickNav.padding, { top: 295, bottom: 0, left: 0, right: 0 });
+  assert.equal(tickNav.mode, 'jumpTo');
+  assert.equal(tickNav.cancelPrev, true);
+
+  const tickLargeNav = HikeMath.computeGpsFollowCameraAction({
+    viewportHeight: 844,
+    calOn: false,
+    isGpsTick: true,
+    animateRequested: true,
+    movedM: 300,
+    navActive: true,
+    headingUp: false,
+    currentPaddingTop: 0
+  });
+  assert.equal(tickLargeNav.mode, 'jumpTo');
+  assert.equal(tickLargeNav.padding.top, 295);
+
+  const manualRecenter = HikeMath.computeGpsFollowCameraAction({
+    viewportHeight: 844,
+    calOn: false,
+    isGpsTick: false,
+    animateRequested: true,
+    movedM: 500,
+    navActive: false,
+    headingUp: false,
+    currentPaddingTop: 0
+  });
+  assert.equal(manualRecenter.mode, 'easeTo');
+  assert.equal(manualRecenter.padding.top, 295);
+  assert.equal(manualRecenter.cancelPrev, true);
+
+  const calMode = HikeMath.computeGpsFollowCameraAction({
+    viewportHeight: 844,
+    calOn: true,
+    isGpsTick: false,
+    animateRequested: false
+  });
+  assert.deepEqual(calMode.padding, { top: 0, bottom: 0, left: 0, right: 0 });
+  assert.equal(calMode.mode, 'jumpTo');
+});
+
+test('calcBridgeMarkerZIndex keeps user location marker strictly below popups, tooltips, and info cards', () => {
+  const normal = HikeMath.calcBridgeMarkerZIndex({ zIndexOffset: 0 });
+  const snapped = HikeMath.calcBridgeMarkerZIndex({ zIndexOffset: 520 });
+  const userLoc = HikeMath.calcBridgeMarkerZIndex({ zIndexOffset: 1000, isUserLocation: true });
+  const userLocByOffset = HikeMath.calcBridgeMarkerZIndex({ zIndexOffset: 1000 });
+  const tooltip = HikeMath.calcBridgeMarkerZIndex({ isTooltip: true });
+
+  assert.equal(normal, 5);
+  assert.equal(snapped, 8);
+  assert.equal(userLoc, 10);
+  assert.equal(userLocByOffset, 10);
+  assert.equal(tooltip, 30);
+  assert.ok(normal < snapped && snapped < userLoc && userLoc < tooltip && tooltip < 1050);
+});
+
+test('buildAlpTopoMapLibreStyle sets icon-pitch-alignment: viewport on every symbol layer with icon-image', () => {
+  const style = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', trailsOn: false });
+  const iconLayers = style.layers.filter(l => l.type === 'symbol' && l.layout && l.layout['icon-image']);
+  assert.ok(iconLayers.length >= 12, `expected at least 12 icon symbol layers, got ${iconLayers.length}`);
+  for (const layer of iconLayers) {
+    assert.equal(
+      layer.layout['icon-pitch-alignment'],
+      'viewport',
+      `layer ${layer.id} must set icon-pitch-alignment: viewport so icons never squish in 3D`
+    );
+    assert.equal(
+      layer.layout['icon-rotation-alignment'],
+      'viewport',
+      `layer ${layer.id} must set icon-rotation-alignment: viewport`
+    );
+  }
+});
+
+
 
 
 

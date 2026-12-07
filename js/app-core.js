@@ -818,23 +818,39 @@ function computeCarAutoZoom(pos) {
   gAutoZoomState = res.nextState;
   return res.zoom != null ? res.zoom : curZ;
 }
-function centerOnMe(z, anim = false) {
+function centerOnMe(z, anim = false, opts = {}) {
   if (!me) return;
   if (anim && map.isTerrainTransitioning && map.isTerrainTransitioning()) return;
   const tz = z != null ? z : map.getZoom();
-  if (calOn) {
-    setRotOrig(0.5);
-    map.setView(me, tz, { animate: anim, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
-    return;
-  }
-  // Pin GPS arrow cleanly in the lower third (~67.5% down viewport) via native MapLibre top padding
-  setRotOrig(0.68);
-  const h = map.getSize().y || window.innerHeight || 800;
-  const topPad = Math.round(h * 0.35);
-  map.setView(me, tz, { animate: anim, padding: { top: topPad, bottom: 0, left: 0, right: 0 } });
+  const curPad = map._ml && typeof map._ml.getPadding === 'function' ? map._ml.getPadding() : null;
+  const plan = (typeof HikeMath !== 'undefined' && typeof HikeMath.computeGpsFollowCameraAction === 'function')
+    ? HikeMath.computeGpsFollowCameraAction({
+        viewportHeight: window.innerHeight || (map.getSize && map.getSize().y) || 800,
+        calOn: !!calOn,
+        isGpsTick: !!(opts && opts.isGpsTick),
+        animateRequested: !!anim,
+        movedM: opts && opts.movedM != null ? opts.movedM : 0,
+        navActive: !!(typeof navT !== 'undefined' && navT),
+        headingUp: !!(typeof mapRot !== 'undefined' && mapRot),
+        currentPaddingTop: curPad ? Number(curPad.top) || 0 : (map._followPaddingTop || 0)
+      })
+    : {
+        padding: calOn ? { top: 0, bottom: 0, left: 0, right: 0 } : { top: Math.round((window.innerHeight || 800) * 0.35), bottom: 0, left: 0, right: 0 },
+        mode: (anim && !(opts && opts.isGpsTick)) ? 'easeTo' : 'jumpTo',
+        cancelPrev: true
+      };
+  setRotOrig(calOn ? 0.5 : 0.68);
+  map.setView(me, tz, {
+    animate: plan.mode === 'easeTo',
+    padding: plan.padding,
+    cancelPrev: plan.cancelPrev
+  });
 }
 function onPos(pos) {
-  const c = pos.coords; me = L.latLng(c.latitude, c.longitude); meAlt = c.altitude; meAcc = c.accuracy;
+  const c = pos.coords;
+  const prevMe = me;
+  me = L.latLng(c.latitude, c.longitude); meAlt = c.altitude; meAcc = c.accuracy;
+  const movedM = prevMe ? dist(prevMe, me) : 9999;
   gpsLastPosAt = Date.now(); gpsPermDenied = false; gpsWasHidden = false;
   if (info.textContent === 'Tražim lokaciju…') info.textContent = '';
   updDecl();
@@ -844,7 +860,7 @@ function onPos(pos) {
     else if (Math.abs(lastBeta) < 70) checkGpsDrift(c.heading);
   }
   if (walk) walkSample(c);
-  if (!meMarker) { meCircle = L.circle(me, { radius: c.accuracy, weight: 1, color: '#d93025' }).addTo(map); meMarker = L.marker(me, { icon: ARROW, zIndexOffset: 1000 }).addTo(map); applyHdg(true); }
+  if (!meMarker) { meCircle = L.circle(me, { radius: c.accuracy, weight: 1, color: '#d93025' }).addTo(map); meMarker = L.marker(me, { icon: ARROW, zIndexOffset: 1000, isUserLocation: true }).addTo(map); applyHdg(true); }
   else { meMarker.setLatLng(me); meCircle.setLatLng(me).setRadius(c.accuracy); }
   if (firstFix) { locLock = true; markAutoZoom(650); centerOnMe(15, false); firstFix = false; }
   else if (locLock || follow) {
@@ -853,7 +869,7 @@ function onPos(pos) {
     if (!busyZoom && !busy3d) {
       const curZ = map.getZoom(), tz = computeCarAutoZoom(pos);
       if (Math.abs(tz - curZ) > 0.001) markAutoZoom(650);
-      centerOnMe(tz, true);
+      centerOnMe(tz, true, { isGpsTick: true, movedM });
     }
   }
   recPoint(pos); navUpdate(); sosTick(pos); travelPlaceTick(pos);

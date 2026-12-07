@@ -9002,6 +9002,7 @@
           'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.68, 14, 0.85],
           'icon-padding': 2,
           'icon-rotation-alignment': 'viewport',
+          'icon-pitch-alignment': 'viewport',
           'text-field': nameExpr,
           'text-font': ['Noto Sans Regular'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 12, 9.8, 14, 10.6],
@@ -9029,6 +9030,7 @@
           'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.85, 16, 0.98],
           'icon-padding': 2,
           'icon-rotation-alignment': 'viewport',
+          'icon-pitch-alignment': 'viewport',
           'text-field': nameExpr,
           'text-font': ['Noto Sans Regular'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10.6, 16, 11.4],
@@ -9058,6 +9060,7 @@
           'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.72, 14, 0.90],
           'icon-padding': 1,
           'icon-rotation-alignment': 'viewport',
+          'icon-pitch-alignment': 'viewport',
           'text-field': nameExpr,
           'text-font': ['Noto Sans Regular'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10.2, 14, 11.2],
@@ -9085,6 +9088,7 @@
           'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.90, 16, 1.05],
           'icon-padding': 1,
           'icon-rotation-alignment': 'viewport',
+          'icon-pitch-alignment': 'viewport',
           'text-field': nameExpr,
           'text-font': ['Noto Sans Regular'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11.2, 16, 12.0],
@@ -9112,6 +9116,7 @@
           'icon-image': 'at-hamlet-dot',
           'icon-size': ['interpolate', ['linear'], ['zoom'], 11.6, 0.85, 15, 1.05],
           'icon-rotation-alignment': 'viewport',
+          'icon-pitch-alignment': 'viewport',
           'text-field': nameExpr,
           'text-font': ['Noto Sans Regular'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 11.6, 11.4, 14, 12.8, 17, 14.0],
@@ -9141,6 +9146,7 @@
           'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.70, 14, 0.84, 16, 0.96],
           'icon-padding': 1,
           'icon-rotation-alignment': 'viewport',
+          'icon-pitch-alignment': 'viewport',
           'text-field': peakLabelExpr,
           'text-font': ['Noto Sans Bold'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10.6, 15, 11.8, 17, 12.4],
@@ -9168,6 +9174,7 @@
           'icon-size': ['interpolate', ['linear'], ['zoom'], 11.6, 0.72, 12, 0.76, 14, 0.90, 16, 1.02],
           'icon-padding': 1,
           'icon-rotation-alignment': 'viewport',
+          'icon-pitch-alignment': 'viewport',
           'text-field': peakLabelExpr,
           'text-font': ['Noto Sans Bold'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 11.6, 10.6, 14, 11.6, 17, 12.6],
@@ -9195,6 +9202,7 @@
           'icon-size': ['interpolate', ['linear'], ['zoom'], 10.5, 0.68, 12, 0.78, 14, 0.92, 16, 1.05],
           'icon-padding': 1,
           'icon-rotation-alignment': 'viewport',
+          'icon-pitch-alignment': 'viewport',
           'text-field': peakLabelExpr,
           'text-font': ['Noto Sans Bold'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 10.5, 11.2, 13, 12.2, 16, 13.4],
@@ -9222,6 +9230,7 @@
           'icon-image': 'at-village-dot',
           'icon-size': ['interpolate', ['linear'], ['zoom'], 9.5, 0.85, 14, 1.1],
           'icon-rotation-alignment': 'viewport',
+          'icon-pitch-alignment': 'viewport',
           'text-field': nameExpr,
           'text-font': ['Noto Sans Regular'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 9.5, 12.0, 12, 13.4, 15, 15.0, 17, 16.0],
@@ -9249,6 +9258,7 @@
           'icon-image': 'at-town-dot',
           'icon-size': ['interpolate', ['linear'], ['zoom'], 9.5, 0.9, 14, 1.15],
           'icon-rotation-alignment': 'viewport',
+          'icon-pitch-alignment': 'viewport',
           'text-field': nameExpr,
           'text-font': ['Noto Sans Bold'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 9.5, 14.2, 12, 16.0, 15, 17.8, 17, 19.0],
@@ -9274,6 +9284,7 @@
           'icon-image': 'at-town-dot',
           'icon-size': ['interpolate', ['linear'], ['zoom'], 8.5, 0.88, 13, 1.12],
           'icon-rotation-alignment': 'viewport',
+          'icon-pitch-alignment': 'viewport',
           'text-field': nameExpr,
           'text-font': ['Noto Sans Bold'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 8.5, 14.0, 11, 15.6, 14, 17.4, 17, 19.0],
@@ -9301,6 +9312,7 @@
           'icon-image': 'at-city-dot',
           'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.85, 10, 1.05, 15, 1.2],
           'icon-rotation-alignment': 'viewport',
+          'icon-pitch-alignment': 'viewport',
           'text-field': nameExpr,
           'text-font': ['Noto Sans Bold'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 5, 14.8, 9, 17.2, 13, 19.6, 17, 21.8],
@@ -9542,6 +9554,59 @@
     return fallback;
   }
 
+  /**
+   * Computes camera padding and transition mode ('jumpTo' vs 'easeTo') for GPS follow.
+   * Locks the user location arrow strictly in the lower third via fixed top padding
+   * (`Math.round(viewportHeight * 0.35)`), and uses instant `jumpTo` on routine GPS
+   * ticks / active navigation / heading-up so overlapping `easeTo` animations and
+   * 60 FPS compass bearing updates never collide or cause the arrow to drift/bounce.
+   */
+  function computeGpsFollowCameraAction(opts = {}) {
+    const calOn = !!(opts && opts.calOn);
+    const viewportH = Math.max(200, Number(opts && opts.viewportHeight) || 800);
+    const topPad = calOn ? 0 : Math.round(viewportH * 0.35);
+    const padding = { top: topPad, bottom: 0, left: 0, right: 0 };
+    const animateRequested = !!(opts && opts.animateRequested);
+    const isGpsTick = !!(opts && opts.isGpsTick);
+    const navActive = !!(opts && opts.navActive);
+    const headingUp = !!(opts && opts.headingUp);
+    const movedM = Number.isFinite(Number(opts && opts.movedM)) ? Number(opts.movedM) : 0;
+    const curPadTop = Number.isFinite(Number(opts && opts.currentPaddingTop)) ? Number(opts.currentPaddingTop) : 0;
+    const alreadyPadded = Math.abs(curPadTop - topPad) <= 2;
+
+    let mode = animateRequested ? 'easeTo' : 'jumpTo';
+    if (calOn) {
+      mode = animateRequested ? 'easeTo' : 'jumpTo';
+    } else if (isGpsTick) {
+      // Routine GPS follow ticks use jumpTo so the red arrow stays rock-solid in the lower third
+      if (!animateRequested || navActive || headingUp || movedM <= 120 || alreadyPadded) {
+        mode = 'jumpTo';
+      }
+    }
+
+    return {
+      padding,
+      mode,
+      cancelPrev: true
+    };
+  }
+
+  /**
+   * Maps marker options onto a clean, low MapLibre DOM z-index band so that:
+   * - Regular map markers: 5
+   * - Emphasized / snapped markers: 8
+   * - User location marker (red GPS arrow): 10
+   * - Map tooltips & `.maplibregl-popup`: 30 (strictly ABOVE user location marker)
+   * - App info cards (`#ip`, `#nav`, `#sheet`): >= 1050 (strictly ABOVE everything on `#map`)
+   */
+  function calcBridgeMarkerZIndex(opts = {}) {
+    if (opts && opts.isTooltip) return 30;
+    const off = Number(opts && opts.zIndexOffset) || 0;
+    if ((opts && opts.isUserLocation) || off >= 900) return 10;
+    if (off > 0) return 8;
+    return 5;
+  }
+
   return {
     ALPTOPO_QGIS_PALETTE,
     ALPTOPO_GLYPHS_REMOTE_URL,
@@ -9556,6 +9621,8 @@
     calcNorthNeedleDeg,
     computeNorthAlignState,
     resolveInitialBaseLayerId,
+    computeGpsFollowCameraAction,
+    calcBridgeMarkerZIndex,
     normAngle180,
     normAngle360,
     shouldRestartGpsWatch,

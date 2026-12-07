@@ -1000,11 +1000,26 @@
       this._mlMarker = null;
       this._el = this._buildElement();
     }
+    _isUserLocationMarker() {
+      return !!(this.options && (this.options.isUserLocation || Number(this.options.zIndexOffset) >= 900));
+    }
+    _resolveZIndex() {
+      if (global.HikeMath && typeof global.HikeMath.calcBridgeMarkerZIndex === 'function') {
+        return global.HikeMath.calcBridgeMarkerZIndex({
+          zIndexOffset: this.options.zIndexOffset,
+          isUserLocation: !!this.options.isUserLocation,
+          isTooltip: !!this.options._isTooltip
+        });
+      }
+      if (this.options._isTooltip) return 30;
+      if (this._isUserLocationMarker()) return 10;
+      return Number(this.options.zIndexOffset) > 0 ? 8 : 5;
+    }
     _buildElement() {
       const wrap = document.createElement('div');
-      wrap.className = 'ml-bridge-marker';
+      wrap.className = this._isUserLocationMarker() ? 'ml-bridge-marker user-loc-marker' : 'ml-bridge-marker';
       wrap.style.pointerEvents = this.options.interactive === false ? 'none' : 'auto';
-      if (this.options.zIndexOffset) wrap.style.zIndex = String(100 + Number(this.options.zIndexOffset));
+      wrap.style.zIndex = String(this._resolveZIndex());
       this._applyIconToEl(wrap, this.options.icon);
       wrap.addEventListener('click', (e) => {
         if (this._handlers.click && this._handlers.click.length) {
@@ -1025,18 +1040,30 @@
           for (const cls of String(o.className).split(/\s+/).filter(Boolean)) wrap.classList.add(cls);
         }
         if (Array.isArray(o.iconSize)) {
-          wrap.style.width = o.iconSize[0] + 'px';
-          wrap.style.height = o.iconSize[1] + 'px';
+          const w = Number(o.iconSize[0]) || 0;
+          const h = Number(o.iconSize[1]) || 0;
+          wrap.style.width = w + 'px';
+          wrap.style.height = h + 'px';
+          if (w > 0 && h > 0) {
+            wrap.style.minWidth = w + 'px';
+            wrap.style.minHeight = h + 'px';
+            wrap.style.flexShrink = '0';
+            if (w === h) wrap.style.aspectRatio = '1 / 1';
+          }
         }
         wrap.innerHTML = o.html || '';
       } else if (this.options._isTooltip) {
         wrap.className = 'ml-bridge-tooltip ' + (this.options.className || '');
         wrap.style.pointerEvents = 'none';
+        wrap.style.zIndex = '30';
         wrap.innerHTML = this._content || '';
       } else {
         wrap.style.width = '18px';
         wrap.style.height = '18px';
-        wrap.innerHTML = '<div style="width:14px;height:14px;border-radius:50%;background:#ea580c;border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)"></div>';
+        wrap.style.minWidth = '18px';
+        wrap.style.minHeight = '18px';
+        wrap.style.aspectRatio = '1 / 1';
+        wrap.innerHTML = '<div style="width:14px;height:14px;border-radius:50%;background:#ea580c;border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);box-sizing:border-box;aspect-ratio:1/1"></div>';
       }
     }
     _computeOffset() {
@@ -1055,7 +1082,11 @@
       this._mlMarker = new ml.Marker({
         element: this._el,
         anchor: 'center',
-        offset: this._computeOffset()
+        offset: this._computeOffset(),
+        pitchAlignment: 'viewport',
+        rotationAlignment: 'viewport',
+        opacity: '1',
+        opacityWhenCovered: '1'
       }).setLngLat([this._latlng.lng, this._latlng.lat]).addTo(map._ml);
       this._syncTooltip();
     }
@@ -1071,10 +1102,18 @@
       const el = document.createElement('div');
       el.className = 'ml-bridge-tooltip ' + (this._tooltipOpts.className || '');
       el.style.pointerEvents = 'none';
+      el.style.zIndex = '30';
       el.innerHTML = this._tooltipHtml;
       const off = Array.isArray(this._tooltipOpts.offset) ? this._tooltipOpts.offset : [0, -16];
-      this._tooltipMarker = new ml.Marker({ element: el, anchor: 'center', offset: off })
-        .setLngLat([this._latlng.lng, this._latlng.lat]).addTo(this._map._ml);
+      this._tooltipMarker = new ml.Marker({
+        element: el,
+        anchor: 'center',
+        offset: off,
+        pitchAlignment: 'viewport',
+        rotationAlignment: 'viewport',
+        opacity: '1',
+        opacityWhenCovered: '1'
+      }).setLngLat([this._latlng.lng, this._latlng.lat]).addTo(this._map._ml);
     }
     addTo(target) {
       if (target && typeof target.addLayer === 'function') target.addLayer(this);
@@ -1098,7 +1137,8 @@
     getLatLng() { return this._latlng.clone(); }
     setIcon(icon) {
       this.options.icon = icon;
-      this._el.className = 'ml-bridge-marker';
+      this._el.className = this._isUserLocationMarker() ? 'ml-bridge-marker user-loc-marker' : 'ml-bridge-marker';
+      this._el.style.zIndex = String(this._resolveZIndex());
       this._applyIconToEl(this._el, icon);
       if (this._mlMarker) this._mlMarker.setOffset(this._computeOffset());
       return this;
@@ -1220,6 +1260,7 @@
       this._trailsVisible = false;
       this._zoomAnimTarget = null;
       this._zoomAnimUntil = 0;
+      this._followEaseUntil = 0;
       this._pendingBearing = null;
       this._followPaddingTop = 0;
       this._terrain3dActive = false;
@@ -1902,10 +1943,17 @@
           this._followPaddingTop = 0;
         }
       }
+      if (opts && opts.cancelPrev && typeof this._ml.stop === 'function') {
+        this._ml.stop();
+      }
       if (anim) {
         camOpts.duration = opts.duration ? (opts.duration < 20 ? opts.duration * 1000 : opts.duration) : 240;
+        if (opts && opts.padding && Number(opts.padding.top) > 0) {
+          this._followEaseUntil = Date.now() + camOpts.duration + 40;
+        }
         this._ml.easeTo(camOpts);
       } else {
+        this._followEaseUntil = 0;
         this._ml.jumpTo(camOpts);
       }
       return this;
@@ -2005,10 +2053,11 @@
         this._pendingBearing = null;
         return this;
       }
-      // Never abort an active zoomTo() or 2D<->3D pitch animation from 60 FPS compass ticks!
+      // Never abort an active zoomTo(), follow easeTo(), or 2D<->3D pitch animation from 60 FPS compass ticks!
       if (
         this.isTerrainTransitioning() ||
         Date.now() < this._zoomAnimUntil ||
+        Date.now() < this._followEaseUntil ||
         (typeof this._ml.isZooming === 'function' && this._ml.isZooming())
       ) {
         this._pendingBearing = b;
