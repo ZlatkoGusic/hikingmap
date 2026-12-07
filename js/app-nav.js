@@ -787,6 +787,7 @@ new MutationObserver(() => {
   const has = !!info.textContent.trim();
   $('ip').style.display = has ? 'block' : 'none';
   $('ip').classList.toggle('route-dock', has && !!info.querySelector('.rtDock'));
+  $('ip').classList.toggle('rad-panel', has && !!info.querySelector('.radPanel'));
   if (!has) { lastProfData = null; prof.style.display = 'none'; }
   else if (lastProfData && prof.style.display !== 'none') {
     const r = prof.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -1730,7 +1731,7 @@ function navUpdate() { if (!navT) return;
     if (atEnd || !nt || nt.type === 'finish') {
       box.classList.add('turn-finish');
       ico.innerHTML = turnSvg('finish', 0);
-      dst.textContent = atEnd ? 'CILJ' : HikeMath.fmtTurnDist(nt ? nt.distM : 0);
+      dst.textContent = atEnd ? '✓' : 'CILJ';
       return;
     }
     if (nt.urgency === 'imminent') {
@@ -1743,6 +1744,21 @@ function navUpdate() { if (!navT) return;
     ico.innerHTML = turnSvg(nt.type, nt.exitNo, nt.exitAngleDeg);
     dst.textContent = HikeMath.fmtTurnDist(nt.distM);
   };
+  const renderTrailEtaHtml = (etaDate, sunObj, hasFix) => {
+    const sunDisp = HikeMath.buildTrailNavSunDisplay({
+      etaMs: etaDate ? etaDate.getTime() : NaN,
+      sunsetMs: sunObj && sunObj.ss ? sunObj.ss.getTime() : NaN,
+      duskMs: sunObj && sunObj.dusk ? sunObj.dusk.getTime() : NaN,
+      hasFix,
+      fmtHm: ms => hm(new Date(ms))
+    });
+    const etaPart = hasFix && etaDate
+      ? '<span class="etaAt">Dolazak <b>' + hm(etaDate) + '</b></span>'
+      : '<span class="etaAt is-wait">Čekam GPS</span>';
+    if (!sunDisp.text) return etaPart;
+    const ico = (sunDisp.tone === 'danger' || sunDisp.tone === 'warn') ? '⚠ ' : '☾ ';
+    return etaPart + '<span class="navSun tone-' + sunDisp.tone + '">' + ico + sunDisp.text + '</span>';
+  };
   if (navT.rt) {
     const rt = navT.rt, pf = navT.prof || 'trail', pi = HikeMath.getRouteProfile(pf);
     const estTotalMs = pf === 'car' && navT.estMs ? navT.estMs : HikeMath.calcRouteEtaMs({ distanceM: rt.totalD, ascentM: rt.remUp[0] || 0, profile: pf });
@@ -1751,11 +1767,23 @@ function navUpdate() { if (!navT) return;
       const nt0 = HikeMath.getNextTurn(rt.turns, rt.cumD, 0, rt.totalD, pf);
       navT.lastTurn = nt0;
       renderTurn(nt0, false, 0);
-      $('navD').textContent = fmtD(rt.totalD);
-      if ($('navDLbl')) $('navDLbl').textContent = 'UKUPNO';
+      const isFin0 = !nt0 || nt0.type === 'finish';
+      const dest0 = HikeMath.buildNavDestinationTexts({
+        atEnd: false,
+        isFinishTurn: isFin0,
+        hasFix: false,
+        routeName: navT.name,
+        turnLabel: nt0 && nt0.idx >= 0 ? nt0.label : '',
+        turnName: nt0 && nt0.idx >= 0 ? nt0.name : '',
+        turnDistText: nt0 ? HikeMath.fmtTurnDist(nt0.distM) : '',
+        remDistText: fmtD(rt.totalD)
+      });
+      $('navD').textContent = dest0.distMain;
+      if ($('navDLbl')) $('navDLbl').textContent = dest0.distLbl;
       $('navB').textContent = pf === 'car' ? HikeMath.fmtDurationShort(estTotalMs) : '⏱ ' + HikeMath.fmtDurationShort(estTotalMs);
       if ($('navBLbl')) $('navBLbl').textContent = 'VOŽNJE';
-      if ($('navEta')) $('navEta').textContent = 'Čekam GPS…';
+      const sun0 = rt.pts && rt.pts[0] ? sunTimes(new Date(), rt.pts[0].lat, rt.pts[0].lng) : null;
+      if ($('navEta')) $('navEta').innerHTML = renderTrailEtaHtml(null, sun0, false);
       if (pf === 'car') {
         if ($('navCarLbl')) $('navCarLbl').textContent = 'DOLAZAK';
         if ($('navCarTime')) { $('navCarTime').textContent = 'Čekam GPS…'; $('navCarTime').classList.add('is-wait'); }
@@ -1771,7 +1799,7 @@ function navUpdate() { if (!navT) return;
         $('navE').textContent = 'Računam visine…';
       }
       if ($('navPct')) $('navPct').textContent = '0%';
-      $('navN').textContent = nt0.idx >= 0 ? nt0.label + ' za ' + HikeMath.fmtTurnDist(nt0.distM) + (nt0.name ? ' · ' + nt0.name : '') : 'Prati stazu · ' + navT.name;
+      $('navN').textContent = dest0.footText;
       $('navProg').firstChild.style.width = '0%';
       return;
     }
@@ -1816,8 +1844,19 @@ function navUpdate() { if (!navT) return;
     } else {
       renderTurn(nt, atEnd, s.doneD);
     }
-    $('navD').textContent = atEnd ? 'Stigao si!' : fmtD(s.remD);
-    if ($('navDLbl')) $('navDLbl').textContent = atEnd ? 'CILJ' : 'DO CILJA';
+    const isFin = !nt || nt.type === 'finish';
+    const destTxt = HikeMath.buildNavDestinationTexts({
+      atEnd,
+      isFinishTurn: isFin,
+      hasFix: true,
+      routeName: navT.name,
+      turnLabel: nt && nt.idx >= 0 ? nt.label : '',
+      turnName: nt && nt.idx >= 0 ? nt.name : '',
+      turnDistText: nt ? HikeMath.fmtTurnDist(nt.distM) : '',
+      remDistText: fmtD(s.remD)
+    });
+    $('navD').textContent = destTxt.distMain;
+    if ($('navDLbl')) $('navDLbl').textContent = destTxt.distLbl;
     if (navT.startT == null) { navT.startT = nowMs; navT.startDone = s.doneD; navT.startRemUp = s.rUp; }
     let ms = pf === 'car'
       ? (navT.estMs && rt.totalD > 0 ? navT.estMs * (s.remD / rt.totalD) : HikeMath.calcRouteEtaMs({ distanceM: s.remD, profile: 'car' }))
@@ -1831,18 +1870,13 @@ function navUpdate() { if (!navT) return;
       }
     }
     const now = new Date(), eta = new Date(now.getTime() + ms), sun = sunTimes(now, me.lat, me.lng);
-    let sunWarn = '';
-    if (sun.ss) {
-      if (eta > sun.dusk) sunWarn = ' · <span class="warn">Mrak ' + hm(sun.dusk) + '</span>';
-      else if (eta > sun.ss) sunWarn = ' · <span class="warn">Zal. ' + hm(sun.ss) + '</span>';
-    }
     $('navB').textContent = atEnd ? '✓ Gotovo' : (pf === 'car' ? HikeMath.fmtDurationShort(ms) : '⏱ ' + HikeMath.fmtDurationShort(ms));
     if ($('navBLbl')) $('navBLbl').textContent = atEnd ? 'STATUS' : 'VOŽNJE';
-    if ($('navEta')) $('navEta').innerHTML = atEnd ? 'Cilj dostignut' : (sunWarn ? 'Dol. ' : 'Dolazak ') + '<b>' + hm(eta) + '</b>' + sunWarn;
+    if ($('navEta')) $('navEta').innerHTML = atEnd ? '' : renderTrailEtaHtml(eta, sun, true);
     if (pf === 'car') {
-      if ($('navCarLbl')) $('navCarLbl').textContent = atEnd ? 'CILJ' : 'DOLAZAK';
+      if ($('navCarLbl')) $('navCarLbl').textContent = 'DOLAZAK';
       if ($('navCarTime')) {
-        $('navCarTime').textContent = atEnd ? 'Stigao si!' : hm(eta);
+        $('navCarTime').textContent = atEnd ? hm(now) : hm(eta);
         $('navCarTime').classList.remove('is-wait');
       }
       if ($('navCarWarn')) {
@@ -1930,11 +1964,11 @@ function navUpdate() { if (!navT) return;
     } else {
       $('nav').classList.remove('off-trail', 'rerouting');
       if (atEnd) {
-        $('navN').textContent = '✓ Cilj dostignut · ' + navT.name;
+        $('navN').textContent = destTxt.footText;
       } else if (retPtr.active) {
         $('navN').textContent = '↩ Vrati se na stazu · ' + fmtD(s.d) + ' · ' + brg(retPtr.bearingDeg);
-      } else if (nt.idx >= 0) {
-        $('navN').textContent = nt.label + (nt.name ? ' · ' + nt.name : ' · ' + navT.name);
+      } else if (nt.idx >= 0 && !isFin) {
+        $('navN').textContent = destTxt.footText;
         if (nt.urgency === 'imminent' && navT.beepNowIdx < nt.idx) {
           navT.beepNowIdx = nt.idx;
           navT.beepPreIdx = Math.max(navT.beepPreIdx, nt.idx);
@@ -1944,7 +1978,7 @@ function navUpdate() { if (!navT) return;
           playTurnBeep('pre');
         }
       } else {
-        $('navN').textContent = 'Prati stazu do cilja · ' + navT.name;
+        $('navN').textContent = destTxt.footText;
       }
     }
     if (atEnd && !navT.done) { navT.done = true; playTurnBeep('done'); }
@@ -1957,19 +1991,21 @@ function navUpdate() { if (!navT) return;
     $('navD').textContent = '…';
     if ($('navDLbl')) $('navDLbl').textContent = 'ZRAČNO';
     $('navB').textContent = 'GPS…';
-    if ($('navEta')) $('navEta').textContent = 'Čekam lokaciju';
+    const sunWait = navT.ll ? sunTimes(new Date(), navT.ll.lat, navT.ll.lng) : null;
+    if ($('navEta')) $('navEta').innerHTML = renderTrailEtaHtml(null, sunWait, false);
     $('navE').textContent = '';
     return;
   }
   const t = navT.ll, d = dist(me, t), b = bearing(me, t), okH = Date.now() - hdgAt < 8000, rel = okH ? b - hdg : b;
   navRot += (((rel - navRot) % 360) + 540) % 360 - 180; $('navA').style.transform = 'rotate(' + navRot + 'deg)'; navLine.setLatLngs([me, t]);
-  const msDir = (d / 1.1) * 1000, etaDir = new Date(Date.now() + msDir);
-  $('navD').textContent = d < 25 ? 'Stigao si' : fmtD(d);
-  if ($('navDLbl')) $('navDLbl').textContent = d < 25 ? 'CILJ' : 'ZRAČNO';
-  $('navB').textContent = d < 25 ? '✓ Gotovo' : '⏱ ' + HikeMath.fmtDurationShort(msDir);
-  if ($('navEta')) $('navEta').innerHTML = d < 25 ? 'Cilj dostignut' : 'Dolazak <b>' + hm(etaDir) + '</b>';
+  const msDir = (d / 1.1) * 1000, etaDir = new Date(Date.now() + msDir), sunDir = sunTimes(new Date(), me.lat, me.lng);
+  const atDirEnd = d < 25;
+  $('navD').textContent = atDirEnd ? 'Stigao si!' : fmtD(d);
+  if ($('navDLbl')) $('navDLbl').textContent = atDirEnd ? '' : 'ZRAČNO';
+  $('navB').textContent = atDirEnd ? '✓ Gotovo' : '⏱ ' + HikeMath.fmtDurationShort(msDir);
+  if ($('navEta')) $('navEta').innerHTML = atDirEnd ? '' : renderTrailEtaHtml(etaDir, sunDir, true);
   $('navE').textContent = 'Azimut ' + brg(b) + (okH ? '' : ' · sjever gore');
-  if (d < 25 && !navT.done) { navT.done = true; playTurnBeep('done'); } }
+  if (atDirEnd && !navT.done) { navT.done = true; playTurnBeep('done'); } }
 
 /* --- Zalazak sunca (računa se na uređaju, radi offline) --- */
 function sunTimes(date, lat, lng) {

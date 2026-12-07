@@ -1281,7 +1281,7 @@ function syncRadiusGeoJson() {
 }
 function renderRadiusInfoCard() {
   if (!gRadProt) return;
-  const r = gRadProt.radiusM;
+  const r = Math.round(gRadProt.radiusM);
   const presets = [
     { m: 250, l: '250m' },
     { m: 500, l: '500m' },
@@ -1289,24 +1289,30 @@ function renderRadiusInfoCard() {
     { m: 2000, l: '2km' },
     { m: 5000, l: '5km' }
   ];
-  let h = '<b class="big">Radius: ' + fmtD(r) + '</b><br>' +
-    'Promjer: ' + fmtD(2 * r) + ' · Obim: ' + fmtD(2 * Math.PI * r) + '<br>' +
-    'Površina: ' + (Math.PI * r * r / 1e6).toFixed(3) + ' km²';
+  let h = '<div class="radPanel">' +
+    '<b class="big">Radius: ' + fmtD(r) + '</b>' +
+    '<div class="radStats">Promjer: ' + fmtD(2 * r) + ' · Površina: ' + (Math.PI * r * r / 1e6).toFixed(3) + ' km²</div>';
   if (gRadProt.edge) {
-    h += '<br>Azimut centar→rub: <b>' + brg(bearing(gRadProt.center, gRadProt.edge)) + '</b>';
+    h += '<div class="radStats">Azimut centar→rub: <b>' + brg(bearing(gRadProt.center, gRadProt.edge)) + '</b></div>';
   }
-  h += '<br><span class="radFollowNote' + (gRadProt.followMe ? '' : ' fixed') + '">' + (gRadProt.followMe ? '● Prati moju GPS lokaciju' : '○ Fiksna tačka') + '</span>';
+  h += '<span class="radFollowNote' + (gRadProt.followMe ? '' : ' fixed') + '">' + (gRadProt.followMe ? '● Prati moju GPS lokaciju' : '○ Fiksna tačka') + '</span>';
   h += '<div class="radQuickRow">';
   for (let i = 0; i < presets.length; i++) {
     const p = presets[i];
     const cls = Math.abs(r - p.m) < 0.5 ? 'radOn' : 'gray';
     h += '<button type="button" class="' + cls + '" onclick="setRadiusSize(' + p.m + ')">' + p.l + '</button>';
   }
-  h += '</div><div class="radActRow">' +
-    '<button type="button" class="gray" onclick="gOpenRadius(gRadProt&&!gRadProt.followMe?gRadProt.center:null)">Upiši m</button>' +
-    '<button type="button" class="' + (gRadProt.followMe ? 'on' : 'gray') + '" onclick="toggleRadiusFollow()">' + (gRadProt.followMe ? 'GPS: DA' : 'Prati GPS') + '</button>' +
-    '<button type="button" class="red" onclick="clearRadius()">Ugasi</button>' +
-    '</div>';
+  h += '</div>' +
+    '<div class="radCustomRow">' +
+      '<button type="button" class="gray radStep" onclick="stepRadiusSize(-1)" aria-label="Smanji radijus">−</button>' +
+      '<div class="radInWrap"><input id="radMetersIn" type="number" inputmode="numeric" min="10" max="500000" value="' + r + '" aria-label="Radijus u metrima" onkeydown="if(event.key===\'Enter\'){event.preventDefault();applyRadiusInput();}"/><span class="radUnit">m</span></div>' +
+      '<button type="button" class="radApply" onclick="applyRadiusInput()" aria-label="Primijeni radijus">✓</button>' +
+      '<button type="button" class="gray radStep" onclick="stepRadiusSize(1)" aria-label="Povećaj radijus">+</button>' +
+    '</div>' +
+    '<div class="radActRow">' +
+      '<button type="button" class="' + (gRadProt.followMe ? 'on' : 'gray') + '" onclick="toggleRadiusFollow()">' + (gRadProt.followMe ? 'GPS: DA' : 'Prati GPS') + '</button>' +
+      '<button type="button" class="red off" onclick="clearRadius()">✕ Ugasi</button>' +
+    '</div></div>';
   info.innerHTML = h;
 }
 function updateRadiusCenter(ll) {
@@ -1328,13 +1334,27 @@ function updateRadiusCenter(ll) {
   }
 }
 function setRadiusSize(meters) {
-  const r = Math.max(1, Math.round(Number(meters) || 0));
+  const r = Math.min(500000, Math.max(10, Math.round(Number(meters) || 0)));
   if (!r) return;
   const center = (gRadProt && gRadProt.followMe && me)
     ? me
     : (gRadProt ? gRadProt.center : (me || map.getCenter()));
   const followMe = gRadProt ? !!gRadProt.followMe : !!me;
   drawRadius(center, r, null, { followMe, fit: true });
+}
+function stepRadiusSize(dir) {
+  const cur = gRadProt ? gRadProt.radiusM : 500;
+  setRadiusSize(HikeMath.stepRadiusMeters(cur, dir));
+}
+function applyRadiusInput() {
+  const el = $('radMetersIn');
+  if (!el) return;
+  const v = parseInt(el.value, 10);
+  if (!Number.isFinite(v) || v < 10) {
+    el.value = String(gRadProt ? Math.round(gRadProt.radiusM) : 500);
+    return;
+  }
+  setRadiusSize(v);
 }
 function toggleRadiusFollow() {
   if (!gRadProt) return;
@@ -1367,6 +1387,8 @@ function clearRadius(silent = false) {
   }
 }
 window.setRadiusSize = setRadiusSize;
+window.stepRadiusSize = stepRadiusSize;
+window.applyRadiusInput = applyRadiusInput;
 window.toggleRadiusFollow = toggleRadiusFollow;
 window.clearRadius = clearRadius;
 window.updateRadiusCenter = updateRadiusCenter;
@@ -1400,6 +1422,7 @@ function drawRadius(c, r, edge, opts = {}) {
   clearRadius(true);
   const center = L.latLng(c.lat, c.lng);
   const radiusM = Math.max(1, Number(r) || 0);
+  if (typeof gRadStr !== 'undefined') gRadStr = String(Math.round(radiusM));
   const edgePt = edge ? L.latLng(edge.lat, edge.lng) : null;
   const followMe = !edgePt && Boolean(opts && opts.followMe);
   gRadProt = { center, radiusM, edge: edgePt, followMe, marker: null, spec: null };

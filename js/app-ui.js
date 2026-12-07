@@ -79,14 +79,19 @@ const gRadRows = [
 function gOpenRadius(centerPt = null) {
   if (calOn) calToggle(false);
   mode = null; pickCb = null; gObjPick = false;
-  gRadCenter = centerPt ? L.latLng(centerPt.lat, centerPt.lng) : null;
-  gRadOn = true; gRadStr = gRadStr || '500'; gRadR = 4; gRadC = 0;
-  const title = gRadCenter ? 'RADIUS (UGLOMJER) OD TAČKE' : 'RADIUS (UGLOMJER)';
-  const sub = gRadCenter ? 'Centar: odabrana tačka (' + fmtLL(gRadCenter) + ')' : (me ? 'Centar: tvoja GPS pozicija' : 'Nema GPS – koristi centar mape');
-  sheet('<b>' + title + '</b><div class="kv"><small>' + esc(sub) + '</small></div>' +
-    '<div id="gNumVal"></div><div id="gNumKbd" aria-label="Brojčana tastatura"></div>' +
-    '<div style="font:500 10px ui-monospace,Menlo,monospace;color:#87918b">▲▼◄► Broj · OK Unesi/Nacrtaj · NAZAD</div>');
-  setTimeout(gRadRender, 25);
+  gRadOn = false; gRadCenter = null; gReturnMenu = null;
+  sheet();
+  const r = HikeMath.resolveInitialRadiusMeters(gRadStr, (typeof gRadProt !== 'undefined' && gRadProt) ? gRadProt.radiusM : null);
+  gRadStr = String(r);
+  const hadCustomCenter = !!centerPt;
+  const c = hadCustomCenter
+    ? L.latLng(centerPt.lat, centerPt.lng)
+    : ((typeof gRadProt !== 'undefined' && gRadProt && !gRadProt.followMe) ? gRadProt.center : (me || gCrossLatLng()));
+  const followMe = hadCustomCenter
+    ? false
+    : ((typeof gRadProt !== 'undefined' && gRadProt) ? !!gRadProt.followMe : !!me);
+  drawRadius(c, r, null, { followMe });
+  gUpdateCross(); gTickHud();
 }
 function gRadTap(r, c) { gRadR = r; gRadC = c; gBeep(true); gRadPress(); }
 function gRadRender() {
@@ -2445,8 +2450,12 @@ function gKey(k, fast = false) {
       return;
     }
     if (info.textContent.trim() && (!mode || $('ip').classList.contains('route-dock'))) {
+      if (info.querySelector('.radPanel') && typeof clearRadius === 'function') {
+        clearRadius();
+        return;
+      }
       token++;
-      info.innerHTML = ''; prof.style.display = 'none'; $('ip').classList.remove('route-dock');
+      info.innerHTML = ''; prof.style.display = 'none'; $('ip').classList.remove('route-dock', 'rad-panel');
       if (!mode) gNavRulerMode = false;
       gSheetHighlight(0); gUpdateCross(); gTickHud(); return;
     }
@@ -3028,7 +3037,9 @@ function gTickHud() {
       st.style.display = 'none';
     } else {
       st.classList.remove('rec'); tag.textContent = navT.rt ? 'RUTA' : 'MARKER';
-      txt.textContent = ($('navD').textContent || '—') + ' · ' + (navT.name || 'Cilj') + (gTouchMode ? '' : ' · NAZAD izlaz');
+      const navMainTxt = $('navD').textContent || '—';
+      const navSubNm = navT.name && navT.name.trim().toLowerCase() !== 'cilj' ? navT.name.trim() : '';
+      txt.textContent = navMainTxt + (navSubNm ? ' · ' + navSubNm : '') + (gTouchMode ? '' : ' · NAZAD izlaz');
     }
   } else if (!oriOn && window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) {
     st.style.display = 'flex'; st.classList.remove('rec'); tag.textContent = 'KOMPAS';

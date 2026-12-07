@@ -16,7 +16,7 @@
   #gScreen #nav .navBody { gap: 11px; align-items: center; }
   #gScreen #nav .navMain { gap: 6px; }
   #gScreen #nav .navTurn {
-    width: 92px; min-height: 84px; border-radius: 14px; padding: 7px 6px; gap: 4px;
+    width: 84px; min-height: 82px; border-radius: 14px; padding: 7px 6px; gap: 4px;
     background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
     border: 1.5px solid #15803d; color: #ffffff;
     box-shadow: 0 4px 12px rgba(21, 128, 61, .28);
@@ -42,10 +42,10 @@
   #gScreen #nav .navTurn *,
   #gScreen #nav .navTurn .ntIco,
   #gScreen #nav .navTurn .ntDist { color: #ffffff !important; }
-  #gScreen #nav .navTurn .ntIco { width: 48px; height: 48px; }
-  #gScreen #nav .navTurn .ntIco svg { width: 48px; height: 48px; }
+  #gScreen #nav .navTurn .ntIco { width: 46px; height: 46px; }
+  #gScreen #nav .navTurn .ntIco svg { width: 46px; height: 46px; }
   #gScreen #nav .navTurn .ntDist {
-    font: 900 20px/1.05 system-ui, -apple-system, sans-serif;
+    font: 900 19px/1.05 system-ui, -apple-system, sans-serif;
     font-variant-numeric: tabular-nums; color: #ffffff !important; letter-spacing: -.02em;
   }
   #gScreen #nav .navTop {
@@ -53,10 +53,10 @@
   }
   #gScreen #nav .navPri {
     flex: 1; min-width: 0; display: flex; align-items: flex-start; justify-content: space-between;
-    gap: 12px; flex-wrap: nowrap;
+    gap: 10px; flex-wrap: nowrap;
   }
-  #gScreen #nav .navDistBox { flex: 0 1 auto; min-width: 0; }
-  #gScreen #nav .navEtaBox { flex: 0 1 auto; min-width: 0; max-width: 58%; text-align: right; }
+  #gScreen #nav .navDistBox { flex: 0 0 auto; min-width: 0; }
+  #gScreen #nav .navEtaBox { flex: 1 1 auto; min-width: 0; max-width: none; text-align: right; }
   #gScreen #nav .big {
     font: 800 clamp(17px, 5vw, 21px)/1.08 system-ui, -apple-system, sans-serif !important;
     color: var(--ui-nav-ink) !important; font-variant-numeric: tabular-nums;
@@ -65,14 +65,43 @@
     font: 700 10px/1.15 system-ui, sans-serif; letter-spacing: .06em;
     color: var(--ui-nav-lbl); margin-top: 3px;
   }
+  #gScreen #nav .navLbl:empty { display: none; }
   #gScreen #nav .etaVal {
     font: 800 clamp(16px, 4.6vw, 19px)/1.08 system-ui, -apple-system, sans-serif !important;
     color: var(--ui-nav-eta) !important; font-variant-numeric: tabular-nums;
   }
   #gScreen #nav .etaSub {
-    font: 700 12.5px/1.2 system-ui, sans-serif !important;
-    color: var(--ui-nav-sub) !important; margin-top: 3px;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 3px 6px;
+    font: 700 12px/1.22 system-ui, sans-serif !important;
+    color: var(--ui-nav-sub) !important; margin-top: 4px;
+    white-space: normal; overflow: visible; text-overflow: clip;
+  }
+  #gScreen #nav .etaSub:empty { display: none; }
+  #gScreen #nav .etaSub .etaAt { white-space: nowrap; color: var(--ui-nav-sub); }
+  #gScreen #nav .etaSub .etaAt b { color: var(--ui-nav-ink); font-weight: 800; }
+  #gScreen #nav .etaSub .etaAt.is-wait { color: var(--ui-nav-lbl); font-weight: 600; }
+  #gScreen #nav .etaSub .navSun {
+    display: inline-flex; align-items: center; white-space: nowrap;
+    padding: 1.5px 6px; border-radius: 6px; font-weight: 800; font-size: 11.5px; line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+  body:not([data-theme="night"]) #gScreen #nav .etaSub .navSun.tone-info {
+    background: #eef2f6; color: #334155; border: 1px solid #cbd5e1;
+  }
+  body:not([data-theme="night"]) #gScreen #nav .etaSub .navSun.tone-warn {
+    background: #fef3c7; color: #92400e; border: 1px solid #f59e0b;
+  }
+  body:not([data-theme="night"]) #gScreen #nav .etaSub .navSun.tone-danger {
+    background: #fee2e2; color: #b91c1c; border: 1px solid #f87171;
+  }
+  body[data-theme="night"] #gScreen #nav .etaSub .navSun.tone-info {
+    background: rgba(255, 255, 255, .10); color: #e2e8f0; border: 1px solid rgba(255, 255, 255, .18);
+  }
+  body[data-theme="night"] #gScreen #nav .etaSub .navSun.tone-warn {
+    background: rgba(217, 119, 6, .28); color: #fde68a; border: 1px solid rgba(251, 191, 36, .52);
+  }
+  body[data-theme="night"] #gScreen #nav .etaSub .navSun.tone-danger {
+    background: rgba(220, 38, 38, .32); color: #fecaca; border: 1px solid rgba(248, 113, 113, .58);
   }
   #gScreen #nav .navMid {
     border-top: 1px solid var(--ui-border-soft); padding-top: 6px; gap: 7px;

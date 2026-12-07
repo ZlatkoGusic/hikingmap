@@ -4109,6 +4109,127 @@ test('Alpska Topo road & track layers preserve 100% skripta_v6 palette, OpenTopo
   }
 });
 
+test('Single-window Radius helpers resolve initial size and step cleanly without secondary sheet', () => {
+  assert.equal(HikeMath.resolveInitialRadiusMeters('', null), 500);
+  assert.equal(HikeMath.resolveInitialRadiusMeters('1250', null), 1250);
+  assert.equal(HikeMath.resolveInitialRadiusMeters('500', 2000), 2000, 'active radius takes precedence over saved string');
+  assert.equal(HikeMath.resolveInitialRadiusMeters('5', null), 500, 'sub-minimum invalid string falls back to 500 m');
+  assert.equal(HikeMath.resolveInitialRadiusMeters('9999999', null), 500000, 'clamps max radius safely');
+
+  assert.equal(HikeMath.stepRadiusMeters(500, -1), 450);
+  assert.equal(HikeMath.stepRadiusMeters(500, 1), 600);
+  assert.equal(HikeMath.stepRadiusMeters(2000, 1), 2500);
+  assert.equal(HikeMath.stepRadiusMeters(2000, -1), 1900);
+  assert.equal(HikeMath.stepRadiusMeters(50, -1), 50, 'clamps at 50 m minimum');
+});
+
+test('buildTrailNavSunDisplay always surfaces readable sunset/darkness time when valid and omits cleanly when missing', () => {
+  const fmt = ms => {
+    const d = new Date(ms);
+    return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+  };
+  const ss = Date.UTC(2026, 6, 15, 18, 20);
+  const dusk = Date.UTC(2026, 6, 15, 18, 55);
+
+  // Daytime arrival before sunset -> calm info badge showing darkness ("Mrak")
+  const day = HikeMath.buildTrailNavSunDisplay({
+    etaMs: Date.UTC(2026, 6, 15, 14, 10),
+    sunsetMs: ss,
+    duskMs: dusk,
+    hasFix: true,
+    fmtHm: fmt
+  });
+  assert.deepEqual(day, { text: 'Mrak 18:55', tone: 'info' });
+
+  // Arrival between sunset and dusk -> amber warn badge showing sunset
+  const twi = HikeMath.buildTrailNavSunDisplay({
+    etaMs: Date.UTC(2026, 6, 15, 18, 35),
+    sunsetMs: ss,
+    duskMs: dusk,
+    hasFix: true,
+    fmtHm: fmt
+  });
+  assert.deepEqual(twi, { text: 'Zalazak 18:20', tone: 'warn' });
+
+  // Arrival after civil dusk -> red danger badge showing darkness
+  const dark = HikeMath.buildTrailNavSunDisplay({
+    etaMs: Date.UTC(2026, 6, 15, 19, 15),
+    sunsetMs: ss,
+    duskMs: dusk,
+    hasFix: true,
+    fmtHm: fmt
+  });
+  assert.deepEqual(dark, { text: 'Mrak 18:55', tone: 'danger' });
+
+  // Waiting for GPS fix still shows darkness time cleanly
+  const wait = HikeMath.buildTrailNavSunDisplay({
+    etaMs: NaN,
+    sunsetMs: ss,
+    duskMs: dusk,
+    hasFix: false,
+    fmtHm: fmt
+  });
+  assert.deepEqual(wait, { text: 'Mrak 18:55', tone: 'info' });
+
+  // Polar/missing astronomical data cleanly returns empty (no blank placeholder)
+  const none = HikeMath.buildTrailNavSunDisplay({
+    etaMs: Date.UTC(2026, 6, 15, 14, 10),
+    sunsetMs: NaN,
+    duskMs: NaN,
+    hasFix: true,
+    fmtHm: fmt
+  });
+  assert.deepEqual(none, { text: '', tone: '' });
+});
+
+test('buildNavDestinationTexts eliminates duplicate Cilj and arrival labels across walking, final stretch, and arrival', () => {
+  // Active hiking with upcoming turn
+  const mid = HikeMath.buildNavDestinationTexts({
+    atEnd: false,
+    isFinishTurn: false,
+    hasFix: true,
+    routeName: 'Maglić vrh',
+    turnLabel: 'Skreni desno',
+    turnName: 'Greben',
+    turnDistText: '180 m',
+    remDistText: '2.4 km'
+  });
+  assert.equal(mid.turnDist, '180 m');
+  assert.equal(mid.distMain, '2.4 km');
+  assert.equal(mid.distLbl, 'DO CILJA');
+  assert.equal(mid.footText, 'Skreni desno · Greben');
+
+  // Final stretch ("finish" turn) avoids repeating "DO CILJA" beside "CILJ" and avoids "Cilj · Cilj"
+  const fin = HikeMath.buildNavDestinationTexts({
+    atEnd: false,
+    isFinishTurn: true,
+    hasFix: true,
+    routeName: 'Cilj',
+    turnLabel: 'Cilj',
+    turnDistText: '420 m',
+    remDistText: '420 m'
+  });
+  assert.equal(fin.turnDist, 'CILJ');
+  assert.equal(fin.distMain, '420 m');
+  assert.equal(fin.distLbl, 'PREOSTALO');
+  assert.equal(fin.footText, 'Prati stazu');
+
+  // Arrival (atEnd) shows "Stigao si!" strictly once without duplicate "CILJ" or "Cilj dostignut"
+  const arr = HikeMath.buildNavDestinationTexts({
+    atEnd: true,
+    isFinishTurn: true,
+    hasFix: true,
+    routeName: 'Maglić vrh',
+    remDistText: '8 m'
+  });
+  assert.equal(arr.turnDist, '✓');
+  assert.equal(arr.distMain, 'Stigao si!');
+  assert.equal(arr.distLbl, '');
+  assert.equal(arr.etaSub, '');
+  assert.equal(arr.footText, 'Maglić vrh');
+});
+
+
 
 
 

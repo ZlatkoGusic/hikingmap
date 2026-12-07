@@ -10074,6 +10074,119 @@
     };
   }
 
+  /**
+   * Resolves the initial radius in meters when launching the single-window Radius tool
+   * directly without an intermediate keypad sheet.
+   */
+  function resolveInitialRadiusMeters(savedStr, currentRadiusM) {
+    const cur = Number(currentRadiusM);
+    if (Number.isFinite(cur) && cur >= 10) {
+      return Math.min(500000, Math.max(10, Math.round(cur)));
+    }
+    const parsed = parseInt(String(savedStr == null ? '' : savedStr).trim(), 10);
+    if (Number.isFinite(parsed) && parsed >= 10) {
+      return Math.min(500000, Math.max(10, parsed));
+    }
+    return 500;
+  }
+
+  /**
+   * Adjusts an active radius in clean human-friendly increments for inline +/- controls.
+   */
+  function stepRadiusMeters(currentM, dir) {
+    const cur = resolveInitialRadiusMeters(null, currentM);
+    const sign = dir < 0 ? -1 : 1;
+    let step;
+    if (sign < 0) {
+      step = cur <= 500 ? 50 : (cur <= 2000 ? 100 : (cur <= 10000 ? 500 : 1000));
+    } else {
+      step = cur < 500 ? 50 : (cur < 2000 ? 100 : (cur < 10000 ? 500 : 1000));
+    }
+    const next = Math.round((cur + sign * step) / step) * step;
+    return Math.min(500000, Math.max(50, next));
+  }
+
+  /**
+   * Formats sunset / darkness ("Mrak") indicator for the trail navigation banner so it is
+   * always visible when astronomical times are valid and cleanly omitted when unavailable.
+   */
+  function buildTrailNavSunDisplay(opts = {}) {
+    const { etaMs, sunsetMs, duskMs, hasFix, fmtHm } = opts;
+    const format = typeof fmtHm === 'function'
+      ? fmtHm
+      : (ms => {
+          const d = new Date(ms);
+          return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        });
+    const hasSs = Number.isFinite(sunsetMs);
+    const hasDusk = Number.isFinite(duskMs);
+    if (!hasSs && !hasDusk) return { text: '', tone: '' };
+    if (hasFix && Number.isFinite(etaMs)) {
+      if (hasDusk && etaMs > duskMs) {
+        return { text: 'Mrak ' + format(duskMs), tone: 'danger' };
+      }
+      if (hasSs && etaMs > sunsetMs) {
+        return { text: 'Zalazak ' + format(sunsetMs), tone: 'warn' };
+      }
+    }
+    const darkMs = hasDusk ? duskMs : sunsetMs;
+    return { text: 'Mrak ' + format(darkMs), tone: 'info' };
+  }
+
+  /**
+   * Produces non-duplicative labels for the navigation banner (#nav) across active hiking,
+   * final-stretch ("finish" turn), and destination arrival ("Stigao si!") states.
+   */
+  function buildNavDestinationTexts(opts = {}) {
+    const {
+      atEnd = false,
+      isFinishTurn = false,
+      hasFix = true,
+      routeName = '',
+      turnLabel = '',
+      turnName = '',
+      turnDistText = '',
+      remDistText = ''
+    } = opts;
+    const cleanRoute = String(routeName || '').trim();
+    const cleanTurnLabel = String(turnLabel || '').trim();
+    const cleanTurnName = String(turnName || '').trim();
+    const isGenericCilj = cleanRoute.toLowerCase() === 'cilj';
+
+    if (atEnd) {
+      return {
+        turnDist: '✓',
+        distMain: 'Stigao si!',
+        distLbl: '',
+        etaSub: '',
+        footText: cleanRoute && !isGenericCilj ? cleanRoute : 'Ruta završena'
+      };
+    }
+
+    const turnDist = isFinishTurn ? 'CILJ' : turnDistText;
+    const distLbl = !hasFix ? 'UKUPNO' : (isFinishTurn ? 'PREOSTALO' : 'DO CILJA');
+    let footText;
+    if (isFinishTurn) {
+      footText = cleanRoute && !isGenericCilj ? 'Prati stazu · ' + cleanRoute : 'Prati stazu';
+    } else if (cleanTurnLabel) {
+      const suffix = cleanTurnName || cleanRoute;
+      const dupSuffix = suffix && suffix.toLowerCase() === cleanTurnLabel.toLowerCase();
+      footText = (!hasFix && turnDistText)
+        ? cleanTurnLabel + ' za ' + turnDistText + (cleanTurnName ? ' · ' + cleanTurnName : '')
+        : cleanTurnLabel + (suffix && !dupSuffix ? ' · ' + suffix : '');
+    } else {
+      footText = cleanRoute ? 'Prati stazu · ' + cleanRoute : 'Prati stazu';
+    }
+
+    return {
+      turnDist,
+      distMain: remDistText,
+      distLbl,
+      etaSub: null,
+      footText
+    };
+  }
+
   return {
     ALPTOPO_QGIS_PALETTE,
     ALPTOPO_GLYPHS_REMOTE_URL,
@@ -10263,7 +10376,11 @@
     sampleDemBSpline,
     extractAlpTopoDetailGeoJson,
     formatSegmentDistanceLabel,
-    buildRoadSegmentDistanceLabels
+    buildRoadSegmentDistanceLabels,
+    resolveInitialRadiusMeters,
+    stepRadiusMeters,
+    buildTrailNavSunDisplay,
+    buildNavDestinationTexts
   };
 });
 
