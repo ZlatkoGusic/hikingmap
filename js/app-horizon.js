@@ -736,103 +736,52 @@ function gHzRoundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+function gGetHorizonSamplingSpec() {
+  const stg = $('hzStage');
+  const rect = stg ? stg.getBoundingClientRect() : null;
+  const cssW = (rect && rect.width > 10) ? rect.width : ((stg && stg.clientWidth) || (typeof window !== 'undefined' ? window.innerWidth : 360) || 360);
+  const cssH = (rect && rect.height > 10) ? rect.height : ((stg && stg.clientHeight) || 220);
+  const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
+  return HikeMath.calcHorizonSamplingSpec(cssW, cssH, dpr, gHorizFov);
+}
+
+function gHzTraceSmoothCurve(ctx, pts, continuePath = false) {
+  if (!pts || pts.length < 2) return;
+  if (!continuePath) ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = 0.5 * (pts[i].x + pts[i + 1].x);
+    const my = 0.5 * (pts[i].y + pts[i + 1].y);
+    ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+  }
+  const last = pts[pts.length - 1];
+  ctx.lineTo(last.x, last.y);
+}
+
 function gBuildHorizonPanoCanvas(profile) {
-  if (!profile || !profile.visSpans) { gHorizPanoCvs = null; gHorizPanoMeta = null; return; }
-  const vs = profile.visSpans;
-  const W = profile.numRays || 1800;
-  const H = (typeof window !== 'undefined' && window.innerWidth >= 768) ? 1080 : 760;
-  const pMin = Math.min(-26, Math.floor(Number(profile.minAngle) || -8) - 20);
-  const pMax = Math.max(30, Math.ceil(Number(profile.maxAngle) || 14) + 12);
-  const pSpan = Math.max(24, pMax - pMin);
-
-  if (!gHorizPanoCvs) gHorizPanoCvs = document.createElement('canvas');
-  if (gHorizPanoCvs.width !== W || gHorizPanoCvs.height !== H) {
-    gHorizPanoCvs.width = W;
-    gHorizPanoCvs.height = H;
-  }
-  const pctx = gHorizPanoCvs.getContext('2d');
-  const img = pctx.createImageData(W, H);
-  const data = img.data;
-  const { rayOffsets, angLo, angHi, distM, shade, flags } = vs;
-  const angToPy = (a) => (1 - (a - pMin) / pSpan) * (H - 1);
-
-  for (let r = 0; r < W; r++) {
-    const iStart = rayOffsets[r];
-    const iEnd = rayOffsets[r + 1];
-    if (iEnd <= iStart) continue;
-    for (let i = iStart; i < iEnd; i++) {
-      const yBotF = angToPy(angLo[i]);
-      const yTopF = angToPy(angHi[i]);
-      const yTop = Math.max(0, Math.ceil(yTopF));
-      const yBot = Math.min(H - 1, Math.floor(yBotF));
-      const rgb = HikeMath.shadeHorizonTerrainPixel(distM[i], shade[i], false, false);
-      for (let y = yTop; y <= yBot; y++) {
-        const off = (y * W + r) * 4;
-        data[off] = rgb[0];
-        data[off + 1] = rgb[1];
-        data[off + 2] = rgb[2];
-        data[off + 3] = 255;
-      }
-      // Crisp ridge crest rim separating foreground ridge from mountain behind it
-      if ((flags[i] & 1) && i > iStart) {
-        const fgRgb = HikeMath.shadeHorizonTerrainPixel(distM[i - 1], shade[i - 1], false, true);
-        const yEdge = Math.round(yBotF);
-        if (yEdge >= 0 && yEdge < H) {
-          const off = (yEdge * W + r) * 4;
-          data[off] = fgRgb[0];
-          data[off + 1] = fgRgb[1];
-          data[off + 2] = fgRgb[2];
-          data[off + 3] = 255;
-        }
-        if (yEdge + 1 >= 0 && yEdge + 1 < H) {
-          const off2 = ((yEdge + 1) * W + r) * 4;
-          data[off2] = Math.round((data[off2] + fgRgb[0]) * 0.5);
-          data[off2 + 1] = Math.round((data[off2 + 1] + fgRgb[1]) * 0.5);
-          data[off2 + 2] = Math.round((data[off2 + 2] + fgRgb[2]) * 0.5);
-          data[off2 + 3] = 255;
-        }
-      }
-      // Sub-pixel anti-aliased skyline rim at top of the ray
-      if (flags[i] & 2) {
-        const skyRgb = HikeMath.shadeHorizonTerrainPixel(distM[i], shade[i], true, false);
-        if (yTop >= 0 && yTop < H) {
-          const off = (yTop * W + r) * 4;
-          data[off] = skyRgb[0];
-          data[off + 1] = skyRgb[1];
-          data[off + 2] = skyRgb[2];
-          data[off + 3] = 255;
-        }
-        const yAA = yTop - 1;
-        if (yAA >= 0 && yAA < H) {
-          const cov = Math.max(0, Math.min(1, yTop - yTopF));
-          if (cov > 0.04) {
-            const offA = (yAA * W + r) * 4;
-            data[offA] = skyRgb[0];
-            data[offA + 1] = skyRgb[1];
-            data[offA + 2] = skyRgb[2];
-            data[offA + 3] = Math.round(cov * 255);
-          }
-        }
-      }
-    }
-  }
-  pctx.putImageData(img, 0, 0);
-  gHorizPanoMeta = { w: W, h: H, pMin, pMax, pSpan };
+  // Terrain is now rendered directly in crisp HiDPI vector & native viewport resolution inside gHorizDraw
+  // (zero upscaling blur from a 360° offscreen bitmap on wide PC screens).
+  gHorizPanoCvs = null;
+  gHorizPanoMeta = profile ? {
+    w: profile.numRays || 1800,
+    pMin: Math.min(-26, Math.floor(Number(profile.minAngle) || -8) - 20),
+    pMax: Math.max(30, Math.ceil(Number(profile.maxAngle) || 14) + 12)
+  } : null;
 }
 
 function gHorizDraw(forceMap = false) {
   if (!gHorizOn) return;
   const cvs = $('gHorizCvs'), stg = $('hzStage');
   if (!cvs || !stg) return;
-  const W = stg.clientWidth || 360, H = stg.clientHeight || 220;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  if (cvs.width !== Math.round(W * dpr) || cvs.height !== Math.round(H * dpr)) {
-    cvs.width = Math.round(W * dpr);
-    cvs.height = Math.round(H * dpr);
+
+  const spec = gGetHorizonSamplingSpec();
+  const W = spec.cssW, H = spec.cssH, dpr = spec.dpr;
+  if (cvs.width !== spec.canvasW || cvs.height !== spec.canvasH) {
+    cvs.width = spec.canvasW;
+    cvs.height = spec.canvasH;
   }
   const ctx = cvs.getContext('2d');
   ctx.save();
-  ctx.scale(dpr, dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   // STRICT 1:1 optical human-eye proportion (pxPerDegY === pxPerDegX — zero distortion!)
   const prof = gHorizProfile;
@@ -840,22 +789,21 @@ function gHorizDraw(forceMap = false) {
   const pMin = pr.pMin, pMax = pr.pMax, pSpan = pr.pSpan;
   const topPad = 30, botPad = 14, plotH = Math.max(40, H - topPad - botPad);
   const angToY = (deg) => topPad + (1 - (deg - pMin) / pSpan) * plotH;
-  const yToAng = (y) => pMin + (1 - (y - topPad) / plotH) * pSpan;
 
   const isDay = (document.body.dataset.theme || 'day') === 'day';
 
-  // 1) Alpine sky gradient (crisp daylight blue in Alpski Dan, twilight dark in Night mode)
+  // 1) Crisp alpine sky backdrop engineered for maximal contrast against white hills & black ridge ink
   const sky = ctx.createLinearGradient(0, 0, 0, H);
   if (isDay) {
-    sky.addColorStop(0, '#4f96cd');
-    sky.addColorStop(0.46, '#8ac1e8');
-    sky.addColorStop(0.84, '#d3e9f8');
-    sky.addColorStop(1, '#c3d9e8');
+    sky.addColorStop(0, '#6ba8d8');
+    sky.addColorStop(0.45, '#a4ceec');
+    sky.addColorStop(0.84, '#d9ecf9');
+    sky.addColorStop(1, '#eaf5fc');
   } else {
-    sky.addColorStop(0, '#07111c');
-    sky.addColorStop(0.46, '#102437');
-    sky.addColorStop(0.84, '#1e3a4f');
-    sky.addColorStop(1, '#0e1b24');
+    sky.addColorStop(0, '#0c1a28');
+    sky.addColorStop(0.46, '#182e42');
+    sky.addColorStop(0.84, '#27435c');
+    sky.addColorStop(1, '#182a3b');
   }
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
@@ -864,89 +812,159 @@ function gHorizDraw(forceMap = false) {
   const y0 = angToY(0);
   if (y0 > topPad + 6 && y0 < H - botPad) {
     ctx.save();
-    ctx.strokeStyle = isDay ? 'rgba(15, 23, 42, 0.24)' : 'rgba(154, 214, 127, 0.22)';
+    ctx.strokeStyle = isDay ? 'rgba(15, 23, 42, 0.22)' : 'rgba(226, 232, 240, 0.24)';
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 5]);
     ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(W, y0); ctx.stroke();
     ctx.restore();
   }
 
-  // 2) Draw pre-shaded 360° 2.5D terrain panorama at 60 FPS with seamless North wraparound
+  // 2) Direct HiDPI Minimalist Cartographic Relief: pure white to soft pale-gray depth layers
+  //    with delicate relief shading and razor-sharp vector black ridge & skyline contour lines
   const halfFov = gHorizFov / 2;
-  if (gHorizPanoCvs && gHorizPanoMeta) {
-    const meta = gHorizPanoMeta;
-    const visTopAng = yToAng(0);
-    const visBotAng = yToAng(H);
-    const clampTopAng = Math.min(meta.pMax, visTopAng);
-    const clampBotAng = Math.max(meta.pMin, visBotAng);
-    if (clampTopAng > clampBotAng) {
-      const sy0 = (1 - (clampTopAng - meta.pMin) / meta.pSpan) * (meta.h - 1);
-      const sy1 = (1 - (clampBotAng - meta.pMin) / meta.pSpan) * (meta.h - 1);
-      const sh = Math.max(1, sy1 - sy0);
-      const dy0 = angToY(clampTopAng);
-      const dy1 = angToY(clampBotAng);
-      const dh = Math.max(1, dy1 - dy0);
-
-      const azLeft = (((gHorizAz - halfFov) % 360) + 360) % 360;
-      const sx0 = (azLeft / 360) * meta.w;
-      const sw = (gHorizFov / 360) * meta.w;
-
-      ctx.save();
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      if (sx0 + sw <= meta.w) {
-        ctx.drawImage(gHorizPanoCvs, sx0, sy0, sw, sh, 0, dy0, W, dh);
-      } else {
-        const sw1 = meta.w - sx0;
-        const dw1 = (sw1 / sw) * W;
-        ctx.drawImage(gHorizPanoCvs, sx0, sy0, sw1, sh, 0, dy0, dw1 + 0.5, dh);
-        const sw2 = sw - sw1;
-        if (sw2 > 0.05) {
-          ctx.drawImage(gHorizPanoCvs, 0, sy0, sw2, sh, dw1, dy0, W - dw1, dh);
-        }
-      }
-      // Fill solid dark valley base if user pitches below panorama floor
-      if (dy1 < H) {
-        ctx.fillStyle = '#0c1813';
-        ctx.fillRect(0, dy1 - 1, W, H - dy1 + 2);
-      }
-      ctx.restore();
+  if (prof && prof.skyline && prof.skyline.length) {
+    const cols = spec.skylineCols;
+    const skyPts = [];
+    for (let c = 0; c <= cols; c++) {
+      const az = gHorizAz - halfFov + (c / cols) * gHorizFov;
+      const a = HikeMath.sampleHorizonRidgeAngle(prof, -1, az);
+      if (a != null && a > -22) skyPts.push({ x: (c / cols) * W, y: angToY(a) });
     }
 
-    // Ultra-crisp retina anti-aliased alpine skyline contour line on top of the 2.5D relief
-    if (prof && prof.skyline && prof.skyline.length) {
-      const cols = Math.min(480, Math.max(180, Math.round(W * 0.45)));
-      const skyPts = [];
-      for (let c = 0; c <= cols; c++) {
-        const az = gHorizAz - halfFov + (c / cols) * gHorizFov;
-        const a = HikeMath.sampleHorizonRidgeAngle(prof, -1, az);
-        if (a != null && a > -22) skyPts.push({ x: (c / cols) * W, y: angToY(a) });
+    if (skyPts.length >= 2) {
+      // 2A) Clip to exact smooth outer mountain silhouette so top edge is 100% vector anti-aliased
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(skyPts[0].x, H + 2);
+      ctx.lineTo(skyPts[0].x, skyPts[0].y);
+      gHzTraceSmoothCurve(ctx, skyPts, true);
+      ctx.lineTo(skyPts[skyPts.length - 1].x, H + 2);
+      ctx.closePath();
+      // Distant alpine silhouette base (very light pale cool-white for depth separation)
+      ctx.fillStyle = '#e4eaf0';
+      ctx.fill();
+      ctx.clip();
+
+      // 2B) Smooth white-to-light-gray depth bands from far (16-30km) to nearest foreground (0-3km pure white)
+      if (Array.isArray(prof.bands) && prof.bands.length >= 4) {
+        const bandFills = ['#ffffff', '#fafbfd', '#f2f5f8', '#eaeff4'];
+        for (let b = 3; b >= 0; b--) {
+          let seg = [];
+          const flushSeg = () => {
+            if (seg.length < 2) { seg = []; return; }
+            ctx.beginPath();
+            ctx.moveTo(seg[0].x, H + 2);
+            ctx.lineTo(seg[0].x, seg[0].y);
+            gHzTraceSmoothCurve(ctx, seg, true);
+            ctx.lineTo(seg[seg.length - 1].x, H + 2);
+            ctx.closePath();
+            ctx.fillStyle = bandFills[b];
+            ctx.fill();
+            seg = [];
+          };
+          for (let c = 0; c <= cols; c++) {
+            const az = gHorizAz - halfFov + (c / cols) * gHorizFov;
+            const a = HikeMath.sampleHorizonRidgeAngle(prof, b, az);
+            if (a != null && a > -22) {
+              seg.push({ x: (c / cols) * W, y: angToY(a) });
+            } else {
+              flushSeg();
+            }
+          }
+          flushSeg();
+        }
       }
-      if (skyPts.length >= 2) {
+
+      // 2C) Delicate 3D directional hillshade wash from visSpans (soft graphite facet shading on white hills)
+      if (prof.visSpans && prof.numRays) {
+        const { rayOffsets, angLo, angHi, distM, shade } = prof.visSpans;
+        const numRays = prof.numRays;
+        const stepDeg = 360 / numRays;
+        const viewAz = (((gHorizAz % 360) + 360) % 360);
+        const startIdx = Math.floor((viewAz - halfFov - stepDeg) / stepDeg);
+        const endIdx = Math.ceil((viewAz + halfFov + stepDeg) / stepDeg);
+        const pxPerRay = (stepDeg / gHorizFov) * W;
+        const stripW = Math.max(1.2, pxPerRay * 1.25);
+
+        for (let idx = startIdx; idx <= endIdx; idx++) {
+          const r = ((idx % numRays) + numRays) % numRays;
+          const relAz = idx * stepDeg - viewAz;
+          const x = W * 0.5 + (relAz / gHorizFov) * W - stripW * 0.5;
+          const iStart = rayOffsets[r];
+          const iEnd = rayOffsets[r + 1];
+          for (let i = iStart; i < iEnd; i++) {
+            const sVal = shade[i];
+            if (sVal >= 0.60) continue;
+            const yTop = angToY(angHi[i]);
+            const yBot = angToY(angLo[i]);
+            if (yBot < 0 || yTop > H) continue;
+            const dKm = Math.max(0.1, distM[i] / 1000);
+            const depth = Math.max(0, Math.min(1, Math.log(1 + dKm * 0.24) / Math.log(1 + 80 * 0.24)));
+            const alpha = Math.min(0.145, (0.60 - sVal) * (0.26 - depth * 0.10));
+            if (alpha < 0.012) continue;
+            const cTop = Math.max(0, yTop);
+            const cBot = Math.min(H, yBot);
+            if (cBot <= cTop) continue;
+            ctx.fillStyle = 'rgba(15, 23, 42, ' + alpha.toFixed(3) + ')';
+            ctx.fillRect(x, cTop, stripW, cBot - cTop + 0.5);
+          }
+        }
+      }
+
+      // 2D) Crisp continuous black interior ridge crest curves separating overlapping mountains
+      const ridgeChains = HikeMath.extractHorizonRidgeChains(prof, gHorizAz, gHorizFov);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      for (let k = 0; k < ridgeChains.length; k++) {
+        const ch = ridgeChains[k];
+        const pts = [];
+        for (let p = 0; p < ch.pts.length; p++) {
+          const x = W * 0.5 + (ch.pts[p].relAz / gHorizFov) * W;
+          const y = angToY(ch.pts[p].ang);
+          pts.push({ x, y });
+        }
+        if (pts.length < 2) continue;
+
+        const dKm = ch.distM / 1000;
+        const rgb = HikeMath.shadeHorizonTerrainPixel(ch.distM, 0.5, false, true);
+        const lw = dKm < 5 ? (W >= 768 ? 1.75 : 1.5) : (dKm < 18 ? (W >= 768 ? 1.35 : 1.15) : (W >= 768 ? 1.05 : 0.92));
+
+        // Subtle pure-white inner edge directly below foreground ridge line for crisp overlap clarity
         ctx.save();
         ctx.beginPath();
-        ctx.moveTo(skyPts[0].x, skyPts[0].y);
-        for (let i = 1; i < skyPts.length - 1; i++) {
-          const mx = 0.5 * (skyPts[i].x + skyPts[i + 1].x);
-          const my = 0.5 * (skyPts[i].y + skyPts[i + 1].y);
-          ctx.quadraticCurveTo(skyPts[i].x, skyPts[i].y, mx, my);
-        }
-        const last = skyPts[skyPts.length - 1];
-        ctx.lineTo(last.x, last.y);
-        ctx.strokeStyle = 'rgba(202, 232, 245, 0.42)';
-        ctx.lineWidth = 1.05;
-        ctx.lineJoin = 'round';
-        ctx.lineCap = 'round';
+        const haloPts = pts.map(pt => ({ x: pt.x, y: pt.y + 1.0 }));
+        gHzTraceSmoothCurve(ctx, haloPts);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.90)';
+        ctx.lineWidth = lw + 1.2;
         ctx.stroke();
         ctx.restore();
+
+        // Razor-sharp black ridge contour stroke
+        ctx.beginPath();
+        gHzTraceSmoothCurve(ctx, pts);
+        ctx.strokeStyle = 'rgb(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ')';
+        ctx.lineWidth = lw;
+        ctx.stroke();
       }
+      ctx.restore(); // end mountain silhouette clip
+
+      // 2E) Razor-sharp outer jet-black skyline line along the full horizon silhouette
+      ctx.save();
+      ctx.beginPath();
+      gHzTraceSmoothCurve(ctx, skyPts);
+      ctx.strokeStyle = '#0b0f14';
+      ctx.lineWidth = W >= 768 ? 1.9 : 1.65;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
   // 3) Top compass tape (N / NE / E / SE / S / SW / W / NW + 5 deg ticks)
-  ctx.fillStyle = isDay ? 'rgba(248, 251, 255, 0.90)' : 'rgba(8, 14, 20, 0.8)';
+  ctx.fillStyle = isDay ? 'rgba(255, 255, 255, 0.92)' : 'rgba(8, 14, 20, 0.86)';
   ctx.fillRect(0, 0, W, 24);
-  ctx.strokeStyle = isDay ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.12)';
+  ctx.strokeStyle = isDay ? 'rgba(15, 23, 42, 0.18)' : 'rgba(255, 255, 255, 0.14)';
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(0, 24); ctx.lineTo(W, 24); ctx.stroke();
   const startDeg = Math.floor((gHorizAz - halfFov) / 5) * 5;
@@ -960,37 +978,40 @@ function gHorizDraw(forceMap = false) {
     const normD = ((d % 360) + 360) % 360;
     const card = cardMap[normD];
     if (card) {
-      ctx.fillStyle = card === 'N' ? (isDay ? '#dc2626' : '#ff6b5e') : (isDay ? '#0f172a' : '#d8ece0');
+      ctx.fillStyle = card === 'N' ? (isDay ? '#dc2626' : '#ff6b5e') : (isDay ? '#0f172a' : '#e2e8f0');
       ctx.font = '700 11px ui-monospace, Menlo, monospace';
       ctx.fillText(card, x, 11);
-      ctx.strokeStyle = card === 'N' ? (isDay ? '#dc2626' : '#ff6b5e') : (isDay ? 'rgba(15,23,42,0.45)' : 'rgba(216,236,224,0.5)');
+      ctx.strokeStyle = card === 'N' ? (isDay ? '#dc2626' : '#ff6b5e') : (isDay ? 'rgba(15,23,42,0.52)' : 'rgba(226,232,240,0.52)');
       ctx.beginPath(); ctx.moveTo(x, 19); ctx.lineTo(x, 24); ctx.stroke();
     } else if (normD % 15 === 0) {
-      ctx.fillStyle = isDay ? '#475569' : 'rgba(163, 185, 199, 0.72)';
+      ctx.fillStyle = isDay ? '#334155' : 'rgba(186, 203, 217, 0.78)';
       ctx.font = '600 9.5px ui-monospace, Menlo, monospace';
       ctx.fillText(normD + '°', x, 11);
-      ctx.strokeStyle = isDay ? 'rgba(71, 85, 105, 0.42)' : 'rgba(163, 185, 199, 0.38)';
+      ctx.strokeStyle = isDay ? 'rgba(51, 65, 85, 0.45)' : 'rgba(186, 203, 217, 0.42)';
       ctx.beginPath(); ctx.moveTo(x, 20); ctx.lineTo(x, 24); ctx.stroke();
     } else {
-      ctx.strokeStyle = isDay ? 'rgba(71, 85, 105, 0.25)' : 'rgba(163, 185, 199, 0.24)';
+      ctx.strokeStyle = isDay ? 'rgba(51, 65, 85, 0.25)' : 'rgba(186, 203, 217, 0.24)';
       ctx.beginPath(); ctx.moveTo(x, 21); ctx.lineTo(x, 24); ctx.stroke();
     }
   }
 
-  // Center sighting crosshair line + live azimuth badge
+  // Center sighting crosshair line (white halo + high-contrast amber-vermilion dash) + live azimuth badge
   ctx.save();
-  ctx.strokeStyle = isDay ? 'rgba(217, 119, 6, 0.55)' : 'rgba(251, 191, 36, 0.36)';
-  ctx.lineWidth = 1.1;
   ctx.setLineDash([3, 4]);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(W * 0.5, 24); ctx.lineTo(W * 0.5, H); ctx.stroke();
+  ctx.strokeStyle = isDay ? 'rgba(217, 119, 6, 0.82)' : 'rgba(251, 191, 36, 0.65)';
+  ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.moveTo(W * 0.5, 24); ctx.lineTo(W * 0.5, H); ctx.stroke();
   ctx.restore();
   const azBadge = Math.round(((gHorizAz % 360) + 360) % 360) + '° ' + gHorizDirTxt(gHorizAz);
-  ctx.fillStyle = isDay ? '#15803d' : '#182b20';
-  ctx.strokeStyle = isDay ? '#14532d' : '#6db36f';
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = isDay ? '#020617' : '#64748b';
   ctx.lineWidth = 1.1;
-  gHzRoundRect(ctx, W * 0.5 - 34, 3, 68, 18, 5);
+  gHzRoundRect(ctx, W * 0.5 - 35, 3, 70, 18, 5);
   ctx.fill(); ctx.stroke();
-  ctx.fillStyle = isDay ? '#ffffff' : '#eafce9';
+  ctx.fillStyle = '#ffffff';
   ctx.font = '700 10.5px ui-monospace, Menlo, monospace';
   ctx.fillText(azBadge, W * 0.5, 12.5);
 
@@ -1020,15 +1041,15 @@ function gHorizDraw(forceMap = false) {
   gHorizExtraDots = snappedExtra;
   gHorizLocked = snapped.find(p => p.isLocked) || snappedExtra.find(p => p.isLocked) || null;
 
-  // Draw clickable small diamonds for extra visible in-view peaks/hills whose text pill didn't fit
+  // Draw high-contrast clickable small diamonds for extra visible in-view peaks/hills whose text pill didn't fit
   const isMtnMode = gHorizMode === 'mountains';
   for (let i = 0; i < snappedExtra.length; i++) {
     const it = snappedExtra[i];
     ctx.save();
-    const r = it.isLocked ? 4.4 : 2.9;
-    ctx.fillStyle = it.isLocked ? '#fbbf24' : (isMtnMode ? 'rgba(245, 158, 11, 0.85)' : 'rgba(154, 214, 127, 0.85)');
-    ctx.strokeStyle = '#091118';
-    ctx.lineWidth = 1.1;
+    const r = it.isLocked ? 4.8 : 3.2;
+    ctx.fillStyle = it.isLocked ? '#ea580c' : (isMtnMode ? '#b45309' : '#0f172a');
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(it.x, it.y - r);
     ctx.lineTo(it.x + r, it.y);
@@ -1040,29 +1061,34 @@ function gHorizDraw(forceMap = false) {
     ctx.restore();
   }
 
-  // Draw non-locked first, locked last on top
+  // Draw non-locked first, locked last on top — high-contrast ink & white-halo styling for white-and-black hills
   const drawOrder = gHorizPlaced.slice().sort((a, b) => (a.isLocked ? 1 : 0) - (b.isLocked ? 1 : 0));
   for (let i = 0; i < drawOrder.length; i++) {
     const it = drawOrder[i];
     const isL = it.isLocked;
     const isMtn = gHorizMode === 'mountains';
-    const depthAlpha = isL ? 1 : (it.depthBand <= 2 ? 0.96 : 0.85);
+    const depthAlpha = isL ? 1 : (it.depthBand <= 2 ? 0.98 : 0.92);
 
     ctx.save();
     ctx.globalAlpha = depthAlpha;
-    // Crisp leader line straight down from pill bottom to exact 2.5D summit diamond
-    ctx.strokeStyle = isL ? (isDay ? '#d97706' : '#fbbf24') : (isMtn ? (isDay ? '#b45309' : 'rgba(245, 158, 11, 0.72)') : (isDay ? 'rgba(21, 128, 61, 0.85)' : 'rgba(154, 214, 127, 0.72)'));
-    ctx.lineWidth = isL ? 1.6 : 1.1;
+    // High-contrast leader line with crisp white halo so it never blends into black ridge lines or vanishes on white hills
+    ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(it.lx, it.ly + 9);
     ctx.lineTo(it.x, it.y);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.lineWidth = isL ? 3.8 : 2.8;
     ctx.stroke();
 
-    // Ridge-glued summit diamond with high-contrast halo
-    const r = isL ? 4.6 : (it.depthBand <= 1 ? 3.8 : 3.2);
-    ctx.fillStyle = isL ? '#f59e0b' : (isMtn ? '#d97706' : (isDay ? '#16a34a' : '#9ad67f'));
-    ctx.strokeStyle = isDay ? '#ffffff' : '#091118';
-    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = isL ? '#c2410c' : (isMtn ? '#9a3412' : '#0f172a');
+    ctx.lineWidth = isL ? 2.0 : 1.3;
+    ctx.stroke();
+
+    // Ridge-glued summit diamond with crisp white outer ring + high-contrast dark fill
+    const r = isL ? 5.0 : (it.depthBand <= 1 ? 4.0 : 3.5);
+    ctx.fillStyle = isL ? '#ea580c' : (isMtn ? '#b45309' : '#0f172a');
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = isL ? 2.0 : 1.6;
     ctx.beginPath();
     ctx.moveTo(it.x, it.y - r);
     ctx.lineTo(it.x + r, it.y);
@@ -1075,24 +1101,35 @@ function gHorizDraw(forceMap = false) {
     // Label pill (adaptive larger crisp type on PC/wide screens)
     const wide = W >= 620;
     const txt = it.name + ' · ' + it.eleM + 'm';
-    const clipTxt = txt.length > (wide ? 26 : 20) ? it.name.slice(0, wide ? 17 : 12) + '… ' + it.eleM + 'm' : txt;
-    const pillH = wide ? 22 : 20;
-    ctx.font = (isL ? (wide ? '700 12.5px' : '700 11.5px') : (wide ? '600 11.5px' : '600 10.5px')) + ' system-ui, -apple-system, sans-serif';
-    const tw = Math.min(wide ? 196 : 152, ctx.measureText(clipTxt).width + 14);
+    const clipTxt = txt.length > (wide ? 28 : 20) ? it.name.slice(0, wide ? 19 : 12) + '… ' + it.eleM + 'm' : txt;
+    const pillH = wide ? 23 : 20;
+    ctx.font = (isL ? (wide ? '700 12.5px' : '700 11.5px') : (wide ? '700 11.5px' : '600 10.5px')) + ' system-ui, -apple-system, sans-serif';
+    const tw = Math.min(wide ? 210 : 156, ctx.measureText(clipTxt).width + 16);
     const bx = Math.max(4, Math.min(W - tw - 4, it.lx - tw / 2));
     const by = it.ly - pillH / 2;
-    if (isDay) {
-      ctx.fillStyle = isL ? 'rgba(254, 243, 199, 0.96)' : 'rgba(255, 255, 255, 0.93)';
-      ctx.strokeStyle = isL ? '#d97706' : (isMtn ? '#d97706' : '#16a34a');
-    } else {
-      ctx.fillStyle = isL ? 'rgba(26, 44, 24, 0.96)' : 'rgba(10, 18, 26, 0.9)';
-      ctx.strokeStyle = isL ? '#fbbf24' : (isMtn ? 'rgba(245, 158, 11, 0.62)' : 'rgba(154, 214, 127, 0.56)');
-    }
-    ctx.lineWidth = isL ? 1.6 : 1.1;
-    gHzRoundRect(ctx, bx, by, tw, pillH, 6);
-    ctx.fill(); ctx.stroke();
 
-    ctx.fillStyle = isDay ? (isL ? '#78350f' : '#0f172a') : (isL ? '#fffbeb' : '#eef7f1');
+    // Subtle lift shadow so crisp white pills separate cleanly even when overlapping white ridges
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 1;
+    if (isL) {
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#f59e0b';
+    } else {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.97)';
+      ctx.strokeStyle = isMtn ? '#9a3412' : '#0f172a';
+    }
+    ctx.lineWidth = isL ? 1.8 : 1.25;
+    gHzRoundRect(ctx, bx, by, tw, pillH, 6);
+    ctx.fill();
+    ctx.restore();
+    gHzRoundRect(ctx, bx, by, tw, pillH, 6);
+    ctx.strokeStyle = isL ? '#f59e0b' : (isMtn ? '#9a3412' : '#0f172a');
+    ctx.lineWidth = isL ? 1.8 : 1.25;
+    ctx.stroke();
+
+    ctx.fillStyle = isL ? '#ffffff' : '#0f172a';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(clipTxt, bx + tw / 2, by + pillH / 2 + 0.5);
@@ -1437,9 +1474,9 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
       gHorizObs.ele = Math.round(demObsEle);
       if ($('hzObsTxt')) $('hzObsTxt').textContent = gHorizObs.label + ' · ' + gHorizObs.ele + ' m';
     }
-    const isPcWide = typeof window !== 'undefined' && window.innerWidth >= 768;
+    const spec = gGetHorizonSamplingSpec();
     gHorizProfile = HikeMath.computeHorizonProfile(pt.lat, pt.lng, gHorizObs.ele || 350, gSampleDemElev, {
-      numRays: isPcWide ? 2400 : 1800, eyeHeightM: 2, maxDistM: 80000
+      numRays: spec.numRays, stepCount: spec.stepCount, eyeHeightM: 2, maxDistM: 80000
     });
     gBuildHorizonPanoCanvas(gHorizProfile);
     gHorizReproject();
@@ -1562,6 +1599,30 @@ function gCloseHorizon() {
     if (!gHorizOn) return;
     if (Math.abs(gHorizPitchOff) > 0.2) { gHorizPitchOff = 0; gHorizDraw(false); }
   });
-  addEventListener('resize', () => { if (gHorizOn) gHorizDraw(true); });
+  let resizeRefineTimer = null;
+  const onHorizonViewportResize = () => {
+    if (!gHorizOn) return;
+    gHorizDraw(true);
+    clearTimeout(resizeRefineTimer);
+    resizeRefineTimer = setTimeout(() => {
+      if (!gHorizOn || !gHorizObs || !gHorizProfile) return;
+      const spec = gGetHorizonSamplingSpec();
+      if (spec.numRays > (gHorizProfile.numRays || 0) || spec.stepCount > (gHorizProfile.stepCount || 0)) {
+        gHorizProfile = HikeMath.computeHorizonProfile(
+          gHorizObs.lat,
+          gHorizObs.lng,
+          gHorizObs.ele || 350,
+          gSampleDemElev,
+          { numRays: spec.numRays, stepCount: spec.stepCount, eyeHeightM: 2, maxDistM: 80000 }
+        );
+        gBuildHorizonPanoCanvas(gHorizProfile);
+        gHorizReproject();
+      }
+    }, 150);
+  };
+  addEventListener('resize', onHorizonViewportResize);
+  if (typeof ResizeObserver !== 'undefined') {
+    try { new ResizeObserver(onHorizonViewportResize).observe(stg); } catch (e) {}
+  }
   map.on('zoomstart', () => { if (gHorizOn && !gHorizFramingMap) { gHorizMapManualZoom = true; gHorizSyncFitBtn(); } });
 })();

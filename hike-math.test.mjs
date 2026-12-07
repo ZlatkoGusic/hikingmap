@@ -2059,16 +2059,17 @@ test('Horizon full-info helpers: BALKAN_PEAKS, subKind labels, extraDots for den
 });
 
 test('1:1 2.5D Terrain Relief & Global DB: visSpans ridge/skyline flags, aerial-perspective hillshading, strict 1:1 pitch scale, and worldwide Alpine/Volcano projection', () => {
-  // 1) shadeHorizonTerrainPixel: near forest green -> far hazy blue, sunlit > shaded, ridge/skyline lift
+  // 1) shadeHorizonTerrainPixel: pure white foreground hills -> subtle pale light-gray depth -> crisp black ridge & skyline lines
   const nearDark = HikeMath.shadeHorizonTerrainPixel(1200, 0.2, false, false);
   const nearLit = HikeMath.shadeHorizonTerrainPixel(1200, 0.9, false, false);
   const farHaze = HikeMath.shadeHorizonTerrainPixel(65000, 0.5, false, false);
   const farSky = HikeMath.shadeHorizonTerrainPixel(65000, 0.5, true, false);
   const nearRidge = HikeMath.shadeHorizonTerrainPixel(3000, 0.5, false, true);
-  assert.ok(nearLit[1] > nearDark[1] + 25, 'sunlit foreground must be clearly brighter than shaded slope');
-  assert.ok(farHaze[2] > farHaze[0] + 30 && farHaze[2] > nearLit[2], 'distant mountains must fade into cool aerial-perspective blue');
-  assert.ok(farSky[0] > farHaze[0] && farSky[1] > farHaze[1] && farSky[2] > farHaze[2], 'skyline rim must lift luminance');
-  assert.ok(nearRidge[1] > nearDark[1], 'ridge contour must highlight foreground ridge crest');
+  assert.ok(nearLit[0] >= 245 && nearLit[1] >= 245 && nearLit[2] >= 245, 'sunlit foreground hill must be pure white');
+  assert.ok(nearLit[0] > nearDark[0] && nearDark[0] >= 225, 'shaded foreground slope must stay light white-gray with subtle modeling');
+  assert.ok(farHaze[0] >= 210 && farHaze[0] < nearLit[0], 'distant hills must step subtly from pure white to soft pale light-gray for depth');
+  assert.ok(farSky[0] <= 60 && farSky[1] <= 65 && farSky[2] <= 72, 'skyline contour must be crisp dark black/charcoal ink');
+  assert.ok(nearRidge[0] <= 35 && nearRidge[1] <= 40 && nearRidge[2] <= 45, 'foreground ridge line must be sharp black ink');
 
   // 2) computeHorizonProfile visSpans with 2 overlapping synthetic ridges due North:
   //    Ridge A at 3 km (1100m), taller Ridge B at 18 km (3600m) -> must emit isRidge (bit 1) + isSkyline (bit 2)
@@ -4311,6 +4312,48 @@ test('Vektor (Offline) base layer uses strictly the exact same openmaptiles vect
     }
   }
 });
+
+test('calcHorizonSamplingSpec scales canvas backing store by DPR and increases ray/step density on wide PC monitors', () => {
+  const mob = HikeMath.calcHorizonSamplingSpec(390, 320, 2, 32.94);
+  assert.equal(mob.canvasW, 780);
+  assert.equal(mob.canvasH, 640);
+  assert.equal(mob.dpr, 2);
+  assert.equal(mob.numRays, 2160);
+  assert.equal(mob.stepCount, 132);
+
+  const pc = HikeMath.calcHorizonSamplingSpec(1440, 440, 2, 32.94);
+  assert.equal(pc.canvasW, 2880);
+  assert.equal(pc.canvasH, 880);
+  assert.equal(pc.dpr, 2);
+  assert.ok(pc.numRays >= 3600, `PC 1440px should sample >= 3600 rays, got ${pc.numRays}`);
+  assert.equal(pc.stepCount, 176);
+  assert.ok(pc.skylineCols >= 1200, `PC skyline should sample >= 1200 columns, got ${pc.skylineCols}`);
+
+  // DPR caps safely at 3 and floors cleanly at 1
+  assert.equal(HikeMath.calcHorizonSamplingSpec(1200, 400, 4, 33).dpr, 3);
+  assert.equal(HikeMath.calcHorizonSamplingSpec(1200, 400, 0, 33).dpr, 1);
+});
+
+test('extractHorizonRidgeChains connects interior mountain ridge crests smoothly across 0°/360° North wraparound', () => {
+  const obsLat = 45.9237, obsLng = 6.8694, obsEle = 1035;
+  const twoRidgeDem = (lat, lng) => {
+    const dLatM = (lat - obsLat) * 111320;
+    const dLngM = (lng - obsLng) * 111320 * Math.cos(obsLat * Math.PI / 180);
+    // Two overlapping East-West ridges directly North (spanning 345° -> 0° -> 15°)
+    if (dLatM > 2400 && dLatM < 3200 && Math.abs(dLngM) < 4000) return 1380;
+    if (dLatM > 15000 && dLatM < 18500 && Math.abs(dLngM) < 12000) return 4400;
+    return obsEle;
+  };
+  const prof = HikeMath.computeHorizonProfile(obsLat, obsLng, obsEle, twoRidgeDem, {
+    numRays: 720, stepCount: 120, eyeHeightM: 2, maxDistM: 40000
+  });
+  const chains = HikeMath.extractHorizonRidgeChains(prof, 0, 34);
+  assert.ok(chains.length >= 1, 'should extract continuous foreground ridge chain due North');
+  const main = chains.reduce((a, b) => (b.pts.length > a.pts.length ? b : a), chains[0]);
+  assert.ok(main.pts.length >= 20, `expected long connected ridge chain across North, got ${main.pts.length}`);
+  assert.ok(main.pts.some(p => p.relAz < -5) && main.pts.some(p => p.relAz > 5), 'ridge chain must cross 0°/360° seamlessly without splitting');
+});
+
 
 
 
