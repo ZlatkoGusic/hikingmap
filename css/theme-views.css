@@ -673,8 +673,48 @@
   body.nav-on #tSearchBtn,
   body.nav-on #tFolderBtn,
   body.nav-on #tZoomStack .tSideSep { display: none !important; }
-  body.nav-car #tOkBtn { display: none !important; }
+  body.nav-car #tOkBtn,
+  body.nav-car #tZinBtn,
+  body.nav-car #tZoutBtn { display: none !important; }
   body.nav-ruler-aim #gScreen #nav { display: none !important; }
+
+  /* Car Navigation 2D / 3D Toggle Button (strictly visible ONLY during active Car Navigation) */
+  #tCarViewBtn {
+    display: none;
+    position: absolute;
+    right: 10px;
+    bottom: calc(74px + var(--safe-b));
+    z-index: 950;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border-radius: 14px;
+    font: 800 14px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+    letter-spacing: .03em;
+    cursor: pointer;
+    touch-action: manipulation;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    -webkit-tap-highlight-color: transparent;
+    transition: transform .12s ease, background .18s ease, border-color .18s ease, color .18s ease;
+  }
+  #tCarViewBtn:active { transform: scale(.94); }
+  body.nav-car #tCarViewBtn.show { display: inline-flex !important; }
+  body.horiz-on #tCarViewBtn,
+  body.off-ui-on #tCarViewBtn,
+  body:not(.nav-car) #tCarViewBtn { display: none !important; }
+  @media (max-width: 390px) {
+    #tCarViewBtn {
+      right: 8px;
+      bottom: calc(68px + var(--safe-b));
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      font-size: 13.5px;
+    }
+  }
 
   /* Single bottom red Back button for Horizon & Offline overlays (no top-right X buttons anywhere) */
   body.horiz-on #tLocBtn,

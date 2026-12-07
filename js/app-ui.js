@@ -53,6 +53,9 @@ map.on('dragstart', () => {
     if (hadRt && rPts.length) routeDraw();
     if (hadMk) drawMarks();
   }
+  if (typeof navT !== 'undefined' && navT && navT.rt && navT.prof === 'car' && typeof gScheduleCarNavResume === 'function') {
+    gScheduleCarNavResume();
+  }
   if (typeof updRotLabel === 'function') updRotLabel();
   gTickHud();
 });
@@ -1798,6 +1801,12 @@ function gSyncTouchBar() {
   if (sc) sc.style.display = (menuOpen || (!gTouchMode && sbOpen)) ? 'none' : 'flex';
   const tZoom = $('tZoomStack');
   if (tZoom) tZoom.classList.toggle('show', gTouchMode && !menuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow);
+  const carViewBtn = $('tCarViewBtn');
+  if (carViewBtn) {
+    const showCarView = !!(typeof navT !== 'undefined' && navT && navT.rt && navT.prof === 'car') && !menuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow;
+    carViewBtn.classList.toggle('show', showCarView);
+    if (showCarView && typeof gSyncCarViewBtn === 'function') gSyncCarViewBtn();
+  }
 }
 function gUpdateCross() {
   const cr = $('gCross'), menuOpen = $('gMenu').classList.contains('on'), shOpen = $('sheet').style.display === 'block';

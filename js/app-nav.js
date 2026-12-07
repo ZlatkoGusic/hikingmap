@@ -776,6 +776,7 @@ function oriEvt(e) { let h = null;
   }
   if (h == null) return;
   rawBuf.push([Date.now(), h]); if (rawBuf.length > 60) rawBuf.shift(); if (e.beta != null) lastBeta = e.beta;
+  if (navT && navT.rt && navT.prof === 'car') return;
   gpsMode = false; const first = !gotOri; gotOri = true; lastOri = Date.now(); setHdg(h, first); }
 async function compassListen() {
   if (oriOn) return;
@@ -1482,6 +1483,109 @@ function snapToRoute(pos, rt, hintIdx) {
   for (let i = res.idx + 1; i < n; i++) { if (rt.cumD[i] >= targetD) { aim = pts[i]; break; } }
   return { ...res, doneD, remD, routeAlt, rUp: Math.max(0, rUp), rDn: Math.max(0, rDn), aim };
 }
+let gCarNavViewMode = '3d', gCarNavResumeTimer = null;
+function gIsCarNavActive() {
+  return !!(navT && navT.rt && navT.prof === 'car');
+}
+function gSyncCarViewBtn() {
+  const btn = $('tCarViewBtn'), lbl = $('tCarViewLbl');
+  if (!btn) return;
+  const cfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
+    ? HikeMath.resolveCarNavViewModeConfig(gCarNavViewMode)
+    : { mode: gCarNavViewMode === '2d' ? '2d' : '3d', label: gCarNavViewMode === '2d' ? '2D' : '3D', title: 'Režim auto navigacije' };
+  if (btn.dataset.mode !== cfg.mode) btn.dataset.mode = cfg.mode;
+  if (lbl) lbl.textContent = cfg.label;
+  if (btn.getAttribute('aria-label') !== cfg.title) {
+    btn.setAttribute('aria-label', cfg.title);
+    btn.setAttribute('title', cfg.title);
+  }
+}
+function gCancelCarNavResume() {
+  if (gCarNavResumeTimer) {
+    clearTimeout(gCarNavResumeTimer);
+    gCarNavResumeTimer = null;
+  }
+}
+function gScheduleCarNavResume() {
+  if (!gIsCarNavActive()) return;
+  const pauseMs = (typeof HikeMath !== 'undefined' && HikeMath.CAR_AUTO_ZOOM_PAUSE_MS) ? HikeMath.CAR_AUTO_ZOOM_PAUSE_MS : 9000;
+  gAutoZoomUntil = 0;
+  gAutoZoomPauseUntil = Date.now() + pauseMs;
+  gCancelCarNavResume();
+  gCarNavResumeTimer = setTimeout(() => {
+    gCarNavResumeTimer = null;
+    if (!gIsCarNavActive()) return;
+    if (typeof gOverlayBlocksStatus === 'function' && gOverlayBlocksStatus()) return;
+    gAutoZoomPauseUntil = 0;
+    const cfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
+      ? HikeMath.resolveCarNavViewModeConfig(gCarNavViewMode)
+      : { pitch: 60, terrainEnabled: true };
+    const padTop = Math.round((window.innerHeight || (map.getSize && map.getSize().y) || 800) * 0.35);
+    mapRot = true;
+    setRotOrig(0.68);
+    if (me) locLock = true;
+    const targetCenter = me || (navT && navT.rt && navT.rt.pts && navT.rt.pts[0]) || null;
+    markAutoZoom(750);
+    if (map && typeof map.setCarNavCamera === 'function') {
+      map.setCarNavCamera({
+        center: targetCenter,
+        bearing: hdg,
+        pitch: cfg.pitch,
+        terrainEnabled: cfg.terrainEnabled,
+        padding: { top: padTop, bottom: 0, left: 0, right: 0 },
+        duration: 450,
+        animate: true
+      });
+    }
+    updRotLabel();
+    gSyncSmartLocBtn();
+    if (typeof gTickHud === 'function') gTickHud();
+  }, pauseMs);
+}
+function gToggleCarNavViewMode() {
+  if (!gIsCarNavActive()) return;
+  if (typeof gBeep === 'function') gBeep(true);
+  const curCfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
+    ? HikeMath.resolveCarNavViewModeConfig(gCarNavViewMode)
+    : { nextMode: gCarNavViewMode === '2d' ? '3d' : '2d' };
+  gCarNavViewMode = curCfg.nextMode;
+  const cfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
+    ? HikeMath.resolveCarNavViewModeConfig(gCarNavViewMode)
+    : { mode: gCarNavViewMode, pitch: gCarNavViewMode === '2d' ? 0 : 60, terrainEnabled: gCarNavViewMode !== '2d', headingUp: true };
+  mapRot = true;
+  setRotOrig(0.68);
+  const padTop = Math.round((window.innerHeight || (map.getSize && map.getSize().y) || 800) * 0.35);
+  markAutoZoom(650);
+  if (map && typeof map.setCarNavCamera === 'function') {
+    map.setCarNavCamera({
+      center: locLock && me ? me : undefined,
+      bearing: hdg,
+      pitch: cfg.pitch,
+      terrainEnabled: cfg.terrainEnabled,
+      padding: { top: padTop, bottom: 0, left: 0, right: 0 },
+      duration: 380,
+      animate: true
+    });
+  }
+  gSyncCarViewBtn();
+  updRotLabel();
+  if (typeof gTickHud === 'function') gTickHud();
+}
+window.gToggleCarNavViewMode = gToggleCarNavViewMode;
+window.gSyncCarViewBtn = gSyncCarViewBtn;
+window.gScheduleCarNavResume = gScheduleCarNavResume;
+window.gCancelCarNavResume = gCancelCarNavResume;
+window.gGetCarNavState = () => ({
+  active: gIsCarNavActive(),
+  viewMode: gCarNavViewMode,
+  headingUp: !!mapRot,
+  bearingDeg: map && typeof map.getBearing === 'function' ? +Number(map.getBearing()).toFixed(1) : 0,
+  pitchDeg: map && map._ml && typeof map._ml.getPitch === 'function' ? +Number(map._ml.getPitch()).toFixed(1) : 0,
+  terrainEnabled: !!(map && map._ml && typeof map._ml.getTerrain === 'function' && map._ml.getTerrain()),
+  zoom: map && typeof map.getZoom === 'function' ? +Number(map.getZoom()).toFixed(2) : 0,
+  autoZoomPaused: Date.now() < gAutoZoomPauseUntil
+});
+
 function navFollow(t) {
   if (!t || !t.pts || t.pts.length < 2) return;
   navStop(); sheet(); closeSearch();
@@ -1511,11 +1615,64 @@ function navFollow(t) {
   syncNavMuteUi();
   $('navN').textContent = '→ ' + navT.name;
   navUpdate();
+  if (pf === 'car') {
+    gCancelCarNavResume();
+    gCarNavViewMode = '3d';
+    gAutoZoomPauseUntil = 0;
+    gAutoZoomState = null;
+    const initHdg = (typeof HikeMath !== 'undefined' && HikeMath.computeInitialCarNavHeading)
+      ? HikeMath.computeInitialCarNavHeading({
+          gpsHeading: meCourse,
+          gpsSpeedMs: typeof lastGpsSpeedMps !== 'undefined' ? lastGpsSpeedMps : null,
+          headingFresh: meCourse != null && (Date.now() - meCourseAt < 10000),
+          routePts: rt.pts,
+          pos: me
+        })
+      : { headingDeg: 0, source: 'fallback' };
+    const cfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
+      ? HikeMath.resolveCarNavViewModeConfig('3d')
+      : { pitch: 60, terrainEnabled: true };
+    if (hdgRaf) { cancelAnimationFrame(hdgRaf); hdgRaf = 0; hdgTs = 0; }
+    gpsMode = true;
+    rawHdg = initHdg.headingDeg;
+    hdg = initHdg.headingDeg;
+    hdgTgt = initHdg.headingDeg;
+    rot = initHdg.headingDeg;
+    hdgAt = Date.now();
+    mapRot = true;
+    mapRotDeg = -initHdg.headingDeg;
+    mapAng = rad(mapRotDeg);
+    setRotOrig(0.68);
+    if (me) locLock = true;
+    const padTop = Math.round((window.innerHeight || (map.getSize && map.getSize().y) || 800) * 0.35);
+    const initSpdKmh = (typeof lastGpsSpeedMps !== 'undefined' && lastGpsSpeedMps != null && Number.isFinite(lastGpsSpeedMps)) ? lastGpsSpeedMps * 3.6 : 0;
+    const initZoom = (typeof HikeMath !== 'undefined' && HikeMath.calcCarSpeedZoomTarget)
+      ? HikeMath.calcCarSpeedZoomTarget(initSpdKmh, null, null)
+      : Math.max(map.getZoom(), 16.5);
+    markAutoZoom(950);
+    if (map && typeof map.invalidateSize === 'function') map.invalidateSize();
+    if (map && typeof map.setCarNavCamera === 'function') {
+      map.setCarNavCamera({
+        center: me || rt.pts[0],
+        zoom: initZoom,
+        bearing: initHdg.headingDeg,
+        pitch: cfg.pitch,
+        terrainEnabled: cfg.terrainEnabled,
+        padding: { top: padTop, bottom: 0, left: 0, right: 0 },
+        duration: 500,
+        animate: true
+      });
+    }
+    updRotLabel();
+    gSyncCarViewBtn();
+    gSyncSmartLocBtn();
+    if (typeof updScale === 'function') updScale();
+  } else {
+    if (me) { locLock = true; markAutoZoom(650); centerOnMe(Math.max(map.getZoom(), 15), true); } else map.fitBounds(L.latLngBounds(ll), { padding: [40, 40] });
+  }
   if (typeof syncWakeLock === 'function') syncWakeLock();
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();
-  if (pf === 'car') { gAutoZoomPauseUntil = 0; gAutoZoomState = null; if (typeof gRefit === 'function') setTimeout(gRefit, 60); }
-  if (me) { locLock = true; markAutoZoom(650); centerOnMe(pf === 'car' ? Math.max(map.getZoom(), 16.5) : Math.max(map.getZoom(), 15), true); } else map.fitBounds(L.latLngBounds(ll), { padding: [40, 40] });
   if (pf !== 'car' && !rt.hasAlt && navigator.onLine) {
     const n = Math.min(100, rt.pts.length), S = [], idxs = [];
     for (let i = 0; i < n; i++) { const k = Math.round(i * (rt.pts.length - 1) / Math.max(1, n - 1)); idxs.push(k); S.push(rt.pts[k]); }
@@ -1669,7 +1826,53 @@ function updateTrailReturnArrow() {
   const g = $('navTurnIco') && $('navTurnIco').querySelector('.retPtrArrow');
   if (g) g.setAttribute('transform', 'rotate(' + ptr.rotDeg.toFixed(1) + ')');
 }
-function navStop() { const wasCar = document.body.classList.contains('nav-car'); if (navLineCasing) map.removeLayer(navLineCasing); if (navLine) map.removeLayer(navLine); if (navSnapDot && map.hasLayer(navSnapDot)) map.removeLayer(navSnapDot); if (navDot) map.removeLayer(navDot); if (navTrk) map.removeLayer(navTrk); navT = navLine = navLineCasing = navSnapDot = navDot = navTrk = navTrkCasing = navTrkSegs = null; if (typeof gNavRulerMode !== 'undefined') gNavRulerMode = false; $('nav').style.display = 'none'; $('nav').classList.remove('off-trail', 'rerouting', 'nav-approach', 'nav-imminent'); if ($('navA')) $('navA').classList.remove('hide'); if ($('navTurn')) { $('navTurn').className = 'navTurn hide'; } if ($('navLanes')) { $('navLanes').classList.add('hide'); $('navLanes').innerHTML = ''; } if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide'); if ($('navOledBtn')) $('navOledBtn').classList.add('hide'); if ($('navCarTime')) { $('navCarTime').textContent = '–'; $('navCarTime').classList.remove('is-wait'); } if ($('navCarWarn')) $('navCarWarn').textContent = ''; document.body.classList.remove('nav-on', 'nav-car', 'nav-ruler-aim'); gResetTravelPlace(); if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false); if (!rec) gBgWarnPending = false; if (typeof syncWakeLock === 'function') syncWakeLock(); if (typeof gUpdateCross === 'function') gUpdateCross(); if (wasCar && typeof gRefit === 'function') setTimeout(gRefit, 60); }
+function navStop() {
+  const wasCar = document.body.classList.contains('nav-car');
+  if (navLineCasing) map.removeLayer(navLineCasing);
+  if (navLine) map.removeLayer(navLine);
+  if (navSnapDot && map.hasLayer(navSnapDot)) map.removeLayer(navSnapDot);
+  if (navDot) map.removeLayer(navDot);
+  if (navTrk) map.removeLayer(navTrk);
+  navT = navLine = navLineCasing = navSnapDot = navDot = navTrk = navTrkCasing = navTrkSegs = null;
+  if (typeof gNavRulerMode !== 'undefined') gNavRulerMode = false;
+  $('nav').style.display = 'none';
+  $('nav').classList.remove('off-trail', 'rerouting', 'nav-approach', 'nav-imminent');
+  if ($('navA')) $('navA').classList.remove('hide');
+  if ($('navTurn')) { $('navTurn').className = 'navTurn hide'; }
+  if ($('navLanes')) { $('navLanes').classList.add('hide'); $('navLanes').innerHTML = ''; }
+  if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide');
+  if ($('navOledBtn')) $('navOledBtn').classList.add('hide');
+  if ($('navCarTime')) { $('navCarTime').textContent = '–'; $('navCarTime').classList.remove('is-wait'); }
+  if ($('navCarWarn')) $('navCarWarn').textContent = '';
+  document.body.classList.remove('nav-on', 'nav-car', 'nav-ruler-aim');
+  if (wasCar) {
+    gCancelCarNavResume();
+    gCarNavViewMode = '3d';
+    gAutoZoomState = null;
+    gAutoZoomPauseUntil = 0;
+    mapRot = false; mapRotDeg = 0; mapAng = 0; lastCrDeg = 0;
+    setRotOrig(0.5);
+    if (map && typeof map.invalidateSize === 'function') map.invalidateSize();
+    if (map && typeof map.setCarNavCamera === 'function') {
+      map.setCarNavCamera({
+        pitch: 0,
+        bearing: 0,
+        terrainEnabled: false,
+        padding: { top: 0, bottom: 0, left: 0, right: 0 },
+        duration: 350,
+        animate: true
+      });
+    }
+    updRotLabel();
+    gSyncCarViewBtn();
+  }
+  gResetTravelPlace();
+  if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false);
+  if (!rec) gBgWarnPending = false;
+  if (typeof syncWakeLock === 'function') syncWakeLock();
+  if (typeof gUpdateCross === 'function') gUpdateCross();
+  if (wasCar && typeof updScale === 'function') updScale();
+}
 function navUpdate() { if (!navT) return;
   const setSlope = (sl) => {
     const el = $('navSlope'); if (!el) return;

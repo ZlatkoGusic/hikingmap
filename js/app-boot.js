@@ -22,7 +22,7 @@ function gToggleFs(forceOn) {
     }
   } catch (e) {}
 }
-const gRefit = () => { map.invalidateSize(); if (locLock && me) centerOnMe(map.getZoom(), false); updScale(); if (lastProfData && prof.style.display !== 'none' && $('ip').style.display !== 'none') drawProfile(lastProfData.el, lastProfData.totalDistM); };
+const gRefit = () => { map.invalidateSize(); if (locLock && me && !(map.isTerrainTransitioning && map.isTerrainTransitioning())) centerOnMe(map.getZoom(), false); updScale(); if (lastProfData && prof.style.display !== 'none' && $('ip').style.display !== 'none') drawProfile(lastProfData.el, lastProfData.totalDistM); };
 document.addEventListener('fullscreenchange', () => setTimeout(gRefit, 120));
 document.addEventListener('webkitfullscreenchange', () => setTimeout(gRefit, 120));
 addEventListener('resize', () => setTimeout(gRefit, 120));

@@ -119,6 +119,10 @@
 
   function syncTerrainForPitch(mlMap, gestureNow) {
     if (!mlMap || snappingZero) return;
+    if (typeof map !== 'undefined' && map && map._carNavCameraLockUntil && Date.now() < map._carNavCameraLockUntil) {
+      publishState();
+      return;
+    }
     const pitch = mlMap.getPitch();
     const curTer = typeof mlMap.getTerrain === 'function' ? !!mlMap.getTerrain() : active;
 
@@ -389,6 +393,10 @@
   window.gTerrain3dExit = (syncMap = true, immediate = false) => exit3d(syncMap, immediate);
   window.gTerrain3dIsActive = () => active;
   window.gTerrain3dIsTransitioning = () => isGestureActive();
+  window.gTerrain3dSyncState = (on) => {
+    active = !!on;
+    syncUi(false);
+  };
   window.gTerrain3dRedrawTheme = () => {
     const mlMap = getMlMap();
     if (mlMap) applySky(mlMap);

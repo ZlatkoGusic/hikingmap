@@ -178,7 +178,8 @@
   #tLocBtn[data-state="follow-north"],
   #tLocBtn[data-state="follow-heading"],
   #tZoomStack button.active,
-  #tLayersBtn.active {
+  #tLayersBtn.active,
+  #tCarViewBtn[data-mode="3d"] {
     background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
     border-color: #15803d !important;
     color: #ffffff !important;
@@ -189,11 +190,15 @@
     color: var(--ui-btn-red-ink) !important;
   }
   #tZoomStack button,
-  #tLayersBtn {
+  #tLayersBtn,
+  #tCarViewBtn[data-mode="2d"] {
     background: var(--ui-fab-bg) !important;
     color: var(--ui-fab-ink) !important;
     border: 1.5px solid var(--ui-fab-bdr) !important;
     box-shadow: var(--ui-shadow) !important;
+  }
+  #tCarViewBtn[data-mode="3d"] {
+    box-shadow: 0 6px 16px rgba(21, 128, 61, .38) !important;
   }
   #tZoomStack .tSideSep { background: var(--ui-border) !important; }
   #gStatus {
