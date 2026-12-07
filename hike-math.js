@@ -9842,6 +9842,152 @@
     return { visible: false, warn: false, text: '' };
   }
 
+  /**
+   * Pure 4-state resolver for the unified smart GPS/Compass navigation button (#tLocBtn):
+   * - State A ('free-rot'):       !gpsFollow && Math.abs(normBearing) > 2  -> white + live rotating compass needle
+   * - State B ('free-north'):     !gpsFollow && Math.abs(normBearing) <= 2 -> white + GPS crosshair
+   * - State C ('follow-north'):   gpsFollow && !headingUp                  -> green + white GPS crosshair
+   * - State D ('follow-heading'): gpsFollow && headingUp                   -> green + white/red compass icon
+   */
+  function resolveSmartNavButtonState(opts = {}) {
+    const gpsFollow = !!(opts && (opts.locLock || opts.follow));
+    const headingUp = !!(opts && opts.mapRot);
+    const threshold = opts && opts.bearingThreshold != null ? Math.max(0, Number(opts.bearingThreshold)) : 2;
+    const normBearing = normAngle180(Number(opts && opts.bearing) || 0);
+    const isRotated = Math.abs(normBearing) > threshold;
+    const needleDeg = calcNorthNeedleDeg(normBearing);
+
+    if (!gpsFollow) {
+      if (isRotated) {
+        return {
+          state: 'free-rot',
+          code: 'A',
+          variant: 'white',
+          icon: 'compass-needle',
+          needleDeg,
+          isRotated: true,
+          label: 'Poravnaj kartu na sjever'
+        };
+      }
+      return {
+        state: 'free-north',
+        code: 'B',
+        variant: 'white',
+        icon: 'gps-target',
+        needleDeg: 0,
+        isRotated: false,
+        label: 'Moja lokacija (centriraj na GPS)'
+      };
+    }
+
+    if (!headingUp) {
+      return {
+        state: 'follow-north',
+        code: 'C',
+        variant: 'green',
+        icon: 'gps-target-active',
+        needleDeg: 0,
+        isRotated: false,
+        label: 'GPS praćenje · Sjever gore (dodirni za Kompas)'
+      };
+    }
+
+    return {
+      state: 'follow-heading',
+      code: 'D',
+      variant: 'green',
+      icon: 'compass-active',
+      needleDeg,
+      isRotated,
+      label: 'GPS + Kompas aktivan (dodirni za Sjever gore)'
+    };
+  }
+
+  /**
+   * Pure click transition planner for the unified 4-state smart navigation button (#tLocBtn).
+   */
+  function computeSmartNavButtonAction(opts = {}) {
+    const current = resolveSmartNavButtonState(opts);
+    const duration = opts && opts.duration != null ? Math.max(0, Number(opts.duration)) : 300;
+
+    if (current.state === 'free-rot') {
+      return {
+        fromState: 'free-rot',
+        action: 'align-north-only',
+        nextLocLock: false,
+        nextFollow: false,
+        nextMapRot: false,
+        centerOnUser: false,
+        lowerThird: false,
+        preservePitch: true,
+        easeToOpts: { bearing: 0, duration },
+        expectedNextState: 'free-north'
+      };
+    }
+
+    if (current.state === 'free-north') {
+      return {
+        fromState: 'free-north',
+        action: 'enable-follow-north',
+        nextLocLock: true,
+        nextFollow: false,
+        nextMapRot: false,
+        centerOnUser: true,
+        lowerThird: true,
+        preservePitch: true,
+        easeToOpts: null,
+        expectedNextState: 'follow-north'
+      };
+    }
+
+    if (current.state === 'follow-north') {
+      return {
+        fromState: 'follow-north',
+        action: 'enable-heading-up',
+        nextLocLock: true,
+        nextFollow: false,
+        nextMapRot: true,
+        centerOnUser: true,
+        lowerThird: true,
+        preservePitch: true,
+        easeToOpts: null,
+        expectedNextState: 'follow-heading'
+      };
+    }
+
+    return {
+      fromState: 'follow-heading',
+      action: 'disable-heading-up-keep-follow',
+      nextLocLock: true,
+      nextFollow: false,
+      nextMapRot: false,
+      centerOnUser: false,
+      lowerThird: true,
+      preservePitch: true,
+      easeToOpts: { bearing: 0, duration },
+      expectedNextState: 'follow-north'
+    };
+  }
+
+  /**
+   * Computes the automatic navigation state immediately on map dragstart:
+   * disables GPS follow and Heading-Up, resolving immediately to State A (rotated) or State B (north).
+   */
+  function computeDragStartNavState(bearing, bearingThreshold = 2) {
+    return {
+      nextLocLock: false,
+      nextFollow: false,
+      nextMapRot: false,
+      buttonState: resolveSmartNavButtonState({
+        locLock: false,
+        follow: false,
+        mapRot: false,
+        bearing,
+        bearingThreshold
+      })
+    };
+  }
+
   return {
     ALPTOPO_QGIS_PALETTE,
     ALPTOPO_GLYPHS_REMOTE_URL,
@@ -9862,6 +10008,9 @@
     buildRadiusGeoJson,
     resolveInitialGloveMode,
     computeCompassPillState,
+    resolveSmartNavButtonState,
+    computeSmartNavButtonAction,
+    computeDragStartNavState,
     normAngle180,
     normAngle360,
     shouldRestartGpsWatch,

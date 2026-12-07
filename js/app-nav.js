@@ -54,22 +54,40 @@ window.gReleaseCompassBearingLock = function () {
   mapRotDeg = 0; mapAng = 0; lastCrDeg = 0;
   updRotLabel();
 };
-function gSyncNorthBtn() {
-  const btn = $('tNorthBtn');
-  const needle = $('tNorthNeedle');
+function gSyncSmartLocBtn() {
+  const lb = $('tLocBtn');
   const b = (map && typeof map.getBearing === 'function') ? Number(map.getBearing()) || 0 : 0;
-  const deg = (typeof HikeMath !== 'undefined' && typeof HikeMath.calcNorthNeedleDeg === 'function')
-    ? HikeMath.calcNorthNeedleDeg(b)
-    : (((( -b + 180) % 360) + 360) % 360) - 180;
-  if (needle) {
-    needle.setAttribute('transform', 'rotate(' + deg.toFixed(1) + ' 12 12)');
-  }
-  if (btn) {
-    const isRotated = Math.abs(deg) > 0.5 || !!mapRot;
-    btn.classList.toggle('rotated', isRotated);
-    btn.dataset.bearing = String(Math.round(b));
+  const st = (typeof HikeMath !== 'undefined' && typeof HikeMath.resolveSmartNavButtonState === 'function')
+    ? HikeMath.resolveSmartNavButtonState({
+        locLock: !!locLock,
+        follow: !!(typeof follow !== 'undefined' && follow),
+        mapRot: !!mapRot,
+        bearing: b
+      })
+    : {
+        state: !locLock ? (Math.abs(b) > 2 ? 'free-rot' : 'free-north') : (mapRot ? 'follow-heading' : 'follow-north'),
+        needleDeg: (((( -b + 180) % 360) + 360) % 360) - 180,
+        isRotated: Math.abs(b) > 2,
+        label: 'Moja lokacija'
+      };
+  const rotTransform = 'rotate(' + st.needleDeg.toFixed(1) + ' 12 12)';
+  const needleFree = $('tLocNeedleFree');
+  if (needleFree) needleFree.setAttribute('transform', rotTransform);
+  const needleFollow = $('tLocNeedleFollow');
+  if (needleFollow) needleFollow.setAttribute('transform', rotTransform);
+  if (lb) {
+    if (lb.dataset.state !== st.state) lb.dataset.state = st.state;
+    lb.dataset.bearing = String(Math.round(b));
+    lb.classList.toggle('rot', st.state === 'follow-heading');
+    lb.classList.toggle('loc-on', st.state === 'follow-north');
+    lb.classList.toggle('rotated', !!st.isRotated);
+    if (lb.getAttribute('aria-label') !== st.label) {
+      lb.setAttribute('aria-label', st.label);
+      lb.setAttribute('title', st.label);
+    }
   }
 }
+const gSyncNorthBtn = gSyncSmartLocBtn;
 window.gAlignNorth = function () {
   clearTimeout(rotSnapT);
   if (typeof gBeep === 'function') gBeep(true);
@@ -250,19 +268,7 @@ function updRotLabel() {
     mt.textContent = mapRot ? 'SMJER' : 'SJEVER';
     mb.setAttribute('aria-label', 'MENU · ' + (mapRot ? 'Po smjeru' : 'Po sjeveru') + ' (drži za promjenu)');
   }
-  const lb = $('tLocBtn');
-  if (lb) {
-    const st = !locLock ? 'idle' : (mapRot ? 'rot' : 'north');
-    lb.dataset.state = st;
-    lb.classList.toggle('rot', st === 'rot');
-    lb.classList.toggle('loc-on', st === 'north');
-    const lbl = st === 'rot'
-      ? 'Po smjeru (dodirni za Sjever)'
-      : (st === 'north' ? 'Moja lokacija · Po sjeveru (dodirni za Smjer)' : 'Moja lokacija (dodirni za centriranje)');
-    lb.setAttribute('aria-label', lbl);
-    lb.setAttribute('title', lbl);
-  }
-  gSyncNorthBtn();
+  gSyncSmartLocBtn();
   updCalPill(); updCalMeta();
 }
 let lastNavHdg = 0;
@@ -289,7 +295,7 @@ function renderHdg() {
   if (calOn) updCalMeta();
 }
 map.on('rotate', () => {
-  gSyncNorthBtn();
+  gSyncSmartLocBtn();
   const el = meMarker && meMarker.getElement();
   if (el && el.firstChild) {
     const b = map && typeof map.getBearing === 'function' ? map.getBearing() : 0;
@@ -298,7 +304,10 @@ map.on('rotate', () => {
   }
 });
 map.on('rotateend', () => {
-  gSyncNorthBtn();
+  gSyncSmartLocBtn();
+});
+map.on('moveend', () => {
+  gSyncSmartLocBtn();
 });
 function hdgStep(ts) {
   const dt = hdgTs ? Math.min(50, Math.max(4, ts - hdgTs)) : 16;

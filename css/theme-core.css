@@ -175,8 +175,8 @@
   .tFab.pri,
   .tFab.okBtn[data-kind="plus"],
   .tFab.okBtn[data-kind="check"],
-  #tLocBtn[data-state="north"],
-  #tLocBtn[data-state="rot"],
+  #tLocBtn[data-state="follow-north"],
+  #tLocBtn[data-state="follow-heading"],
   #tZoomStack button.active,
   #tLayersBtn.active {
     background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;

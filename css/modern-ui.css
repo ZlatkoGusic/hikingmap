@@ -394,15 +394,21 @@
   #hzMapZoom button .uiIco { width: 22px; height: 22px; stroke-width: 2.2; }
   #gOffFrameDock .ofdZoom .zIco { width: 24px; height: 24px; stroke-width: 2.6; }
 
-  /* 3-in-1 Locator button (#tLocBtn): idle (locate) -> north (compass) -> rot (heading arrow) */
+  /* 4-in-1 Smart Navigation button (#tLocBtn):
+     State A (free-rot):       white + live rotating compass needle
+     State B (free-north):     white + GPS crosshair
+     State C (follow-north):   green + white GPS crosshair
+     State D (follow-heading): green + white/red compass icon */
   #tLocBtn .tLocSvg { width: 25px; height: 25px; display: block; flex-shrink: 0; }
-  #tLocBtn .icoLoc, #tLocBtn .icoN, #tLocBtn .icoH { display: none; }
-  #tLocBtn[data-state="idle"] .icoLoc,
-  #tLocBtn:not([data-state]) .icoLoc { display: block; }
-  #tLocBtn[data-state="north"] .icoN { display: block; }
-  #tLocBtn[data-state="rot"] .icoH { display: block; }
-  #tNorthBtn .tNorthSvg { width: 25px; height: 25px; display: block; flex-shrink: 0; }
-  #tNorthBtn.rotated { border-color: #dc2626 !important; }
+  #tLocBtn .icoFreeRot,
+  #tLocBtn .icoFreeNorth,
+  #tLocBtn .icoFollowNorth,
+  #tLocBtn .icoFollowHeading { display: none; }
+  #tLocBtn[data-state="free-rot"] .icoFreeRot { display: block; }
+  #tLocBtn[data-state="free-north"] .icoFreeNorth,
+  #tLocBtn:not([data-state]) .icoFreeNorth { display: block; }
+  #tLocBtn[data-state="follow-north"] .icoFollowNorth { display: block; }
+  #tLocBtn[data-state="follow-heading"] .icoFollowHeading { display: block; }
 
   /* Single Red Back button in Touch Mode: #tBackBtn handles Main Menu & submenus cleanly, hide duplicate header back button */
   body.g-touch #gMenuHd #gMenuBackBtn { display: none !important; }

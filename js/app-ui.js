@@ -41,6 +41,11 @@ function gSetTouchMode(on, silent = false) {
 map.on('dragstart', () => {
   if (!gTouchMode) return;
   locLock = false;
+  if (typeof follow !== 'undefined') follow = false;
+  if (typeof mapRot !== 'undefined' && mapRot) {
+    if (typeof window.gReleaseCompassBearingLock === 'function') window.gReleaseCompassBearingLock();
+    else { mapRot = false; mapRotDeg = 0; mapAng = 0; lastCrDeg = 0; }
+  }
   const hadRt = gSnapRtIdx !== null || gSnapAltIdx !== null || gSnapRouteOpen;
   const hadMk = !!gSnapMk;
   if (hadRt || hadMk || gSnapTrk) {
@@ -48,6 +53,7 @@ map.on('dragstart', () => {
     if (hadRt && rPts.length) routeDraw();
     if (hadMk) drawMarks();
   }
+  if (typeof updRotLabel === 'function') updRotLabel();
   gTickHud();
 });
 map.on('moveend', () => {
@@ -1564,22 +1570,72 @@ function gOverlayBlocksStatus() {
     || (ip.style.display === 'block' && ip.classList.contains('route-dock'));
 }
 function gLocCycle() {
+  const b = (map && typeof map.getBearing === 'function') ? Number(map.getBearing()) || 0 : 0;
+  const plan = (typeof HikeMath !== 'undefined' && typeof HikeMath.computeSmartNavButtonAction === 'function')
+    ? HikeMath.computeSmartNavButtonAction({
+        locLock: !!locLock,
+        follow: !!(typeof follow !== 'undefined' && follow),
+        mapRot: !!mapRot,
+        bearing: b,
+        duration: 300
+      })
+    : {
+        action: !locLock ? (Math.abs(b) > 2 ? 'align-north-only' : 'enable-follow-north') : (!mapRot ? 'enable-heading-up' : 'disable-heading-up-keep-follow'),
+        easeToOpts: { bearing: 0, duration: 300 }
+      };
+
+  // State A (free-rot): ONLY rotate current view to North, strictly preserving center, zoom & 3D pitch
+  if (plan.action === 'align-north-only') {
+    if (typeof window.gAlignNorth === 'function') {
+      window.gAlignNorth();
+    } else {
+      gBeep(true);
+      if (map && typeof map.alignNorth === 'function') map.alignNorth(300);
+      else if (map && map._ml && typeof map._ml.easeTo === 'function') map._ml.easeTo({ bearing: 0, duration: 300 });
+      if (typeof updRotLabel === 'function') updRotLabel();
+      gTickHud();
+    }
+    return;
+  }
+
   gBeep(true);
-  if (!locLock) {
+
+  // State B (free-north): enable GPS follow (North-Up), center in lower third preserving 3D pitch
+  if (plan.action === 'enable-follow-north') {
+    if (typeof mapRot !== 'undefined' && mapRot) {
+      if (typeof window.gReleaseCompassBearingLock === 'function') window.gReleaseCompassBearingLock();
+      else { mapRot = false; mapRotDeg = 0; mapAng = 0; lastCrDeg = 0; }
+    }
+    if (Math.abs(b) > 0.1 && map && map._ml && typeof map._ml.setBearing === 'function') {
+      map._ml.setBearing(0);
+    }
     locGo();
     if (typeof updRotLabel === 'function') updRotLabel();
     gUpdateCross();
     gTickHud();
     return;
   }
-  if (!mapRot) {
+
+  // State C (follow-north): enable Compass / Heading-Up while keeping GPS in lower third
+  if (plan.action === 'enable-heading-up') {
     compassListen();
     setMapRot(true);
     gRotHintUntil = Date.now() + 2200;
     gTickHud();
     return;
   }
-  setMapRot(false);
+
+  // State D (follow-heading): disable Heading-Up and ease bearing to 0, KEEPING GPS follow active
+  if (typeof rotSnapT !== 'undefined') clearTimeout(rotSnapT);
+  mapRot = false;
+  mapRotDeg = 0; mapAng = 0; lastCrDeg = 0;
+  if (map && typeof map.clearPendingBearing === 'function') map.clearPendingBearing();
+  if (map && typeof map.alignNorth === 'function') {
+    map.alignNorth(plan.easeToOpts ? plan.easeToOpts.duration : 300);
+  } else if (map && map._ml && typeof map._ml.easeTo === 'function') {
+    map._ml.easeTo(plan.easeToOpts || { bearing: 0, duration: 300 });
+  }
+  if (typeof updRotLabel === 'function') updRotLabel();
   gRotHintUntil = Date.now() + 2200;
   gTickHud();
 }

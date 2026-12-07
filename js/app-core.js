@@ -1034,7 +1034,9 @@ function startWatch() {
   watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
 }
 function locGo() {
+  const hadWatch = watchId !== null;
   locLock = true; markAutoZoom(650); startWatch(); gAutoZoomPauseUntil = 0;
+  if (me && !hadWatch) centerOnMe(Math.max(map.getZoom(), 15), true);
   if (me) info.innerHTML = '<b>Ti si ovdje:</b> ' + fmtLL(me) + ' (±' + Math.round(meAcc) + ' m)' + (meAlt != null ? '<br>GPS visina: <b>' + Math.round(meAlt) + ' m</b>' : '') + '<br>Smjer: ' + brg(hdg);
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();

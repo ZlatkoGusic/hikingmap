@@ -3925,6 +3925,103 @@ test('computeCompassPillState respects permanent and session dismissals and form
   assert.equal(northUp.visible, false);
 });
 
+test('resolveSmartNavButtonState maps all 4 states (A, B, C, D) and bearing boundary thresholds accurately', () => {
+  // State A: free browsing + rotated (|bearing| > 2°)
+  const stA = HikeMath.resolveSmartNavButtonState({ locLock: false, follow: false, mapRot: false, bearing: 42 });
+  assert.equal(stA.state, 'free-rot');
+  assert.equal(stA.code, 'A');
+  assert.equal(stA.variant, 'white');
+  assert.equal(stA.icon, 'compass-needle');
+  assert.equal(stA.needleDeg, -42);
+
+  // Wrapped negative/360° bearing: 357° is -3° (|3| > 2 -> State A), 359° is -1° (|1| <= 2 -> State B)
+  const stAWrap = HikeMath.resolveSmartNavButtonState({ locLock: false, mapRot: false, bearing: 357 });
+  assert.equal(stAWrap.state, 'free-rot');
+  assert.equal(stAWrap.needleDeg, 3);
+
+  // State B: free browsing + North-aligned (|bearing| <= 2°)
+  for (const b of [0, 1.5, -1.5, 2, -2, 359]) {
+    const stB = HikeMath.resolveSmartNavButtonState({ locLock: false, follow: false, mapRot: false, bearing: b });
+    assert.equal(stB.state, 'free-north', `bearing ${b} should be State B`);
+    assert.equal(stB.code, 'B');
+    assert.equal(stB.variant, 'white');
+    assert.equal(stB.icon, 'gps-target');
+  }
+
+  // State C: GPS follow active, North-Up
+  const stC = HikeMath.resolveSmartNavButtonState({ locLock: true, mapRot: false, bearing: 0 });
+  assert.equal(stC.state, 'follow-north');
+  assert.equal(stC.code, 'C');
+  assert.equal(stC.variant, 'green');
+  assert.equal(stC.icon, 'gps-target-active');
+
+  // State D: GPS follow + Compass Heading-Up active
+  const stD = HikeMath.resolveSmartNavButtonState({ locLock: true, mapRot: true, bearing: 115 });
+  assert.equal(stD.state, 'follow-heading');
+  assert.equal(stD.code, 'D');
+  assert.equal(stD.variant, 'green');
+  assert.equal(stD.icon, 'compass-active');
+  assert.equal(stD.needleDeg, -115);
+});
+
+test('computeSmartNavButtonAction enforces exact A->B, B->C, C->D, D->C click transitions', () => {
+  // State A click: ONLY rotate to North (300ms), strictly NEVER jump to GPS
+  const actA = HikeMath.computeSmartNavButtonAction({ locLock: false, mapRot: false, bearing: -60 });
+  assert.equal(actA.fromState, 'free-rot');
+  assert.equal(actA.action, 'align-north-only');
+  assert.equal(actA.nextLocLock, false);
+  assert.equal(actA.nextFollow, false);
+  assert.equal(actA.nextMapRot, false);
+  assert.equal(actA.centerOnUser, false);
+  assert.equal(actA.preservePitch, true);
+  assert.deepEqual(actA.easeToOpts, { bearing: 0, duration: 300 });
+  assert.equal(actA.expectedNextState, 'free-north');
+
+  // State B click: enable GPS follow (North-Up), center in lower third preserving 3D pitch
+  const actB = HikeMath.computeSmartNavButtonAction({ locLock: false, mapRot: false, bearing: 1 });
+  assert.equal(actB.fromState, 'free-north');
+  assert.equal(actB.action, 'enable-follow-north');
+  assert.equal(actB.nextLocLock, true);
+  assert.equal(actB.nextMapRot, false);
+  assert.equal(actB.centerOnUser, true);
+  assert.equal(actB.lowerThird, true);
+  assert.equal(actB.preservePitch, true);
+  assert.equal(actB.expectedNextState, 'follow-north');
+
+  // State C click: enable Compass / Heading-Up while keeping GPS follow in lower third
+  const actC = HikeMath.computeSmartNavButtonAction({ locLock: true, mapRot: false, bearing: 0 });
+  assert.equal(actC.fromState, 'follow-north');
+  assert.equal(actC.action, 'enable-heading-up');
+  assert.equal(actC.nextLocLock, true);
+  assert.equal(actC.nextMapRot, true);
+  assert.equal(actC.lowerThird, true);
+  assert.equal(actC.expectedNextState, 'follow-heading');
+
+  // State D click: disable Heading-Up and ease bearing to 0, KEEPING GPS follow active
+  const actD = HikeMath.computeSmartNavButtonAction({ locLock: true, mapRot: true, bearing: 75 });
+  assert.equal(actD.fromState, 'follow-heading');
+  assert.equal(actD.action, 'disable-heading-up-keep-follow');
+  assert.equal(actD.nextLocLock, true);
+  assert.equal(actD.nextMapRot, false);
+  assert.deepEqual(actD.easeToOpts, { bearing: 0, duration: 300 });
+  assert.equal(actD.expectedNextState, 'follow-north');
+});
+
+test('computeDragStartNavState disables GPS follow and Heading-Up and resolves to State A or B immediately', () => {
+  const dragRot = HikeMath.computeDragStartNavState(48);
+  assert.equal(dragRot.nextLocLock, false);
+  assert.equal(dragRot.nextFollow, false);
+  assert.equal(dragRot.nextMapRot, false);
+  assert.equal(dragRot.buttonState.state, 'free-rot');
+  assert.equal(dragRot.buttonState.needleDeg, -48);
+
+  const dragNorth = HikeMath.computeDragStartNavState(0.5);
+  assert.equal(dragNorth.nextLocLock, false);
+  assert.equal(dragNorth.nextFollow, false);
+  assert.equal(dragNorth.nextMapRot, false);
+  assert.equal(dragNorth.buttonState.state, 'free-north');
+});
+
 
 
 

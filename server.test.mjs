@@ -30,7 +30,8 @@ test('Express static server routes', async (t) => {
     assert.match(body, /\.\/js\/app-core\.js/);
     assert.doesNotMatch(body, /id="t3dBtn"/);
     assert.match(body, /id="tLayersBtn"/);
-    assert.match(body, /id="tNorthBtn"/);
+    assert.match(body, /id="tLocBtn"/);
+    assert.doesNotMatch(body, /id="tNorthBtn"/);
     assert.match(body, /<body data-theme="day" class="g-touch">/);
     assert.match(body, /id="gDeck"[^>]*hidden/);
     assert.match(body, /id="calPill"[^>]*gOpenCompassAlignPrompt\(\)/);
@@ -49,7 +50,7 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /hike-v127/);
+    assert.match(body, /hike-v128/);
     assert.match(body, /alptopo-glyph/);
     assert.match(body, /canonicalTileKey/);
     assert.match(body, /PERSISTENT_CACHES/);
