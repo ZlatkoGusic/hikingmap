@@ -4229,6 +4229,89 @@ test('buildNavDestinationTexts eliminates duplicate Cilj and arrival labels acro
   assert.equal(arr.footText, 'Maglić vrh');
 });
 
+test('resolveRadiusPanelDismissAction handles outside, escape, popstate, green confirm, and off actions cleanly', () => {
+  const confirmOk = HikeMath.resolveRadiusPanelDismissAction({
+    trigger: 'confirm',
+    inputVal: '850',
+    currentRadiusM: 500
+  });
+  assert.deepEqual(confirmOk, {
+    closePanel: true,
+    applyRadiusM: 850,
+    clearCircle: false,
+    popHistory: true
+  });
+
+  const confirmFallback = HikeMath.resolveRadiusPanelDismissAction({
+    trigger: 'confirm',
+    inputVal: 'abc',
+    currentRadiusM: 1200
+  });
+  assert.equal(confirmFallback.applyRadiusM, 1200);
+  assert.equal(confirmFallback.closePanel, true);
+  assert.equal(confirmFallback.clearCircle, false);
+  assert.equal(confirmFallback.popHistory, true);
+
+  assert.equal(
+    HikeMath.resolveRadiusPanelDismissAction({ trigger: 'confirm', inputVal: '3', currentRadiusM: 500 }).applyRadiusM,
+    500
+  );
+  assert.equal(
+    HikeMath.resolveRadiusPanelDismissAction({ trigger: 'confirm', inputVal: '10', currentRadiusM: 500 }).applyRadiusM,
+    10
+  );
+  assert.equal(
+    HikeMath.resolveRadiusPanelDismissAction({ trigger: 'confirm', inputVal: '999999', currentRadiusM: 500 }).applyRadiusM,
+    500000
+  );
+
+  for (const trigger of ['outside', 'escape']) {
+    const res = HikeMath.resolveRadiusPanelDismissAction({ trigger, inputVal: '999', currentRadiusM: 500 });
+    assert.deepEqual(res, {
+      closePanel: true,
+      applyRadiusM: null,
+      clearCircle: false,
+      popHistory: true
+    });
+  }
+
+  const backRes = HikeMath.resolveRadiusPanelDismissAction({ trigger: 'popstate', currentRadiusM: 500 });
+  assert.deepEqual(backRes, {
+    closePanel: true,
+    applyRadiusM: null,
+    clearCircle: false,
+    popHistory: false
+  });
+
+  const offRes = HikeMath.resolveRadiusPanelDismissAction({ trigger: 'off', currentRadiusM: 500 });
+  assert.deepEqual(offRes, {
+    closePanel: true,
+    applyRadiusM: null,
+    clearCircle: true,
+    popHistory: true
+  });
+});
+
+test('Vektor (Offline) base layer uses strictly the exact same openmaptiles vector tile + offline glyph font cache as Alpska Topo', () => {
+  const style = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'vec', trailsOn: false });
+  const vecLayers = style.layers.filter(l => l.id.startsWith('vec-'));
+  assert.ok(vecLayers.length >= 8, 'vec base layer should define vector style layers');
+
+  const allowedFonts = new Set(HikeMath.ALPTOPO_GLYPH_FONTS);
+  for (const layer of vecLayers) {
+    assert.equal(layer.layout?.visibility, 'visible', `${layer.id} should be visible when activeBase is vec`);
+    if (layer.type !== 'background') {
+      assert.equal(layer.source, 'openmaptiles', `${layer.id} must read strictly from shared openmaptiles offline cache`);
+    }
+    const fonts = layer.layout?.['text-font'];
+    if (Array.isArray(fonts)) {
+      for (const f of fonts) {
+        assert.ok(allowedFonts.has(f), `${layer.id} font "${f}" must be in ALPTOPO_GLYPH_FONTS offline font cache`);
+      }
+    }
+  }
+});
+
 
 
 

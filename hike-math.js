@@ -10107,6 +10107,28 @@
   }
 
   /**
+   * Resolves what should happen when the Radius control window is dismissed via
+   * outside click, Escape, browser Back (popstate), green confirm button, or red Off button.
+   */
+  function resolveRadiusPanelDismissAction(opts = {}) {
+    const { trigger = 'outside', inputVal = null, currentRadiusM = 500 } = opts;
+    if (trigger === 'off') {
+      return { closePanel: true, clearCircle: true, applyRadiusM: null, popHistory: true };
+    }
+    if (trigger === 'confirm') {
+      const parsed = parseInt(String(inputVal == null ? '' : inputVal).trim(), 10);
+      const valid = Number.isFinite(parsed) && parsed >= 10
+        ? Math.min(500000, Math.max(10, parsed))
+        : resolveInitialRadiusMeters(null, currentRadiusM);
+      return { closePanel: true, clearCircle: false, applyRadiusM: valid, popHistory: true };
+    }
+    if (trigger === 'popstate') {
+      return { closePanel: true, clearCircle: false, applyRadiusM: null, popHistory: false };
+    }
+    return { closePanel: true, clearCircle: false, applyRadiusM: null, popHistory: true };
+  }
+
+  /**
    * Formats sunset / darkness ("Mrak") indicator for the trail navigation banner so it is
    * always visible when astronomical times are valid and cleanly omitted when unavailable.
    */
@@ -10379,6 +10401,7 @@
     buildRoadSegmentDistanceLabels,
     resolveInitialRadiusMeters,
     stepRadiusMeters,
+    resolveRadiusPanelDismissAction,
     buildTrailNavSunDisplay,
     buildNavDestinationTexts
   };

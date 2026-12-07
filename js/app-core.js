@@ -644,8 +644,8 @@ const alptopo = L.baseLayer('alptopo', {
 const vec = L.baseLayer('vec', { id: 'vec', maxZoom: 19, attribution: '© OpenFreeMap · © OpenStreetMap' });
 const trails = L.baseLayer('trails', { id: 'trails', maxZoom: 19, maxNativeZoom: 18, opacity: 0.85, attribution: '© Waymarked Trails' });
 let trailsOn = false;
-try { trailsOn = localStorage.getItem('hike_trails') === '1'; } catch (e) {}
-const map = L.map('map', { layers: trailsOn ? [alptopo, trails] : [alptopo] }).setView([44.2, 17.9], 8);
+try { localStorage.removeItem('hike_trails'); } catch (e) {}
+const map = L.map('map', { layers: [alptopo] }).setView([44.2, 17.9], 8);
 let mapRot = false, mapAng = 0, mapRotDeg = 0, rotSnapT = 0, rotOrigY = 0.5, locLock = false;
 function setRotOrig(y) { rotOrigY = y; }
 map.on('dragstart', () => { locLock = false; });
@@ -1279,6 +1279,47 @@ function syncRadiusGeoJson() {
   });
   if (map && typeof map.setRadiusGeoJson === 'function') map.setRadiusGeoJson(fc);
 }
+let gRadPanelOpen = false;
+let gRadPanelOpenedAt = 0;
+let gRadHistoryPushed = false;
+let gRadIgnorePopstateCount = 0;
+function isRadiusPanelOpen() {
+  const ipEl = $('ip');
+  return !!(gRadPanelOpen && ipEl && ipEl.style.display !== 'none' && info.querySelector('.radPanel'));
+}
+function pushRadiusPanelHistory() {
+  if (gRadHistoryPushed) return;
+  try {
+    const prev = (history.state && typeof history.state === 'object') ? history.state : {};
+    history.pushState({ ...prev, hikeRadPanel: true }, '');
+    gRadHistoryPushed = true;
+  } catch (e) {}
+}
+function closeRadiusPanel(opts = {}) {
+  const trigger = opts && opts.fromPopstate ? 'popstate' : ((opts && opts.trigger) || 'outside');
+  const act = HikeMath.resolveRadiusPanelDismissAction({ trigger });
+  const wasOpen = isRadiusPanelOpen() || gRadPanelOpen;
+  gRadPanelOpen = false;
+  if (info.querySelector('.radPanel')) {
+    info.innerHTML = '';
+    $('ip').classList.remove('rad-panel');
+  }
+  if (act.popHistory && gRadHistoryPushed) {
+    gRadHistoryPushed = false;
+    try {
+      if (history.state && history.state.hikeRadPanel) {
+        gRadIgnorePopstateCount++;
+        history.back();
+      }
+    } catch (e) {}
+  } else if (!act.popHistory) {
+    gRadHistoryPushed = false;
+  }
+  if (wasOpen) {
+    if (typeof gUpdateCross === 'function') gUpdateCross();
+    if (typeof gTickHud === 'function') gTickHud();
+  }
+}
 function renderRadiusInfoCard() {
   if (!gRadProt) return;
   const r = Math.round(gRadProt.radiusM);
@@ -1305,15 +1346,21 @@ function renderRadiusInfoCard() {
   h += '</div>' +
     '<div class="radCustomRow">' +
       '<button type="button" class="gray radStep" onclick="stepRadiusSize(-1)" aria-label="Smanji radijus">−</button>' +
-      '<div class="radInWrap"><input id="radMetersIn" type="number" inputmode="numeric" min="10" max="500000" value="' + r + '" aria-label="Radijus u metrima" onkeydown="if(event.key===\'Enter\'){event.preventDefault();applyRadiusInput();}"/><span class="radUnit">m</span></div>' +
-      '<button type="button" class="radApply" onclick="applyRadiusInput()" aria-label="Primijeni radijus">✓</button>' +
+      '<div class="radInWrap"><input id="radMetersIn" type="number" inputmode="numeric" min="10" max="500000" value="' + r + '" aria-label="Radijus u metrima" onkeydown="if(event.key===\'Enter\'){event.preventDefault();confirmRadiusPanel();}"/><span class="radUnit">m</span></div>' +
+      '<button type="button" class="radApply" onclick="confirmRadiusPanel()" aria-label="Potvrdi radijus" title="Potvrdi i zatvori">✓</button>' +
       '<button type="button" class="gray radStep" onclick="stepRadiusSize(1)" aria-label="Povećaj radijus">+</button>' +
     '</div>' +
     '<div class="radActRow">' +
       '<button type="button" class="' + (gRadProt.followMe ? 'on' : 'gray') + '" onclick="toggleRadiusFollow()">' + (gRadProt.followMe ? 'GPS: DA' : 'Prati GPS') + '</button>' +
       '<button type="button" class="red off" onclick="clearRadius()">✕ Ugasi</button>' +
     '</div></div>';
+  const wasOpen = gRadPanelOpen;
   info.innerHTML = h;
+  gRadPanelOpen = true;
+  if (!wasOpen) {
+    gRadPanelOpenedAt = Date.now();
+    pushRadiusPanelHistory();
+  }
 }
 function updateRadiusCenter(ll) {
   if (!gRadProt || !ll) return;
@@ -1333,28 +1380,34 @@ function updateRadiusCenter(ll) {
     removeProtractorMarker();
   }
 }
-function setRadiusSize(meters) {
+function setRadiusSize(meters, opts = {}) {
   const r = Math.min(500000, Math.max(10, Math.round(Number(meters) || 0)));
   if (!r) return;
   const center = (gRadProt && gRadProt.followMe && me)
     ? me
     : (gRadProt ? gRadProt.center : (me || map.getCenter()));
   const followMe = gRadProt ? !!gRadProt.followMe : !!me;
-  drawRadius(center, r, null, { followMe, fit: true });
+  drawRadius(center, r, null, { followMe, fit: true, renderCard: opts.renderCard !== false });
 }
 function stepRadiusSize(dir) {
   const cur = gRadProt ? gRadProt.radiusM : 500;
   setRadiusSize(HikeMath.stepRadiusMeters(cur, dir));
 }
-function applyRadiusInput() {
+function confirmRadiusPanel() {
   const el = $('radMetersIn');
-  if (!el) return;
-  const v = parseInt(el.value, 10);
-  if (!Number.isFinite(v) || v < 10) {
-    el.value = String(gRadProt ? Math.round(gRadProt.radiusM) : 500);
-    return;
+  const act = HikeMath.resolveRadiusPanelDismissAction({
+    trigger: 'confirm',
+    inputVal: el ? el.value : null,
+    currentRadiusM: gRadProt ? gRadProt.radiusM : 500
+  });
+  if (el && typeof el.blur === 'function') el.blur();
+  if (act.applyRadiusM != null) {
+    setRadiusSize(act.applyRadiusM, { renderCard: false });
   }
-  setRadiusSize(v);
+  closeRadiusPanel({ trigger: 'confirm' });
+}
+function applyRadiusInput() {
+  confirmRadiusPanel();
 }
 function toggleRadiusFollow() {
   if (!gRadProt) return;
@@ -1381,11 +1434,33 @@ function clearRadius(silent = false) {
   rCenter = null;
   if (map && typeof map.clearRadiusGeoJson === 'function') map.clearRadiusGeoJson();
   if (!silent) {
+    closeRadiusPanel({ trigger: 'off' });
     info.innerHTML = '';
     if (typeof gUpdateCross === 'function') gUpdateCross();
     if (typeof gTickHud === 'function') gTickHud();
   }
 }
+document.addEventListener('pointerdown', e => {
+  if (!isRadiusPanelOpen()) return;
+  if (Date.now() - gRadPanelOpenedAt < 120) return;
+  const ipEl = $('ip');
+  if (ipEl && ipEl.contains(e.target)) return;
+  closeRadiusPanel({ trigger: 'outside' });
+}, true);
+window.addEventListener('popstate', () => {
+  if (gRadIgnorePopstateCount > 0) {
+    gRadIgnorePopstateCount--;
+    return;
+  }
+  if (isRadiusPanelOpen()) {
+    closeRadiusPanel({ fromPopstate: true });
+  } else {
+    gRadHistoryPushed = false;
+  }
+});
+window.isRadiusPanelOpen = isRadiusPanelOpen;
+window.closeRadiusPanel = closeRadiusPanel;
+window.confirmRadiusPanel = confirmRadiusPanel;
 window.setRadiusSize = setRadiusSize;
 window.stepRadiusSize = stepRadiusSize;
 window.applyRadiusInput = applyRadiusInput;
@@ -1427,7 +1502,7 @@ function drawRadius(c, r, edge, opts = {}) {
   const followMe = !edgePt && Boolean(opts && opts.followMe);
   gRadProt = { center, radiusM, edge: edgePt, followMe, marker: null, spec: null };
   syncRadiusGeoJson();
-  renderRadiusInfoCard();
+  if (opts.renderCard !== false) renderRadiusInfoCard();
   if (!opts || opts.fit !== false) {
     const ring = HikeMath.buildGeodeticCircleRing(center, radiusM, 64);
     if (ring && ring.length >= 4) {
