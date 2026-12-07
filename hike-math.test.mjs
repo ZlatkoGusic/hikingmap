@@ -3447,10 +3447,10 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
   assert.equal(byId['at-trail-detail-dash'].minzoom, 13);
   assert.equal(byId['at-trail-detail-dash'].maxzoom, 14);
   assert.equal(byId['at-trail-dash'].minzoom, 13);
-  assert.equal(byId['at-track-detail-casing'].minzoom, 10);
-  assert.equal(byId['at-track-detail-fill'].minzoom, 10);
-  assert.equal(byId['at-track-casing'].minzoom, 13);
-  assert.equal(byId['at-track-fill'].minzoom, 13);
+  assert.equal(byId['at-track-detail-casing'].minzoom, 11);
+  assert.equal(byId['at-track-detail-fill'].minzoom, 11);
+  assert.equal(byId['at-track-casing'].minzoom, 11);
+  assert.equal(byId['at-track-fill'].minzoom, 11);
 
   // POIs and peaks visible from Z12 (~1 km scale) with compact icon-padding and priority symbol-sort-key
   assert.equal(byId['at-poi-detail-major'].minzoom, 12);
@@ -4020,6 +4020,93 @@ test('computeDragStartNavState disables GPS follow and Heading-Up and resolves t
   assert.equal(dragNorth.nextFollow, false);
   assert.equal(dragNorth.nextMapRot, false);
   assert.equal(dragNorth.buttonState.state, 'free-north');
+});
+
+test('Alpska Topo road & track layers preserve 100% skripta_v6 palette, OpenTopoMap zoom tiers, relief ordering, and 3D minzoom/filter uniformity', () => {
+  const style = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo' });
+  const P = HikeMath.ALPTOPO_QGIS_PALETTE;
+  const idxOf = (id) => style.layers.findIndex(l => l.id === id);
+  const byId = Object.fromEntries(style.layers.map(l => [l.id, l]));
+
+  assert.equal(style.sources['alptopo-detail-roads'].type, 'geojson');
+
+  // 1. Strict color preservation (100% skripta_v6.py palette, zero OpenTopoMap color overrides)
+  assert.equal(byId['at-road-primary-fill'].paint['line-color'], P.roadPrimaryFill);
+  assert.equal(byId['at-road-primary-casing'].paint['line-color'], P.roadPrimaryCasing);
+  assert.equal(byId['at-road-secondary-fill'].paint['line-color'], P.roadSecondaryFill);
+  assert.equal(byId['at-road-secondary-casing'].paint['line-color'], P.roadSecondaryCasing);
+  assert.equal(byId['at-road-tertiary-fill'].paint['line-color'], P.roadSecondaryFill);
+  assert.equal(byId['at-road-tertiary-casing'].paint['line-color'], P.roadSecondaryCasing);
+  assert.equal(byId['at-road-minor-fill'].paint['line-color'], P.roadMinorFill);
+  assert.equal(byId['at-road-minor-casing'].paint['line-color'], P.roadMinorCasing);
+  assert.equal(byId['at-road-minor-detail-fill'].paint['line-color'], P.roadMinorFill);
+  assert.equal(byId['at-road-minor-detail-casing'].paint['line-color'], P.roadMinorCasing);
+  assert.equal(byId['at-track-fill'].paint['line-color'], P.trackFill);
+  assert.equal(byId['at-track-casing'].paint['line-color'], P.trackCasing);
+  assert.equal(byId['at-track-detail-fill'].paint['line-color'], P.trackFill);
+  assert.equal(byId['at-track-detail-casing'].paint['line-color'], P.trackCasing);
+
+  // 2. Zoom-tier hierarchy: primary/secondary (Z6-Z8+), tertiary (Z9, 1.4-1.8px at Z10-Z11), minor/unclassified/residential (Z11, 1.2px+), track (Z11)
+  assert.ok(byId['at-road-primary-fill'].minzoom <= 6);
+  assert.ok(byId['at-road-secondary-fill'].minzoom <= 8);
+  assert.equal(byId['at-road-tertiary-fill'].minzoom, 9);
+  assert.equal(byId['at-road-tertiary-casing'].minzoom, 9);
+  // Tertiary width stops: Z10 -> 1.5px, Z11 -> 1.8px (within 1.4-1.8px range with crisp casing)
+  const tertFillW = byId['at-road-tertiary-fill'].paint['line-width'];
+  assert.ok(tertFillW[tertFillW.indexOf(10) + 1] >= 1.4 && tertFillW[tertFillW.indexOf(10) + 1] <= 1.8);
+  assert.ok(tertFillW[tertFillW.indexOf(11) + 1] >= 1.4 && tertFillW[tertFillW.indexOf(11) + 1] <= 1.8);
+
+  // Minor/unclassified/residential/service unified at Z11 with 1.2px sharp line scaling smoothly to Z14+
+  for (const id of ['at-road-minor-detail-casing', 'at-road-minor-casing', 'at-road-minor-detail-fill', 'at-road-minor-fill']) {
+    assert.equal(byId[id].minzoom, 11, `${id} must have minzoom 11`);
+    const filterClasses = byId[id].filter[2][1];
+    for (const cls of ['minor', 'unclassified', 'residential', 'service']) {
+      assert.ok(filterClasses.includes(cls), `${id} filter must include ${cls}`);
+    }
+  }
+  const minorFillW = byId['at-road-minor-fill'].paint['line-width'];
+  assert.equal(minorFillW[minorFillW.indexOf(11) + 1], 1.2);
+  assert.ok(minorFillW[minorFillW.indexOf(14) + 1] > 2.0);
+  assert.deepEqual(byId['at-road-minor-detail-fill'].paint['line-width'], byId['at-road-minor-fill'].paint['line-width']);
+  assert.deepEqual(byId['at-road-minor-detail-casing'].paint['line-width'], byId['at-road-minor-casing'].paint['line-width']);
+
+  // Track unified at Z11 across detail & native with identical filter & width curve (>= 1px for 3D draping)
+  for (const id of ['at-track-detail-casing', 'at-track-casing', 'at-track-detail-fill', 'at-track-fill']) {
+    assert.equal(byId[id].minzoom, 11, `${id} must have minzoom 11`);
+    assert.deepEqual(byId[id].filter, ['==', ['get', 'class'], 'track']);
+  }
+  assert.deepEqual(byId['at-track-detail-casing'].paint['line-width'], byId['at-track-casing'].paint['line-width']);
+  assert.deepEqual(byId['at-track-detail-fill'].paint['line-width'], byId['at-track-fill'].paint['line-width']);
+  assert.ok(byId['at-track-fill'].paint['line-width'][4] >= 1.0, 'Z11 track fill width must be >= 1px for 3D stability');
+
+  // 3. Casing & fill pairs always share identical minzoom & filter (no partial 3D pop-in)
+  const pairs = [
+    ['at-road-primary-casing', 'at-road-primary-fill'],
+    ['at-road-secondary-casing', 'at-road-secondary-fill'],
+    ['at-road-tertiary-casing', 'at-road-tertiary-fill'],
+    ['at-road-tertiary-detail-casing', 'at-road-tertiary-detail-fill'],
+    ['at-road-minor-casing', 'at-road-minor-fill'],
+    ['at-road-minor-detail-casing', 'at-road-minor-detail-fill'],
+    ['at-track-casing', 'at-track-fill'],
+    ['at-track-detail-casing', 'at-track-detail-fill']
+  ];
+  for (const [casingId, fillId] of pairs) {
+    assert.equal(byId[casingId].minzoom, byId[fillId].minzoom, `${casingId} and ${fillId} must share identical minzoom`);
+    assert.deepEqual(byId[casingId].filter, byId[fillId].filter, `${casingId} and ${fillId} must share identical filter`);
+    assert.ok(idxOf(casingId) < idxOf(fillId), `${casingId} must draw below ${fillId}`);
+  }
+
+  // 4. All road & track layers sit strictly ABOVE forest, hillshade, and contours
+  const reliefTop = Math.max(idxOf('at-forest'), idxOf('at-hillshade'), idxOf('at-contour-minor'), idxOf('at-contour-index'));
+  for (const id of [
+    'at-track-detail-casing', 'at-track-casing', 'at-track-detail-fill', 'at-track-fill',
+    'at-road-minor-detail-casing', 'at-road-minor-casing', 'at-road-minor-detail-fill', 'at-road-minor-fill',
+    'at-road-tertiary-detail-casing', 'at-road-tertiary-casing', 'at-road-tertiary-detail-fill', 'at-road-tertiary-fill',
+    'at-road-secondary-casing', 'at-road-secondary-fill',
+    'at-road-primary-casing', 'at-road-primary-fill'
+  ]) {
+    assert.ok(idxOf(id) > reliefTop, `${id} must sit strictly above forest/hillshade/contours`);
+  }
 });
 
 

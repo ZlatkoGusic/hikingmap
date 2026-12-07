@@ -1239,8 +1239,11 @@
       'at-trail-detail-casing', 'at-trail-casing', 'at-trail-detail-highlight', 'at-trail-highlight',
       'at-trail-detail-center-low', 'at-trail-detail-dash', 'at-trail-dash',
       'at-track-detail-casing', 'at-track-casing', 'at-track-detail-fill', 'at-track-fill',
-      'at-road-minor-casing',
-      'at-road-minor-fill', 'at-road-secondary-casing', 'at-road-secondary-fill',
+      'at-road-minor-detail-casing', 'at-road-minor-casing',
+      'at-road-minor-detail-fill', 'at-road-minor-fill',
+      'at-road-tertiary-detail-casing', 'at-road-tertiary-casing',
+      'at-road-tertiary-detail-fill', 'at-road-tertiary-fill',
+      'at-road-secondary-casing', 'at-road-secondary-fill',
       'at-road-primary-casing', 'at-road-primary-fill', 'at-rail-casing', 'at-rail-dash',
       'at-contour-labels', 'at-road-seg-dist', 'at-waterway-river-label', 'at-waterway-stream-label',
       'at-water-label', 'at-place-locality',
@@ -1531,6 +1534,7 @@
     async _syncAlpTopoDetail() {
       if (!this._styleReady || !this._ml) return;
       const trailSrc = this._ml.getSource('alptopo-detail-trails');
+      const roadSrc = this._ml.getSource('alptopo-detail-roads');
       const poiSrc = this._ml.getSource('alptopo-detail-pois');
       if (!trailSrc || !poiSrc) return;
 
@@ -1541,6 +1545,7 @@
           this._detailActiveKey = '';
           const emptyFc = { type: 'FeatureCollection', features: [] };
           trailSrc.setData(emptyFc);
+          if (roadSrc) roadSrc.setData(emptyFc);
           poiSrc.setData(emptyFc);
         }
         return;
@@ -1589,8 +1594,9 @@
         rng = { z: rng.z, x0, x1, y0, y1, count: (x1 - x0 + 1) * (y1 - y0 + 1), cx: rng.cx, cy: rng.cy };
       }
 
+      const wantRoads = zMl >= 10;
       const wantPois = zMl >= 11.75 && rng.z === 14;
-      const viewKey = rng.z + ':' + rng.x0 + ',' + rng.y0 + ',' + rng.x1 + ',' + rng.y1 + ':' + (wantPois ? 'p' : 't');
+      const viewKey = rng.z + ':' + rng.x0 + ',' + rng.y0 + ',' + rng.x1 + ',' + rng.y1 + ':' + (wantPois ? 'p' : '') + (wantRoads ? 'r' : 't');
       if (viewKey === this._detailActiveKey) return;
 
       if (this._detailAbort) { try { this._detailAbort.abort(); } catch (e) {} }
@@ -1606,6 +1612,7 @@
       }
 
       const trails = [];
+      const roads = [];
       const pois = [];
       let cursor = 0;
       const workers = [];
@@ -1618,6 +1625,9 @@
             const res = await loadDetailTileFeatures(rng.z, tx, ty, ac);
             if (seq !== this._detailSeq) return;
             for (let i = 0; i < res.trails.length; i++) trails.push(res.trails[i]);
+            if (wantRoads && res.roads) {
+              for (let i = 0; i < res.roads.length; i++) roads.push(res.roads[i]);
+            }
             if (wantPois) {
               for (let i = 0; i < res.pois.length; i++) pois.push(res.pois[i]);
             }
@@ -1628,6 +1638,7 @@
       if (seq !== this._detailSeq || this.isTerrainTransitioning()) return;
       this._detailActiveKey = viewKey;
       trailSrc.setData({ type: 'FeatureCollection', features: trails });
+      if (roadSrc) roadSrc.setData({ type: 'FeatureCollection', features: roads });
       poiSrc.setData({ type: 'FeatureCollection', features: pois });
     }
 
