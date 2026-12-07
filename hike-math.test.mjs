@@ -3896,6 +3896,35 @@ test('buildGeodeticCircleRing and buildRadiusGeoJson compute exact 64-point geod
   assert.equal(outer.geometry.coordinates[0].length, 65);
 });
 
+test('resolveInitialGloveMode activates Glove Mode strictly when localStorage hike_touch is explicitly "0"', () => {
+  assert.equal(HikeMath.resolveInitialGloveMode(null), false);
+  assert.equal(HikeMath.resolveInitialGloveMode(undefined), false);
+  assert.equal(HikeMath.resolveInitialGloveMode(''), false);
+  assert.equal(HikeMath.resolveInitialGloveMode('1'), false);
+  assert.equal(HikeMath.resolveInitialGloveMode('0'), true);
+});
+
+test('computeCompassPillState respects permanent and session dismissals and formats drift/accuracy states cleanly', () => {
+  const drift = HikeMath.computeCompassPillState({ mapRot: true, calOn: false, calDone: false, driftDeg: 18.4, sensAcc: 10 });
+  assert.equal(drift.visible, true);
+  assert.equal(drift.warn, true);
+  assert.equal(drift.text, 'Poravnaj kompas · skrenuto +18°');
+
+  const badAcc = HikeMath.computeCompassPillState({ mapRot: true, calOn: false, calDone: false, driftDeg: null, sensAcc: 45 });
+  assert.equal(badAcc.visible, true);
+  assert.equal(badAcc.warn, true);
+  assert.equal(badAcc.text, 'Poravnaj kompas');
+
+  const permHidden = HikeMath.computeCompassPillState({ mapRot: true, calOn: false, calDone: false, driftDeg: 20, dismissedPermanently: true });
+  assert.equal(permHidden.visible, false);
+
+  const sessHidden = HikeMath.computeCompassPillState({ mapRot: true, calOn: false, calDone: false, driftDeg: 20, dismissedSession: true });
+  assert.equal(sessHidden.visible, false);
+
+  const northUp = HikeMath.computeCompassPillState({ mapRot: false, calOn: false, calDone: false, driftDeg: 20 });
+  assert.equal(northUp.visible, false);
+});
+
 
 
 

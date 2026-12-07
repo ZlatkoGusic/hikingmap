@@ -93,23 +93,117 @@ window.gAlignNorth = function () {
 const CAL_HINT = 'Strelice ◄► poravnavaju kompas po 1°, OK sprema, NAZAD izlazi.';
 const norm180 = a => ((((a + 180) % 360) + 360) % 360) - 180;
 const fmtSign = n => (n > 0 ? '+' : '') + Math.round(n) + '°';
+let gCalPillHidePerm = false;
+let gCalPillHideSess = false;
+try { gCalPillHidePerm = localStorage.getItem('hike_cal_pill_hide') === '1'; } catch (e) {}
+
 function updCalPill() {
   const pill = $('calPill'), txt = $('calPillT'); if (!pill) return;
-  if (!mapRot || calOn) { pill.style.display = 'none'; return; }
-  const badAcc = !calDone && sensAcc != null && (sensAcc < 0 || sensAcc > 35);
-  if (driftDeg != null) {
-    pill.style.display = 'flex'; pill.classList.add('warn');
-    txt.textContent = 'Poravnaj kompas · skrenuto ' + fmtSign(driftDeg);
-  } else if (badAcc) {
-    pill.style.display = 'flex'; pill.classList.add('warn');
-    txt.textContent = 'Poravnaj kompas';
-  } else if (calDone) {
-    pill.style.display = 'flex'; pill.classList.remove('warn');
-    txt.textContent = 'Poravnano';
-  } else {
+  const st = (typeof HikeMath !== 'undefined' && HikeMath.computeCompassPillState)
+    ? HikeMath.computeCompassPillState({
+        mapRot,
+        calOn,
+        calDone,
+        driftDeg,
+        sensAcc,
+        dismissedPermanently: gCalPillHidePerm,
+        dismissedSession: gCalPillHideSess
+      })
+    : { visible: false, warn: false, text: '' };
+  if (!st.visible) {
     pill.style.display = 'none';
+    return;
   }
+  pill.style.display = 'flex';
+  pill.classList.toggle('warn', !!st.warn);
+  if (txt) txt.textContent = st.text;
 }
+
+function gStartStandardCompassCal() {
+  sheet();
+  if (typeof gObjPick !== 'undefined') gObjPick = false;
+  calToggle(true);
+  const hint = $('calHint');
+  if (hint) {
+    hint.textContent = (typeof gTouchMode !== 'undefined' && gTouchMode)
+      ? 'Napravi osmicu telefonom za senzor ili ručno poravnaj skalu (−1° / +1°) / dodirni objekat.'
+      : 'Napravi osmicu telefonom ili pomjeri strelicama ◄► po 1°, OK sprema.';
+  }
+  if (typeof gUpdateCross === 'function') gUpdateCross();
+  if (typeof gTickHud === 'function') gTickHud();
+}
+
+function gStartWalkCompassCal() {
+  sheet();
+  if (typeof gObjPick !== 'undefined') gObjPick = false;
+  calToggle(true);
+  setTimeout(() => calWalk(), 80);
+}
+
+function gStartSkyCompassCal() {
+  sheet();
+  if (typeof gObjPick !== 'undefined') gObjPick = false;
+  calToggle(true);
+  setTimeout(() => calSky(0), 80);
+}
+
+function gDismissCalPill(permanent = false) {
+  if (permanent) {
+    gCalPillHidePerm = true;
+    try { localStorage.setItem('hike_cal_pill_hide', '1'); } catch (e) {}
+  } else {
+    gCalPillHideSess = true;
+  }
+  sheet();
+  updCalPill();
+  if (typeof gTickHud === 'function') gTickHud();
+}
+
+function gToggleCalPillReminder() {
+  gCalPillHidePerm = !gCalPillHidePerm;
+  if (!gCalPillHidePerm) gCalPillHideSess = false;
+  try { localStorage.setItem('hike_cal_pill_hide', gCalPillHidePerm ? '1' : '0'); } catch (e) {}
+  updCalPill();
+}
+
+function gOpenCompassAlignPrompt() {
+  const sky = typeof gSkyOpts === 'function' ? gSkyOpts() : { opts: [], isDay: true };
+  const skySub = sky.opts && sky.opts.length
+    ? (sky.isDay ? 'Dan · ' : 'Noć · ') + sky.opts.map(o => o.lbl).join(' / ')
+    : 'Dostupno kada je vedro nebo';
+  const intro = driftDeg != null
+    ? 'Senzor kompasa odstupa ' + fmtSign(driftDeg) + '. Izaberi način poravnanja:'
+    : 'Izaberi način poravnanja kompasa (radi i po oblačnom ili u gustoj šumi):';
+  sheet(
+    '<b>Poravnaj kompas</b>' +
+    '<div class="kv"><small>' + esc(intro) + '</small></div>' +
+    '<div class="calOptList">' +
+      '<button type="button" class="calOptBtn" onclick="gStartStandardCompassCal()">' +
+        '<strong>1. Standardna kalibracija / ručno poravnanje</strong>' +
+        '<small>Kalibracija senzora (osmica), objekat na karti ili fino podešavanje ±1°</small>' +
+      '</button>' +
+      '<button type="button" class="calOptBtn gray" onclick="gStartWalkCompassCal()">' +
+        '<strong>Poravnaj po hodanju (šuma / oblačno)</strong>' +
+        '<small>Hodaj ravno 30–50 m uz GPS — ne treba vidljivo nebo</small>' +
+      '</button>' +
+      '<button type="button" class="calOptBtn gray" onclick="gStartSkyCompassCal()">' +
+        '<strong>2. Po Suncu, Mjesecu ili Sjevernjači</strong>' +
+        '<small>' + esc(skySub) + ' (dostupno i u Podešavanjima)</small>' +
+      '</button>' +
+    '</div>' +
+    '<div class="calOptFoot">' +
+      '<button type="button" class="gray" onclick="gDismissCalPill(true)">Ne prikazuj ponovo</button>' +
+      '<button type="button" class="gray" onclick="gDismissCalPill(false)">Zatvori</button>' +
+    '</div>'
+  );
+}
+
+window.gOpenCompassAlignPrompt = gOpenCompassAlignPrompt;
+window.gStartStandardCompassCal = gStartStandardCompassCal;
+window.gStartWalkCompassCal = gStartWalkCompassCal;
+window.gStartSkyCompassCal = gStartSkyCompassCal;
+window.gDismissCalPill = gDismissCalPill;
+window.gToggleCalPillReminder = gToggleCalPillReminder;
 function calErr() {
   if (calTarget != null) return ((hdg - calTarget + 540) % 360) - 180;
   if (calSavedOff != null) return ((hdgOff - calSavedOff + 540) % 360) - 180;

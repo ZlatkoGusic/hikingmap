@@ -65,10 +65,12 @@
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     -webkit-tap-highlight-color: transparent;
   }
-  #tLayersBtn.show { display: flex !important; }
+  body.g-touch #tLayersBtn.show { display: flex !important; }
+  body:not(.g-touch) #tLayersBtn { display: none !important; }
   #tLayersBtn .uiIco { width: 20px; height: 20px; }
   #tLayersBtn:active { transform: scale(.94); }
   #gScreen #calPill { top: 18px; right: 64px; }
+  body:not(.g-touch) #gScreen #calPill { top: 10px; right: 10px; }
   #gScreen #ip:not(.route-dock) { top: 64px !important; }
   body.nav-on #gScreen #tLayersBtn { top: 140px; }
   body.horiz-on #gScreen #tLayersBtn,

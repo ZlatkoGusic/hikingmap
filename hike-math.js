@@ -9800,6 +9800,48 @@
     return { type: 'FeatureCollection', features };
   }
 
+  /**
+   * Returns true ONLY when the user explicitly opted into Glove Mode ('0' in localStorage).
+   * Prevents accidental Glove Mode activation or startup flash when unset or in Touch Mode ('1').
+   */
+  function resolveInitialGloveMode(savedTouchVal) {
+    return String(savedTouchVal ?? '') === '0';
+  }
+
+  /**
+   * Pure visibility/text state machine for the main-screen "Poravnaj kompas" pill (#calPill).
+   * Respects both permanent ("Ne prikazuj ponovo") and current-session dismissals.
+   */
+  function computeCompassPillState(opts = {}) {
+    const mapRot = Boolean(opts.mapRot);
+    const calOn = Boolean(opts.calOn);
+    const calDone = Boolean(opts.calDone);
+    const dismissedPermanently = Boolean(opts.dismissedPermanently);
+    const dismissedSession = Boolean(opts.dismissedSession);
+    if (!mapRot || calOn || dismissedPermanently || dismissedSession) {
+      return { visible: false, warn: false, text: '' };
+    }
+    const driftDeg = opts.driftDeg != null && Number.isFinite(Number(opts.driftDeg))
+      ? Number(opts.driftDeg)
+      : null;
+    const sensAcc = opts.sensAcc != null && Number.isFinite(Number(opts.sensAcc))
+      ? Number(opts.sensAcc)
+      : null;
+    const badAcc = !calDone && sensAcc != null && (sensAcc < 0 || sensAcc > 35);
+    if (driftDeg != null) {
+      const r = Math.round(driftDeg);
+      const signed = (r > 0 ? '+' : '') + r + '°';
+      return { visible: true, warn: true, text: 'Poravnaj kompas · skrenuto ' + signed };
+    }
+    if (badAcc) {
+      return { visible: true, warn: true, text: 'Poravnaj kompas' };
+    }
+    if (calDone) {
+      return { visible: true, warn: false, text: 'Poravnano' };
+    }
+    return { visible: false, warn: false, text: '' };
+  }
+
   return {
     ALPTOPO_QGIS_PALETTE,
     ALPTOPO_GLYPHS_REMOTE_URL,
@@ -9818,6 +9860,8 @@
     calcBridgeMarkerZIndex,
     buildGeodeticCircleRing,
     buildRadiusGeoJson,
+    resolveInitialGloveMode,
+    computeCompassPillState,
     normAngle180,
     normAngle360,
     shouldRestartGpsWatch,
