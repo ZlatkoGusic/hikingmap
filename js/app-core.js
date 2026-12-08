@@ -806,6 +806,7 @@ function computeCarAutoZoom(pos) {
     navActive: isNav,
     navProfile: isNav ? (navT.prof || 'trail') : '',
     recActive: typeof rec !== 'undefined' && !!rec,
+    viewMode: (typeof gCarNavViewMode !== 'undefined' && isNav && navT.prof === 'car') ? gCarNavViewMode : '3d',
     speedMps: c.speed,
     accuracyM: c.accuracy,
     lat: c.latitude,

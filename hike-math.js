@@ -1684,7 +1684,7 @@
 
   /**
    * Resolves Car Navigation 2D / 3D camera & terrain settings.
-   * Both modes maintain Heading-Up and lower-third positioning; 3D is default.
+   * Both modes maintain Heading-Up and lower-quarter positioning; 3D (pitch 62°) is default.
    */
   function resolveCarNavViewModeConfig(mode) {
     if (mode === '2d') {
@@ -1692,6 +1692,8 @@
         mode: '2d',
         nextMode: '3d',
         pitch: 0,
+        paddingFraction: 0.52,
+        startupZoom: 17.4,
         terrainEnabled: false,
         headingUp: true,
         label: '2D',
@@ -1701,12 +1703,41 @@
     return {
       mode: '3d',
       nextMode: '2d',
-      pitch: 60,
+      pitch: 62,
+      paddingFraction: 0.58,
+      startupZoom: 17.9,
       terrainEnabled: true,
       headingUp: true,
       label: '3D',
       title: 'Režim auto navigacije: 3D (dodirni za 2D)'
     };
+  }
+
+  /**
+   * Computes Car Navigation camera padding so the vehicle icon sits cleanly in the
+   * lower quarter/fifth of the screen (~78–82% from top in 3D, ~76% in 2D) while
+   * staying 35–50 px above any bottom navigation / HUD bar.
+   */
+  function computeCarNavPadding(opts) {
+    const o = opts || {};
+    const vh = Number.isFinite(Number(o.viewportHeight)) && Number(o.viewportHeight) > 0
+      ? Number(o.viewportHeight)
+      : 800;
+    const is2d = o.viewMode === '2d';
+    const frac = is2d ? 0.52 : 0.58;
+    const desiredTop = Math.round(vh * frac);
+    const bottomUiH = Number.isFinite(Number(o.bottomUiHeightPx)) && Number(o.bottomUiHeightPx) > 0
+      ? Number(o.bottomUiHeightPx)
+      : 0;
+    const clearancePx = Number.isFinite(Number(o.clearancePx)) && Number(o.clearancePx) >= 0
+      ? Number(o.clearancePx)
+      : 44;
+    // MapLibre projects center to y = (vh + padTop) / 2.
+    // Keep vehicle arrow bottom edge (y + 18px) at least clearancePx above bottomUiH.
+    const minBottomSpace = bottomUiH + clearancePx + 18;
+    const maxSafeTop = Math.max(0, Math.round(vh - 2 * minBottomSpace));
+    const top = Math.max(0, Math.min(desiredTop, maxSafeTop));
+    return { top, bottom: 0, left: 0, right: 0 };
   }
 
   const CAR_SNAP_IN_M = 35;
@@ -1879,7 +1910,7 @@
 
   /**
    * Creates stateful 60 FPS Car Navigation camera & vehicle interpolator.
-   * Drives center, shortest-arc bearing, zoom, and 2D<->3D pitch from a single
+   * Drives center, shortest-arc bearing, zoom, 2D<->3D pitch, and paddingTop from a single
    * unified requestAnimationFrame loop without competing easeTo animations.
    */
   function createCarNavInterpolator(initial) {
@@ -1889,21 +1920,24 @@
     const lat = Number.isFinite(o.lat) ? o.lat : 0;
     const lng = Number.isFinite(o.lng) ? o.lng : 0;
     const bearing = norm360(o.bearing || 0);
-    const zoom = Number.isFinite(o.zoom) ? o.zoom : 16.5;
-    const pitch = Number.isFinite(o.pitch) ? Math.max(0, Math.min(70, o.pitch)) : 60;
+    const zoom = Number.isFinite(o.zoom) ? o.zoom : 17.9;
+    const pitch = Number.isFinite(o.pitch) ? Math.max(0, Math.min(70, o.pitch)) : 62;
+    const paddingTop = Number.isFinite(o.paddingTop) ? Math.max(0, o.paddingTop) : null;
     const tLat = Number.isFinite(o.targetLat) ? o.targetLat : lat;
     const tLng = Number.isFinite(o.targetLng) ? o.targetLng : lng;
     const tBearing = o.targetBearing != null && Number.isFinite(o.targetBearing) ? norm360(o.targetBearing) : bearing;
     const tZoom = Number.isFinite(o.targetZoom) ? o.targetZoom : zoom;
     const tPitch = Number.isFinite(o.targetPitch) ? Math.max(0, Math.min(70, o.targetPitch)) : pitch;
+    const tPaddingTop = Number.isFinite(o.targetPaddingTop) ? Math.max(0, o.targetPaddingTop) : paddingTop;
 
     return {
-      lat, lng, bearing, zoom, pitch,
+      lat, lng, bearing, zoom, pitch, paddingTop,
       fromLat: lat, fromLng: lng,
       targetLat: tLat, targetLng: tLng,
       targetBearing: tBearing,
       targetZoom: tZoom,
       targetPitch: tPitch,
+      targetPaddingTop: tPaddingTop,
       segStartMs: now,
       segDurationMs: Number.isFinite(o.segDurationMs) ? Math.max(1, o.segDurationMs) : 450,
       lastFrameMs: now,
@@ -1962,7 +1996,7 @@
       state.lockedBearing = norm360(target.bearing);
     }
     if (target.zoom != null && Number.isFinite(target.zoom)) {
-      state.targetZoom = Math.max(13.5, Math.min(17.5, target.zoom));
+      state.targetZoom = Math.max(14.0, Math.min(19.0, target.zoom));
     }
     if (target.snapped !== undefined) state.snapped = !!target.snapped;
     if (target.speedMps !== undefined) state.lastSpeedMps = target.speedMps;
@@ -1971,8 +2005,8 @@
   }
 
   /**
-   * Updates camera targets (e.g. 2D <-> 3D pitch switch or manual pan resume) inside the
-   * unified 60 FPS interpolator without starting competing easeTo animations.
+   * Updates camera targets (e.g. 2D <-> 3D pitch/padding/zoom switch or manual pan resume)
+   * inside the unified 60 FPS interpolator without starting competing easeTo animations.
    */
   function setCarNavInterpolatorTargets(state, patch) {
     if (!state || !patch) return state;
@@ -1985,6 +2019,7 @@
       if (Number.isFinite(sc.bearing)) state.bearing = norm360(sc.bearing);
       if (Number.isFinite(sc.zoom)) state.zoom = sc.zoom;
       if (Number.isFinite(sc.pitch)) state.pitch = Math.max(0, Math.min(70, sc.pitch));
+      if (Number.isFinite(sc.paddingTop)) state.paddingTop = Math.max(0, sc.paddingTop);
       state.segStartMs = now;
       state.segDurationMs = 420;
       state.lastFrameMs = now;
@@ -2001,10 +2036,14 @@
       state.targetBearing = norm360(patch.targetBearing);
     }
     if (patch.targetZoom != null && Number.isFinite(patch.targetZoom)) {
-      state.targetZoom = Math.max(13.5, Math.min(17.5, patch.targetZoom));
+      state.targetZoom = Math.max(14.0, Math.min(19.0, patch.targetZoom));
     }
     if (patch.targetPitch != null && Number.isFinite(patch.targetPitch)) {
       state.targetPitch = Math.max(0, Math.min(70, patch.targetPitch));
+    }
+    if (patch.targetPaddingTop != null && Number.isFinite(patch.targetPaddingTop)) {
+      state.targetPaddingTop = Math.max(0, patch.targetPaddingTop);
+      if (state.paddingTop == null) state.paddingTop = state.targetPaddingTop;
     }
     return state;
   }
@@ -2013,7 +2052,7 @@
    * Advances the 60 FPS car interpolator by one animation frame.
    * - Position glides linearly over segDurationMs and clamps cleanly at target during tunnels.
    * - Bearing smoothly interpolates along shortest arc across 359° <-> 0° North.
-   * - Zoom and 2D<->3D pitch interpolate smoothly with frame-rate-independent damping.
+   * - Zoom, 2D<->3D pitch, and paddingTop interpolate smoothly with frame-rate-independent damping.
    */
   function stepCarNavInterpolator(state, nowMs) {
     if (!state) return null;
@@ -2046,7 +2085,7 @@
       state.zoom += zDelta * zAlpha;
     }
 
-    // 4. Pitch: smooth 2D (0°) <-> 3D (60°) transition inside the same 60 FPS loop
+    // 4. Pitch: smooth 2D (0°) <-> 3D (62°) transition inside the same 60 FPS loop
     const pDelta = state.targetPitch - state.pitch;
     if (Math.abs(pDelta) < 0.12) {
       state.pitch = state.targetPitch;
@@ -2055,11 +2094,26 @@
       state.pitch = Math.max(0, Math.min(70, state.pitch + pDelta * pAlpha));
     }
 
+    // 5. Vertical camera padding (smooth 3D 0.58H <-> 2D 0.52H transition)
+    let padSettled = true;
+    if (state.targetPaddingTop != null && Number.isFinite(state.targetPaddingTop)) {
+      if (state.paddingTop == null) state.paddingTop = state.targetPaddingTop;
+      const padDelta = state.targetPaddingTop - state.paddingTop;
+      if (Math.abs(padDelta) < 0.8) {
+        state.paddingTop = state.targetPaddingTop;
+      } else {
+        const padAlpha = 1 - Math.exp(-dtMs / 115);
+        state.paddingTop = Math.max(0, state.paddingTop + padDelta * padAlpha);
+        padSettled = Math.abs(state.targetPaddingTop - state.paddingTop) < 1;
+      }
+    }
+
     state.lastFrameMs = now;
     const settled = u >= 1
       && Math.abs(shortestAngleDelta(state.bearing, state.targetBearing)) < 0.05
       && Math.abs(state.targetZoom - state.zoom) < 0.005
-      && Math.abs(state.targetPitch - state.pitch) < 0.15;
+      && Math.abs(state.targetPitch - state.pitch) < 0.15
+      && padSettled;
 
     return {
       lat: state.lat,
@@ -2067,36 +2121,49 @@
       bearing: state.bearing,
       zoom: state.zoom,
       pitch: state.pitch,
+      paddingTop: state.paddingTop != null ? Math.round(state.paddingTop) : null,
       snapped: state.snapped,
       settled
     };
   }
 
   /**
-   * Computes smooth dynamic car-navigation target zoom from speed (km/h) and
-   * upcoming turn distance (m), for both 2D and 3D driving modes:
-   *   < 25 km/h    -> ~17.2 (slow / urban traffic / turn approach)
-   *   25 - 50 km/h -> ~16.5 (city driving)
-   *   50 - 80 km/h -> ~15.5 (open / regional road)
-   *   80 - 110 km/h -> ~14.6 (expressway)
-   *   > 110 km/h   -> ~13.8 (highway)
-   * Within 150 m of an upcoming turn or roundabout, gently zooms in toward
-   * 17.25–17.5 so intersection geometry stays crystal clear, then returns
-   * smoothly to speed-based zoom after passing the maneuver.
+   * Computes close-up speed-adaptive car-navigation target zoom from speed (km/h),
+   * upcoming turn distance (m), and active viewMode ('3d' default or '2d'):
+   *   < 25 km/h    -> 18.2 in 3D (17.6 in 2D) — urban / slow / turn < 150 m
+   *   25 - 50 km/h -> 17.5 in 3D (17.0 in 2D) — city driving
+   *   50 - 80 km/h -> 16.7 in 3D (16.2 in 2D) — regional road
+   *   80 - 110 km/h -> 15.8 in 3D (15.3 in 2D) — expressway
+   *   > 110 km/h   -> 15.0 in 3D (14.5 in 2D) — highway
+   * Within 150 m of an upcoming turn or roundabout, smoothly zooms toward 18.2 (3D)
+   * or 17.6 (2D), then returns cleanly to speed-based zoom after passing the maneuver.
    */
-  function calcCarSpeedZoomTarget(speedKmh, nextTurnDistM, nextTurnType) {
+  function calcCarSpeedZoomTarget(speedKmh, nextTurnDistM, nextTurnType, viewMode) {
+    const is2d = viewMode === '2d';
     const v = Math.max(0, Number.isFinite(speedKmh) ? speedKmh : 0);
-    const knots = [
-      [0, 17.2],
-      [25, 17.2],
-      [38, 16.5],
-      [50, 16.1],
-      [65, 15.5],
-      [80, 15.05],
-      [95, 14.6],
-      [110, 14.2],
-      [130, 13.8]
-    ];
+    const knots = is2d
+      ? [
+          [0, 17.6],
+          [25, 17.6],
+          [38, 17.0],
+          [50, 16.6],
+          [65, 16.2],
+          [80, 15.75],
+          [95, 15.3],
+          [110, 14.65],
+          [120, 14.5]
+        ]
+      : [
+          [0, 18.2],
+          [25, 18.2],
+          [38, 17.5],
+          [50, 17.1],
+          [65, 16.7],
+          [80, 16.25],
+          [95, 15.8],
+          [110, 15.15],
+          [120, 15.0]
+        ];
     let z = knots[knots.length - 1][1];
     for (let i = 0; i < knots.length - 1; i++) {
       const [v0, z0] = knots[i];
@@ -2111,13 +2178,15 @@
     // Approach zoom-in within 150 m of an upcoming turn or roundabout during car navigation
     if (Number.isFinite(nextTurnDistM) && nextTurnDistM >= 0 && nextTurnDistM <= 150) {
       const isTight = nextTurnType === 'roundabout' || nextTurnType === 'uturn' || nextTurnType === 'sharp-left' || nextTurnType === 'sharp-right';
-      const closeZ = isTight ? 17.5 : 17.25;
+      const closeZ = is2d ? (isTight ? 17.75 : 17.6) : (isTight ? 18.35 : 18.2);
       const blend = nextTurnDistM <= 60 ? 1 : (150 - nextTurnDistM) / (150 - 60);
       const turnZ = z + (closeZ - z) * Math.max(0, Math.min(1, blend));
       if (turnZ > z) z = turnZ;
     }
 
-    return Math.round(Math.max(13.5, Math.min(17.5, z)) * 100) / 100;
+    const minZ = is2d ? 14.4 : 14.9;
+    const maxZ = is2d ? 17.8 : 18.4;
+    return Math.round(Math.max(minZ, Math.min(maxZ, z)) * 100) / 100;
   }
 
   /**
@@ -2216,8 +2285,9 @@
 
     const turnDist = isCarNav && Number.isFinite(inp.nextTurnDistM) ? inp.nextTurnDistM : null;
     const imminentTurn = turnDist != null && turnDist >= 0 && turnDist <= 150;
+    const viewMode = inp.viewMode === '2d' ? '2d' : '3d';
     const targetZoom = hasRecentSpeed || imminentTurn
-      ? calcCarSpeedZoomTarget(speedKmh != null ? speedKmh : 0, turnDist, isCarNav ? inp.nextTurnType : null)
+      ? calcCarSpeedZoomTarget(speedKmh != null ? speedKmh : 0, turnDist, isCarNav ? inp.nextTurnType : null, viewMode)
       : curZ;
 
     if (!eligible) {
@@ -11003,6 +11073,7 @@
     lerpAngleDeg,
     computeInitialCarNavHeading,
     resolveCarNavViewModeConfig,
+    computeCarNavPadding,
     snapCarToRoute,
     createCarNavInterpolator,
     pushCarNavGpsTarget,

@@ -1002,6 +1002,9 @@
       this._map = null;
       this._group = null;
       this._mlMarker = null;
+      this._pitchAlignment = opts.pitchAlignment || 'viewport';
+      this._rotationAlignment = opts.rotationAlignment || 'viewport';
+      this._rotation = Number.isFinite(Number(opts.rotation)) ? Number(opts.rotation) : 0;
       this._el = this._buildElement();
     }
     _isUserLocationMarker() {
@@ -1087,8 +1090,9 @@
         element: this._el,
         anchor: 'center',
         offset: this._computeOffset(),
-        pitchAlignment: 'viewport',
-        rotationAlignment: 'viewport',
+        pitchAlignment: this._pitchAlignment || 'viewport',
+        rotationAlignment: this._rotationAlignment || 'viewport',
+        rotation: Number.isFinite(this._rotation) ? this._rotation : 0,
         opacity: '1',
         opacityWhenCovered: '1'
       }).setLngLat([this._latlng.lng, this._latlng.lat]).addTo(map._ml);
@@ -1139,6 +1143,46 @@
       return this;
     }
     getLatLng() { return this._latlng.clone(); }
+    setAlignment(opts = {}) {
+      const o = opts || {};
+      if (o.pitchAlignment === 'map' || o.pitchAlignment === 'viewport' || o.pitchAlignment === 'auto') {
+        this._pitchAlignment = o.pitchAlignment;
+        if (this._mlMarker && typeof this._mlMarker.setPitchAlignment === 'function') {
+          this._mlMarker.setPitchAlignment(this._pitchAlignment);
+        }
+      }
+      if (o.rotationAlignment === 'map' || o.rotationAlignment === 'viewport' || o.rotationAlignment === 'auto') {
+        this._rotationAlignment = o.rotationAlignment;
+        if (this._mlMarker && typeof this._mlMarker.setRotationAlignment === 'function') {
+          this._mlMarker.setRotationAlignment(this._rotationAlignment);
+        }
+      }
+      if (o.rotation != null && Number.isFinite(Number(o.rotation))) {
+        this.setRotation(Number(o.rotation));
+      }
+      return this;
+    }
+    setRotation(deg) {
+      const n = Number.isFinite(Number(deg)) ? (((Number(deg) % 360) + 360) % 360) : 0;
+      this._rotation = n;
+      if (this._mlMarker && typeof this._mlMarker.setRotation === 'function') {
+        this._mlMarker.setRotation(n);
+      }
+      return this;
+    }
+    getAlignment() {
+      return {
+        pitchAlignment: this._mlMarker && typeof this._mlMarker.getPitchAlignment === 'function'
+          ? this._mlMarker.getPitchAlignment()
+          : this._pitchAlignment,
+        rotationAlignment: this._mlMarker && typeof this._mlMarker.getRotationAlignment === 'function'
+          ? this._mlMarker.getRotationAlignment()
+          : this._rotationAlignment,
+        rotation: this._mlMarker && typeof this._mlMarker.getRotation === 'function'
+          ? this._mlMarker.getRotation()
+          : this._rotation
+      };
+    }
     setIcon(icon) {
       this.options.icon = icon;
       this._el.className = this._isUserLocationMarker() ? 'ml-bridge-marker user-loc-marker' : 'ml-bridge-marker';
