@@ -867,22 +867,27 @@ function onPos(pos) {
   const isCarNavNow = typeof navT !== 'undefined' && !!navT && !!navT.rt && navT.prof === 'car';
   if (c.heading != null && !isNaN(c.heading) && c.heading >= 0 && c.speed != null && c.speed >= 1.5 && (c.accuracy == null || c.accuracy <= 25)) {
     meCourse = c.heading; meCourseAt = Date.now();
-    if (!gotOri || isCarNavNow) { gpsMode = true; setHdg(c.heading); }
-    else if (Math.abs(lastBeta) < 70) checkGpsDrift(c.heading);
+    if (!isCarNavNow) {
+      if (!gotOri) { gpsMode = true; setHdg(c.heading); }
+      else if (Math.abs(lastBeta) < 70) checkGpsDrift(c.heading);
+    }
   }
   if (walk) walkSample(c);
   if (!meMarker) { meCircle = L.circle(me, { radius: c.accuracy, weight: 1, color: '#d93025' }).addTo(map); meMarker = L.marker(me, { icon: ARROW, zIndexOffset: 1000, isUserLocation: true }).addTo(map); applyHdg(true); }
-  else { meMarker.setLatLng(me); meCircle.setLatLng(me).setRadius(c.accuracy); }
+  else if (!isCarNavNow) { meMarker.setLatLng(me); meCircle.setLatLng(me).setRadius(c.accuracy); }
   if (gRadProt && gRadProt.followMe && me) updateRadiusCenter(me);
-  if (firstFix) { locLock = true; markAutoZoom(650); centerOnMe(15, false); firstFix = false; }
+  if (isCarNavNow && typeof gCarNavOnGps === 'function') {
+    if (firstFix) { locLock = true; firstFix = false; }
+    const curZ = map.getZoom(), tz = computeCarAutoZoom(pos);
+    gCarNavOnGps(pos, Math.abs(tz - curZ) > 0.01 ? tz : null);
+  } else if (firstFix) { locLock = true; markAutoZoom(650); centerOnMe(15, false); firstFix = false; }
   else if (locLock || follow) {
     const busyZoom = map.isZoomAnimating && map.isZoomAnimating();
     const busy3d = map.isTerrainTransitioning && map.isTerrainTransitioning();
     if (!busyZoom && !busy3d) {
       const curZ = map.getZoom(), tz = computeCarAutoZoom(pos);
-      const zoomChanged = Math.abs(tz - curZ) > 0.01;
-      if (zoomChanged) markAutoZoom(isCarNavNow ? 750 : 650);
-      centerOnMe(tz, true, { isGpsTick: true, movedM, smoothAutoZoom: isCarNavNow && zoomChanged });
+      if (Math.abs(tz - curZ) > 0.001) markAutoZoom(650);
+      centerOnMe(tz, true, { isGpsTick: true, movedM });
     }
   }
   recPoint(pos); navUpdate(); sosTick(pos); travelPlaceTick(pos);
@@ -1048,7 +1053,9 @@ function locGo() {
   const hadWatch = watchId !== null;
   locLock = true; markAutoZoom(650); startWatch(); gAutoZoomPauseUntil = 0;
   if (typeof gCancelCarNavResume === 'function') gCancelCarNavResume();
-  if (me && !hadWatch) centerOnMe(Math.max(map.getZoom(), 15), true);
+  if (typeof navT !== 'undefined' && navT && navT.rt && navT.prof === 'car' && typeof gCarNavResumeCamera === 'function') {
+    gCarNavResumeCamera();
+  } else if (me && !hadWatch) centerOnMe(Math.max(map.getZoom(), 15), true);
   if (me) info.innerHTML = '<b>Ti si ovdje:</b> ' + fmtLL(me) + ' (±' + Math.round(meAcc) + ' m)' + (meAlt != null ? '<br>GPS visina: <b>' + Math.round(meAlt) + ' m</b>' : '') + '<br>Smjer: ' + brg(hdg);
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();
@@ -1488,7 +1495,7 @@ map.getContainer().addEventListener('touchstart', e => {
   }
 }, { passive: true });
 map.on('zoomstart', () => {
-  if (Date.now() > gAutoZoomUntil) {
+  if (!(map && map._inCarNavJump) && Date.now() > gAutoZoomUntil) {
     const isCarNavNow = typeof navT !== 'undefined' && !!navT && !!navT.rt && navT.prof === 'car';
     const pauseMs = isCarNavNow && typeof HikeMath !== 'undefined' && HikeMath.CAR_AUTO_ZOOM_PAUSE_MS ? HikeMath.CAR_AUTO_ZOOM_PAUSE_MS : 18000;
     gAutoZoomPauseUntil = Date.now() + pauseMs;

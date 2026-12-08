@@ -2099,6 +2099,66 @@
       return this;
     }
 
+    jumpCarNavFrame(opts = {}) {
+      if (!this._ml) return this;
+      const o = opts || {};
+      const camOpts = {};
+      if (o.center) {
+        const p = toLatLng(o.center);
+        camOpts.center = [p.lng, p.lat];
+      }
+      if (o.zoom != null && Number.isFinite(Number(o.zoom))) {
+        camOpts.zoom = Math.max(1, Math.min(18, Number(o.zoom) - 1));
+      }
+      if (o.bearing != null && Number.isFinite(Number(o.bearing))) {
+        camOpts.bearing = ((Number(o.bearing) % 360) + 360) % 360;
+      }
+      if (o.pitch != null && Number.isFinite(Number(o.pitch))) {
+        camOpts.pitch = Math.max(0, Math.min(70, Number(o.pitch)));
+      }
+      if (o.padding) {
+        camOpts.padding = o.padding;
+        this._followPaddingTop = Number(o.padding.top) || 0;
+      }
+
+      const targetPitch = camOpts.pitch != null ? camOpts.pitch : this._ml.getPitch();
+      this._carNavCameraLockUntil = Date.now() + 250;
+
+      if (o.terrainWanted === true && targetPitch > 3) {
+        if (!this._terrain3dActive) {
+          this._terrain3dActive = true;
+          try {
+            if (typeof global.gTerrain3dRedrawTheme === 'function') global.gTerrain3dRedrawTheme();
+            if (this._ml.getSource && this._ml.getSource('terrain-dem')) {
+              const curTer = typeof this._ml.getTerrain === 'function' ? this._ml.getTerrain() : null;
+              if (!curTer || curTer.source !== 'terrain-dem') {
+                this._ml.setTerrain({ source: 'terrain-dem', exaggeration: 1.3 });
+              }
+            }
+            if (typeof global.gTerrain3dSyncState === 'function') global.gTerrain3dSyncState(true);
+          } catch (err) {}
+        }
+      } else if (o.terrainWanted === false && targetPitch <= 1.5) {
+        if (this._terrain3dActive || (typeof this._ml.getTerrain === 'function' && this._ml.getTerrain())) {
+          this._terrain3dActive = false;
+          try {
+            if (typeof this._ml.getTerrain === 'function' && this._ml.getTerrain()) {
+              this._ml.setTerrain(null);
+            }
+            if (typeof global.gTerrain3dSyncState === 'function') global.gTerrain3dSyncState(false);
+          } catch (err) {}
+        }
+      }
+
+      this._inCarNavJump = true;
+      try {
+        this._ml.jumpTo(camOpts);
+      } finally {
+        this._inCarNavJump = false;
+      }
+      return this;
+    }
+
     zoomTo(zoom, opts = {}) {
       if (this.isTerrainTransitioning()) return this;
       const zMl = Math.max(1, Math.min(18, Number(zoom) - 1));

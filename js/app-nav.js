@@ -1484,6 +1484,7 @@ function snapToRoute(pos, rt, hintIdx) {
   return { ...res, doneD, remD, routeAlt, rUp: Math.max(0, rUp), rDn: Math.max(0, rDn), aim };
 }
 let gCarNavViewMode = '3d', gCarNavResumeTimer = null;
+let gCarNavEngine = null, gCarNavRafId = 0, gCarNavLastSnap = null, gCarNavFrameCount = 0;
 function gIsCarNavActive() {
   return !!(navT && navT.rt && navT.prof === 'car');
 }
@@ -1506,6 +1507,173 @@ function gCancelCarNavResume() {
     gCarNavResumeTimer = null;
   }
 }
+function gStopCarNavLoop() {
+  if (gCarNavRafId) {
+    cancelAnimationFrame(gCarNavRafId);
+    gCarNavRafId = 0;
+  }
+  gCarNavEngine = null;
+  gCarNavLastSnap = null;
+  if (map) {
+    map._carNavCameraLockUntil = 0;
+    map._inCarNavJump = false;
+  }
+}
+function gCarNavSyncArrowRotation(carBearingDeg) {
+  const el = meMarker && meMarker.getElement();
+  if (el && el.firstChild) {
+    const b = map && typeof map.getBearing === 'function' ? map.getBearing() : 0;
+    const diff = (typeof HikeMath !== 'undefined' && HikeMath.shortestAngleDelta)
+      ? HikeMath.shortestAngleDelta(b, carBearingDeg)
+      : (carBearingDeg - b);
+    el.firstChild.style.transform = 'rotate(' + diff.toFixed(2) + 'deg)';
+  }
+}
+function gCarNavTick() {
+  if (!gIsCarNavActive() || !gCarNavEngine) {
+    gStopCarNavLoop();
+    return;
+  }
+  const now = performance && typeof performance.now === 'function' ? performance.now() : Date.now();
+  const prevSettled = !!gCarNavEngine._wasSettled;
+  const frame = HikeMath.stepCarNavInterpolator(gCarNavEngine, now);
+  if (!frame) {
+    gStopCarNavLoop();
+    return;
+  }
+  gCarNavFrameCount++;
+  gCarNavEngine._wasSettled = !!frame.settled;
+
+  // Keep heading globals cleanly aligned to interpolated car bearing without spawning legacy hdgRaf
+  hdg = frame.bearing;
+  rot = frame.bearing;
+  rawHdg = frame.bearing;
+  hdgTgt = frame.bearing;
+  hdgAt = Date.now();
+
+  const canDriveCam = !!(locLock && !calOn && map && typeof map.jumpCarNavFrame === 'function');
+  const padTop = Math.round((window.innerHeight || (map && map.getSize && map.getSize().y) || 800) * 0.35);
+  const curPadTop = map && map._ml && typeof map._ml.getPadding === 'function' ? Math.round(map._ml.getPadding().top || 0) : 0;
+  const needUpdate = !frame.settled || !prevSettled || (canDriveCam && Math.abs(curPadTop - padTop) > 2);
+
+  if (needUpdate) {
+    // Smoothly glide HTML user location marker every frame at 60 FPS while moving/transitioning
+    if (meMarker && Number.isFinite(frame.lat) && Number.isFinite(frame.lng)) {
+      meMarker.setLatLng([frame.lat, frame.lng]);
+    }
+
+    // Unified single-jumpTo camera update when following (skips camera override while user manually pans)
+    if (canDriveCam) {
+      const manualZoomPaused = Date.now() < gAutoZoomPauseUntil;
+      const liveZoom = map.getZoom();
+      if (manualZoomPaused && Number.isFinite(liveZoom)) {
+        gCarNavEngine.zoom = liveZoom;
+        gCarNavEngine.targetZoom = liveZoom;
+      }
+      const desiredZoom = manualZoomPaused ? liveZoom : frame.zoom;
+      map.jumpCarNavFrame({
+        center: [frame.lat, frame.lng],
+        bearing: mapRot ? frame.bearing : map.getBearing(),
+        zoom: desiredZoom,
+        pitch: frame.pitch,
+        padding: { top: padTop, bottom: 0, left: 0, right: 0 },
+        terrainWanted: gCarNavViewMode === '3d'
+      });
+    }
+
+    gCarNavSyncArrowRotation(frame.bearing);
+    gSyncSmartLocBtn();
+  }
+  gCarNavRafId = requestAnimationFrame(gCarNavTick);
+}
+function gStartCarNavLoop() {
+  if (gCarNavRafId) cancelAnimationFrame(gCarNavRafId);
+  gCarNavFrameCount = 0;
+  gCarNavRafId = requestAnimationFrame(gCarNavTick);
+}
+function gCarNavOnGps(pos, autoZoomTarget) {
+  if (!gIsCarNavActive() || !pos || !pos.coords) return;
+  const c = pos.coords;
+  const rt = navT.rt;
+  const nowPerf = performance && typeof performance.now === 'function' ? performance.now() : Date.now();
+  const prevLocked = gCarNavEngine ? gCarNavEngine.lockedBearing : hdg;
+  const snap = HikeMath.snapCarToRoute({
+    pos: { lat: c.latitude, lng: c.longitude },
+    routePts: rt.pts,
+    cumD: rt.cumD,
+    hintIdx: navT.idx,
+    prevSnapped: gCarNavEngine ? gCarNavEngine.snapped : false,
+    headingDeg: (c.heading != null && !isNaN(c.heading) && c.heading >= 0) ? c.heading : null,
+    speedMps: (c.speed != null && !isNaN(c.speed) && c.speed >= 0) ? c.speed : null,
+    lastLockedBearingDeg: prevLocked
+  });
+  gCarNavLastSnap = snap;
+  navT.idx = snap.idx;
+
+  // Update accuracy circle on 1 Hz GPS ticks only (avoids 60 FPS GeoJSON source rebuilds)
+  if (meCircle && snap.displayPos) {
+    meCircle.setLatLng(snap.displayPos).setRadius(snap.snapped ? Math.min(c.accuracy || 15, 18) : (c.accuracy || 15));
+  }
+
+  if (!gCarNavEngine) {
+    const cfg = HikeMath.resolveCarNavViewModeConfig(gCarNavViewMode);
+    gCarNavEngine = HikeMath.createCarNavInterpolator({
+      lat: snap.displayPos.lat,
+      lng: snap.displayPos.lng,
+      bearing: snap.displayBearing,
+      zoom: autoZoomTarget != null ? autoZoomTarget : map.getZoom(),
+      pitch: cfg.pitch,
+      snapped: snap.snapped,
+      nowMs: nowPerf
+    });
+    gStartCarNavLoop();
+  } else {
+    gCarNavEngine._wasSettled = false;
+    HikeMath.pushCarNavGpsTarget(gCarNavEngine, {
+      lat: snap.displayPos.lat,
+      lng: snap.displayPos.lng,
+      bearing: snap.displayBearing,
+      lockedBearing: snap.lockedBearing,
+      zoom: (autoZoomTarget != null && Date.now() >= gAutoZoomPauseUntil) ? autoZoomTarget : null,
+      speedMps: (c.speed != null && !isNaN(c.speed) && c.speed >= 0) ? c.speed : null,
+      snapped: snap.snapped,
+      nowMs: nowPerf
+    });
+  }
+}
+function gCarNavResumeCamera() {
+  if (!gIsCarNavActive() || !gCarNavEngine) return;
+  gCancelCarNavResume();
+  gAutoZoomPauseUntil = 0;
+  const cfg = HikeMath.resolveCarNavViewModeConfig(gCarNavViewMode);
+  const nowPerf = performance && typeof performance.now === 'function' ? performance.now() : Date.now();
+  const c = map && typeof map.getCenter === 'function' ? map.getCenter() : null;
+  const targetPt = gCarNavLastSnap && gCarNavLastSnap.displayPos
+    ? gCarNavLastSnap.displayPos
+    : (me || (navT && navT.rt && navT.rt.pts && navT.rt.pts[0]));
+  mapRot = true;
+  locLock = true;
+  setRotOrig(0.68);
+  gCarNavEngine._wasSettled = false;
+  HikeMath.setCarNavInterpolatorTargets(gCarNavEngine, {
+    syncCamera: c ? {
+      lat: c.lat,
+      lng: c.lng,
+      bearing: map.getBearing(),
+      zoom: map.getZoom(),
+      pitch: map._ml && map._ml.getPitch ? map._ml.getPitch() : cfg.pitch
+    } : null,
+    targetLat: targetPt ? targetPt.lat : gCarNavEngine.targetLat,
+    targetLng: targetPt ? targetPt.lng : gCarNavEngine.targetLng,
+    targetBearing: gCarNavEngine.lockedBearing,
+    targetPitch: cfg.pitch,
+    durationMs: 420,
+    nowMs: nowPerf
+  });
+  updRotLabel();
+  gSyncSmartLocBtn();
+  if (typeof gTickHud === 'function') gTickHud();
+}
 function gScheduleCarNavResume() {
   if (!gIsCarNavActive()) return;
   const pauseMs = (typeof HikeMath !== 'undefined' && HikeMath.CAR_AUTO_ZOOM_PAUSE_MS) ? HikeMath.CAR_AUTO_ZOOM_PAUSE_MS : 9000;
@@ -1516,30 +1684,7 @@ function gScheduleCarNavResume() {
     gCarNavResumeTimer = null;
     if (!gIsCarNavActive()) return;
     if (typeof gOverlayBlocksStatus === 'function' && gOverlayBlocksStatus()) return;
-    gAutoZoomPauseUntil = 0;
-    const cfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
-      ? HikeMath.resolveCarNavViewModeConfig(gCarNavViewMode)
-      : { pitch: 60, terrainEnabled: true };
-    const padTop = Math.round((window.innerHeight || (map.getSize && map.getSize().y) || 800) * 0.35);
-    mapRot = true;
-    setRotOrig(0.68);
-    if (me) locLock = true;
-    const targetCenter = me || (navT && navT.rt && navT.rt.pts && navT.rt.pts[0]) || null;
-    markAutoZoom(750);
-    if (map && typeof map.setCarNavCamera === 'function') {
-      map.setCarNavCamera({
-        center: targetCenter,
-        bearing: hdg,
-        pitch: cfg.pitch,
-        terrainEnabled: cfg.terrainEnabled,
-        padding: { top: padTop, bottom: 0, left: 0, right: 0 },
-        duration: 450,
-        animate: true
-      });
-    }
-    updRotLabel();
-    gSyncSmartLocBtn();
-    if (typeof gTickHud === 'function') gTickHud();
+    gCarNavResumeCamera();
   }, pauseMs);
 }
 function gToggleCarNavViewMode() {
@@ -1554,9 +1699,18 @@ function gToggleCarNavViewMode() {
     : { mode: gCarNavViewMode, pitch: gCarNavViewMode === '2d' ? 0 : 60, terrainEnabled: gCarNavViewMode !== '2d', headingUp: true };
   mapRot = true;
   setRotOrig(0.68);
-  const padTop = Math.round((window.innerHeight || (map.getSize && map.getSize().y) || 800) * 0.35);
-  markAutoZoom(650);
-  if (map && typeof map.setCarNavCamera === 'function') {
+  const nowPerf = performance && typeof performance.now === 'function' ? performance.now() : Date.now();
+  if (gCarNavEngine) {
+    if (!locLock) {
+      gCarNavResumeCamera();
+    }
+    gCarNavEngine._wasSettled = false;
+    HikeMath.setCarNavInterpolatorTargets(gCarNavEngine, {
+      targetPitch: cfg.pitch,
+      nowMs: nowPerf
+    });
+  } else if (map && typeof map.setCarNavCamera === 'function') {
+    const padTop = Math.round((window.innerHeight || (map.getSize && map.getSize().y) || 800) * 0.35);
     map.setCarNavCamera({
       center: locLock && me ? me : undefined,
       bearing: hdg,
@@ -1575,8 +1729,14 @@ window.gToggleCarNavViewMode = gToggleCarNavViewMode;
 window.gSyncCarViewBtn = gSyncCarViewBtn;
 window.gScheduleCarNavResume = gScheduleCarNavResume;
 window.gCancelCarNavResume = gCancelCarNavResume;
+window.gCarNavOnGps = gCarNavOnGps;
+window.gCarNavResumeCamera = gCarNavResumeCamera;
 window.gGetCarNavState = () => ({
   active: gIsCarNavActive(),
+  rafRunning: !!gCarNavRafId,
+  frameCount: gCarNavFrameCount,
+  snapped: !!(gCarNavEngine && gCarNavEngine.snapped),
+  lockedBearing: gCarNavEngine ? +Number(gCarNavEngine.lockedBearing || 0).toFixed(1) : 0,
   viewMode: gCarNavViewMode,
   headingUp: !!mapRot,
   bearingDeg: map && typeof map.getBearing === 'function' ? +Number(map.getBearing()).toFixed(1) : 0,
@@ -1617,6 +1777,7 @@ function navFollow(t) {
   navUpdate();
   if (pf === 'car') {
     gCancelCarNavResume();
+    gStopCarNavLoop();
     gCarNavViewMode = '3d';
     gAutoZoomPauseUntil = 0;
     gAutoZoomState = null;
@@ -1629,40 +1790,63 @@ function navFollow(t) {
           pos: me
         })
       : { headingDeg: 0, source: 'fallback' };
+    const initSnap = me
+      ? HikeMath.snapCarToRoute({
+          pos: { lat: me.lat, lng: me.lng },
+          routePts: rt.pts,
+          cumD: rt.cumD,
+          hintIdx: 0,
+          prevSnapped: false,
+          headingDeg: initHdg.headingDeg,
+          speedMps: typeof lastGpsSpeedMps !== 'undefined' ? lastGpsSpeedMps : null,
+          lastLockedBearingDeg: initHdg.headingDeg
+        })
+      : null;
+    gCarNavLastSnap = initSnap;
+    if (initSnap) navT.idx = initSnap.idx;
+    const startPt = initSnap ? initSnap.displayPos : rt.pts[0];
+    const startBearing = initSnap ? initSnap.displayBearing : initHdg.headingDeg;
     const cfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
       ? HikeMath.resolveCarNavViewModeConfig('3d')
       : { pitch: 60, terrainEnabled: true };
     if (hdgRaf) { cancelAnimationFrame(hdgRaf); hdgRaf = 0; hdgTs = 0; }
     gpsMode = true;
-    rawHdg = initHdg.headingDeg;
-    hdg = initHdg.headingDeg;
-    hdgTgt = initHdg.headingDeg;
-    rot = initHdg.headingDeg;
+    rawHdg = startBearing;
+    hdg = startBearing;
+    hdgTgt = startBearing;
+    rot = startBearing;
     hdgAt = Date.now();
     mapRot = true;
-    mapRotDeg = -initHdg.headingDeg;
+    mapRotDeg = -startBearing;
     mapAng = rad(mapRotDeg);
     setRotOrig(0.68);
-    if (me) locLock = true;
-    const padTop = Math.round((window.innerHeight || (map.getSize && map.getSize().y) || 800) * 0.35);
+    locLock = true;
     const initSpdKmh = (typeof lastGpsSpeedMps !== 'undefined' && lastGpsSpeedMps != null && Number.isFinite(lastGpsSpeedMps)) ? lastGpsSpeedMps * 3.6 : 0;
     const initZoom = (typeof HikeMath !== 'undefined' && HikeMath.calcCarSpeedZoomTarget)
       ? HikeMath.calcCarSpeedZoomTarget(initSpdKmh, null, null)
       : Math.max(map.getZoom(), 16.5);
-    markAutoZoom(950);
     if (map && typeof map.invalidateSize === 'function') map.invalidateSize();
-    if (map && typeof map.setCarNavCamera === 'function') {
-      map.setCarNavCamera({
-        center: me || rt.pts[0],
-        zoom: initZoom,
-        bearing: initHdg.headingDeg,
-        pitch: cfg.pitch,
-        terrainEnabled: cfg.terrainEnabled,
-        padding: { top: padTop, bottom: 0, left: 0, right: 0 },
-        duration: 500,
-        animate: true
-      });
-    }
+    const curBearing = map && typeof map.getBearing === 'function' ? map.getBearing() : 0;
+    const curZoom = map && typeof map.getZoom === 'function' ? map.getZoom() : initZoom;
+    const curPitch = map && map._ml && typeof map._ml.getPitch === 'function' ? map._ml.getPitch() : 0;
+    const nowPerf = performance && typeof performance.now === 'function' ? performance.now() : Date.now();
+    gCarNavEngine = HikeMath.createCarNavInterpolator({
+      lat: startPt.lat,
+      lng: startPt.lng,
+      bearing: curBearing,
+      zoom: curZoom,
+      pitch: curPitch,
+      targetLat: startPt.lat,
+      targetLng: startPt.lng,
+      targetBearing: startBearing,
+      targetZoom: initZoom,
+      targetPitch: cfg.pitch,
+      segDurationMs: 1,
+      snapped: initSnap ? initSnap.snapped : true,
+      nowMs: nowPerf
+    });
+    if (meMarker) meMarker.setLatLng([startPt.lat, startPt.lng]);
+    gStartCarNavLoop();
     updRotLabel();
     gSyncCarViewBtn();
     gSyncSmartLocBtn();
@@ -1758,6 +1942,7 @@ async function navTryReroute(curNav, pos, snap) {
       }
     }
     curNav.idx = 0; curNav.lastSnap = null; curNav.lastMeKey = ''; curNav.lastTxtT = 0;
+    if (curNav.prof === 'car') { gCarNavLastSnap = null; if (gCarNavEngine) gCarNavEngine.snapped = false; }
     curNav.offSince = 0; curNav.wokeOff = false;
     curNav.beepPreIdx = -1; curNav.beepNowIdx = -1; curNav.wokeTurnIdx = -1;
     navRenderAhead(newRt, null, curNav.prof);
@@ -1847,11 +2032,14 @@ function navStop() {
   document.body.classList.remove('nav-on', 'nav-car', 'nav-ruler-aim');
   if (wasCar) {
     gCancelCarNavResume();
+    gStopCarNavLoop();
     gCarNavViewMode = '3d';
     gAutoZoomState = null;
     gAutoZoomPauseUntil = 0;
     mapRot = false; mapRotDeg = 0; mapAng = 0; lastCrDeg = 0;
     setRotOrig(0.5);
+    if (meMarker && me) meMarker.setLatLng(me);
+    if (meCircle && me) meCircle.setLatLng(me).setRadius(meAcc || 15);
     if (map && typeof map.invalidateSize === 'function') map.invalidateSize();
     if (map && typeof map.setCarNavCamera === 'function') {
       map.setCarNavCamera({
@@ -2010,8 +2198,23 @@ function navUpdate() { if (!navT) return;
     const nowMs = Date.now(), meMoved = !navT.lastSnap || meKey !== navT.lastMeKey;
     let s = navT.lastSnap;
     if (meMoved) {
-      s = snapToRoute(me, rt, navT.idx); navT.idx = s.idx; navT.lastSnap = s; navT.lastMeKey = meKey;
-      const offPts = s.d > 15 ? [me, s.pt] : [];
+      if (pf === 'car' && gCarNavLastSnap) {
+        const cs = gCarNavLastSnap;
+        const pts = rt.pts, n = pts.length;
+        const aA = pts[cs.idx] ? pts[cs.idx].alt : null;
+        const bA = cs.idx + 1 < n && pts[cs.idx + 1] ? pts[cs.idx + 1].alt : aA;
+        const routeAlt = aA != null && bA != null ? aA + cs.t * (bA - aA) : (aA != null ? aA : bA);
+        const rUp = cs.idx + 1 < n ? rt.remUp[cs.idx] + cs.t * (rt.remUp[cs.idx + 1] - rt.remUp[cs.idx]) : 0;
+        const rDn = cs.idx + 1 < n ? rt.remDn[cs.idx] + cs.t * (rt.remDn[cs.idx + 1] - rt.remDn[cs.idx]) : 0;
+        let aim = pts[n - 1], targetD = cs.doneD + 40;
+        for (let i = cs.idx + 1; i < n; i++) { if (rt.cumD[i] >= targetD) { aim = pts[i]; break; } }
+        s = { ...cs, routeAlt, rUp: Math.max(0, rUp), rDn: Math.max(0, rDn), aim };
+      } else {
+        s = snapToRoute(me, rt, navT.idx);
+      }
+      navT.idx = s.idx; navT.lastSnap = s; navT.lastMeKey = meKey;
+      const showOffLine = pf === 'car' ? (s.offRoute || s.d > 40) : (s.d > 15);
+      const offPts = showOffLine ? [me, s.pt] : [];
       if (navLineCasing) navLineCasing.setLatLngs(offPts);
       navLine.setLatLngs(offPts);
       if (navSnapDot) {
@@ -2107,7 +2310,7 @@ function navUpdate() { if (!navT) return;
       $('navE').innerHTML = parts.length ? parts.join(' · ') : 'Računam visine…';
     }
     if ($('navPct')) $('navPct').textContent = pct + '%';
-    const offLim = pf === 'car' ? 45 : 40;
+    const offLim = 40;
     const isOff = s.d > offLim;
     if (!isOff) {
       if (navT.wasOff) {

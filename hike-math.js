@@ -1709,6 +1709,369 @@
     };
   }
 
+  const CAR_SNAP_IN_M = 35;
+  const CAR_SNAP_OUT_M = 40;
+  const CAR_BEARING_LOCK_SPEED_MPS = 3 / 3.6; // 3 km/h stationary lock threshold
+
+  /**
+   * Signed shortest angular delta in [-180, 180] from fromDeg to toDeg.
+   * Prevents 359° <-> 0° full-circle wraparound spin.
+   */
+  function shortestAngleDelta(fromDeg, toDeg) {
+    const f = Number.isFinite(Number(fromDeg)) ? Number(fromDeg) : 0;
+    const t = Number.isFinite(Number(toDeg)) ? Number(toDeg) : 0;
+    return ((((t - f) % 360) + 540) % 360) - 180;
+  }
+
+  /**
+   * Shortest-arc angle interpolation in [0, 360).
+   */
+  function lerpAngleDeg(fromDeg, toDeg, t) {
+    const k = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0));
+    const f = Number.isFinite(Number(fromDeg)) ? Number(fromDeg) : 0;
+    const raw = f + shortestAngleDelta(f, toDeg) * k;
+    return ((raw % 360) + 360) % 360;
+  }
+
+  /**
+   * Heading-aware route snapping for active Car Navigation:
+   * - Projects GPS position onto active route segments while penalizing opposite-lane
+   *   and perpendicular overpass/intersection jumps based on travel heading & monotonic hintIdx.
+   * - Hysteresis: snaps cleanly onto the road centerline within <= 35 m (holds until 40 m),
+   *   and releases immediately to raw GPS + offRoute=true above > 40 m to trigger rerouting.
+   * - Locks last valid road bearing when vehicle speed < 3 km/h (traffic light anti-spin).
+   */
+  function snapCarToRoute(opts) {
+    const o = opts || {};
+    const pos = o.pos;
+    const pts = Array.isArray(o.routePts) ? o.routePts : [];
+    const n = pts.length;
+    const norm360 = (d) => ((Number(d) || 0) % 360 + 360) % 360;
+
+    if (!pos || !Number.isFinite(pos.lat) || !Number.isFinite(pos.lng) || n < 2) {
+      const fb = Number.isFinite(o.lastLockedBearingDeg) ? norm360(o.lastLockedBearingDeg) : (Number.isFinite(o.headingDeg) ? norm360(o.headingDeg) : 0);
+      return {
+        snapped: false, offRoute: false, idx: 0, t: 0, d: Infinity,
+        pt: pos || { lat: 0, lng: 0 }, doneD: 0, remD: 0,
+        segBearing: fb, displayPos: pos || { lat: 0, lng: 0 },
+        displayBearing: fb, lockedBearing: fb, bearingLocked: false
+      };
+    }
+
+    const toRad = (d) => d * Math.PI / 180;
+    const ky = 111320;
+    const kx = Math.cos(toRad(pos.lat)) * 111320;
+    const cumD = o.cumD;
+    const hintIdx = Number.isFinite(o.hintIdx) ? Math.max(0, Math.min(n - 2, Math.floor(o.hintIdx))) : null;
+    const speedMps = (o.speedMps != null && Number.isFinite(Number(o.speedMps)) && Number(o.speedMps) >= 0) ? Number(o.speedMps) : null;
+    const hasGpsHdg = o.headingDeg != null && Number.isFinite(Number(o.headingDeg)) && Number(o.headingDeg) >= 0;
+    const hasLocked = o.lastLockedBearingDeg != null && Number.isFinite(Number(o.lastLockedBearingDeg));
+    const refHeading = (hasGpsHdg && (speedMps == null || speedMps >= 1.2))
+      ? norm360(o.headingDeg)
+      : (hasLocked ? norm360(o.lastLockedBearingDeg) : null);
+
+    const segBearingAt = (i) => {
+      const a = pts[i];
+      let b = pts[Math.min(n - 1, i + 1)];
+      for (let k = i + 1; k < n; k++) {
+        const cand = pts[k];
+        const dx = (cand.lng - a.lng) * kx;
+        const dy = (cand.lat - a.lat) * ky;
+        b = cand;
+        if (dx * dx + dy * dy >= 36) break; // >= 6m chord avoids noisy micro-vertex angles
+      }
+      const dx = (b.lng - a.lng) * kx;
+      const dy = (b.lat - a.lat) * ky;
+      if (dx * dx + dy * dy < 1e-6) return refHeading != null ? refHeading : 0;
+      return norm360(Math.atan2(dx, dy) * 180 / Math.PI);
+    };
+
+    const scan = (i0, i1) => {
+      let best = null;
+      for (let i = i0; i <= i1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        const dx = (b.lng - a.lng) * kx;
+        const dy = (b.lat - a.lat) * ky;
+        const l2 = dx * dx + dy * dy;
+        const px = (pos.lng - a.lng) * kx;
+        const py = (pos.lat - a.lat) * ky;
+        const u = l2 > 0 ? Math.max(0, Math.min(1, (px * dx + py * dy) / l2)) : 0;
+        const qx = px - u * dx;
+        const qy = py - u * dy;
+        const d = Math.hypot(qx, qy);
+        const sb = segBearingAt(i);
+
+        let penalty = 0;
+        if (refHeading != null) {
+          const angDiff = Math.abs(shortestAngleDelta(refHeading, sb));
+          if (angDiff > 95) {
+            penalty = 45 + (angDiff - 95) * 0.6; // reject opposite lane / overpass return leg
+          } else if (angDiff > 45) {
+            penalty = (angDiff - 45) * 0.35; // slight cost for perpendicular cross-street
+          }
+        }
+        if (hintIdx != null && i >= hintIdx && i <= hintIdx + 12) {
+          penalty -= 4; // monotonic forward continuity on overlapping ramps/loops
+        }
+
+        const score = d + penalty;
+        if (!best || score < best.score) {
+          best = {
+            idx: i,
+            t: u,
+            d,
+            score,
+            segBearing: sb,
+            pt: { lat: a.lat + u * (b.lat - a.lat), lng: a.lng + u * (b.lng - a.lng) }
+          };
+        }
+      }
+      return best;
+    };
+
+    let res = hintIdx != null ? scan(Math.max(0, hintIdx - 4), Math.min(n - 2, hintIdx + 40)) : null;
+    if (!res || res.d > 90) {
+      const full = scan(0, n - 2);
+      if (!res || (full && full.score + 20 < res.score)) res = full;
+    }
+
+    const totalD = cumD && cumD.length === n ? cumD[n - 1] : 0;
+    const segLen = cumD && cumD.length === n && res.idx < n - 1 ? (cumD[res.idx + 1] - cumD[res.idx]) : 0;
+    const doneD = cumD && cumD.length === n ? (cumD[res.idx] + res.t * segLen) : 0;
+    const remD = Math.max(0, totalD - doneD);
+
+    const snapLimit = o.prevSnapped ? CAR_SNAP_OUT_M : CAR_SNAP_IN_M;
+    const snapped = res.d <= snapLimit;
+    const offRoute = res.d > CAR_SNAP_OUT_M;
+    const isStationary = speedMps != null && speedMps < CAR_BEARING_LOCK_SPEED_MPS;
+    const bearingLocked = !!(isStationary && hasLocked);
+
+    const displayPos = snapped ? res.pt : { lat: pos.lat, lng: pos.lng };
+    let displayBearing;
+    if (bearingLocked) {
+      displayBearing = norm360(o.lastLockedBearingDeg);
+    } else if (snapped) {
+      displayBearing = res.segBearing;
+    } else if (hasGpsHdg && (speedMps == null || speedMps >= CAR_BEARING_LOCK_SPEED_MPS)) {
+      displayBearing = norm360(o.headingDeg);
+    } else if (hasLocked) {
+      displayBearing = norm360(o.lastLockedBearingDeg);
+    } else {
+      displayBearing = res.segBearing;
+    }
+
+    return {
+      snapped,
+      offRoute,
+      idx: res.idx,
+      t: res.t,
+      d: res.d,
+      pt: res.pt,
+      doneD,
+      remD,
+      segBearing: Math.round(res.segBearing * 10) / 10,
+      displayPos,
+      displayBearing: Math.round(displayBearing * 10) / 10,
+      lockedBearing: Math.round(displayBearing * 10) / 10,
+      bearingLocked
+    };
+  }
+
+  /**
+   * Creates stateful 60 FPS Car Navigation camera & vehicle interpolator.
+   * Drives center, shortest-arc bearing, zoom, and 2D<->3D pitch from a single
+   * unified requestAnimationFrame loop without competing easeTo animations.
+   */
+  function createCarNavInterpolator(initial) {
+    const o = initial || {};
+    const norm360 = (d) => ((Number(d) || 0) % 360 + 360) % 360;
+    const now = Number.isFinite(o.nowMs) ? o.nowMs : Date.now();
+    const lat = Number.isFinite(o.lat) ? o.lat : 0;
+    const lng = Number.isFinite(o.lng) ? o.lng : 0;
+    const bearing = norm360(o.bearing || 0);
+    const zoom = Number.isFinite(o.zoom) ? o.zoom : 16.5;
+    const pitch = Number.isFinite(o.pitch) ? Math.max(0, Math.min(70, o.pitch)) : 60;
+    const tLat = Number.isFinite(o.targetLat) ? o.targetLat : lat;
+    const tLng = Number.isFinite(o.targetLng) ? o.targetLng : lng;
+    const tBearing = o.targetBearing != null && Number.isFinite(o.targetBearing) ? norm360(o.targetBearing) : bearing;
+    const tZoom = Number.isFinite(o.targetZoom) ? o.targetZoom : zoom;
+    const tPitch = Number.isFinite(o.targetPitch) ? Math.max(0, Math.min(70, o.targetPitch)) : pitch;
+
+    return {
+      lat, lng, bearing, zoom, pitch,
+      fromLat: lat, fromLng: lng,
+      targetLat: tLat, targetLng: tLng,
+      targetBearing: tBearing,
+      targetZoom: tZoom,
+      targetPitch: tPitch,
+      segStartMs: now,
+      segDurationMs: Number.isFinite(o.segDurationMs) ? Math.max(1, o.segDurationMs) : 450,
+      lastFrameMs: now,
+      lastGpsMs: 0,
+      lastSpeedMps: null,
+      snapped: o.snapped !== false,
+      lockedBearing: tBearing
+    };
+  }
+
+  /**
+   * Feeds a new 1 Hz (or variable rate) GPS fix into the 60 FPS car interpolator.
+   * Bridges normal steps smoothly over the observed GPS interval; snaps cleanly if
+   * emerging from a long tunnel with a sudden >150 m teleport jump.
+   */
+  function pushCarNavGpsTarget(state, target) {
+    if (!state || !target) return state;
+    const norm360 = (d) => ((Number(d) || 0) % 360 + 360) % 360;
+    const now = Number.isFinite(target.nowMs) ? target.nowMs : Date.now();
+    const toRad = (d) => d * Math.PI / 180;
+
+    if (Number.isFinite(target.lat) && Number.isFinite(target.lng)) {
+      const dLat = toRad(target.lat - state.lat);
+      const dLng = toRad(target.lng - state.lng);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(state.lat)) * Math.cos(toRad(target.lat)) * Math.sin(dLng / 2) ** 2;
+      const jumpM = 2 * 6371008.8 * Math.asin(Math.sqrt(Math.min(1, a)));
+
+      if (jumpM > 150) {
+        // Tunnel exit / huge GPS teleport: jump immediately instead of dragging slowly behind
+        state.lat = target.lat;
+        state.lng = target.lng;
+        state.fromLat = target.lat;
+        state.fromLng = target.lng;
+        state.targetLat = target.lat;
+        state.targetLng = target.lng;
+        state.segStartMs = now;
+        state.segDurationMs = 1;
+      } else {
+        const dtGps = state.lastGpsMs > 0 ? (now - state.lastGpsMs) : 950;
+        const dur = Math.max(350, Math.min(1300, dtGps));
+        state.fromLat = state.lat;
+        state.fromLng = state.lng;
+        state.targetLat = target.lat;
+        state.targetLng = target.lng;
+        state.segStartMs = now;
+        state.segDurationMs = dur;
+      }
+    }
+
+    if (target.bearing != null && Number.isFinite(target.bearing)) {
+      state.targetBearing = norm360(target.bearing);
+    }
+    if (target.lockedBearing != null && Number.isFinite(target.lockedBearing)) {
+      state.lockedBearing = norm360(target.lockedBearing);
+    } else if (target.bearing != null && Number.isFinite(target.bearing)) {
+      state.lockedBearing = norm360(target.bearing);
+    }
+    if (target.zoom != null && Number.isFinite(target.zoom)) {
+      state.targetZoom = Math.max(13.5, Math.min(17.5, target.zoom));
+    }
+    if (target.snapped !== undefined) state.snapped = !!target.snapped;
+    if (target.speedMps !== undefined) state.lastSpeedMps = target.speedMps;
+    state.lastGpsMs = now;
+    return state;
+  }
+
+  /**
+   * Updates camera targets (e.g. 2D <-> 3D pitch switch or manual pan resume) inside the
+   * unified 60 FPS interpolator without starting competing easeTo animations.
+   */
+  function setCarNavInterpolatorTargets(state, patch) {
+    if (!state || !patch) return state;
+    const norm360 = (d) => ((Number(d) || 0) % 360 + 360) % 360;
+    const now = Number.isFinite(patch.nowMs) ? patch.nowMs : Date.now();
+    if (patch.syncCamera) {
+      const sc = patch.syncCamera;
+      if (Number.isFinite(sc.lat)) { state.lat = sc.lat; state.fromLat = sc.lat; }
+      if (Number.isFinite(sc.lng)) { state.lng = sc.lng; state.fromLng = sc.lng; }
+      if (Number.isFinite(sc.bearing)) state.bearing = norm360(sc.bearing);
+      if (Number.isFinite(sc.zoom)) state.zoom = sc.zoom;
+      if (Number.isFinite(sc.pitch)) state.pitch = Math.max(0, Math.min(70, sc.pitch));
+      state.segStartMs = now;
+      state.segDurationMs = 420;
+      state.lastFrameMs = now;
+    }
+    if (Number.isFinite(patch.targetLat) && Number.isFinite(patch.targetLng)) {
+      state.fromLat = state.lat;
+      state.fromLng = state.lng;
+      state.targetLat = patch.targetLat;
+      state.targetLng = patch.targetLng;
+      state.segStartMs = now;
+      state.segDurationMs = Number.isFinite(patch.durationMs) ? Math.max(1, patch.durationMs) : 420;
+    }
+    if (patch.targetBearing != null && Number.isFinite(patch.targetBearing)) {
+      state.targetBearing = norm360(patch.targetBearing);
+    }
+    if (patch.targetZoom != null && Number.isFinite(patch.targetZoom)) {
+      state.targetZoom = Math.max(13.5, Math.min(17.5, patch.targetZoom));
+    }
+    if (patch.targetPitch != null && Number.isFinite(patch.targetPitch)) {
+      state.targetPitch = Math.max(0, Math.min(70, patch.targetPitch));
+    }
+    return state;
+  }
+
+  /**
+   * Advances the 60 FPS car interpolator by one animation frame.
+   * - Position glides linearly over segDurationMs and clamps cleanly at target during tunnels.
+   * - Bearing smoothly interpolates along shortest arc across 359° <-> 0° North.
+   * - Zoom and 2D<->3D pitch interpolate smoothly with frame-rate-independent damping.
+   */
+  function stepCarNavInterpolator(state, nowMs) {
+    if (!state) return null;
+    const norm360 = (d) => ((Number(d) || 0) % 360 + 360) % 360;
+    const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const dtMs = Math.max(4, Math.min(500, now - (state.lastFrameMs || now)));
+
+    // 1. Position: linear constant-speed glide, clamped at target (never blindly extrapolates in tunnels)
+    const u = state.segDurationMs > 0
+      ? Math.max(0, Math.min(1, (now - state.segStartMs) / state.segDurationMs))
+      : 1;
+    state.lat = state.fromLat + (state.targetLat - state.fromLat) * u;
+    state.lng = state.fromLng + (state.targetLng - state.fromLng) * u;
+
+    // 2. Bearing: shortest-arc exponential smoothing (never spins 359° across North)
+    const bDelta = shortestAngleDelta(state.bearing, state.targetBearing);
+    if (Math.abs(bDelta) < 0.03) {
+      state.bearing = state.targetBearing;
+    } else {
+      const bAlpha = 1 - Math.exp(-dtMs / 180);
+      state.bearing = norm360(state.bearing + bDelta * bAlpha);
+    }
+
+    // 3. Zoom: smooth exponential glide
+    const zDelta = state.targetZoom - state.zoom;
+    if (Math.abs(zDelta) < 0.002) {
+      state.zoom = state.targetZoom;
+    } else {
+      const zAlpha = 1 - Math.exp(-dtMs / 240);
+      state.zoom += zDelta * zAlpha;
+    }
+
+    // 4. Pitch: smooth 2D (0°) <-> 3D (60°) transition inside the same 60 FPS loop
+    const pDelta = state.targetPitch - state.pitch;
+    if (Math.abs(pDelta) < 0.12) {
+      state.pitch = state.targetPitch;
+    } else {
+      const pAlpha = 1 - Math.exp(-dtMs / 115);
+      state.pitch = Math.max(0, Math.min(70, state.pitch + pDelta * pAlpha));
+    }
+
+    state.lastFrameMs = now;
+    const settled = u >= 1
+      && Math.abs(shortestAngleDelta(state.bearing, state.targetBearing)) < 0.05
+      && Math.abs(state.targetZoom - state.zoom) < 0.005
+      && Math.abs(state.targetPitch - state.pitch) < 0.15;
+
+    return {
+      lat: state.lat,
+      lng: state.lng,
+      bearing: state.bearing,
+      zoom: state.zoom,
+      pitch: state.pitch,
+      snapped: state.snapped,
+      settled
+    };
+  }
+
   /**
    * Computes smooth dynamic car-navigation target zoom from speed (km/h) and
    * upcoming turn distance (m), for both 2D and 3D driving modes:
@@ -10633,8 +10996,18 @@
     resolveQuickCatToggle,
     SEARCH_QUICK_CATS,
     CAR_AUTO_ZOOM_PAUSE_MS,
+    CAR_SNAP_IN_M,
+    CAR_SNAP_OUT_M,
+    CAR_BEARING_LOCK_SPEED_MPS,
+    shortestAngleDelta,
+    lerpAngleDeg,
     computeInitialCarNavHeading,
     resolveCarNavViewModeConfig,
+    snapCarToRoute,
+    createCarNavInterpolator,
+    pushCarNavGpsTarget,
+    setCarNavInterpolatorTargets,
+    stepCarNavInterpolator,
     calcCarSpeedZoomTarget,
     stepCarAutoZoom,
     getCategorySearchPlan,

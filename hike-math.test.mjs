@@ -4488,6 +4488,177 @@ test('stepCarAutoZoom prevents 49<->51 km/h jitter, handles speed===null safely,
   assert.ok(afterPause.zoom != null && afterPause.zoom < 16.5);
 });
 
+test('shortestAngleDelta and lerpAngleDeg interpolate via shortest arc across 359° <-> 0° North', () => {
+  assert.equal(HikeMath.shortestAngleDelta(359, 1), 2);
+  assert.equal(HikeMath.shortestAngleDelta(1, 359), -2);
+  assert.equal(HikeMath.shortestAngleDelta(350, 10), 20);
+  assert.equal(HikeMath.shortestAngleDelta(10, 350), -20);
+  assert.equal(HikeMath.shortestAngleDelta(0, 360), 0);
+
+  // Midpoint between 355° and 5° must be 0° (NOT 180°!)
+  const midNorth = HikeMath.lerpAngleDeg(355, 5, 0.5);
+  assert.ok(midNorth < 0.001 || midNorth > 359.999, `expected 0°, got ${midNorth}`);
+
+  // 25% from 350° to 10° -> 355°
+  const q1 = HikeMath.lerpAngleDeg(350, 10, 0.25);
+  assert.ok(Math.abs(q1 - 355) < 1e-6, `expected 355°, got ${q1}`);
+
+  // 75% from 350° to 10° -> 5°
+  const q3 = HikeMath.lerpAngleDeg(350, 10, 0.75);
+  assert.ok(Math.abs(q3 - 5) < 1e-6, `expected 5°, got ${q3}`);
+});
+
+test('snapCarToRoute snaps <=35m to road centerline, aligns bearing to road tangent, enforces 40m off-route release, rejects opposite lanes, and locks bearing <3 km/h', () => {
+  assert.equal(HikeMath.CAR_SNAP_IN_M, 35);
+  assert.equal(HikeMath.CAR_SNAP_OUT_M, 40);
+
+  // Build straight Eastbound road (~400m) along lat 43.8500
+  const road = [
+    { lat: 43.8500, lng: 18.4000 },
+    { lat: 43.8500, lng: 18.4025 },
+    { lat: 43.8500, lng: 18.4050 }
+  ];
+  const makeCumD = (pts) => {
+    const out = [0];
+    const toRad = (d) => d * Math.PI / 180;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const s = Math.sin(toRad(b.lat - a.lat) / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(toRad(b.lng - a.lng) / 2) ** 2;
+      out.push(out[i - 1] + 2 * 6371008.8 * Math.asin(Math.sqrt(Math.min(1, s))));
+    }
+    return out;
+  };
+  const cumD = makeCumD(road);
+
+  // 1) 12m sideways GPS drift North of road + slightly crooked GPS heading (104°)
+  const drift12m = { lat: 43.8500 + 12 / 111320, lng: 18.4020 };
+  const s1 = HikeMath.snapCarToRoute({
+    pos: drift12m,
+    routePts: road,
+    cumD,
+    hintIdx: 0,
+    prevSnapped: false,
+    headingDeg: 104,
+    speedMps: 14, // ~50 km/h
+    lastLockedBearingDeg: 90
+  });
+  assert.equal(s1.snapped, true);
+  assert.equal(s1.offRoute, false);
+  assert.ok(Math.abs(s1.displayPos.lat - 43.8500) < 1e-6, 'displayPos must sit strictly on road centerline');
+  assert.ok(Math.abs(s1.displayBearing - 90) < 1.5, `expected road tangent ~90°, got ${s1.displayBearing}`);
+  assert.equal(s1.bearingLocked, false);
+
+  // 2) Hysteresis band (37m): stays snapped if previously snapped, releases above >40m
+  const drift37m = { lat: 43.8500 + 37 / 111320, lng: 18.4020 };
+  const sHold = HikeMath.snapCarToRoute({
+    pos: drift37m, routePts: road, cumD, hintIdx: 0, prevSnapped: true,
+    headingDeg: 90, speedMps: 14, lastLockedBearingDeg: 90
+  });
+  assert.equal(sHold.snapped, true);
+
+  const drift48m = { lat: 43.8500 + 48 / 111320, lng: 18.4020 };
+  const sOff = HikeMath.snapCarToRoute({
+    pos: drift48m, routePts: road, cumD, hintIdx: 0, prevSnapped: true,
+    headingDeg: 15, speedMps: 14, lastLockedBearingDeg: 90
+  });
+  assert.equal(sOff.snapped, false);
+  assert.equal(sOff.offRoute, true);
+  assert.equal(sOff.displayPos.lat, drift48m.lat, 'off-route must show raw GPS position');
+  assert.equal(sOff.displayPos.lng, drift48m.lng);
+
+  // 3) Opposite-lane / overpass protection:
+  // Outbound Eastbound lane at lat 43.8500 (idx 0..1), U-turn far East, Return Westbound lane at lat 43.85009 (~10m north, idx 2..3)
+  const dualLane = [
+    { lat: 43.85000, lng: 18.4000 }, // 0 -> 1: East (~90°)
+    { lat: 43.85000, lng: 18.4040 },
+    { lat: 43.85009, lng: 18.4040 }, // 2: U-turn connector
+    { lat: 43.85009, lng: 18.4000 }  // 2 -> 3: West (~270°)
+  ];
+  const dualCum = makeCumD(dualLane);
+  // GPS point drifted 8m North -> physically closer (2m) to Westbound lane, 8m from Eastbound lane,
+  // but vehicle is moving East (heading 88°) on hintIdx 0!
+  const gpsNearOpp = { lat: 43.850072, lng: 18.4020 };
+  const sLane = HikeMath.snapCarToRoute({
+    pos: gpsNearOpp,
+    routePts: dualLane,
+    cumD: dualCum,
+    hintIdx: 0,
+    prevSnapped: true,
+    headingDeg: 88,
+    speedMps: 15,
+    lastLockedBearingDeg: 90
+  });
+  assert.equal(sLane.snapped, true);
+  assert.equal(sLane.idx, 0, 'must stay on Eastbound lane segment 0 and NEVER jump to opposite lane');
+  assert.ok(Math.abs(sLane.displayPos.lat - 43.85000) < 1e-6);
+  assert.ok(Math.abs(sLane.displayBearing - 90) < 1.5);
+
+  // 4) Traffic light stationary lock (< 3 km/h = 0.833 m/s): ignores noisy GPS heading
+  const sStop = HikeMath.snapCarToRoute({
+    pos: drift12m,
+    routePts: road,
+    cumD,
+    hintIdx: 0,
+    prevSnapped: true,
+    headingDeg: 215, // noisy sensor heading at red light
+    speedMps: 0.3,   // ~1.1 km/h < 3 km/h
+    lastLockedBearingDeg: 90
+  });
+  assert.equal(sStop.bearingLocked, true);
+  assert.equal(sStop.displayBearing, 90);
+});
+
+test('60 FPS car nav interpolator glides smoothly across 1Hz fixes, wraps 355°->5° via North, clamps in tunnels, snaps on >150m tunnel exit, and glides 2D<->3D pitch', () => {
+  let st = HikeMath.createCarNavInterpolator({
+    lat: 43.8500, lng: 18.4000, bearing: 355, zoom: 16.5, pitch: 60, nowMs: 1000
+  });
+
+  // Push 1Hz GPS fix 15m north, bearing crossed North to 5°
+  HikeMath.pushCarNavGpsTarget(st, {
+    lat: 43.850135, lng: 18.4000, bearing: 5, zoom: 16.0, nowMs: 2000
+  });
+
+  // Step through 60fps frames (16ms each) over 1 second
+  const bearings = [];
+  let prevLat = st.lat;
+  let monotonicLat = true;
+  for (let t = 2016; t <= 3008; t += 16) {
+    const f = HikeMath.stepCarNavInterpolator(st, t);
+    if (f.lat < prevLat - 1e-12) monotonicLat = false;
+    prevLat = f.lat;
+    bearings.push(f.bearing);
+  }
+  assert.equal(monotonicLat, true, 'latitude must glide monotonically forward across 60fps frames');
+  assert.ok(Math.abs(st.lat - 43.850135) < 1e-7, 'must arrive at target lat cleanly');
+  // Every intermediate bearing MUST stay near North ([350..360] or [0..10]), NEVER pass through 180°!
+  for (const b of bearings) {
+    assert.ok(b >= 350 || b <= 10, `bearing must cross North via shortest arc, saw ${b}`);
+  }
+  assert.ok(Math.abs(HikeMath.shortestAngleDelta(st.bearing, 5)) < 0.25);
+
+  // Tunnel GPS loss: advance 5 seconds with NO new GPS fixes -> clamps at target (never drifts off-road)
+  const fTunnel = HikeMath.stepCarNavInterpolator(st, 8000);
+  assert.ok(Math.abs(fTunnel.lat - 43.850135) < 1e-7);
+  assert.equal(fTunnel.settled, true);
+
+  // Switch 3D -> 2D pitch (60 -> 0) inside the SAME rAF loop while driving
+  HikeMath.setCarNavInterpolatorTargets(st, { targetPitch: 0, nowMs: 8000 });
+  const fMidPitch = HikeMath.stepCarNavInterpolator(st, 8100);
+  assert.ok(fMidPitch.pitch > 5 && fMidPitch.pitch < 55, `expected smooth mid-transition pitch, got ${fMidPitch.pitch}`);
+  let fEndPitch = fMidPitch;
+  for (let t = 8116; t <= 9200; t += 16) {
+    fEndPitch = HikeMath.stepCarNavInterpolator(st, t);
+  }
+  assert.equal(fEndPitch.pitch, 0, 'pitch must settle cleanly at 0 for 2D mode');
+
+  // Tunnel exit (>150m jump, e.g. 300m ahead) snaps immediately without rubber-banding behind
+  HikeMath.pushCarNavGpsTarget(st, {
+    lat: 43.8530, lng: 18.4000, bearing: 5, nowMs: 9300
+  });
+  const fExit = HikeMath.stepCarNavInterpolator(st, 9316);
+  assert.ok(Math.abs(fExit.lat - 43.8530) < 1e-7, 'tunnel exit >150m should snap cleanly to new fix');
+});
+
 
 
 
