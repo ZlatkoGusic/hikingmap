@@ -458,38 +458,6 @@
     }
   }
 
-  // LRU cache of decoded { waterPoints, waterLineNames, waterPolys, mountainRanges } per MVT tile for 60 FPS curved atlas labels
-  const _atlasTileLru = new Map();
-  const ATLAS_TILE_LRU_MAX = 96;
-
-  async function loadAtlasTileFeatures(z, x, y, abortController) {
-    const key = z + '/' + x + '/' + y;
-    const hit = _atlasTileLru.get(key);
-    if (hit) {
-      _atlasTileLru.delete(key);
-      _atlasTileLru.set(key, hit);
-      return hit;
-    }
-    try {
-      const ab = await fetchMvtTileBuffer(z, x, y, abortController);
-      if (!ab || ab.byteLength === 0) {
-        return { waterPoints: [], waterLineNames: [], waterPolys: [], mountainRanges: [] };
-      }
-      const bytes = await maybeGunzipBytes(ab);
-      const parsed = (global.HikeMath && typeof global.HikeMath.extractAlpTopoAtlasTile === 'function')
-        ? global.HikeMath.extractAlpTopoAtlasTile(bytes, z, x, y)
-        : { waterPoints: [], waterLineNames: [], waterPolys: [], mountainRanges: [] };
-      if (_atlasTileLru.size >= ATLAS_TILE_LRU_MAX) {
-        const oldest = _atlasTileLru.keys().next().value;
-        if (oldest !== undefined) _atlasTileLru.delete(oldest);
-      }
-      _atlasTileLru.set(key, parsed);
-      return parsed;
-    } catch (e) {
-      return { waterPoints: [], waterLineNames: [], waterPolys: [], mountainRanges: [] };
-    }
-  }
-
   function ensureMapLibreProtocols() {
     if (_protocolsReady) return;
     _protocolsReady = true;
@@ -1360,8 +1328,7 @@
       'at-road-secondary-casing', 'at-road-secondary-fill',
       'at-road-primary-casing', 'at-road-primary-fill', 'at-rail-casing', 'at-rail-dash',
       'at-contour-labels', 'at-road-seg-dist', 'at-waterway-river-label', 'at-waterway-stream-label',
-      'at-atlas-sea', 'at-atlas-mountain', 'at-water-label', 'at-atlas-lake-large', 'at-atlas-lake-small',
-      'at-place-locality',
+      'at-water-label', 'at-place-locality',
       'at-poi-detail-minor', 'at-poi-minor', 'at-poi-detail-major', 'at-poi-major',
       'at-place-hamlet', 'at-peak-tier3', 'at-peak-tier2', 'at-peak-tier1',
       'at-place-village', 'at-place-town-all', 'at-place-town-major', 'at-place-city',
@@ -1401,10 +1368,6 @@
       this._distSeq = 0;
       this._distAbort = null;
       this._distActiveKey = '';
-      this._atlasTimer = 0;
-      this._atlasSeq = 0;
-      this._atlasAbort = null;
-      this._atlasActiveKey = '';
 
       if (Array.isArray(opts.layers)) {
         for (let i = 0; i < opts.layers.length; i++) {
@@ -1497,7 +1460,6 @@
         this._flushOverlays();
         this._flushRadius();
         this._scheduleDetailSync();
-        this._scheduleAtlasSync();
         if ((this._terrain3dActive || this._ml.getPitch() > 10) && this._ml.getSource('terrain-dem')) {
           try {
             this._ml.setTerrain({ source: 'terrain-dem', exaggeration: 1.3 });
@@ -1517,7 +1479,6 @@
         this._applyLayerVisibilities();
         this._flushOverlays();
         this._flushRadius();
-        this._scheduleAtlasSync();
       });
 
       this._ml.on('move', (e) => this._fire('move', e));
@@ -1526,7 +1487,6 @@
         if (!this.isTerrainTransitioning()) {
           this._scheduleDetailSync();
           this._scheduleSegDistSync();
-          this._scheduleAtlasSync();
         }
         this._fire('moveend', e);
       });
@@ -1545,7 +1505,6 @@
         if (!this._pitchDragging && !this._mlRotating) {
           this._scheduleDetailSync();
           this._scheduleSegDistSync();
-          this._scheduleAtlasSync();
         }
         this._fire('pitchend', e);
       });
@@ -1565,7 +1524,6 @@
         if (!this._pitchDragging && !this._mlPitching) {
           this._scheduleDetailSync();
           this._scheduleSegDistSync();
-          this._scheduleAtlasSync();
         }
         this._fire('rotateend', e);
       });
@@ -1652,7 +1610,6 @@
       } catch (err) {}
       this._scheduleDetailSync();
       this._scheduleSegDistSync();
-      this._scheduleAtlasSync();
     }
 
     _scheduleDetailSync() {
@@ -1898,129 +1855,6 @@
       });
       this._distActiveKey = distKey;
       distSrc.setData(fc);
-    }
-
-    _scheduleAtlasSync() {
-      if (!this._styleReady || !this._ml) return;
-      if (this._atlasTimer) clearTimeout(this._atlasTimer);
-      this._atlasTimer = setTimeout(() => {
-        this._atlasTimer = 0;
-        if (this.isTerrainTransitioning()) return;
-        this._syncAtlasLabels();
-      }, 140);
-    }
-
-    async _syncAtlasLabels() {
-      if (!this._styleReady || !this._ml) return;
-      const atlasSrc = this._ml.getSource('alptopo-atlas-labels');
-      if (!atlasSrc) return;
-
-      const zMl = this._ml.getZoom();
-      if (
-        !Number.isFinite(zMl) ||
-        this._activeBase !== 'alptopo' ||
-        zMl < 3.5 ||
-        zMl > 14.8 ||
-        !global.HikeMath ||
-        typeof global.HikeMath.buildAtlasCurvedLabelsGeoJson !== 'function'
-      ) {
-        if (this._atlasAbort) { try { this._atlasAbort.abort(); } catch (e) {} this._atlasAbort = null; }
-        if (this._atlasActiveKey) {
-          this._atlasActiveKey = '';
-          try { atlasSrc.setData({ type: 'FeatureCollection', features: [] }); } catch (err) {}
-        }
-        return;
-      }
-
-      const center = this._ml.getCenter();
-      if (!center || !Number.isFinite(center.lat) || !Number.isFinite(center.lng)) return;
-      const b = this._ml.getBounds();
-      const pitch = typeof this._ml.getPitch === 'function' ? this._ml.getPitch() : 0;
-
-      // Read from the same cached OpenMapTiles MVT zoom tier (capped at Z12 so close zooms stay O(1))
-      const tz = Math.max(4, Math.min(12, Math.floor(zMl)));
-      const n = Math.pow(2, tz);
-      const lngToX = (lg) => Math.max(0, Math.min(n - 1, Math.floor(((lg + 180) / 360) * n)));
-      const latToY = (lt) => {
-        const r = Math.max(-85, Math.min(85, lt)) * Math.PI / 180;
-        return Math.max(0, Math.min(n - 1, Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)));
-      };
-
-      const cx = lngToX(center.lng);
-      const cy = latToY(center.lat);
-      let x0, x1, y0, y1;
-      if (pitch > 10) {
-        const half = tz <= 6 ? 1 : 2;
-        x0 = Math.max(0, cx - half); x1 = Math.min(n - 1, cx + half);
-        y0 = Math.max(0, cy - half); y1 = Math.min(n - 1, cy + half);
-      } else {
-        x0 = lngToX(Math.max(-180, Math.min(180, b.getWest())));
-        x1 = lngToX(Math.max(-180, Math.min(180, b.getEast())));
-        y0 = latToY(Math.max(-85, Math.min(85, b.getNorth())));
-        y1 = latToY(Math.max(-85, Math.min(85, b.getSouth())));
-        if ((x1 - x0 + 1) * (y1 - y0 + 1) > 25) {
-          x0 = Math.max(0, cx - 2); x1 = Math.min(n - 1, cx + 2);
-          y0 = Math.max(0, cy - 2); y1 = Math.min(n - 1, cy + 2);
-        }
-      }
-
-      const zBucket = Math.round(zMl * 2);
-      const atlasKey = zBucket + ':' + tz + ':' + x0 + ',' + y0 + ',' + x1 + ',' + y1;
-      if (atlasKey === this._atlasActiveKey) return;
-
-      if (this._atlasAbort) { try { this._atlasAbort.abort(); } catch (e) {} }
-      const ac = new AbortController();
-      this._atlasAbort = ac;
-      const seq = ++this._atlasSeq;
-
-      const coords = [];
-      for (let x = x0; x <= x1; x++) {
-        for (let y = y0; y <= y1; y++) {
-          coords.push([x, y]);
-        }
-      }
-
-      const waterPoints = [];
-      const waterLineNames = [];
-      const waterPolys = [];
-      const mountainRanges = [];
-      let cursor = 0;
-      const workers = [];
-      const concurrency = Math.min(6, coords.length);
-      for (let w = 0; w < concurrency; w++) {
-        workers.push((async () => {
-          while (cursor < coords.length) {
-            if (seq !== this._atlasSeq) return;
-            const [tx, ty] = coords[cursor++];
-            const res = await loadAtlasTileFeatures(tz, tx, ty, ac);
-            if (seq !== this._atlasSeq) return;
-            for (let i = 0; i < res.waterPoints.length; i++) waterPoints.push(res.waterPoints[i]);
-            for (let i = 0; i < res.waterLineNames.length; i++) waterLineNames.push(res.waterLineNames[i]);
-            for (let i = 0; i < res.waterPolys.length; i++) waterPolys.push(res.waterPolys[i]);
-            if (Array.isArray(res.mountainRanges)) {
-              for (let i = 0; i < res.mountainRanges.length; i++) mountainRanges.push(res.mountainRanges[i]);
-            }
-          }
-        })());
-      }
-      await Promise.all(workers);
-      if (seq !== this._atlasSeq || this.isTerrainTransitioning()) return;
-
-      const tileToLng = (tx) => (tx / n) * 360 - 180;
-      const tileToLat = (ty) => Math.atan(Math.sinh(Math.PI * (1 - 2 * ty / n))) * (180 / Math.PI);
-      const tileBounds = {
-        west: tileToLng(x0),
-        east: tileToLng(x1 + 1),
-        north: tileToLat(y0),
-        south: tileToLat(y1 + 1)
-      };
-
-      const fc = global.HikeMath.buildAtlasCurvedLabelsGeoJson(
-        { waterPoints, waterLineNames, waterPolys, mountainRanges },
-        { zoom: zMl, bounds: tileBounds }
-      );
-      this._atlasActiveKey = atlasKey;
-      try { atlasSrc.setData(fc); } catch (err) {}
     }
 
     _scheduleOverlaySync() {
