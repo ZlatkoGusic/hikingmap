@@ -2487,6 +2487,42 @@
   }
 
   /**
+   * Parses and strictly validates geographic coordinates into numeric MapLibre [lon, lat] order.
+   * Accepts { lat, lng }, { lat, lon }, { latitude, longitude }, or [lat, lng] (numbers or numeric strings).
+   * Rejects non-finite values or out-of-range coordinates (lat outside [-90, 90] or lon outside [-180, 180]).
+   */
+  function parseSafeSearchCoord(input) {
+    if (input == null) return null;
+    let rawLat, rawLon;
+    if (Array.isArray(input)) {
+      if (input.length < 2) return null;
+      rawLat = input[0];
+      rawLon = input[1];
+    } else if (typeof input === 'object') {
+      rawLat = input.lat !== undefined ? input.lat : input.latitude;
+      rawLon = input.lng !== undefined ? input.lng : (input.lon !== undefined ? input.lon : input.longitude);
+    } else {
+      return null;
+    }
+    if (rawLat == null || rawLon == null || typeof rawLat === 'boolean' || typeof rawLon === 'boolean') {
+      return null;
+    }
+    const lat = typeof rawLat === 'number' ? rawLat : parseFloat(String(rawLat).trim());
+    const lon = typeof rawLon === 'number' ? rawLon : parseFloat(String(rawLon).trim());
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+    return { lat, lng: lon, lon, lngLat: [lon, lat] };
+  }
+
+  /**
+   * Parses and strictly validates a GeoJSON [lon, lat] coordinate tuple (e.g. Photon API geometry.coordinates).
+   */
+  function parseGeoJsonLonLat(coords) {
+    if (!Array.isArray(coords) || coords.length < 2) return null;
+    return parseSafeSearchCoord({ lat: coords[1], lon: coords[0] });
+  }
+
+  /**
    * Fast O(n) Damerau-Levenshtein <= 1 check for single-typo tolerance
    * (1 insertion, 1 deletion, 1 substitution, or 1 adjacent transposition).
    */
@@ -11085,6 +11121,8 @@
     resolveSearchRefPoint,
     buildSearchDedupKey,
     parseCoordinateQuery,
+    parseSafeSearchCoord,
+    parseGeoJsonLonLat,
     isEditDistanceOne,
     scoreSearchResult,
     rankAndDedupeSearchResults,

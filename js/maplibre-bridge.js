@@ -76,6 +76,34 @@
     return new LatLng(a, b);
   }
 
+  function parseSafeLatLng(ll) {
+    if (global.HikeMath && typeof global.HikeMath.parseSafeSearchCoord === 'function') {
+      const parsed = global.HikeMath.parseSafeSearchCoord(ll);
+      return parsed ? new LatLng(parsed.lat, parsed.lng) : null;
+    }
+    if (ll == null) return null;
+    const p = toLatLng(ll);
+    const lat = typeof p.lat === 'number' ? p.lat : parseFloat(String(p.lat));
+    const lng = typeof p.lng === 'number' ? p.lng : parseFloat(String(p.lng));
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+    return new LatLng(lat, lng);
+  }
+
+  function sanitizePadding(pad) {
+    if (!pad || typeof pad !== 'object') return null;
+    const clampSide = (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0;
+    };
+    return {
+      top: clampSide(pad.top),
+      bottom: clampSide(pad.bottom),
+      left: clampSide(pad.left),
+      right: clampSide(pad.right)
+    };
+  }
+
   class LatLngBounds {
     constructor(sw, ne) {
       this._sw = null;
@@ -873,8 +901,9 @@
     _attachTooltip(map) {
       if (!this._tooltipHtml || !this._tooltipOpts || !this._tooltipOpts.permanent) return;
       if (this._tooltipMarker) this._tooltipMarker.remove();
-      const ll = Array.isArray(this._geom) ? this._geom[0] : this._geom;
-      if (!ll || !Number.isFinite(ll.lat) || !Number.isFinite(ll.lng)) return;
+      const rawLl = Array.isArray(this._geom) ? this._geom[0] : this._geom;
+      const ll = parseSafeLatLng(rawLl);
+      if (!ll) return;
       const el = document.createElement('div');
       el.className = 'ml-bridge-tooltip ' + (this._tooltipOpts.className || '');
       el.style.pointerEvents = 'none';
@@ -958,35 +987,39 @@
     }
     toFeature() {
       const o = this.options;
+      const fillOp = o.fill === false
+        ? 0
+        : (o.fillOpacity != null ? Number(o.fillOpacity) : (this._kind === 'circleMarker' ? 1 : 0.2));
       const props = {
         ovId: this._ovId,
         color: o.color || '#3388ff',
         fillColor: o.fillColor || o.color || '#3388ff',
         weight: o.weight != null ? Number(o.weight) : 3,
         opacity: o.opacity != null ? Number(o.opacity) : 0.95,
-        fillOpacity: o.fillOpacity != null ? Number(o.fillOpacity) : (this._kind === 'circleMarker' ? 1 : 0.2),
+        fillOpacity: Number.isFinite(fillOp) ? fillOp : 0,
         radius: o.radius != null ? Number(o.radius) : 6,
         dashed: !!(o.dashArray && String(o.dashArray).trim())
       };
+      const isValidPt = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
       if (this._kind === 'polyline') {
-        const coords = (this._geom || []).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng)).map(p => [p.lng, p.lat]);
+        const coords = (this._geom || []).filter(isValidPt).map(p => [p.lng, p.lat]);
         if (coords.length < 2) return null;
         return { type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: coords } };
       }
       if (this._kind === 'polygon') {
-        const coords = (this._geom || []).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng)).map(p => [p.lng, p.lat]);
+        const coords = (this._geom || []).filter(isValidPt).map(p => [p.lng, p.lat]);
         if (coords.length < 3) return null;
         const ring = coords.slice();
         if (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1]) ring.push(ring[0]);
         return { type: 'Feature', properties: props, geometry: { type: 'Polygon', coordinates: [ring] } };
       }
       if (this._kind === 'circle') {
-        if (!this._geom || !Number.isFinite(this._geom.lat) || !Number.isFinite(this._geom.lng)) return null;
+        if (!isValidPt(this._geom)) return null;
         const ring = circleToPolygonRing(this._geom, o.radius || 0);
         return { type: 'Feature', properties: props, geometry: { type: 'Polygon', coordinates: [ring] } };
       }
       if (this._kind === 'circleMarker') {
-        if (!this._geom || !Number.isFinite(this._geom.lat) || !Number.isFinite(this._geom.lng)) return null;
+        if (!isValidPt(this._geom)) return null;
         return { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [this._geom.lng, this._geom.lat] } };
       }
       return null;
@@ -1085,7 +1118,9 @@
     _attachToMap(map) {
       this._map = map;
       if (this._mlMarker) this._mlMarker.remove();
-      if (!Number.isFinite(this._latlng.lat) || !Number.isFinite(this._latlng.lng)) return;
+      const safeLl = parseSafeLatLng(this._latlng);
+      if (!safeLl) return;
+      this._latlng = safeLl;
       this._mlMarker = new ml.Marker({
         element: this._el,
         anchor: 'center',
@@ -1095,7 +1130,7 @@
         rotation: Number.isFinite(this._rotation) ? this._rotation : 0,
         opacity: '1',
         opacityWhenCovered: '1'
-      }).setLngLat([this._latlng.lng, this._latlng.lat]).addTo(map._ml);
+      }).setLngLat([safeLl.lng, safeLl.lat]).addTo(map._ml);
       this._syncTooltip();
     }
     _detachFromMap() {
@@ -1106,7 +1141,8 @@
     _syncTooltip() {
       if (this._tooltipMarker) { this._tooltipMarker.remove(); this._tooltipMarker = null; }
       if (!this._map || !this._tooltipHtml || !this._tooltipOpts || !this._tooltipOpts.permanent) return;
-      if (!Number.isFinite(this._latlng.lat) || !Number.isFinite(this._latlng.lng)) return;
+      const safeLl = parseSafeLatLng(this._latlng);
+      if (!safeLl) return;
       const el = document.createElement('div');
       el.className = 'ml-bridge-tooltip ' + (this._tooltipOpts.className || '');
       el.style.pointerEvents = 'none';
@@ -1121,7 +1157,7 @@
         rotationAlignment: 'viewport',
         opacity: '1',
         opacityWhenCovered: '1'
-      }).setLngLat([this._latlng.lng, this._latlng.lat]).addTo(this._map._ml);
+      }).setLngLat([safeLl.lng, safeLl.lat]).addTo(this._map._ml);
     }
     addTo(target) {
       if (target && typeof target.addLayer === 'function') target.addLayer(this);
@@ -1133,10 +1169,12 @@
       return this;
     }
     setLatLng(ll) {
-      this._latlng = toLatLng(ll);
-      if (this._mlMarker && Number.isFinite(this._latlng.lat) && Number.isFinite(this._latlng.lng)) {
-        this._mlMarker.setLngLat([this._latlng.lng, this._latlng.lat]);
-        if (this._tooltipMarker) this._tooltipMarker.setLngLat([this._latlng.lng, this._latlng.lat]);
+      const safeLl = parseSafeLatLng(ll);
+      if (!safeLl) return this;
+      this._latlng = safeLl;
+      if (this._mlMarker) {
+        this._mlMarker.setLngLat([safeLl.lng, safeLl.lat]);
+        if (this._tooltipMarker) this._tooltipMarker.setLngLat([safeLl.lng, safeLl.lat]);
       } else if (this._map && !this._mlMarker) {
         this._attachToMap(this._map);
       }
@@ -1549,18 +1587,27 @@
         const v = b === this._activeBase ? 'visible' : 'none';
         const ids = LAYER_GROUPS[b];
         for (let j = 0; j < ids.length; j++) {
-          if (this._ml.getLayer(ids[j])) {
-            this._ml.setLayoutProperty(ids[j], 'visibility', v);
-          }
+          try {
+            if (this._ml.getLayer(ids[j])) {
+              this._ml.setLayoutProperty(ids[j], 'visibility', v);
+            }
+          } catch (err) {}
         }
       }
-      if (this._ml.getLayer('overlay-trails-layer')) {
-        this._ml.setLayoutProperty('overlay-trails-layer', 'visibility', this._trailsVisible ? 'visible' : 'none');
-      }
-      if (this._ml.getLayer('app-bg')) {
-        const bg = this._activeBase === 'alptopo' ? '#f3efdc' : (this._activeBase === 'vec' ? '#eef1e9' : '#e2e6ea');
-        this._ml.setPaintProperty('app-bg', 'background-color', bg);
-      }
+      try {
+        if (this._ml.getLayer('overlay-trails-layer')) {
+          this._ml.setLayoutProperty('overlay-trails-layer', 'visibility', this._trailsVisible ? 'visible' : 'none');
+        }
+      } catch (err) {}
+      try {
+        if (this._ml.getLayer('app-bg')) {
+          const bg = this._activeBase === 'alptopo' ? '#f3efdc' : (this._activeBase === 'vec' ? '#eef1e9' : '#e2e6ea');
+          this._ml.setPaintProperty('app-bg', 'background-color', bg);
+        }
+      } catch (err) {}
+      try {
+        if (typeof this._ml.triggerRepaint === 'function') this._ml.triggerRepaint();
+      } catch (err) {}
       this._scheduleDetailSync();
       this._scheduleSegDistSync();
     }
@@ -1583,25 +1630,29 @@
       if (!trailSrc || !poiSrc) return;
 
       const zMl = this._ml.getZoom();
-      if (this._activeBase !== 'alptopo' || zMl < 10 || zMl >= 14) {
+      if (!Number.isFinite(zMl) || this._activeBase !== 'alptopo' || zMl < 10 || zMl >= 14) {
         if (this._detailAbort) { try { this._detailAbort.abort(); } catch (e) {} this._detailAbort = null; }
         if (this._detailActiveKey) {
           this._detailActiveKey = '';
           const emptyFc = { type: 'FeatureCollection', features: [] };
-          trailSrc.setData(emptyFc);
-          if (roadSrc) roadSrc.setData(emptyFc);
-          poiSrc.setData(emptyFc);
+          try {
+            trailSrc.setData(emptyFc);
+            if (roadSrc) roadSrc.setData(emptyFc);
+            poiSrc.setData(emptyFc);
+          } catch (err) {}
         }
         return;
       }
 
       const b = this._ml.getBounds();
       const center = this._ml.getCenter();
+      if (!center || !Number.isFinite(center.lat) || !Number.isFinite(center.lng)) return;
       const pitch = typeof this._ml.getPitch === 'function' ? this._ml.getPitch() : 0;
       const sLat = Math.max(-85, Math.min(85, b.getSouth()));
       const nLat = Math.max(-85, Math.min(85, b.getNorth()));
       const wLng = Math.max(-180, Math.min(180, b.getWest()));
       const eLng = Math.max(-180, Math.min(180, b.getEast()));
+      if (!Number.isFinite(sLat) || !Number.isFinite(nLat) || !Number.isFinite(wLng) || !Number.isFinite(eLng)) return;
 
       const rangeForZ = (tz) => {
         const n = Math.pow(2, tz);
@@ -1703,6 +1754,7 @@
 
       const zMl = this._ml.getZoom();
       if (
+        !Number.isFinite(zMl) ||
         this._activeBase !== 'alptopo' ||
         zMl < 13 ||
         !global.HikeMath ||
@@ -1711,12 +1763,13 @@
         if (this._distAbort) { try { this._distAbort.abort(); } catch (e) {} this._distAbort = null; }
         if (this._distActiveKey) {
           this._distActiveKey = '';
-          distSrc.setData({ type: 'FeatureCollection', features: [] });
+          try { distSrc.setData({ type: 'FeatureCollection', features: [] }); } catch (err) {}
         }
         return;
       }
 
       const center = this._ml.getCenter();
+      if (!center || !Number.isFinite(center.lat) || !Number.isFinite(center.lng)) return;
       const b = this._ml.getBounds();
       const pitch = typeof this._ml.getPitch === 'function' ? this._ml.getPitch() : 0;
       const tz = 14;
@@ -1814,22 +1867,26 @@
 
     _flushOverlays() {
       if (!this._styleReady || !this._ml) return;
-      const src = this._ml.getSource('hike-overlays');
-      if (!src || typeof src.setData !== 'function') return;
-      const items = Array.from(this._geoOverlays).sort((a, b) => (a._zOrder || 0) - (b._zOrder || 0));
-      const features = [];
-      for (let i = 0; i < items.length; i++) {
-        const f = items[i].toFeature();
-        if (f) features.push(f);
-      }
-      src.setData({ type: 'FeatureCollection', features });
+      try {
+        const src = this._ml.getSource('hike-overlays');
+        if (!src || typeof src.setData !== 'function') return;
+        const items = Array.from(this._geoOverlays).sort((a, b) => (a._zOrder || 0) - (b._zOrder || 0));
+        const features = [];
+        for (let i = 0; i < items.length; i++) {
+          const f = items[i].toFeature();
+          if (f) features.push(f);
+        }
+        src.setData({ type: 'FeatureCollection', features });
+      } catch (err) {}
     }
 
     _flushRadius() {
       if (!this._styleReady || !this._ml) return;
-      const src = this._ml.getSource('hike-radius');
-      if (!src) return;
-      src.setData(this._radiusGeoJson || { type: 'FeatureCollection', features: [] });
+      try {
+        const src = this._ml.getSource('hike-radius');
+        if (!src) return;
+        src.setData(this._radiusGeoJson || { type: 'FeatureCollection', features: [] });
+      } catch (err) {}
     }
 
     setRadiusGeoJson(fc) {
@@ -2012,34 +2069,46 @@
     }
 
     setView(ll, zoom, opts = {}) {
-      const p = toLatLng(ll);
-      const zMl = zoom != null ? Math.max(1, Math.min(18, Number(zoom) - 1)) : this._ml.getZoom();
+      if (!this._ml) return this;
+      const p = parseSafeLatLng(ll);
+      if (!p) return this;
+      const curZ = this._ml.getZoom();
+      const rawZ = zoom != null ? Number(zoom) - 1 : curZ;
+      const zMl = Number.isFinite(rawZ) ? Math.max(1, Math.min(18, rawZ)) : (Number.isFinite(curZ) ? curZ : 13);
       const anim = opts && opts.animate === true;
       const camOpts = { center: [p.lng, p.lat], zoom: zMl };
-      if (opts && Number.isFinite(opts.bearing)) {
+      if (opts && Number.isFinite(Number(opts.bearing))) {
         camOpts.bearing = ((Number(opts.bearing) % 360) + 360) % 360;
       }
-      if (opts && Number.isFinite(opts.pitch)) {
+      if (opts && Number.isFinite(Number(opts.pitch))) {
         camOpts.pitch = Math.max(0, Math.min(70, Number(opts.pitch)));
       }
-      if (opts && opts.padding) {
-        camOpts.padding = opts.padding;
-        this._followPaddingTop = Number(opts.padding.top) || 0;
+      const cleanPad = opts && opts.padding ? sanitizePadding(opts.padding) : null;
+      if (cleanPad) {
+        camOpts.padding = cleanPad;
+        this._followPaddingTop = cleanPad.top;
       } else if (opts && opts.offset) {
         camOpts.offset = opts.offset;
       } else if (!opts || !opts.keepPadding) {
         const curPad = typeof this._ml.getPadding === 'function' ? this._ml.getPadding() : null;
-        if ((curPad && curPad.top > 0) || this._followPaddingTop > 0) {
+        if ((curPad && (curPad.top > 0 || curPad.bottom > 0 || curPad.left > 0 || curPad.right > 0)) || this._followPaddingTop > 0) {
           camOpts.padding = { top: 0, bottom: 0, left: 0, right: 0 };
           this._followPaddingTop = 0;
         }
       }
-      if (opts && opts.cancelPrev && typeof this._ml.stop === 'function') {
-        this._ml.stop();
+      if (opts && opts.cancelPrev) {
+        this._pendingBearing = null;
+        this._followEaseUntil = 0;
+        this._zoomAnimTarget = null;
+        this._zoomAnimUntil = 0;
+        if (typeof this._ml.stop === 'function') {
+          try { this._ml.stop(); } catch (err) {}
+        }
       }
       if (anim) {
-        camOpts.duration = opts.duration ? (opts.duration < 20 ? opts.duration * 1000 : opts.duration) : 240;
-        if (opts && opts.padding && Number(opts.padding.top) > 0) {
+        const dRaw = opts && opts.duration != null ? Number(opts.duration) : 240;
+        camOpts.duration = Number.isFinite(dRaw) && dRaw >= 0 ? (dRaw < 20 && dRaw > 0 ? dRaw * 1000 : dRaw) : 240;
+        if (cleanPad && cleanPad.top > 0) {
           this._followEaseUntil = Date.now() + camOpts.duration + 40;
         }
         this._ml.easeTo(camOpts);
@@ -2055,7 +2124,8 @@
       const o = opts || {};
       const camOpts = {};
       if (o.center) {
-        const p = toLatLng(o.center);
+        const p = parseSafeLatLng(o.center);
+        if (!p) return this;
         camOpts.center = [p.lng, p.lat];
       }
       if (o.zoom != null && Number.isFinite(Number(o.zoom))) {
@@ -2068,8 +2138,11 @@
         camOpts.pitch = Math.max(0, Math.min(70, Number(o.pitch)));
       }
       if (o.padding) {
-        camOpts.padding = o.padding;
-        this._followPaddingTop = Number(o.padding.top) || 0;
+        const cleanPad = sanitizePadding(o.padding);
+        if (cleanPad) {
+          camOpts.padding = cleanPad;
+          this._followPaddingTop = cleanPad.top;
+        }
       }
       const dur = o.animate === false ? 0 : (Number.isFinite(o.duration) ? Number(o.duration) : 420);
       this._pendingBearing = null;
@@ -2148,7 +2221,8 @@
       const o = opts || {};
       const camOpts = {};
       if (o.center) {
-        const p = toLatLng(o.center);
+        const p = parseSafeLatLng(o.center);
+        if (!p) return this;
         camOpts.center = [p.lng, p.lat];
       }
       if (o.zoom != null && Number.isFinite(Number(o.zoom))) {
@@ -2161,8 +2235,11 @@
         camOpts.pitch = Math.max(0, Math.min(70, Number(o.pitch)));
       }
       if (o.padding) {
-        camOpts.padding = o.padding;
-        this._followPaddingTop = Number(o.padding.top) || 0;
+        const cleanPad = sanitizePadding(o.padding);
+        if (cleanPad) {
+          camOpts.padding = cleanPad;
+          this._followPaddingTop = cleanPad.top;
+        }
       }
 
       const targetPitch = camOpts.pitch != null ? camOpts.pitch : this._ml.getPitch();
@@ -2205,13 +2282,15 @@
 
     zoomTo(zoom, opts = {}) {
       if (this.isTerrainTransitioning()) return this;
-      const zMl = Math.max(1, Math.min(18, Number(zoom) - 1));
+      const rawZ = Number(zoom) - 1;
+      if (!Number.isFinite(rawZ)) return this;
+      const zMl = Math.max(1, Math.min(18, rawZ));
       if (opts && opts.animate === false) {
         this._zoomAnimTarget = null;
         this._zoomAnimUntil = 0;
         this._ml.jumpTo({ zoom: zMl });
       } else {
-        const dur = opts && opts.duration != null ? Number(opts.duration) : 250;
+        const dur = opts && opts.duration != null && Number.isFinite(Number(opts.duration)) ? Number(opts.duration) : 250;
         this._zoomAnimTarget = zMl;
         this._zoomAnimUntil = Date.now() + dur + 80;
         this._ml.zoomTo(zMl, { duration: dur });
@@ -2250,11 +2329,15 @@
     }
 
     panTo(ll, opts = {}) {
-      const p = toLatLng(ll);
+      const p = parseSafeLatLng(ll);
+      if (!p) return this;
       const camOpts = { center: [p.lng, p.lat] };
       if (opts && opts.padding) {
-        camOpts.padding = opts.padding;
-        this._followPaddingTop = Number(opts.padding.top) || 0;
+        const cleanPad = sanitizePadding(opts.padding);
+        if (cleanPad) {
+          camOpts.padding = cleanPad;
+          this._followPaddingTop = cleanPad.top;
+        }
       }
       if (opts && opts.animate === false) this._ml.jumpTo(camOpts);
       else this._ml.easeTo(Object.assign(camOpts, { duration: 220 }));
@@ -2335,7 +2418,8 @@
     }
 
     latLngToContainerPoint(ll) {
-      const p = toLatLng(ll);
+      const p = parseSafeLatLng(ll);
+      if (!p) return new Point(0, 0);
       const pt = this._ml.project([p.lng, p.lat]);
       return new Point(pt.x, pt.y);
     }

@@ -4699,6 +4699,53 @@ test('60 FPS car nav interpolator glides smoothly across 1Hz fixes, wraps 355°-
   assert.ok(Math.abs(fExit.lat - 43.8530) < 1e-7, 'tunnel exit >150m should snap cleanly to new fix');
 });
 
+test('parseSafeSearchCoord & parseGeoJsonLonLat strictly parse numeric [lon, lat] and reject invalid/out-of-range inputs', () => {
+  // Valid objects (lat/lng, lat/lon, latitude/longitude, numeric strings)
+  const a = HikeMath.parseSafeSearchCoord({ lat: '43.8563', lon: '18.4131' });
+  assert.deepEqual(a, { lat: 43.8563, lng: 18.4131, lon: 18.4131, lngLat: [18.4131, 43.8563] });
+
+  const b = HikeMath.parseSafeSearchCoord({ lat: 43.3436, lng: 17.8077 });
+  assert.deepEqual(b.lngLat, [17.8077, 43.3436]);
+
+  const c = HikeMath.parseSafeSearchCoord(['-33.8688', '151.2093']);
+  assert.deepEqual(c, { lat: -33.8688, lng: 151.2093, lon: 151.2093, lngLat: [151.2093, -33.8688] });
+
+  // Boundary values allowed
+  assert.deepEqual(HikeMath.parseSafeSearchCoord({ lat: -90, lng: -180 }).lngLat, [-180, -90]);
+  assert.deepEqual(HikeMath.parseSafeSearchCoord({ lat: 90, lng: 180 }).lngLat, [180, 90]);
+
+  // GeoJSON [lon, lat] tuple (Photon API format)
+  const g = HikeMath.parseGeoJsonLonLat(['18.4131', '43.8563']);
+  assert.deepEqual(g, { lat: 43.8563, lng: 18.4131, lon: 18.4131, lngLat: [18.4131, 43.8563] });
+
+  // Reject out-of-range latitudes/longitudes (e.g. swapped coordinates like lat=120, lon=43)
+  assert.equal(HikeMath.parseSafeSearchCoord({ lat: 91, lng: 18 }), null);
+  assert.equal(HikeMath.parseSafeSearchCoord({ lat: -90.1, lng: 18 }), null);
+  assert.equal(HikeMath.parseSafeSearchCoord({ lat: 43.8, lng: 181 }), null);
+  assert.equal(HikeMath.parseSafeSearchCoord({ lat: 43.8, lng: -180.5 }), null);
+  assert.equal(HikeMath.parseGeoJsonLonLat([18.4, 95.2]), null);
+
+  // Reject NaN, Infinity, null, undefined, booleans, empty strings, bad shapes
+  for (const bad of [
+    null,
+    undefined,
+    {},
+    [],
+    [43.8],
+    { lat: NaN, lng: 18.4 },
+    { lat: 43.8, lng: Infinity },
+    { lat: 'abc', lng: '18.4' },
+    { lat: '', lng: '' },
+    { lat: true, lng: 18.4 },
+    { lat: null, lng: 18.4 }
+  ]) {
+    assert.equal(HikeMath.parseSafeSearchCoord(bad), null);
+  }
+  assert.equal(HikeMath.parseGeoJsonLonLat([NaN, 43.8]), null);
+  assert.equal(HikeMath.parseGeoJsonLonLat(null), null);
+});
+
+
 
 
 

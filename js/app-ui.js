@@ -1012,7 +1012,11 @@ function wxClearSearch() {
 }
 function wxApplyLocation(lat, lng, label, prefix = '📍', resolveReverse = false) {
   wxCloseSearchDrop();
-  const pt = { lat: Number(lat), lng: Number(lng) };
+  const c = (typeof HikeMath !== 'undefined' && typeof HikeMath.parseSafeSearchCoord === 'function')
+    ? HikeMath.parseSafeSearchCoord({ lat, lng })
+    : { lat: parseFloat(lat), lng: parseFloat(lng) };
+  if (!c || !Number.isFinite(c.lat) || !Number.isFinite(c.lng) || c.lat < -90 || c.lat > 90 || c.lng < -180 || c.lng > 180) return;
+  const pt = { lat: c.lat, lng: c.lng };
   const cleanLabel = (label || '').trim();
   const locEl = $('wxLoc');
   gWxPlaceReqId++;
@@ -1319,6 +1323,7 @@ function gKbdRender() {
 }
 function gOpenSearch() {
   if (calOn) calToggle(false);
+  if ($('gMenu') && $('gMenu').classList.contains('on')) gMenuClose();
   sheet();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   const sb = $('sb');
@@ -1338,6 +1343,7 @@ function gCloseSearch() {
   $('sb').classList.remove('g-open');
   gActiveQuickCat = '';
   closeSearch();
+  if (map && typeof map.invalidateSize === 'function') map.invalidateSize();
   gUpdateCross();
 }
 function gKbdPress() {
@@ -1419,9 +1425,12 @@ function gHaptic(mode = 'tap') {
 }
 function gBeep(strong = false) { gHaptic(strong ? 'ok' : 'tap'); calTick(strong); }
 function gAimActive() { return !!(pickCb || mode || gObjPick); }
-function gViewAtCross(ll, z, anim = false) {
-  const tz = z != null ? z : map.getZoom();
-  map.setView(ll, tz, { animate: anim });
+function gViewAtCross(ll, z, anim = false, extraOpts = null) {
+  const curZ = map && typeof map.getZoom === 'function' ? Number(map.getZoom()) : 14;
+  const rawZ = z != null ? Number(z) : curZ;
+  const tz = Number.isFinite(rawZ) ? rawZ : (Number.isFinite(curZ) ? curZ : 14);
+  const opts = extraOpts ? Object.assign({ animate: anim }, extraOpts) : { animate: anim };
+  map.setView(ll, tz, opts);
 }
 function gCheckSnap() {
   const prevRt = gSnapRtIdx, prevAlt = gSnapAltIdx, prevOpen = gSnapRouteOpen, prevMk = gSnapMk;

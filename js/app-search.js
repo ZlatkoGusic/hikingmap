@@ -2,18 +2,47 @@
 /* ---------- Pretraga (najbolja relevantnost + najbliže) ---------- */
 let sr = [];
 const RECENT_PLACES_KEY = 'hike_recent_places';
+function parseSearchCoord(input) {
+  if (typeof HikeMath !== 'undefined' && typeof HikeMath.parseSafeSearchCoord === 'function') {
+    return HikeMath.parseSafeSearchCoord(input);
+  }
+  if (input == null) return null;
+  const rawLat = Array.isArray(input) ? input[0] : (input.lat !== undefined ? input.lat : input.latitude);
+  const rawLon = Array.isArray(input) ? input[1] : (input.lng !== undefined ? input.lng : (input.lon !== undefined ? input.lon : input.longitude));
+  if (rawLat == null || rawLon == null || typeof rawLat === 'boolean' || typeof rawLon === 'boolean') return null;
+  const lat = parseFloat(rawLat), lon = parseFloat(rawLon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+  return { lat, lng: lon, lon, lngLat: [lon, lat] };
+}
+function parseGeoJsonCoord(coords) {
+  if (typeof HikeMath !== 'undefined' && typeof HikeMath.parseGeoJsonLonLat === 'function') {
+    return HikeMath.parseGeoJsonLonLat(coords);
+  }
+  if (!Array.isArray(coords) || coords.length < 2) return null;
+  return parseSearchCoord({ lat: coords[1], lon: coords[0] });
+}
 function loadRecentPlaces() {
   try {
     const arr = JSON.parse(localStorage.getItem(RECENT_PLACES_KEY) || '[]');
-    return Array.isArray(arr) ? arr.filter(x => x && x.name && Number.isFinite(x.lat) && Number.isFinite(x.lng)) : [];
+    if (!Array.isArray(arr)) return [];
+    const out = [];
+    for (let i = 0; i < arr.length; i++) {
+      const x = arr[i];
+      if (!x || !x.name) continue;
+      const c = parseSearchCoord(x);
+      if (!c) continue;
+      out.push({ ...x, lat: c.lat, lng: c.lng });
+    }
+    return out;
   } catch (e) { return []; }
 }
 function saveRecentPlace(ll, name, sub) {
   if (!ll || !name) return;
   const cleanName = String(name).trim();
   if (!cleanName || /^koordinate\b/i.test(cleanName)) return;
-  const lat = Number(ll.lat), lng = Number(ll.lng);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+  const c = parseSearchCoord(ll);
+  if (!c) return;
+  const lat = c.lat, lng = c.lng;
   const nn = norm(cleanName);
   const cleanSub = String(sub || '').replace(/^↺\s*Nedavno\s*·\s*/i, '').trim();
   const list = loadRecentPlaces().filter(x => !(norm(x.name) === nn && Math.abs(x.lat - lat) < 0.002 && Math.abs(x.lng - lng) < 0.002));
@@ -35,14 +64,92 @@ function gClearSearchInput() {
 }
 function closeSearch() {
   runId++; ctrls.forEach(c => c.abort()); ctrls = []; clearTimeout(tPh); gActiveQuickCat = '';
-  $('sb').style.display = 'none'; $('sb').classList.remove('g-open'); $('sr').innerHTML = ''; $('q').value = ''; $('q').blur();
+  const sb = $('sb'), srEl = $('sr'), qEl = $('q');
+  if (sb) { sb.style.display = 'none'; sb.classList.remove('g-open'); }
+  if (srEl) srEl.innerHTML = '';
+  if (qEl) { qEl.value = ''; try { qEl.blur(); } catch (e) {} }
   syncSearchClearBtn();
 }
 let gLastPlace = null;
+let gSearchPulseLayer = null, gSearchPulseTimer = 0;
+function clearSearchPulse() {
+  if (gSearchPulseTimer) { clearTimeout(gSearchPulseTimer); gSearchPulseTimer = 0; }
+  if (gSearchPulseLayer) {
+    try { if (map && map.hasLayer && map.hasLayer(gSearchPulseLayer)) map.removeLayer(gSearchPulseLayer); } catch (e) {}
+    gSearchPulseLayer = null;
+  }
+}
+function gPickSearchRow(el, idx) {
+  let c = null, name = '', sub = '';
+  if (el && el.dataset && el.dataset.lat !== undefined && el.dataset.lng !== undefined) {
+    c = parseSearchCoord({ lat: el.dataset.lat, lng: el.dataset.lng });
+    name = el.dataset.name || '';
+    sub = el.dataset.sub || '';
+  }
+  if (!c && typeof idx === 'number' && Array.isArray(sr) && sr[idx]) {
+    const it = sr[idx];
+    c = parseSearchCoord(it.ll || it);
+    if (!name) name = it.name || '';
+    if (!sub) sub = it.sub || '';
+  }
+  if (!c) return;
+  goTo(L.latLng(c.lat, c.lng), name, sub);
+}
 function goTo(ll, name, sub) {
-  if (name) saveRecentPlace(ll, name, sub);
-  closeSearch(); locLock = false; gSnapMk = null; gLastPlace = name ? { ll, name } : null; gViewAtCross(ll, Math.max(map.getZoom(), 14));
-  const f = L.circleMarker(ll, { radius: 16, color: '#d9702a', weight: 3, fill: false }).addTo(map); setTimeout(() => map.removeLayer(f), 3000);
+  const c = parseSearchCoord(ll);
+  if (!c) return;
+  const safeLL = L.latLng(c.lat, c.lng);
+  if (name) saveRecentPlace(safeLL, name, sub);
+
+  // Close search and any open menu/sheet so no invisible overlay blocks the map
+  closeSearch();
+  if ($('gMenu') && $('gMenu').classList.contains('on') && typeof gMenuClose === 'function') gMenuClose();
+  if ($('sheet') && $('sheet').style.display === 'block' && typeof sheet === 'function') sheet();
+
+  // Disengage GPS follow, Heading-Up, compass rAF, and car-nav camera auto-resume before moving camera
+  locLock = false;
+  if (typeof follow !== 'undefined') follow = false;
+  if (typeof gReleaseCompassBearingLock === 'function') gReleaseCompassBearingLock();
+  if (typeof hdgRaf !== 'undefined' && hdgRaf) { cancelAnimationFrame(hdgRaf); hdgRaf = 0; }
+  if (typeof gCarNavResumeTimer !== 'undefined' && gCarNavResumeTimer) {
+    clearTimeout(gCarNavResumeTimer);
+    gCarNavResumeTimer = null;
+  }
+
+  gSnapMk = null;
+  gLastPlace = name ? { ll: safeLL, name } : null;
+
+  // Move camera cleanly with validated zoom, stopped prior transitions, and zeroed navigation padding
+  const curZ = map && typeof map.getZoom === 'function' ? Number(map.getZoom()) : 14;
+  const targetZ = Number.isFinite(curZ) ? Math.max(curZ, 14) : 14;
+  gViewAtCross(safeLL, targetZ, false, {
+    cancelPrev: true,
+    padding: { top: 0, bottom: 0, left: 0, right: 0 }
+  });
+
+  // Ensure WebGL canvas resizes cleanly after closing search overlay & mobile virtual keyboard
+  if (map && typeof map.invalidateSize === 'function') {
+    map.invalidateSize();
+    setTimeout(() => {
+      try {
+        map.invalidateSize();
+        if (map._ml && typeof map._ml.triggerRepaint === 'function') map._ml.triggerRepaint();
+      } catch (e) {}
+    }, 180);
+  }
+
+  clearSearchPulse();
+  try {
+    const f = L.circleMarker(safeLL, { radius: 16, color: '#d9702a', weight: 3, fill: false }).addTo(map);
+    gSearchPulseLayer = f;
+    gSearchPulseTimer = setTimeout(() => {
+      gSearchPulseTimer = 0;
+      if (gSearchPulseLayer === f) gSearchPulseLayer = null;
+      try { if (map && map.hasLayer && map.hasLayer(f)) map.removeLayer(f); } catch (e) {}
+    }, 3000);
+  } catch (e) {}
+
+  if (typeof gSyncSmartLocBtn === 'function') gSyncSmartLocBtn();
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();
 }
@@ -164,7 +271,9 @@ function localSearch(toks, cats, ref) {
       else if (t.length >= 5 && p.w.some(w => Math.abs(w.length - t.length) <= 1 && HikeMath.isEditDistanceOne(t, w))) sc += 1.5;
     }
     if (toks.length && !sc) continue;
-    out.push({ name: p.n, sub: (kindLabel(p.k) || p.k) + (p.e ? ' · ' + p.e + ' m' : ''), kind: p.k, ll: L.latLng(p.a, p.o), lsc: sc, d: dist(ref, { lat: p.a, lng: p.o }) });
+    const pc = parseSearchCoord({ lat: p.a, lon: p.o });
+    if (!pc) continue;
+    out.push({ name: p.n, sub: (kindLabel(p.k) || p.k) + (p.e ? ' · ' + p.e + ' m' : ''), kind: p.k, ll: L.latLng(pc.lat, pc.lng), lsc: sc, d: dist(ref, { lat: pc.lat, lng: pc.lng }) });
   }
   return out.sort((a, b) => b.lsc - a.lsc || a.d - b.d).slice(0, 60);
 }
@@ -204,7 +313,8 @@ async function photon(q, c) {
   const j = await (await fj('https://photon.komoot.io/api/?limit=15&lat=' + c.lat + '&lon=' + c.lng + '&q=' + encodeURIComponent(q), {}, 5000)).json();
   return (j.features || []).map(f => {
     const p = f.properties || {}, g = f.geometry && f.geometry.coordinates;
-    if (!g) return null;
+    const coord = parseGeoJsonCoord(g);
+    if (!coord) return null;
     const rawKind = String(p.osm_value || p.type || '').toLowerCase();
     const kLbl = kindLabel(rawKind);
     const area = [p.city || p.county, p.state, p.country].filter(Boolean).map(cleanLbl);
@@ -215,7 +325,7 @@ async function photon(q, c) {
       name: cleanLbl(p.name || p.street),
       sub: subBits.join(', '),
       kind: rawKind,
-      ll: L.latLng(g[1], g[0])
+      ll: L.latLng(coord.lat, coord.lng)
     };
   }).filter(r => r && r.name);
 }
@@ -242,10 +352,12 @@ function buildOverpassBody(toks, cats, c, R, opts = {}) {
   return '';
 }
 function mapOverpassElements(elements) {
-  return (elements || []).filter(e => e.lat != null || e.center).map(e => {
+  return (elements || []).filter(e => e && (e.lat != null || e.center)).map(e => {
     const t = e.tags || {}, p = e.center || e;
+    const coord = parseSearchCoord({ lat: p.lat, lon: p.lon });
+    if (!coord) return null;
     const rawKind = t.water || t.tourism || t.natural || t.amenity || t.place || t.waterway || t.shop || '';
-    const ll = L.latLng(p.lat, p.lon);
+    const ll = L.latLng(coord.lat, coord.lng);
     const kindLbl = kindLabel(rawKind) || kindLabel(t.amenity) || kindLabel(t.natural) || kindLabel(t.tourism) || kindLabel(t.shop) || kindLabel(t.waterway) || 'Objekt';
     const street = tr(t['addr:street'] || t.operator || t.brand || '');
     const hasOwnName = !!(t.name || t.brand);
@@ -263,7 +375,7 @@ function mapOverpassElements(elements) {
       subParts.push('24/7');
     }
     return { name: nm, sub: subParts.filter(Boolean).join(' · '), kind: rawKind, ll, generic: !hasOwnName && !street };
-  });
+  }).filter(Boolean);
 }
 async function runOverpassQuery(data) {
   const one = u => fj(u, { method: 'POST', body: 'data=' + encodeURIComponent(data), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' } }, 9500).then(r => { if (!r.ok) throw 0; return r.json(); });
@@ -349,6 +461,8 @@ async function nominatim(q, c, opts = {}) {
     else if (!opts.boundedOnly) a = a.concat(await fj(base, {}, 6500).then(r => { if (!r.ok) throw 0; return r.json(); }));
   }
   return (a || []).map(r => {
+    const coord = r ? parseSearchCoord({ lat: r.lat, lon: r.lon }) : null;
+    if (!coord) return null;
     const parts = tr(r.display_name).split(', ').filter(Boolean);
     const rawKind = String(r.type || r.addresstype || '').toLowerCase();
     const kindLbl = kindLabel(rawKind);
@@ -360,21 +474,25 @@ async function nominatim(q, c, opts = {}) {
     if (kindLbl && norm(nm).indexOf(norm(kindLbl)) < 0) subBits.push(kindLbl);
     const area = parts.slice(1, 3).join(', ');
     if (area) subBits.push(area);
-    return { name: nm, sub: subBits.join(' · ') || parts.slice(1, 4).join(', '), kind: rawKind, ll: L.latLng(+r.lat, +r.lon), generic: !ownName };
-  });
+    return { name: nm, sub: subBits.join(' · ') || parts.slice(1, 4).join(', '), kind: rawKind, ll: L.latLng(coord.lat, coord.lng), generic: !ownName };
+  }).filter(Boolean);
 }
 function finalize(list, toks, ref, opts = {}) {
   const prepared = [];
   for (let i = 0; i < list.length; i++) {
     const r = list[i];
     if (!r || !r.name || !r.ll) continue;
+    const coord = parseSearchCoord(r.ll);
+    if (!coord) continue;
+    const safeLL = L.latLng(coord.lat, coord.lng);
     const nn = norm(r.name);
     const isGeneric = !!r.generic || /^(parkiraliste|izvor|skloniste|jezero|cesma \/ pitka voda)$/.test(nn);
-    const distM = dist(ref, r.ll);
+    const distM = dist(ref, safeLL);
     prepared.push({
       ...r,
-      lat: r.ll.lat,
-      lng: r.ll.lng,
+      ll: safeLL,
+      lat: coord.lat,
+      lng: coord.lng,
       dist: distM,
       distM,
       normName: nn,
@@ -407,6 +525,8 @@ function instantOfflineMatches(toks, cats, ref) {
   };
   // 1) User saved markers (MK) — instant offline & boosted (including matching pure category!)
   for (const m of MK) {
+    const mc = parseSearchCoord(m);
+    if (!mc) continue;
     const cat = catOf(m.cat);
     if (pureCat) {
       const mapped = MK_CAT_OSM[m.cat] || '';
@@ -420,24 +540,28 @@ function instantOfflineMatches(toks, cats, ref) {
       sub: '📍 Marker · ' + (cat ? cat.n : 'Tačka') + (m.alt != null ? ' · ' + Math.round(m.alt) + ' m' : '') + (m.note ? ' · ' + m.note : ''),
       kind: MK_CAT_OSM[m.cat] || 'marker',
       isMarker: true,
-      ll: L.latLng(m.lat, m.lng)
+      ll: L.latLng(mc.lat, mc.lng)
     });
   }
   // 2) Recent places history
   if (!pureCat && toks.length) {
     for (const rp of loadRecentPlaces()) {
+      const rc = parseSearchCoord(rp);
+      if (!rc) continue;
       if (matchesToks(norm(rp.name + ' ' + (rp.sub || '')))) {
-        out.push({ name: rp.name, sub: '↺ Nedavno' + (rp.sub ? ' · ' + rp.sub : ''), kind: 'locality', ll: L.latLng(rp.lat, rp.lng) });
+        out.push({ name: rp.name, sub: '↺ Nedavno' + (rp.sub ? ' · ' + rp.sub : ''), kind: 'locality', ll: L.latLng(rc.lat, rc.lng) });
       }
     }
   }
   return out;
 }
 function renderSearchRow(r, i, ref, anchorInfo) {
+  const c = parseSearchCoord(r && (r.ll || r));
+  if (!c) return '';
   const showAnchorDist = anchorInfo && r.anchorDistM != null && anchorInfo.farFromUser;
   const distTxt = fmtD(showAnchorDist ? r.anchorDistM : (r.dist != null ? r.dist : r.d));
-  const brgTxt = showAnchorDist ? ('od ' + anchorInfo.shortName) : brg(bearing(ref, r.ll));
-  return '<div class="item" onclick="goTo(sr[' + i + '].ll,sr[' + i + '].name,sr[' + i + '].sub)"><span><b>' + esc(r.name) + '</b><br><small>' + esc(r.sub || '') + '</small></span><span class="srMeta"><b>' + distTxt + '</b><small class="srBrg">' + esc(brgTxt) + '</small></span></div>';
+  const brgTxt = showAnchorDist ? ('od ' + anchorInfo.shortName) : brg(bearing(ref, { lat: c.lat, lng: c.lng }));
+  return '<div class="item" data-lat="' + c.lat + '" data-lng="' + c.lng + '" data-name="' + esc(r.name || '') + '" data-sub="' + esc(r.sub || '') + '" onclick="gPickSearchRow(this,' + i + ')"><span><b>' + esc(r.name) + '</b><br><small>' + esc(r.sub || '') + '</small></span><span class="srMeta"><b>' + distTxt + '</b><small class="srBrg">' + esc(brgTxt) + '</small></span></div>';
 }
 function renderQuickSuggest() {
   const out = $('sr'); if (!out) return;
@@ -446,11 +570,17 @@ function renderQuickSuggest() {
     name: rp.name, sub: '↺ Nedavno' + (rp.sub ? ' · ' + rp.sub : ''), ll: L.latLng(rp.lat, rp.lng), d: dist(ref, rp)
   }));
   const seenKey = new Set(recents.map(r => norm(r.name)));
-  const nearMk = MK.map(m => ({ name: m.name, sub: '📍 Marker · ' + catOf(m.cat).n, ll: L.latLng(m.lat, m.lng), d: dist(ref, m) }))
-    .filter(r => !seenKey.has(norm(r.name))).sort((a, b) => a.d - b.d).slice(0, 4);
+  const nearMk = MK.map(m => {
+    const mc = parseSearchCoord(m);
+    if (!mc) return null;
+    return { name: m.name, sub: '📍 Marker · ' + catOf(m.cat).n, ll: L.latLng(mc.lat, mc.lng), d: dist(ref, mc) };
+  }).filter(r => r && !seenKey.has(norm(r.name))).sort((a, b) => a.d - b.d).slice(0, 4);
   nearMk.forEach(r => seenKey.add(norm(r.name)));
-  const nearPl = (PL || []).map(p => ({ name: p.n, sub: (kindLabel(p.k) || p.k) + (p.e ? ' · ' + p.e + ' m' : ''), ll: L.latLng(p.a, p.o), d: dist(ref, { lat: p.a, lng: p.o }) }))
-    .filter(r => !seenKey.has(norm(r.name))).sort((a, b) => a.d - b.d).slice(0, 6);
+  const nearPl = (PL || []).map(p => {
+    const pc = parseSearchCoord({ lat: p.a, lon: p.o });
+    if (!pc) return null;
+    return { name: p.n, sub: (kindLabel(p.k) || p.k) + (p.e ? ' · ' + p.e + ' m' : ''), ll: L.latLng(pc.lat, pc.lng), d: dist(ref, pc) };
+  }).filter(r => r && !seenKey.has(norm(r.name))).sort((a, b) => a.d - b.d).slice(0, 6);
   const combined = recents.concat(nearMk, nearPl);
   sr = combined;
   if (!combined.length) {
@@ -478,7 +608,11 @@ function gQuickSearch(term) {
   if (term === '__marks__') {
     runId++; ctrls.forEach(c => c.abort()); ctrls = []; clearTimeout(tPh);
     const ref = refPt();
-    const nearMk = MK.map(m => ({ name: m.name, sub: '📍 Marker · ' + catOf(m.cat).n, ll: L.latLng(m.lat, m.lng), d: dist(ref, m) })).sort((a, b) => a.d - b.d);
+    const nearMk = MK.map(m => {
+      const mc = parseSearchCoord(m);
+      if (!mc) return null;
+      return { name: m.name, sub: '📍 Marker · ' + catOf(m.cat).n, ll: L.latLng(mc.lat, mc.lng), d: dist(ref, mc) };
+    }).filter(Boolean).sort((a, b) => a.d - b.d);
     sr = nearMk;
     $('q').value = '';
     syncSearchClearBtn();
@@ -516,13 +650,16 @@ function runSearch(q, enter) {
   const ref = refPt();
   const parsedCoord = HikeMath.parseCoordinateQuery(q);
   if (parsedCoord) {
-    const ll = L.latLng(parsedCoord.lat, parsedCoord.lng);
-    const dM = dist(ref, ll);
-    sr = [{ ll, name: 'Koordinate ' + parsedCoord.formatted, sub: fmtD(dM) + ' · ' + brg(bearing(ref, ll)), dist: dM }];
-    out.innerHTML = '<small>Koordinate (radi i offline)</small>' +
-      '<div class="item" onclick="goTo(sr[0].ll)"><span><b>Idi na ' + esc(parsedCoord.formatted) + '</b><br><small>Direktan skok na tačku</small></span><span class="srMeta"><b>' + fmtD(dM) + '</b><small class="srBrg">' + brg(bearing(ref, ll)) + '</small></span></div>';
-    if (enter) goTo(sr[0].ll);
-    return;
+    const pc = parseSearchCoord(parsedCoord);
+    if (pc) {
+      const ll = L.latLng(pc.lat, pc.lng);
+      const dM = dist(ref, ll);
+      sr = [{ ll, name: 'Koordinate ' + parsedCoord.formatted, sub: fmtD(dM) + ' · ' + brg(bearing(ref, ll)), dist: dM }];
+      out.innerHTML = '<small>Koordinate (radi i offline)</small>' +
+        '<div class="item" data-lat="' + pc.lat + '" data-lng="' + pc.lng + '" data-name="" data-sub="" onclick="gPickSearchRow(this,0)"><span><b>Idi na ' + esc(parsedCoord.formatted) + '</b><br><small>Direktan skok na tačku</small></span><span class="srMeta"><b>' + fmtD(dM) + '</b><small class="srBrg">' + brg(bearing(ref, ll)) + '</small></span></div>';
+      if (enter) goTo(ll);
+      return;
+    }
   }
   const { toks, cats } = parseQ(q), rk = ref.lat.toFixed(2) + ',' + ref.lng.toFixed(2);
   const local = instantOfflineMatches(toks, cats, ref), covered = CELLS.has(ckey(ref.lat, ref.lng));
