@@ -10,6 +10,8 @@ const PRECACHE = [
   'js/math/weather.js', 'js/math/weather-search.js', 'js/math/search-parse.js', 'js/math/search-rank.js',
   'js/math/route-core.js', 'js/math/route-geometry.js',
   'js/math/roundabout.js', 'js/math/turns-parse.js', 'js/math/turns-nav.js',
+  'js/math/car-snap.js', 'js/math/car-motion.js',
+  'js/math/mvt-peaks.js', 'js/math/mvt-decoder.js', 'js/math/road-labels.js',
   'css/maplibre-gl.css', 'css/base.css', 'css/overlays.css', 'css/features.css',
   'css/modern-ui.css', 'css/theme-core.css', 'css/theme-views.css',
   'css/architects-daughter-latin.woff2', 'css/architects-daughter-latin-ext.woff2',

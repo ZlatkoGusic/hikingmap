@@ -44,6 +44,11 @@ ViaPeak je offline-first planinarska i GPS navigaciona web/PWA aplikacija (zero-
 - `js/math/roundabout.js` — Proračun ugla izlaza iz kružnog toka i SVG geometrija ikona kružnih tokova (bez vanjskih uvoza).
 - `js/math/turns-parse.js` — Parseri skretanja za BRouter, OSRM i Valhallu te normalizacija voznih traka (`roundabout.js`, `constants.js`, `geo.js`).
 - `js/math/turns-nav.js` — Fallback detekcija skretanja, spajanje segmenata, `getNextTurn`, odabir traka (lane guidance), zvučni signali i tekstovi cilja (`turns-parse.js`).
+- `js/math/car-snap.js` — Početni pravac auto-navigacije, 2D/3D konfiguracija pogleda, padding kamere i heading-aware snap automobila na rutu (`constants.js`, `geo.js`).
+- `js/math/car-motion.js` — 60 FPS interpolator kretanja vozila i kamere te adaptivni auto-zoom po brzini i blizini skretanja (`geo.js`).
+- `js/math/mvt-peaks.js` — Zero-dependency MVT protobuf dekoder `mountain_peak` slojeva u WGS84 zapise vrhova (`decodeMvtMountainPeaks`, bez vanjskih uvoza).
+- `js/math/mvt-decoder.js` — Opšti OpenMapTiles MVT protobuf dekoder (`decodeMvtVectorTile`) i ekstrakcija Alpska Topo detalja staza/puteva/POI tačaka (`extractAlpTopoDetailGeoJson`, koristi `constants.js`).
+- `js/math/road-labels.js` — Formatiranje i dinamičko generisanje oznaka dužine dionica cesta i staza između raskrsnica (`formatSegmentDistanceLabel`, `buildRoadSegmentDistanceLabels`, koristi `constants.js` i `geo.js`).
 
 ### `css/` (Stilovi i fontovi)
 - `css/base.css` — Osnovni raspored, lokalni fontovi (`architects-daughter-*.woff2`), varijable i bazni stilovi karte, markera i kartica.
@@ -59,7 +64,7 @@ Aplikacija nema bundler (Webpack/Vite); `server.js` servira `index.html` kao gla
 
 1. **CSS sloj (`<head>` u `index.html`)**: `maplibre-gl.css` → `base.css` → `overlays.css` → `features.css` → `modern-ui.css` → `theme-core.css` → `theme-views.css`.
 2. **Temeljna logika i bibliotečki most (`<body>` u `index.html`)**:
-   - `hike-math.js` (`type="module"`) uvozi module iz `js/math/` (`constants.js`, `geo.js`, `compass.js`, `protractor.js`, `weather.js`, `weather-search.js`, `search-parse.js`, `search-rank.js`, `route-core.js`, `route-geometry.js`, `roundabout.js`, `turns-parse.js`, `turns-nav.js`) i izlaže globalni `window.HikeMath` (koriste ga svi naredni moduli i testovi).
+   - `hike-math.js` (`type="module"`) uvozi module iz `js/math/` (`constants.js`, `geo.js`, `compass.js`, `protractor.js`, `weather.js`, `weather-search.js`, `search-parse.js`, `search-rank.js`, `route-core.js`, `route-geometry.js`, `roundabout.js`, `turns-parse.js`, `turns-nav.js`, `car-snap.js`, `car-motion.js`, `mvt-peaks.js`, `mvt-decoder.js`, `road-labels.js`) i izlaže globalni `window.HikeMath` (koriste ga svi naredni moduli i testovi).
    - ESM `<script type="module">` uvozi `js/maplibre-gl.mjs` i postavlja `window.maplibregl` (interno koristi `js/maplibre-gl-worker.mjs`).
    - `js/maplibre-contour.min.js` (`defer`) dodaje podršku za izohipse, a `js/maplibre-bridge.js` (`defer`) povezuje MapLibre sa ostatkom aplikacije.
 3. **Aplikacioni moduli (`defer`, strogi redoslijed)**:
