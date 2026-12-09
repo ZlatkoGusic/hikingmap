@@ -6,6 +6,7 @@ const RENDERED_CACHE = 'hike-alptopo-rendered-v1';
 const PERSISTENT_CACHES = new Set([C, MVT_CACHE, DEM_CACHE, FONT_CACHE, RENDERED_CACHE]);
 const PRECACHE = [
   './', 'index.html', 'manifest.json', 'hike-math.js',
+  'js/math/constants.js', 'js/math/geo.js',
   'css/maplibre-gl.css', 'css/base.css', 'css/overlays.css', 'css/features.css',
   'css/modern-ui.css', 'css/theme-core.css', 'css/theme-views.css',
   'css/architects-daughter-latin.woff2', 'css/architects-daughter-latin-ext.woff2',

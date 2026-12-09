@@ -1,19 +1,40 @@
-(function (root, factory) {
-  const api = factory();
-  if (typeof module === 'object' && module.exports) {
-    module.exports = api;
-  }
-  if (root) {
-    root.HikeMath = api;
-  }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  'use strict';
+// ViaPeak — Pure math & catalog barrel module (ESM + globalThis.HikeMath)
+import {
+  ROUTE_PROFILES,
+  TURN_LABELS,
+  SEARCH_QUICK_CATS,
+  CAR_AUTO_ZOOM_PAUSE_MS,
+  CAR_SNAP_IN_M,
+  CAR_SNAP_OUT_M,
+  CAR_BEARING_LOCK_SPEED_MPS,
+  WEATHER_MODELS,
+  ALPTOPO_DETAIL_TRAIL_SUBS,
+  ALPTOPO_DETAIL_POI_ALLOWED,
+  ALPTOPO_DETAIL_ROAD_CLASSES,
+  ALPTOPO_DEM_SOURCE,
+  ALPTOPO_VEC_SOURCE,
+  HORIZON_ZOOM_STEPS,
+  APP_THEMES
+} from './js/math/constants.js';
 
-  const ROUTE_PROFILES = [
-    { id: 'trail', label: 'Planinarska staza', short: 'Staza', icon: '🥾' },
-    { id: 'foot', label: 'Pješke (putevi)', short: 'Pješke', icon: '🚶' },
-    { id: 'car', label: 'Auto (ceste)', short: 'Auto', icon: '🚗' }
-  ];
+import {
+  normAngle180,
+  normAngle360,
+  shortestAngleDelta,
+  lerpAngleDeg,
+  t3dClamp,
+  haversineApproxM,
+  destinationPoint,
+  latLngToTilePx,
+  decodeTerrariumElev,
+  calcScaleBar,
+  decodePolyline6,
+  buildGeodeticCircleRing,
+  buildRadiusGeoJson
+} from './js/math/geo.js';
+
+const api = (function () {
+  'use strict';
 
   function getRouteProfile(id) {
     return ROUTE_PROFILES.find(p => p.id === id) || ROUTE_PROFILES[0];
@@ -65,27 +86,6 @@
     return Math.max(0, end - rec.t0 - pausedMs);
   }
 
-  /**
-   * Computes a rounded metric scale bar (label, pixel width, and 1:N ratio).
-   */
-  function calcScaleBar(latDeg, zoom, maxPx) {
-    const limitPx = maxPx || 88;
-    const mpp = (156543.03392 * Math.cos((latDeg * Math.PI) / 180)) / Math.pow(2, zoom);
-    const maxMeters = mpp * limitPx;
-    if (!isFinite(maxMeters) || maxMeters <= 0) {
-      return { meters: 100, widthPx: 50, label: '100 m', ratio: 25000 };
-    }
-    const pow10 = Math.pow(10, Math.floor(Math.log10(maxMeters)));
-    const d = maxMeters / pow10;
-    const mult = d >= 5 ? 5 : d >= 2 ? 2 : 1;
-    const meters = pow10 * mult;
-    const widthPx = Math.max(24, Math.round(meters / mpp));
-    const label = meters >= 1000 ? (meters / 1000) + ' km' : meters + ' m';
-    const rawRatio = mpp / (0.0254 / 96);
-    const rp = Math.pow(10, Math.max(0, Math.floor(Math.log10(Math.max(10, rawRatio))) - 1));
-    const ratio = Math.round(rawRatio / rp) * rp;
-    return { meters, widthPx, label, ratio };
-  }
 
   /**
    * Safely formats an SOS text payload; returns null if fix is missing/invalid.
@@ -590,20 +590,6 @@
     return bestIdx;
   }
 
-  const TURN_LABELS = {
-    straight: 'Pravo',
-    'slight-left': 'Blago lijevo',
-    left: 'Skreni lijevo',
-    'sharp-left': 'Oštro lijevo',
-    'slight-right': 'Blago desno',
-    right: 'Skreni desno',
-    'sharp-right': 'Oštro desno',
-    'keep-left': 'Drži lijevo',
-    'keep-right': 'Drži desno',
-    uturn: 'Polukružno',
-    roundabout: 'Kružni tok',
-    finish: 'Cilj'
-  };
 
   function turnLabelFor(type, exitNo) {
     if (type === 'roundabout' && exitNo > 0) return 'Kružni tok · ' + exitNo + '. izlaz';
@@ -1568,42 +1554,6 @@
     return { active: true, nextCat: term, clearInput: term === '__marks__' };
   }
 
-  /**
-   * Logical quick-search categories for hybrid hiking + car GPS navigation.
-   * Ordered in 4 semantic groups (Planina/Priroda -> Auto/Putovanje -> Zdravlje -> Moje tačke)
-   * with 15 entries (exact 5x3 grid for symmetrical Glove Mode D-pad navigation).
-   */
-  const SEARCH_QUICK_CATS = Object.freeze([
-    { term: 'vrh', icon: '🏔', label: 'Vrhovi', grp: 'hike' },
-    { term: 'planinarski dom', icon: '🏠', label: 'Pl. dom', grp: 'hike' },
-    { term: 'izvor', icon: '💧', label: 'Izvori', grp: 'hike' },
-    { term: 'jezero', icon: '🏞', label: 'Jezera', grp: 'hike' },
-    { term: 'vodopad', icon: '💦', label: 'Vodopadi', grp: 'hike' },
-    { term: 'vidikovac', icon: '👁', label: 'Vidikovci', grp: 'hike' },
-    { term: 'kamp', icon: '⛺', label: 'Kampovi', grp: 'hike' },
-    { term: 'parking', icon: '🅿', label: 'Parking', grp: 'road' },
-    { term: 'benzinska', icon: '⛽', label: 'Benzinska', grp: 'road' },
-    { term: 'restoran', icon: '🍽', label: 'Restorani', grp: 'road' },
-    { term: 'smjestaj', icon: '🛏', label: 'Smještaj', grp: 'road' },
-    { term: 'market', icon: '🛒', label: 'Market', grp: 'road' },
-    { term: 'apoteka', icon: '💊', label: 'Apoteka', grp: 'help' },
-    { term: 'bolnica', icon: '🏥', label: 'Bolnica', grp: 'help' },
-    { term: '__marks__', icon: '📍', label: 'Markeri', grp: 'mine' }
-  ]);
-
-  /**
-   * Computes ideal Leaflet map zoom level for car driving based on smoothed
-   * speed (km/h) and optional proximity to an upcoming turn/roundabout.
-   * Piecewise-linear curve (works smoothly with Leaflet zoomSnap: 0):
-   *   0..25 km/h  -> 17.2 (street / intersection detail)
-   *   50 km/h     -> 16.2 (city cruising)
-   *   80 km/h     -> 15.2 (magistrala / regional road)
-   *   110 km/h    -> 14.3 (fast road / highway)
-   *   130+ km/h   -> 13.6 (autoput overview)
-   * Within 260 m of an upcoming turn or roundabout, smoothly blends toward
-   * 17.2–17.4 so intersection geometry and lane splits stay crystal clear.
-   */
-  const CAR_AUTO_ZOOM_PAUSE_MS = 9000;
 
   /**
    * Resolves the initial Heading-Up bearing when Car Navigation starts:
@@ -1740,29 +1690,6 @@
     return { top, bottom: 0, left: 0, right: 0 };
   }
 
-  const CAR_SNAP_IN_M = 35;
-  const CAR_SNAP_OUT_M = 40;
-  const CAR_BEARING_LOCK_SPEED_MPS = 3 / 3.6; // 3 km/h stationary lock threshold
-
-  /**
-   * Signed shortest angular delta in [-180, 180] from fromDeg to toDeg.
-   * Prevents 359° <-> 0° full-circle wraparound spin.
-   */
-  function shortestAngleDelta(fromDeg, toDeg) {
-    const f = Number.isFinite(Number(fromDeg)) ? Number(fromDeg) : 0;
-    const t = Number.isFinite(Number(toDeg)) ? Number(toDeg) : 0;
-    return ((((t - f) % 360) + 540) % 360) - 180;
-  }
-
-  /**
-   * Shortest-arc angle interpolation in [0, 360).
-   */
-  function lerpAngleDeg(fromDeg, toDeg, t) {
-    const k = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0));
-    const f = Number.isFinite(Number(fromDeg)) ? Number(fromDeg) : 0;
-    const raw = f + shortestAngleDelta(f, toDeg) * k;
-    return ((raw % 360) + 360) % 360;
-  }
 
   /**
    * Heading-aware route snapping for active Car Navigation:
@@ -2678,13 +2605,6 @@
     return { score, matchedCount, nameMatchedCount };
   }
 
-  function haversineApproxM(lat1, lng1, lat2, lng2) {
-    const toRad = d => (d * Math.PI) / 180;
-    const dLat = toRad(lat2 - lat1);
-    const dLng = toRad(lng2 - lng1);
-    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-    return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(a)));
-  }
 
   /**
    * Deduplicates (fine ~35 m for generic POIs, ~110 m for named POIs, ~3.5 km for
@@ -2788,21 +2708,6 @@
     return Array.isArray(cats) && cats.length > 0 && Array.isArray(toks) && toks.length > 0;
   }
 
-  /**
-   * Computes destination coordinate from (latDeg, lngDeg) moving distM meters along bearingDeg.
-   */
-  function destinationPoint(latDeg, lngDeg, distM, bearingDeg) {
-    const R = 6371008.8;
-    const d = (Number(distM) || 0) / R;
-    const brg = ((Number(bearingDeg) || 0) * Math.PI) / 180;
-    const lat1 = (Number(latDeg) * Math.PI) / 180;
-    const lng1 = (Number(lngDeg) * Math.PI) / 180;
-    const sinLat1 = Math.sin(lat1), cosLat1 = Math.cos(lat1);
-    const sinD = Math.sin(d), cosD = Math.cos(d);
-    const lat2 = Math.asin(Math.max(-1, Math.min(1, sinLat1 * cosD + cosLat1 * sinD * Math.cos(brg))));
-    const lng2 = lng1 + Math.atan2(Math.sin(brg) * sinD * cosLat1, cosD - sinLat1 * Math.sin(lat2));
-    return { lat: (lat2 * 180) / Math.PI, lng: (lng2 * 180) / Math.PI };
-  }
 
   /**
    * Generates adaptive SVG geometry for a cartographic compass protractor
@@ -3047,7 +2952,6 @@
     }
   }
 
-  const WEATHER_MODELS = ['icon_seamless', 'ecmwf_ifs025', 'chmi_aladin_seamless'];
 
   function wxValidNum(arr, idx) {
     if (!Array.isArray(arr) || idx < 0 || idx >= arr.length) return null;
@@ -3262,41 +3166,6 @@
     return null;
   }
 
-  /**
-   * Decodes a Valhalla precision-6 (1e6) encoded polyline string into
-   * [{ lat, lng, alt: null }, ...].
-   */
-  function decodePolyline6(encoded) {
-    if (typeof encoded !== 'string' || !encoded.length) return [];
-    const pts = [];
-    let idx = 0;
-    const len = encoded.length;
-    let lat = 0;
-    let lng = 0;
-    while (idx < len) {
-      let b = 0;
-      let shift = 0;
-      let res = 0;
-      do {
-        b = encoded.charCodeAt(idx++) - 63;
-        res |= (b & 0x1f) << shift;
-        shift += 5;
-      } while (b >= 0x20 && idx < len);
-      lat += (res & 1) ? ~(res >> 1) : (res >> 1);
-
-      shift = 0;
-      res = 0;
-      do {
-        b = encoded.charCodeAt(idx++) - 63;
-        res |= (b & 0x1f) << shift;
-        shift += 5;
-      } while (b >= 0x20 && idx < len);
-      lng += (res & 1) ? ~(res >> 1) : (res >> 1);
-
-      pts.push({ lat: lat / 1e6, lng: lng / 1e6, alt: null });
-    }
-    return pts;
-  }
 
   /**
    * Builds an optimal Valhalla /route JSON request payload:
@@ -4146,34 +4015,6 @@
     { name: 'Mala Klekovača', mountain: 'Klekovača', lat: 44.4556, lng: 16.4944, ele: 1761, subKind: 'peak' }
   ]);
 
-  /**
-   * Decodes Mapzen / AWS Terrarium RGB pixel values into elevation in meters.
-   */
-  function decodeTerrariumElev(r, g, b) {
-    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return null;
-    const ele = (r * 256 + g + b / 256) - 32768;
-    if (!Number.isFinite(ele) || ele < -500 || ele > 9000) return null;
-    return ele;
-  }
-
-  /**
-   * Converts WGS84 (lat, lng) into Web Mercator tile index (tx, ty) and pixel (px, py)
-   * within a 256x256 tile at zoom `z`.
-   */
-  function latLngToTilePx(lat, lng, z) {
-    const n = Math.pow(2, z);
-    const latClamped = Math.max(-85.0511, Math.min(85.0511, Number(lat) || 0));
-    const latRad = (latClamped * Math.PI) / 180;
-    const fx = (((Number(lng) || 0) + 180) / 360) * n;
-    const fy = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
-    const tx = Math.floor(fx);
-    const ty = Math.floor(fy);
-    const pxF = (fx - tx) * 256;
-    const pyF = (fy - ty) * 256;
-    const px = Math.max(0, Math.min(255, Math.floor(pxF)));
-    const py = Math.max(0, Math.min(255, Math.floor(pyF)));
-    return { tx, ty, px, py, pxF, pyF };
-  }
 
   /**
    * Zero-dependency protobuf decoder for Vector Tile (MVT / .pbf) `mountain_peak`
@@ -4721,25 +4562,6 @@
    * display (Z11-Z13.99 trails & tracks, Z12-Z13.99 POIs) where OpenMapTiles omits them from
    * lower-zoom vector tiles.
    */
-  const ALPTOPO_DETAIL_TRAIL_SUBS = Object.freeze({
-    path: 1, footway: 1, steps: 1, bridleway: 1, hiking: 1, trail: 1
-  });
-  const ALPTOPO_DETAIL_POI_ALLOWED = Object.freeze({
-    alpine_hut: 1, wilderness_hut: 1, shelter: 1, lean_to: 1, basic_hut: 1,
-    camp_site: 1, caravan_site: 1, campsite: 1,
-    drinking_water: 1, water_well: 1, spring: 1, fountain: 1, water_tap: 1,
-    viewpoint: 1, waterfall: 1, guidepost: 1, route_marker: 1, saddle: 1, pass: 1,
-    parking: 1, fuel: 1, restaurant: 1, cafe: 1, fast_food: 1, bar: 1, pub: 1, biergarten: 1,
-    pharmacy: 1, hospital: 1, clinic: 1, supermarket: 1, grocery: 1, convenience: 1, bakery: 1,
-    hotel: 1, motel: 1, hostel: 1, guest_house: 1, chalet: 1, apartment: 1, lodging: 1,
-    place_of_worship: 1, castle: 1, ruins: 1, monument: 1, memorial: 1, museum: 1,
-    attraction: 1, archaeological_site: 1, fort: 1, tower: 1, cave_entrance: 1, cave: 1,
-    picnic_site: 1, information: 1, bus_stop: 1
-  });
-
-  const ALPTOPO_DETAIL_ROAD_CLASSES = Object.freeze({
-    minor: 1, unclassified: 1, residential: 1, service: 1, tertiary: 1, secondary: 1
-  });
 
   function extractAlpTopoDetailGeoJson(rawBytes, z, x, y) {
     const trails = [];
@@ -5324,29 +5146,6 @@
     };
   }
 
-  /**
-   * Explicit Terrarium DEM source specification shared by Alpska Topo rendering and offline downloads.
-   * Keeping maxzoom=12, tileSize=256, encoding='terrarium' consistent prevents mixed-zoom hillshade seams.
-   */
-  const ALPTOPO_DEM_SOURCE = Object.freeze({
-    id: 'alptopo-dem',
-    url: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
-    encoding: 'terrarium',
-    tileSize: 256,
-    minzoom: 7,
-    maxzoom: 12
-  });
-
-  /**
-   * Explicit OpenFreeMap MVT vector source specification for Alpska Topo.
-   * Native tiles stop at maxzoom=14; higher zooms (Z15-Z19) smoothly overzoom cached Z14/Z13 tiles.
-   */
-  const ALPTOPO_VEC_SOURCE = Object.freeze({
-    id: 'alptopo-vec',
-    minzoom: 6,
-    maxzoom: 14,
-    overzoomMax: 19
-  });
 
   /**
    * Builds a deterministic, same-origin canonical Cache API key (`/__alptopo_cache__/{sourceId}/{z}/{x}/{y}`)
@@ -5976,7 +5775,7 @@
    * Computes optical zoom horizontal field-of-view for the 2.5D Panoramski Horizont.
    * Clamps optical zoom cleanly to [1.0x .. 4.0x] (84° down to 21°).
    */
-  const HORIZON_ZOOM_STEPS = [1, 1.5, 2, 3, 4];
+
   function calcHorizonZoomFov(baseFovDeg = 84, zoomFactor = 1) {
     const base = Number.isFinite(Number(baseFovDeg)) && Number(baseFovDeg) > 10 ? Number(baseFovDeg) : 84;
     const zRaw = Number.isFinite(Number(zoomFactor)) ? Number(zoomFactor) : 1;
@@ -7033,22 +6832,6 @@
     };
   }
 
-  const APP_THEMES = [
-    {
-      id: 'day',
-      name: 'Alpski Dan',
-      desc: 'Svijetla dnevna tema · maksimalna čitljivost na suncu',
-      themeColor: '#f7fafc',
-      tone: 'amber'
-    },
-    {
-      id: 'night',
-      name: 'Noćni režim (Crna)',
-      desc: 'Prvobitna crna tema · ugodno za noćnu vožnju i hod',
-      themeColor: '#101315',
-      tone: 'slate'
-    }
-  ];
 
   function resolveAppTheme(id) {
     const key = String(id || '').trim().toLowerCase();
@@ -7061,17 +6844,6 @@
     return APP_THEMES[(idx + 1) % APP_THEMES.length];
   }
 
-  function normAngle180(a) {
-    const n = Number(a);
-    if (!Number.isFinite(n)) return 0;
-    return ((((n + 180) % 360) + 360) % 360) - 180;
-  }
-
-  function normAngle360(a) {
-    const n = Number(a);
-    if (!Number.isFinite(n)) return 0;
-    return ((n % 360) + 360) % 360;
-  }
 
   /**
    * Computes exact compass calibration offset (deg in [-180, 180]) so that
@@ -8389,7 +8161,6 @@
     return { kind: 'undecided', avgDy, avgDx, distRatio, dAngDeg };
   }
 
-  function t3dClamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
   /**
    * Computes natural vertical relief exaggeration for 3D terrain by zoom level:
@@ -10540,87 +10311,6 @@
     return 5;
   }
 
-  /**
-   * Computes an exact spherical geodetic circle ring of `steps` segments (default 64)
-   * around `{ lat, lng }` with radius `radiusM` in meters.
-   * Returns a closed array of `[lng, lat]` GeoJSON coordinates (length = `steps + 1`).
-   */
-  function buildGeodeticCircleRing(center, radiusM, steps = 64) {
-    const lat = Number(center && center.lat);
-    const lng = Number(center && center.lng);
-    const r = Math.max(0, Number(radiusM) || 0);
-    const n = Math.max(12, Math.min(256, Math.round(Number(steps) || 64)));
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || r <= 0) return [];
-    const ring = [];
-    for (let i = 0; i < n; i++) {
-      const brgDeg = (i / n) * 360;
-      const pt = destinationPoint(lat, lng, r, brgDeg);
-      ring.push([+pt.lng.toFixed(7), +pt.lat.toFixed(7)]);
-    }
-    ring.push([ring[0][0], ring[0][1]]);
-    return ring;
-  }
-
-  /**
-   * Builds a native MapLibre GeoJSON FeatureCollection for the Radius circle tool:
-   * - `kind: 'outer'`: 64-point geodetic Polygon for translucent fill + crisp perimeter line
-   * - `kind: 'half'`:  64-point geodetic LineString at 50% radius for dashed reference ring
-   * - `kind: 'spoke'`: optional center -> edge bearing LineString
-   * - `kind: 'center'` & optional `kind: 'edge'`: anchor Point markers
-   */
-  function buildRadiusGeoJson(center, radiusM, opts = {}) {
-    const empty = { type: 'FeatureCollection', features: [] };
-    if (!center) return empty;
-    const lat = Number(center.lat);
-    const lng = Number(center.lng);
-    const r = Math.max(0, Number(radiusM) || 0);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || r <= 0) return empty;
-    const steps = Math.max(12, Math.min(256, Math.round(Number(opts.steps) || 64)));
-    const outerRing = buildGeodeticCircleRing({ lat, lng }, r, steps);
-    if (outerRing.length < 4) return empty;
-
-    const features = [
-      {
-        type: 'Feature',
-        properties: { kind: 'outer', radiusM: r },
-        geometry: { type: 'Polygon', coordinates: [outerRing] }
-      }
-    ];
-
-    if (opts.includeHalf !== false && r >= 20) {
-      const halfRing = buildGeodeticCircleRing({ lat, lng }, r * 0.5, steps);
-      if (halfRing.length >= 4) {
-        features.push({
-          type: 'Feature',
-          properties: { kind: 'half', radiusM: r * 0.5 },
-          geometry: { type: 'LineString', coordinates: halfRing }
-        });
-      }
-    }
-
-    const edge = opts && opts.edge;
-    if (edge && Number.isFinite(Number(edge.lat)) && Number.isFinite(Number(edge.lng))) {
-      const eLat = Number(edge.lat), eLng = Number(edge.lng);
-      features.push({
-        type: 'Feature',
-        properties: { kind: 'spoke', radiusM: r },
-        geometry: { type: 'LineString', coordinates: [[lng, lat], [eLng, eLat]] }
-      });
-      features.push({
-        type: 'Feature',
-        properties: { kind: 'edge' },
-        geometry: { type: 'Point', coordinates: [eLng, eLat] }
-      });
-    }
-
-    features.push({
-      type: 'Feature',
-      properties: { kind: 'center' },
-      geometry: { type: 'Point', coordinates: [lng, lat] }
-    });
-
-    return { type: 'FeatureCollection', features };
-  }
 
   /**
    * Returns true ONLY when the user explicitly opted into Glove Mode ('0' in localStorage).
@@ -11159,7 +10849,17 @@
     buildTrailNavSunDisplay,
     buildNavDestinationTexts
   };
-});
+})();
+
+if (typeof globalThis !== 'undefined') {
+  globalThis.HikeMath = api;
+}
+
+export * from './js/math/constants.js';
+export * from './js/math/geo.js';
+export const HikeMath = api;
+export default api;
+
 
 
 
