@@ -21,7 +21,7 @@ const PRECACHE = [
   'css/maplibre-gl.css', 'css/base.css', 'css/overlays.css', 'css/features.css',
   'css/modern-ui.css', 'css/theme-core.css', 'css/theme-views.css',
   'css/architects-daughter-latin.woff2', 'css/architects-daughter-latin-ext.woff2',
-  'js/maplibre-gl.mjs', 'js/maplibre-gl-worker.mjs', 'js/maplibre-contour.min.js', 'js/maplibre-bridge.js',
+  'js/maplibre-gl.mjs', 'js/maplibre-gl-worker.mjs', 'js/maplibre-contour.min.js', 'js/bridge/geometry.js', 'js/maplibre-bridge.js',
   'js/app-core.js', 'js/app-alptopo.js', 'js/app-search.js', 'js/app-offline.js',
   'js/app-nav.js', 'js/app-ui.js', 'js/app-horizon.js', 'js/app-terrain3d.js', 'js/app-boot.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'
