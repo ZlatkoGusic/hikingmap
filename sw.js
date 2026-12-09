@@ -15,6 +15,7 @@ const PRECACHE = [
   'js/math/offline-catalog.js', 'js/math/offline-tiles.js', 'js/math/offline-cache.js',
   'js/math/horizon-catalog.js', 'js/math/horizon-profile.js', 'js/math/horizon-targets.js', 'js/math/horizon-layout.js',
   'js/math/alptopo-relief.js', 'js/math/alptopo-contours.js', 'js/math/alptopo-classify.js', 'js/math/alptopo-labels.js',
+  'js/math/terrain-3d.js',
   'css/maplibre-gl.css', 'css/base.css', 'css/overlays.css', 'css/features.css',
   'css/modern-ui.css', 'css/theme-core.css', 'css/theme-views.css',
   'css/architects-daughter-latin.woff2', 'css/architects-daughter-latin-ext.woff2',
