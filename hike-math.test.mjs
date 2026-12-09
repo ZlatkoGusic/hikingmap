@@ -4780,6 +4780,286 @@ test('parseSafeSearchCoord & parseGeoJsonLonLat strictly parse numeric [lon, lat
   assert.equal(HikeMath.parseGeoJsonLonLat(null), null);
 });
 
+test('createInFlightDeduper deduplicates concurrent z/x/y fetches, isolates per-caller AbortError, clones ArrayBuffers, and aborts upstream only when all callers cancel', async () => {
+  const deduper = HikeMath.createInFlightDeduper();
+  let taskCalls = 0;
+  let sharedAborted = false;
+  let releaseTask;
+
+  const startShared = () => new Promise(resolve => { releaseTask = resolve; });
+  const ac1 = new AbortController();
+  const ac2 = new AbortController();
+
+  const p1 = deduper.run('14/9000/6000', ac1.signal, async (sharedSignal) => {
+    taskCalls++;
+    sharedSignal.addEventListener('abort', () => { sharedAborted = true; });
+    await startShared();
+    return new Uint8Array([0x1a, 0x04, 0x11, 0x22]).buffer;
+  });
+  const p2 = deduper.run('14/9000/6000', ac2.signal, async () => {
+    taskCalls++;
+    return new Uint8Array([0x99]).buffer;
+  });
+
+  ac1.abort();
+  await assert.rejects(p1, err => err && err.name === 'AbortError');
+  assert.equal(sharedAborted, false, 'upstream must NOT abort while Caller 2 is still waiting');
+  assert.equal(taskCalls, 1, 'deduper must invoke taskFn strictly once');
+
+  releaseTask();
+  const buf2 = await p2;
+  assert.equal(buf2.byteLength, 4);
+  assert.equal(deduper.size(), 0);
+
+  let releaseBoth;
+  const bothGate = new Promise(r => { releaseBoth = r; });
+  const b1 = deduper.run('12/100/200', null, async () => {
+    await bothGate;
+    return new Uint8Array([0x1a, 0x02, 0xaa]).buffer;
+  });
+  const b2 = deduper.run('12/100/200', null, async () => new ArrayBuffer(0));
+  releaseBoth();
+  const [resA, resB] = await Promise.all([b1, b2]);
+  assert.notEqual(resA, resB, 'multiple waiters must receive independent ArrayBuffer clones');
+  assert.equal(resA.byteLength, 3);
+  assert.equal(resB.byteLength, 3);
+
+  let allAborted = false;
+  const acOnly = new AbortController();
+  const pOnly = deduper.run('10/1/2', acOnly.signal, (sharedSignal) => new Promise((_, reject) => {
+    sharedSignal.addEventListener('abort', () => {
+      allAborted = true;
+      reject(HikeMath.createAbortError());
+    });
+  }));
+  await Promise.resolve();
+  acOnly.abort();
+  await assert.rejects(pOnly, err => err && err.name === 'AbortError');
+  assert.equal(allAborted, true, 'upstream signal must abort when last waiter cancels');
+});
+
+test('fetchWithRetryAndTimeout retries 429/503/network errors with backoff, enforces timeout, respects AbortError, and rejects HTML payloads', async () => {
+  const validPbf = new Uint8Array([0x1a, 0x05, 0x01, 0x02, 0x03]).buffer;
+  const delaysSeen = [];
+  let calls = 0;
+
+  const okRes = await HikeMath.fetchWithRetryAndTimeout('https://example.test/14/1/2.pbf', {
+    retries: 2,
+    delaysMs: [250, 700],
+    timeoutMs: 8000,
+    isOnline: () => true,
+    sleepImpl: (ms) => { delaysSeen.push(ms); },
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) return { status: 429, ok: false, headers: new Headers() };
+      if (calls === 2) return { status: 503, ok: false, headers: new Headers() };
+      return {
+        status: 200,
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/vnd.mapbox-vector-tile' }),
+        arrayBuffer: async () => validPbf.slice(0)
+      };
+    }
+  });
+  assert.equal(calls, 3);
+  assert.deepEqual(delaysSeen, [250, 700]);
+  assert.equal(okRes.status, 200);
+  assert.equal(okRes.arrayBuffer.byteLength, 5);
+
+  let abortedCalls = 0;
+  const preAc = new AbortController();
+  preAc.abort();
+  await assert.rejects(
+    HikeMath.fetchWithRetryAndTimeout('https://example.test/abort.pbf', {
+      signal: preAc.signal,
+      fetchImpl: async () => { abortedCalls++; return { status: 200, ok: true }; }
+    }),
+    err => err && err.name === 'AbortError'
+  );
+  assert.equal(abortedCalls, 0);
+
+  const htmlBytes = new TextEncoder().encode('  <!DOCTYPE html><html><body>502</body></html>').buffer;
+  assert.equal(HikeMath.isHtmlPayload('text/html; charset=utf-8', validPbf), true);
+  assert.equal(HikeMath.isHtmlPayload('application/octet-stream', htmlBytes), true);
+  assert.equal(HikeMath.isHtmlPayload('application/vnd.mapbox-vector-tile', validPbf), false);
+  assert.equal(HikeMath.isValidVectorTilePayload(200, 'application/octet-stream', htmlBytes), false);
+  assert.equal(HikeMath.isValidVectorTilePayload(200, 'application/vnd.mapbox-vector-tile', validPbf), true);
+
+  await assert.rejects(
+    HikeMath.fetchWithRetryAndTimeout('https://example.test/captive.pbf', {
+      retries: 1,
+      delaysMs: [10],
+      sleepImpl: () => {},
+      fetchImpl: async () => ({
+        status: 200,
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/octet-stream' }),
+        arrayBuffer: async () => htmlBytes.slice(0)
+      })
+    }),
+    /Invalid HTML tile response/
+  );
+
+  await assert.rejects(
+    HikeMath.fetchWithRetryAndTimeout('https://example.test/slow.pbf', {
+      retries: 0,
+      timeoutMs: 20,
+      fetchImpl: (_url, init) => new Promise((_, reject) => {
+        init.signal.addEventListener('abort', () => reject(HikeMath.createAbortError()));
+      })
+    }),
+    /Tile fetch timeout/
+  );
+});
+
+test('createMvtTileFetcher single-flight refreshes OFM /planet on parallel 404s with cooldown and never caches HTML', async () => {
+  const store = new Map();
+  const mockCache = {
+    async match(k) { return store.get(k) || undefined; },
+    async put(k, resp) { store.set(k, resp); }
+  };
+  let now = 10000;
+  let planetCalls = 0;
+  const pbf = new Uint8Array([0x1a, 0x04, 0x08, 0x01]).buffer;
+
+  const resolver = HikeMath.createOfmTemplateResolver({
+    fallbackTemplate: 'https://tiles.openfreemap.org/planet/OLD/{z}/{x}/{y}.pbf',
+    getGlobalTemplate: async () => 'https://tiles.openfreemap.org/planet/OLD/{z}/{x}/{y}.pbf',
+    openCache: async () => mockCache,
+    cooldownMs: 30000,
+    nowImpl: () => now,
+    fetchImpl: async (url) => {
+      assert.equal(url, 'https://tiles.openfreemap.org/planet');
+      planetCalls++;
+      await new Promise(r => setTimeout(r, 15));
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ tiles: ['https://tiles.openfreemap.org/planet/NEW/{z}/{x}/{y}.pbf'] })
+      };
+    }
+  });
+
+  const fetcher = HikeMath.createMvtTileFetcher({
+    openCache: async () => mockCache,
+    templateResolver: resolver,
+    retries: 0,
+    sleepImpl: () => {},
+    fetchImpl: async (url) => {
+      if (url.includes('/OLD/')) return { status: 404, ok: false, headers: new Headers() };
+      if (url.includes('/NEW/14/900/')) {
+        return {
+          status: 200,
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/vnd.mapbox-vector-tile' }),
+          arrayBuffer: async () => pbf.slice(0)
+        };
+      }
+      return { status: 404, ok: false, headers: new Headers() };
+    }
+  });
+
+  const results = await Promise.all([1, 2, 3, 4, 5].map(y => fetcher(14, 900, y)));
+  assert.equal(planetCalls, 1, '5 parallel 404s must share a single /planet refresh');
+  for (const ab of results) assert.equal(ab.byteLength, 4);
+  assert.ok(store.has('/__alptopo_cache__/alptopo-vec/14/900/1'), 'valid MVT stored under canonical key');
+
+  now += 5000;
+  const emptyRes = await fetcher(14, 999, 999);
+  assert.equal(planetCalls, 1, 'cooldown must suppress repeated /planet refresh');
+  assert.equal(emptyRes.byteLength, 0);
+});
+
+test('createGlyphFetcher retries once online, throws on persistent online error (never returns empty), and falls back to empty only offline', async () => {
+  let online = true;
+  let calls = 0;
+  const glyphBuf = new Uint8Array([0x0a, 0x03, 0x41, 0x42]).buffer;
+
+  const glyphOk = HikeMath.createGlyphFetcher({
+    isOnline: () => online,
+    sleepImpl: () => {},
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) return { status: 502, ok: false, headers: new Headers() };
+      return {
+        status: 200,
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/x-protobuf' }),
+        arrayBuffer: async () => glyphBuf.slice(0)
+      };
+    }
+  });
+  const res = await glyphOk('alptopo-glyph://Noto Sans Regular/0-255.pbf');
+  assert.equal(calls, 2, 'online glyph fetch retries once on transient 502');
+  assert.equal(res.data.byteLength, 4);
+
+  const glyphFail = HikeMath.createGlyphFetcher({
+    isOnline: () => online,
+    sleepImpl: () => {},
+    fetchImpl: async () => ({ status: 500, ok: false, headers: new Headers() })
+  });
+  await assert.rejects(
+    glyphFail('alptopo-glyph://Noto Sans Regular/256-511.pbf'),
+    /Glyph HTTP 500/
+  );
+
+  online = false;
+  const offRes = await glyphFail('alptopo-glyph://Noto Sans Regular/256-511.pbf');
+  assert.equal(offRes.data.byteLength, 0);
+});
+
+test('createVectorTileRecoveryWatchdog reloads only errored tiles, enforces cooldown and maxAttemptsPerView, and resets on online force', () => {
+  let now = 5000;
+  const watchdog = HikeMath.createVectorTileRecoveryWatchdog({
+    cooldownMs: 2500,
+    maxAttemptsPerView: 2,
+    nowImpl: () => now
+  });
+
+  const reloaded = [];
+  const tiles = new Map([
+    ['t1', { state: 'loaded' }],
+    ['t2', { state: 'errored' }],
+    ['t3', { state: 'errored' }]
+  ]);
+  const mockMap = {
+    getZoom: () => 12.2,
+    getCenter: () => ({ lat: 43.856, lng: 18.413 }),
+    triggerRepaint: () => {},
+    style: {
+      tileManagers: {
+        openmaptiles: {
+          _inViewTiles: {
+            getAllIds: () => Array.from(tiles.keys()),
+            getTileById: (id) => tiles.get(id)
+          },
+          _reloadTile: (id, state) => { reloaded.push([id, state]); }
+        }
+      }
+    }
+  };
+
+  assert.equal(watchdog(mockMap, { isOnline: false }).reason, 'skipped');
+  assert.equal(watchdog(mockMap, { isOnline: true, isZooming: true }).reason, 'skipped');
+  assert.equal(reloaded.length, 0);
+
+  const r1 = watchdog(mockMap, { isOnline: true });
+  assert.deepEqual(r1, { recovered: 2, reason: 'reloaded' });
+  assert.deepEqual(reloaded, [['t2', 'loading'], ['t3', 'loading']]);
+
+  now += 1000;
+  assert.equal(watchdog(mockMap, { isOnline: true }).reason, 'cooldown');
+
+  now += 2000;
+  assert.equal(watchdog(mockMap, { isOnline: true }).reason, 'reloaded');
+
+  now += 5000;
+  assert.equal(watchdog(mockMap, { isOnline: true }).reason, 'max-attempts');
+
+  const rForce = watchdog(mockMap, { isOnline: true, force: true });
+  assert.deepEqual(rForce, { recovered: 2, reason: 'reloaded' });
+});
+
 
 
 

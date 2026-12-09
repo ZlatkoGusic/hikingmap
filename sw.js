@@ -1,4 +1,4 @@
-const C = 'hike-v136';
+const C = 'hike-v137';
 const MVT_CACHE = 'hike-mvt-v1';
 const DEM_CACHE = 'hike-dem-v1';
 const FONT_CACHE = 'hike-fonts-v1';
@@ -13,6 +13,7 @@ const PRECACHE = [
   'js/math/car-snap.js', 'js/math/car-motion.js',
   'js/math/mvt-peaks.js', 'js/math/mvt-decoder.js', 'js/math/road-labels.js',
   'js/math/offline-catalog.js', 'js/math/offline-tiles.js', 'js/math/offline-cache.js',
+  'js/math/tile-fetch.js', 'js/math/tile-recovery.js',
   'js/math/horizon-catalog.js', 'js/math/horizon-profile.js', 'js/math/horizon-targets.js', 'js/math/horizon-layout.js',
   'js/math/alptopo-relief.js', 'js/math/alptopo-contours.js', 'js/math/alptopo-classify.js', 'js/math/alptopo-labels.js',
   'js/math/alptopo-style-palette.js', 'js/math/alptopo-style-base.js', 'js/math/alptopo-style-roads.js', 'js/math/alptopo-style-labels.js', 'js/math/alptopo-style.js',
@@ -62,14 +63,62 @@ function canonicalTileKey(reqUrl, sourceId) {
   return '';
 }
 
-function isValidTileBuffer(sourceId, status, buf) {
+const HTML_CT_RE = /text\/html|application\/xhtml/i;
+const HTML_BODY_RE = /^\s*<(?:!doctype|!--|\?xml|html|head|body|title|h[1-6]|div|p|pre|center|script|meta|error)\b/i;
+const mvtSuffixIndex = new Map();
+let mvtSuffixReady = false;
+let mvtSuffixPromise = null;
+
+function isHtmlBuffer(contentType, buf) {
+  if (contentType && HTML_CT_RE.test(String(contentType))) return true;
+  if (!buf || buf.byteLength <= 0) return false;
+  const u8 = new Uint8Array(buf);
+  const len = Math.min(u8.length, 64);
+  let i = 0;
+  while (i < len && (u8[i] === 0x20 || u8[i] === 0x09 || u8[i] === 0x0a || u8[i] === 0x0d)) i++;
+  if (i >= len || u8[i] !== 0x3c) return false;
+  let head = '';
+  for (let j = i; j < len; j++) head += String.fromCharCode(u8[j]);
+  return HTML_BODY_RE.test(head);
+}
+
+function isValidTileBuffer(sourceId, status, buf, contentType) {
   if (status !== 200 || !buf || buf.byteLength <= 0) return false;
   if (sourceId === 'alptopo-dem') {
     if (buf.byteLength < 64) return false;
     const b = new Uint8Array(buf);
     if (b[0] !== 0x89 || b[1] !== 0x50 || b[2] !== 0x4e || b[3] !== 0x47) return false;
+  } else if (isHtmlBuffer(contentType, buf)) {
+    return false;
   }
   return true;
+}
+
+async function matchMvtSuffixFallback(cache, reqUrl) {
+  const m = String(reqUrl || '').match(/\/(\d+\/\d+\/\d+\.pbf)(?:$|[?#])/i);
+  if (!m) return null;
+  const suffix = '/' + m[1];
+  if (!mvtSuffixReady) {
+    if (!mvtSuffixPromise) {
+      mvtSuffixPromise = cache.keys().then(keys => {
+        for (let i = 0; i < keys.length; i++) {
+          const u = keys[i].url;
+          const km = u.match(/\/(\d+\/\d+\/\d+\.pbf)(?:$|[?#])/i);
+          if (km) {
+            const sfx = '/' + km[1];
+            if (!mvtSuffixIndex.has(sfx) || u.indexOf('/__alptopo_cache__/') >= 0) mvtSuffixIndex.set(sfx, u);
+          }
+        }
+        mvtSuffixReady = true;
+      }).catch(() => { mvtSuffixReady = true; }).finally(() => { mvtSuffixPromise = null; });
+    }
+    await mvtSuffixPromise;
+  }
+  const altUrl = mvtSuffixIndex.get(suffix);
+  if (!altUrl) return null;
+  const hit = await cache.match(altUrl);
+  if (hit && hit.status === 200 && !HTML_CT_RE.test(hit.headers.get('content-type') || '')) return hit;
+  return null;
 }
 
 async function cacheFirstTile(req, cacheName, sourceId) {
@@ -79,41 +128,50 @@ async function cacheFirstTile(req, cacheName, sourceId) {
   // 1) Fast O(1) lookup by normalized sourceId/z/x/y key
   if (canonKey) {
     const canonHit = await cache.match(canonKey);
-    if (canonHit && canonHit.status === 200) return canonHit;
-  }
-
-  // 2) Legacy exact-URL fallback (backward compatibility with previously cached tiles)
-  const direct = await cache.match(req);
-  if (direct && direct.status === 200) return direct;
-
-  // 3) Legacy versioned MVT suffix fallback (when OpenFreeMap updates its planet version stamp)
-  if (sourceId === 'alptopo-vec') {
-    const m = req.url.match(/\/(\d+\/\d+\/\d+\.pbf)(?:\?|$)/);
-    if (m) {
-      const suffix = '/' + m[1];
-      const keys = await cache.keys();
-      for (let i = 0; i < keys.length; i++) {
-        if (keys[i].url.endsWith(suffix)) {
-          const hit = await cache.match(keys[i]);
-          if (hit && hit.status === 200) return hit;
-        }
-      }
+    if (canonHit && canonHit.status === 200 && !HTML_CT_RE.test(canonHit.headers.get('content-type') || '')) {
+      return canonHit;
     }
   }
 
-  // 4) Network fallback when online; strictly cache ONLY HTTP 200 with non-empty (and valid PNG for DEM) body
-  const resp = await fetch(req);
-  if (resp && resp.ok && resp.status === 200) {
-    try {
-      const ab = await resp.clone().arrayBuffer();
-      if (isValidTileBuffer(sourceId, resp.status, ab)) {
-        const storeKey = canonKey || req;
-        const ct = resp.headers.get('content-type') || (sourceId === 'alptopo-dem' ? 'image/png' : 'application/octet-stream');
-        cache.put(storeKey, new Response(ab, { status: 200, headers: { 'Content-Type': ct } })).catch(() => {});
-      }
-    } catch (e) {}
+  // 2) Legacy exact-URL fallback (O(1))
+  const direct = await cache.match(req);
+  if (direct && direct.status === 200 && !HTML_CT_RE.test(direct.headers.get('content-type') || '')) {
+    return direct;
   }
-  return resp;
+
+  // 3) Network fetch when online (never run O(N) cache.keys() on the online miss path!)
+  try {
+    const resp = await fetch(req);
+    if (resp && resp.ok && resp.status === 200) {
+      const ct = resp.headers.get('content-type') || '';
+      try {
+        const ab = await resp.clone().arrayBuffer();
+        if (isValidTileBuffer(sourceId, resp.status, ab, ct)) {
+          const storeKey = canonKey || req;
+          const storeCt = ct || (sourceId === 'alptopo-dem' ? 'image/png' : 'application/octet-stream');
+          cache.put(storeKey, new Response(ab, { status: 200, headers: { 'Content-Type': storeCt } })).catch(() => {});
+          if (sourceId === 'alptopo-vec' && canonKey) {
+            const sm = req.url.match(/\/(\d+\/\d+\/\d+\.pbf)(?:$|[?#])/i);
+            if (sm) mvtSuffixIndex.set('/' + sm[1], canonKey);
+          }
+        }
+      } catch (e) {}
+      return resp;
+    }
+    // Non-200 response: check legacy MVT suffix cache as fallback before returning error response
+    if (sourceId === 'alptopo-vec') {
+      const sfxHit = await matchMvtSuffixFallback(cache, req.url);
+      if (sfxHit) return sfxHit;
+    }
+    return resp;
+  } catch (err) {
+    // Offline / network failure: fall back to indexed legacy MVT suffix lookup
+    if (sourceId === 'alptopo-vec') {
+      const sfxHit = await matchMvtSuffixFallback(cache, req.url).catch(() => null);
+      if (sfxHit) return sfxHit;
+    }
+    return new Response('', { status: 503, statusText: 'Offline' });
+  }
 }
 
 self.addEventListener('fetch', e => {

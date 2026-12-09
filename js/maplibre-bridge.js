@@ -213,8 +213,6 @@
   const TERRARIUM_URL_TPL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
   const FALLBACK_OFM_TPL = 'https://tiles.openfreemap.org/planet/20250409_001001_pt/{z}/{x}/{y}.pbf';
 
-  let _ofmTplCache = '';
-  let _ofmTplPromise = null;
   let _mvtCachePromise = null;
   let _demCachePromise = null;
   let _fontCachePromise = null;
@@ -258,53 +256,15 @@
     await _mvtSuffixPromise;
   }
 
-  async function resolveOfmTileTemplate() {
-    if (typeof global.gGetOpenFreeMapTileTemplate === 'function') {
-      try {
-        const t = await global.gGetOpenFreeMapTileTemplate();
-        if (t) { _ofmTplCache = t; return t; }
-      } catch (e) {}
+  const _tileDeduper = global.HikeMath.createInFlightDeduper();
+  const _ofmTplResolver = global.HikeMath.createOfmTemplateResolver({
+    fallbackTemplate: FALLBACK_OFM_TPL,
+    openCache: openMvtCache,
+    getGlobalTemplate: () => (typeof global.gGetOpenFreeMapTileTemplate === 'function' ? global.gGetOpenFreeMapTileTemplate() : null),
+    saveLocalTemplate: (tpl) => {
+      try { localStorage.setItem('hike_ofm_tpl_v1', JSON.stringify({ ts: Date.now(), tpl })); } catch (e) {}
     }
-    if (_ofmTplCache) return _ofmTplCache;
-    if (!_ofmTplPromise) {
-      _ofmTplPromise = (async () => {
-        const cache = await openMvtCache();
-        try {
-          if (cache) {
-            const hit = await cache.match('https://tiles.openfreemap.org/planet');
-            if (hit && hit.ok) {
-              const j = await hit.json();
-              if (j && Array.isArray(j.tiles) && j.tiles[0]) {
-                _ofmTplCache = j.tiles[0];
-                return _ofmTplCache;
-              }
-            }
-          }
-        } catch (e) {}
-        if (navigator.onLine !== false) {
-          try {
-            const r = await fetch('https://tiles.openfreemap.org/planet', { mode: 'cors' });
-            if (r && r.ok) {
-              const txt = await r.text();
-              if (cache) {
-                cache.put('https://tiles.openfreemap.org/planet', new Response(txt, {
-                  status: 200, headers: { 'Content-Type': 'application/json' }
-                })).catch(() => {});
-              }
-              const j = JSON.parse(txt);
-              if (j && Array.isArray(j.tiles) && j.tiles[0]) {
-                _ofmTplCache = j.tiles[0];
-                return _ofmTplCache;
-              }
-            }
-          } catch (e) {}
-        }
-        _ofmTplCache = FALLBACK_OFM_TPL;
-        return _ofmTplCache;
-      })().finally(() => { _ofmTplPromise = null; });
-    }
-    return _ofmTplPromise;
-  }
+  });
 
   function isValidPng(ab) {
     if (!ab || ab.byteLength < 64) return false;
@@ -364,57 +324,18 @@
   let _protocolsReady = false;
   let _demSource = null;
 
-  async function fetchMvtTileBuffer(z, x, y, abortController) {
-    const canonKey = '/__alptopo_cache__/alptopo-vec/' + z + '/' + x + '/' + y;
-    const cache = await openMvtCache();
-    if (cache) {
-      try {
-        let hit = await cache.match(canonKey);
-        if (!hit || hit.status !== 200) {
-          await ensureMvtSuffixIndex(cache);
-          const alt = _mvtSuffixMap.get('/' + z + '/' + x + '/' + y + '.pbf');
-          if (alt) hit = await cache.match(alt);
-        }
-        if (hit && hit.status === 200) {
-          const ab = await hit.arrayBuffer();
-          if (ab && ab.byteLength > 0) return ab;
-        }
-      } catch (e) {}
-    }
+  const fetchMvtTileBuffer = global.HikeMath.createMvtTileFetcher({
+    openCache: openMvtCache,
+    ensureSuffixIndex: ensureMvtSuffixIndex,
+    suffixMap: _mvtSuffixMap,
+    templateResolver: _ofmTplResolver,
+    deduper: _tileDeduper
+  });
 
-    if (navigator.onLine === false) {
-      throw new Error('Offline MVT cache miss');
-    }
-
-    const tpl = await resolveOfmTileTemplate();
-    const netUrl = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
-    if (cache) {
-      try {
-        const hitRaw = await cache.match(netUrl);
-        if (hitRaw && hitRaw.status === 200) {
-          const ab = await hitRaw.arrayBuffer();
-          if (ab && ab.byteLength > 0) return ab;
-        }
-      } catch (e) {}
-    }
-
-    const resp = await fetch(netUrl, { mode: 'cors', signal: abortController ? abortController.signal : undefined });
-    if (resp.status === 204 || resp.status === 404) {
-      return new ArrayBuffer(0);
-    }
-    if (!resp.ok || resp.status !== 200) {
-      throw new Error('MVT HTTP ' + resp.status);
-    }
-    const ab = await resp.arrayBuffer();
-    if (cache && ab && ab.byteLength > 0) {
-      cache.put(canonKey, new Response(ab.slice(0), {
-        status: 200,
-        headers: { 'Content-Type': 'application/vnd.mapbox-vector-tile' }
-      })).catch(() => {});
-      _mvtSuffixMap.set('/' + z + '/' + x + '/' + y + '.pbf', canonKey);
-    }
-    return ab;
-  }
+  const fetchGlyphTile = global.HikeMath.createGlyphFetcher({
+    openCache: openFontCache,
+    deduper: _tileDeduper
+  });
 
   // LRU cache of decoded { trails, pois } GeoJSON per Z13/Z14 MVT tile for instant mid-zoom rendering
   const _detailTileLru = new Map();
@@ -471,47 +392,7 @@
     });
 
     // 2) MapLibre SDF font glyphs: Cache-First from hike-fonts-v1 (Noto Sans Regular/Bold/Italic)
-    ml.addProtocol('alptopo-glyph', async (params, abortController) => {
-      const rawRest = String(params.url || '').replace(/^alptopo-glyph:\/\//, '');
-      const slashIdx = rawRest.indexOf('/');
-      let rest = rawRest;
-      if (slashIdx > 0) {
-        try {
-          rest = encodeURIComponent(decodeURIComponent(rawRest.slice(0, slashIdx))) + rawRest.slice(slashIdx);
-        } catch (e) {}
-      }
-      const remoteUrl = 'https://tiles.openfreemap.org/fonts/' + rest;
-      const canonKey = '/__alptopo_cache__/alptopo-glyph/' + rest;
-
-      const cache = await openFontCache();
-      if (cache) {
-        try {
-          let hit = await cache.match(canonKey);
-          if (!hit || hit.status !== 200) hit = await cache.match(remoteUrl);
-          if (hit && hit.status === 200) {
-            const ab = await hit.arrayBuffer();
-            if (ab && ab.byteLength > 0) return { data: ab };
-          }
-        } catch (e) {}
-      }
-
-      if (navigator.onLine === false) {
-        return { data: new ArrayBuffer(0) };
-      }
-
-      const resp = await fetch(remoteUrl, { mode: 'cors', signal: abortController ? abortController.signal : undefined });
-      if (!resp || !resp.ok || resp.status !== 200) {
-        return { data: new ArrayBuffer(0) };
-      }
-      const ab = await resp.arrayBuffer();
-      if (cache && ab && ab.byteLength > 0) {
-        cache.put(canonKey, new Response(ab.slice(0), {
-          status: 200,
-          headers: { 'Content-Type': 'application/x-protobuf' }
-        })).catch(() => {});
-      }
-      return { data: ab };
-    });
+    ml.addProtocol('alptopo-glyph', (params, abortController) => fetchGlyphTile(params && params.url, abortController));
 
     // 3) Shared Terrarium DEM + GPU Contours via maplibre-contour (same-origin Cache-First!)
     if (mlc && mlc.DemSource) {
@@ -1369,6 +1250,7 @@
       this._distSeq = 0;
       this._distAbort = null;
       this._distActiveKey = '';
+      this._vecWatchdog = global.HikeMath.createVectorTileRecoveryWatchdog({ cooldownMs: 2500, maxAttemptsPerView: 2 });
 
       if (Array.isArray(opts.layers)) {
         for (let i = 0; i < opts.layers.length; i++) {
@@ -1427,6 +1309,7 @@
         dragRotate: true,
         pitchWithRotate: true,
         touchPitch: true,
+        cancelPendingTileRequestsWhileZooming: false,
         canvasContextAttributes: { preserveDrawingBuffer: true }
       });
 
@@ -1489,8 +1372,13 @@
           this._scheduleDetailSync();
           this._scheduleSegDistSync();
         }
+        this._checkVectorTileRecovery(false);
         this._fire('moveend', e);
       });
+      this._ml.on('idle', () => this._checkVectorTileRecovery(false));
+      if (typeof global.addEventListener === 'function') {
+        global.addEventListener('online', () => this._checkVectorTileRecovery(true));
+      }
       this._ml.on('pitchstart', (e) => {
         this._mlPitching = true;
         this._fire('pitchstart', e);
@@ -1613,18 +1501,30 @@
       this._scheduleSegDistSync();
     }
 
+    _checkVectorTileRecovery(force) {
+      if (!this._styleReady || !this._ml || !this._vecWatchdog) return;
+      if (this._activeBase !== 'alptopo' && this._activeBase !== 'vec') return;
+      this._vecWatchdog(this._ml, {
+        sourceId: 'openmaptiles',
+        isOnline: typeof navigator === 'undefined' || navigator.onLine !== false,
+        isZooming: !!(this._ml.isZooming && this._ml.isZooming()),
+        isTransitioning: this.isTerrainTransitioning(),
+        force: !!force
+      });
+    }
+
     _scheduleDetailSync() {
       if (!this._styleReady || !this._ml) return;
       if (this._detailTimer) clearTimeout(this._detailTimer);
       this._detailTimer = setTimeout(() => {
         this._detailTimer = 0;
-        if (this.isTerrainTransitioning()) return;
+        if (this.isTerrainTransitioning() || (this._ml.isZooming && this._ml.isZooming())) return;
         this._syncAlpTopoDetail();
-      }, 90);
+      }, 180);
     }
 
     async _syncAlpTopoDetail() {
-      if (!this._styleReady || !this._ml) return;
+      if (!this._styleReady || !this._ml || (this._ml.isZooming && this._ml.isZooming())) return;
       const trailSrc = this._ml.getSource('alptopo-detail-trails');
       const roadSrc = this._ml.getSource('alptopo-detail-roads');
       const poiSrc = this._ml.getSource('alptopo-detail-pois');
@@ -1712,7 +1612,7 @@
       const pois = [];
       let cursor = 0;
       const workers = [];
-      const concurrency = Math.min(6, coords.length);
+      const concurrency = Math.min(3, coords.length);
       for (let w = 0; w < concurrency; w++) {
         workers.push((async () => {
           while (cursor < coords.length) {
@@ -1743,13 +1643,13 @@
       if (this._distTimer) clearTimeout(this._distTimer);
       this._distTimer = setTimeout(() => {
         this._distTimer = 0;
-        if (this.isTerrainTransitioning()) return;
+        if (this.isTerrainTransitioning() || (this._ml.isZooming && this._ml.isZooming())) return;
         this._syncSegDistances();
-      }, 160);
+      }, 280);
     }
 
     async _syncSegDistances() {
-      if (!this._styleReady || !this._ml) return;
+      if (!this._styleReady || !this._ml || (this._ml.isZooming && this._ml.isZooming())) return;
       const distSrc = this._ml.getSource('alptopo-seg-distances');
       if (!distSrc) return;
 
@@ -1818,7 +1718,7 @@
       const allLines = [];
       let cursor = 0;
       const workers = [];
-      const concurrency = Math.min(6, coords.length);
+      const concurrency = Math.min(3, coords.length);
       for (let w = 0; w < concurrency; w++) {
         workers.push((async () => {
           while (cursor < coords.length) {

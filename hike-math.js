@@ -22,6 +22,8 @@ import * as roadLabels from './js/math/road-labels.js';
 import * as offlineCatalog from './js/math/offline-catalog.js';
 import * as offlineTiles from './js/math/offline-tiles.js';
 import * as offlineCache from './js/math/offline-cache.js';
+import * as tileFetch from './js/math/tile-fetch.js';
+import * as tileRecovery from './js/math/tile-recovery.js';
 import * as horizonCatalog from './js/math/horizon-catalog.js';
 import * as horizonProfile from './js/math/horizon-profile.js';
 import * as horizonTargets from './js/math/horizon-targets.js';
@@ -41,7 +43,7 @@ const api = {
   ...weather, ...weatherSearch, ...searchParse, ...searchRank,
   ...routeCore, ...routeGeometry, ...roundabout, ...turnsParse, ...turnsNav,
   ...carSnap, ...carMotion, ...mvtPeaks, ...mvtDecoder, ...roadLabels,
-  ...offlineCatalog, ...offlineTiles, ...offlineCache,
+  ...offlineCatalog, ...offlineTiles, ...offlineCache, ...tileFetch, ...tileRecovery,
   ...horizonCatalog, ...horizonProfile, ...horizonTargets, ...horizonLayout,
   ...alptopoRelief, ...alptopoContours, ...alptopoClassify, ...alptopoLabels,
   ...alptopoStylePalette, ...alptopoStyle, ...terrain3d, ...uiState, ...mapViewport
@@ -72,6 +74,8 @@ export * from './js/math/road-labels.js';
 export * from './js/math/offline-catalog.js';
 export * from './js/math/offline-tiles.js';
 export * from './js/math/offline-cache.js';
+export * from './js/math/tile-fetch.js';
+export * from './js/math/tile-recovery.js';
 export * from './js/math/horizon-catalog.js';
 export * from './js/math/horizon-profile.js';
 export * from './js/math/horizon-targets.js';

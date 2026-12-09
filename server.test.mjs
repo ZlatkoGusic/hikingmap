@@ -50,7 +50,9 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /hike-v136/);
+    assert.match(body, /hike-v137/);
+    assert.match(body, /tile-fetch\.js/);
+    assert.match(body, /tile-recovery\.js/);
     assert.match(body, /alptopo-glyph/);
     assert.match(body, /canonicalTileKey/);
     assert.match(body, /PERSISTENT_CACHES/);
@@ -87,6 +89,7 @@ test('Express static server routes', async (t) => {
       '/css/modern-ui.css', '/css/theme-core.css', '/css/theme-views.css',
       '/css/architects-daughter-latin.woff2', '/css/architects-daughter-latin-ext.woff2',
       '/js/maplibre-gl.mjs', '/js/maplibre-gl-worker.mjs', '/js/maplibre-contour.min.js', '/js/maplibre-bridge.js',
+      '/js/math/tile-fetch.js', '/js/math/tile-recovery.js',
       '/js/app-core.js', '/js/app-alptopo.js', '/js/app-search.js',
       '/js/app-offline.js', '/js/app-nav.js', '/js/app-ui.js',
       '/js/app-horizon.js', '/js/app-terrain3d.js', '/js/app-boot.js',
