@@ -33,6 +33,12 @@ ViaPeak je offline-first planinarska i GPS navigaciona web/PWA aplikacija (zero-
 ### `js/math/` (Čisti matematički moduli)
 - `js/math/constants.js` — Zajedničke konstante aplikacije bez uvoza (profili ruta, labeli skretanja, brze kategorije, izvori Alpske Topo, teme, vremenski modeli).
 - `js/math/geo.js` — Osnovna uglovna, geodetska, tile, Terrarium DEM, polyline6 i radijus geometrija bez vanjskih zavisnosti.
+- `js/math/compass.js` — Kalibracija kompasa, orijentacija uređaja, položaj Sunca/Mjeseca/Sjevernjače, GPS watchdog, povratak na stazu i SOS tekst.
+- `js/math/protractor.js` — Adaptivna SVG geometrija kartografskog uglomjera i linije smjera kompasa.
+- `js/math/weather.js` — Agregacija 5-dnevnih vremenskih modela (ICON, ECMWF, ALADIN) i D-pad navigacija prognoze u rukavica režimu.
+- `js/math/weather-search.js` — Formatiranje naziva mjesta i normalizacija rezultata pretrage lokacija za vremensku prognozu.
+- `js/math/search-parse.js` — Parsiranje koordinata, planovi pretrage kategorija, referentna tačka, dedup ključ i provjera tipfelera.
+- `js/math/search-rank.js` — Bodovanje i prostorna deduplikacija rezultata pretrage te detekcija promjene naselja u vožnji (`TravelPlace`).
 
 ### `css/` (Stilovi i fontovi)
 - `css/base.css` — Osnovni raspored, lokalni fontovi (`architects-daughter-*.woff2`), varijable i bazni stilovi karte, markera i kartica.
@@ -48,7 +54,7 @@ Aplikacija nema bundler (Webpack/Vite); `server.js` servira `index.html` kao gla
 
 1. **CSS sloj (`<head>` u `index.html`)**: `maplibre-gl.css` → `base.css` → `overlays.css` → `features.css` → `modern-ui.css` → `theme-core.css` → `theme-views.css`.
 2. **Temeljna logika i bibliotečki most (`<body>` u `index.html`)**:
-   - `hike-math.js` (`type="module"`) uvozi module iz `js/math/` (`constants.js`, `geo.js`) i izlaže globalni `window.HikeMath` (koriste ga svi naredni moduli i testovi).
+   - `hike-math.js` (`type="module"`) uvozi module iz `js/math/` (`constants.js`, `geo.js`, `compass.js`, `protractor.js`, `weather.js`, `weather-search.js`, `search-parse.js`, `search-rank.js`) i izlaže globalni `window.HikeMath` (koriste ga svi naredni moduli i testovi).
    - ESM `<script type="module">` uvozi `js/maplibre-gl.mjs` i postavlja `window.maplibregl` (interno koristi `js/maplibre-gl-worker.mjs`).
    - `js/maplibre-contour.min.js` (`defer`) dodaje podršku za izohipse, a `js/maplibre-bridge.js` (`defer`) povezuje MapLibre sa ostatkom aplikacije.
 3. **Aplikacioni moduli (`defer`, strogi redoslijed)**:
