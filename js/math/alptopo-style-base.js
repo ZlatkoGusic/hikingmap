@@ -287,6 +287,15 @@ export function buildBaseAndTerrainLayers({ P, vis, vecVis, atVis, nameExpr }) {
       paint: { 'fill-color': P.forest, 'fill-opacity': P.forestOpacity }
     },
     {
+      id: 'at-landcover-wetland',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landcover',
+      filter: ['==', ['get', 'class'], 'wetland'],
+      layout: { visibility: atVis },
+      paint: { 'fill-color': P.wetlandWater, 'fill-opacity': 0.42 }
+    },
+    {
       id: 'at-landuse-residential',
       type: 'fill',
       source: 'openmaptiles',
@@ -366,43 +375,68 @@ export function buildBaseAndTerrainLayers({ P, vis, vecVis, atVis, nameExpr }) {
       }
     },
 
-    // Water bodies, seasonal/karst wetland basins & waterways — strictly ABOVE all landcover/landuse/forest/hillshade/contours
-    {
-      id: 'at-landcover-wetland',
-      type: 'fill',
-      source: 'openmaptiles',
-      'source-layer': 'landcover',
-      filter: ['==', ['get', 'class'], 'wetland'],
-      layout: { visibility: atVis },
-      paint: { 'fill-color': P.wetlandWater, 'fill-opacity': 0.72 }
-    },
-    {
-      id: 'at-landcover-wetland-outline',
-      type: 'line',
-      source: 'openmaptiles',
-      'source-layer': 'landcover',
-      minzoom: 9,
-      filter: ['==', ['get', 'class'], 'wetland'],
-      layout: { visibility: atVis },
-      paint: { 'line-color': P.wetlandOutline, 'line-width': 0.75, 'line-opacity': 0.58 }
-    },
+    // Permanent & intermittent water bodies, reservoirs & waterways — strictly ABOVE all landcover/landuse/forest/hillshade/contours
     {
       id: 'at-landuse-water-basin',
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'landuse',
-      filter: ['in', ['get', 'class'], ['literal', ['reservoir', 'basin']]],
+      filter: ['==', ['get', 'class'], 'reservoir'],
       layout: { visibility: atVis },
       paint: { 'fill-color': P.lakeFill, 'fill-opacity': 0.92 }
+    },
+    {
+      id: 'at-water-intermittent-fill',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'water',
+      filter: [
+        'all',
+        ['==', ['get', 'intermittent'], 1],
+        ['!=', ['get', 'id'], 1223774057],
+        ['!=', ['id'], 1223774057]
+      ],
+      layout: { visibility: atVis },
+      paint: {
+        'fill-color': '#a1d1ee',
+        'fill-opacity': 0.38
+      }
+    },
+    {
+      id: 'at-water-intermittent-outline',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'water',
+      minzoom: 7,
+      filter: [
+        'all',
+        ['==', ['get', 'intermittent'], 1],
+        ['!', ['in', ['get', 'class'], ['literal', ['swimming_pool', 'dock']]]],
+        ['!=', ['get', 'id'], 1223774057],
+        ['!=', ['id'], 1223774057]
+      ],
+      layout: { visibility: atVis },
+      paint: {
+        'line-color': P.lakeOutline,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 13, 1.05],
+        'line-opacity': 0.72,
+        'line-dasharray': [3, 2]
+      }
     },
     {
       id: 'at-water-fill',
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'water',
+      filter: [
+        'all',
+        ['!=', ['get', 'intermittent'], 1],
+        ['!=', ['get', 'id'], 1223774057],
+        ['!=', ['id'], 1223774057]
+      ],
       layout: { visibility: atVis },
       paint: {
-        'fill-color': ['case', ['==', ['get', 'intermittent'], 1], '#a1d1ee', P.lakeFill],
+        'fill-color': P.lakeFill,
         'fill-opacity': 1
       }
     },
@@ -412,6 +446,13 @@ export function buildBaseAndTerrainLayers({ P, vis, vecVis, atVis, nameExpr }) {
       source: 'openmaptiles',
       'source-layer': 'water',
       minzoom: 7,
+      filter: [
+        'all',
+        ['!=', ['get', 'intermittent'], 1],
+        ['!', ['in', ['get', 'class'], ['literal', ['swimming_pool', 'dock']]]],
+        ['!=', ['get', 'id'], 1223774057],
+        ['!=', ['id'], 1223774057]
+      ],
       layout: { visibility: atVis },
       paint: { 'line-color': P.lakeOutline, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.55, 13, 1.25] }
     },

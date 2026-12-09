@@ -3805,36 +3805,71 @@ test('buildAlpTopoMapLibreStyle sets icon-pitch-alignment: viewport on every sym
   }
 });
 
-test('buildAlpTopoMapLibreStyle renders all water bodies, intermittent lakes, and wetland basins in blue strictly above terrain/forest/hillshade', () => {
+test('buildAlpTopoMapLibreStyle renders permanent water above terrain, subtle wetlands below hillshade/contours, and distinct intermittent water', () => {
   const style = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', trailsOn: false });
   const ids = style.layers.map(l => l.id);
   const idx = (id) => ids.indexOf(id);
 
   const waterFill = style.layers.find(l => l.id === 'at-water-fill');
   const waterOutline = style.layers.find(l => l.id === 'at-water-outline');
+  const interFill = style.layers.find(l => l.id === 'at-water-intermittent-fill');
+  const interOutline = style.layers.find(l => l.id === 'at-water-intermittent-outline');
   const wetlandFill = style.layers.find(l => l.id === 'at-landcover-wetland');
   const wetlandOutline = style.layers.find(l => l.id === 'at-landcover-wetland-outline');
   const waterBasin = style.layers.find(l => l.id === 'at-landuse-water-basin');
+  const waterLabel = style.layers.find(l => l.id === 'at-water-label');
 
   assert.ok(waterFill, 'at-water-fill layer must exist');
   assert.ok(waterOutline, 'at-water-outline layer must exist');
+  assert.ok(interFill, 'at-water-intermittent-fill layer must exist');
+  assert.ok(interOutline, 'at-water-intermittent-outline layer must exist');
   assert.ok(wetlandFill, 'at-landcover-wetland layer must exist');
-  assert.ok(wetlandOutline, 'at-landcover-wetland-outline layer must exist');
+  assert.equal(wetlandOutline, undefined, 'at-landcover-wetland-outline must be removed for clean topo rendering');
   assert.ok(waterBasin, 'at-landuse-water-basin layer must exist');
+  assert.ok(waterLabel, 'at-water-label layer must exist');
 
-  // at-water-fill must NOT filter out intermittent/reservoir/pond water bodies
-  assert.equal(waterFill.filter, undefined, 'at-water-fill must not exclude any water classes or intermittent lakes');
+  // Subtle topo wetland fill sits below hillshade and contours (next to forest)
+  assert.equal(wetlandFill.paint['fill-color'], '#cfe0d4');
+  assert.equal(wetlandFill.paint['fill-opacity'], 0.42);
+  assert.ok(idx('at-landcover-wetland') > idx('at-forest'), 'at-landcover-wetland sits right after at-forest');
+  assert.ok(idx('at-landcover-wetland') < idx('at-hillshade'), 'at-landcover-wetland must sit below at-hillshade');
+  assert.ok(idx('at-landcover-wetland') < idx('at-contour-minor'), 'at-landcover-wetland must sit below contours');
+
+  // Landuse water basin includes only reservoir (excludes dry/infiltration basin)
+  assert.deepEqual(waterBasin.filter, ['==', ['get', 'class'], 'reservoir']);
+
+  // Permanent water keeps full lake fill/outline, excludes intermittent=1 and erroneous Bačevo 1223774057 (both get/id and top-level id)
+  const wfStr = JSON.stringify(waterFill.filter);
+  const woStr = JSON.stringify(waterOutline.filter);
+  const ifStr = JSON.stringify(interFill.filter);
+  const ioStr = JSON.stringify(interOutline.filter);
   assert.equal(waterFill['source-layer'], 'water');
+  assert.equal(waterFill.paint['fill-color'], '#92c8eb');
   assert.equal(waterFill.paint['fill-opacity'], 1);
-  assert.ok(JSON.stringify(waterFill.paint['fill-color']).includes('intermittent'), 'at-water-fill should explicitly style intermittent water in blue');
+  assert.ok(wfStr.includes('["!=",["get","intermittent"],1]'), 'at-water-fill excludes intermittent water');
+  assert.ok(wfStr.includes('["!=",["get","id"],1223774057]') && wfStr.includes('["!=",["id"],1223774057]'), 'at-water-fill excludes Bačevo 1223774057');
+  assert.ok(woStr.includes('["!=",["get","intermittent"],1]'), 'at-water-outline excludes intermittent water');
+  assert.ok(woStr.includes('swimming_pool') && woStr.includes('dock'), 'at-water-outline excludes swimming_pool and dock');
+  assert.ok(woStr.includes('["!=",["get","id"],1223774057]') && woStr.includes('["!=",["id"],1223774057]'), 'at-water-outline excludes Bačevo 1223774057');
 
-  // Water & wetland basins must sit strictly ABOVE forest, grass, park, hillshade, and contours
-  for (const terrainId of ['at-landcover-grass', 'at-forest', 'at-park-fill', 'at-hillshade', 'at-contour-minor', 'at-contour-index']) {
-    assert.ok(idx('at-landcover-wetland') > idx(terrainId), `at-landcover-wetland must be above ${terrainId}`);
+  // Intermittent water has subtle fill (0.38) and dashed outline [3, 2], and excludes Bačevo 1223774057
+  assert.equal(interFill.paint['fill-opacity'], 0.38);
+  assert.deepEqual(interOutline.paint['line-dasharray'], [3, 2]);
+  assert.ok(ifStr.includes('["==",["get","intermittent"],1]'), 'at-water-intermittent-fill matches intermittent=1');
+  assert.ok(ifStr.includes('["!=",["get","id"],1223774057]') && ifStr.includes('["!=",["id"],1223774057]'), 'at-water-intermittent-fill excludes Bačevo 1223774057');
+  assert.ok(ioStr.includes('["==",["get","intermittent"],1]'), 'at-water-intermittent-outline matches intermittent=1');
+  assert.ok(ioStr.includes('["!=",["get","id"],1223774057]') && ioStr.includes('["!=",["id"],1223774057]'), 'at-water-intermittent-outline excludes Bačevo 1223774057');
+
+  // Water label hides erroneous Bačevo label
+  assert.ok(JSON.stringify(waterLabel.filter).includes('"Bačevo"'), 'at-water-label must exclude Bačevo');
+
+  // Permanent & intermittent water and reservoirs still sit strictly ABOVE forest, grass, park, hillshade, and contours
+  for (const terrainId of ['at-landcover-grass', 'at-forest', 'at-landcover-wetland', 'at-park-fill', 'at-hillshade', 'at-contour-minor', 'at-contour-index']) {
     assert.ok(idx('at-landuse-water-basin') > idx(terrainId), `at-landuse-water-basin must be above ${terrainId}`);
+    assert.ok(idx('at-water-intermittent-fill') > idx(terrainId), `at-water-intermittent-fill must be above ${terrainId}`);
     assert.ok(idx('at-water-fill') > idx(terrainId), `at-water-fill must be above ${terrainId}`);
   }
-  assert.ok(idx('at-water-fill') > idx('at-landcover-wetland'), 'permanent water fill sits on top of wetland basin fill');
+  assert.ok(idx('at-water-fill') > idx('at-water-intermittent-fill'), 'permanent water fill sits on top of intermittent water fill');
   assert.ok(idx('at-water-outline') > idx('at-water-fill'), 'water outline sits above water fill');
 });
 

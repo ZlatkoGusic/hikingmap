@@ -122,7 +122,7 @@ export function buildAlpTopoLabelLayers({ P, atVis, exprs }) {
       source: 'openmaptiles',
       'source-layer': 'water_name',
       minzoom: 9.5,
-      filter: hasNameExpr,
+      filter: ['all', hasNameExpr, ['!=', nameExpr, 'Bačevo']],
       layout: {
         visibility: atVis,
         'text-field': nameExpr,
