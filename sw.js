@@ -1,4 +1,4 @@
-const C = 'hike-v139';
+const C = 'hike-v140';
 const MVT_CACHE = 'hike-mvt-v1';
 const DEM_CACHE = 'hike-dem-v1';
 const FONT_CACHE = 'hike-fonts-v1';
@@ -23,7 +23,7 @@ const PRECACHE = [
   'css/architects-daughter-latin.woff2', 'css/architects-daughter-latin-ext.woff2',
   'js/maplibre-gl.mjs', 'js/maplibre-gl-worker.mjs', 'js/maplibre-contour.min.js', 'js/bridge/geometry.js', 'js/bridge/protocols.js', 'js/bridge/sprites.js', 'js/bridge/overlays.js', 'js/bridge/marker.js', 'js/bridge/detail-sync.js', 'js/bridge/map-layers.js', 'js/bridge/camera-base.js', 'js/bridge/camera-carnav.js', 'js/bridge/map-events.js', 'js/bridge/map-adapter.js', 'js/maplibre-bridge.js',
   'js/app-core.js', 'js/app-alptopo.js', 'js/app-search.js', 'js/app-offline.js',
-  'js/app-nav.js', 'js/app-ui.js', 'js/horizon/state.js', 'js/horizon/dem.js', 'js/horizon/mvt-peaks.js', 'js/horizon/targets.js', 'js/horizon/map-sync.js', 'js/app-horizon.js', 'js/terrain3d/gestures.js', 'js/app-terrain3d.js', 'js/app-boot.js',
+  'js/app-nav.js', 'js/app-ui.js', 'js/horizon/state.js', 'js/horizon/dem.js', 'js/horizon/mvt-peaks.js', 'js/horizon/targets.js', 'js/horizon/map-sync.js', 'js/horizon/render-terrain.js', 'js/horizon/render.js', 'js/horizon/drawer.js', 'js/horizon/controls.js', 'js/app-horizon.js', 'js/terrain3d/gestures.js', 'js/app-terrain3d.js', 'js/app-boot.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'
 ];
 
