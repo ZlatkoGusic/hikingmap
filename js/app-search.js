@@ -1,60 +1,36 @@
 // ViaPeak — Search, Local Index, GPX Routes, Backup & Track Recording
 /* ---------- Pretraga (najbolja relevantnost + najbliže) ---------- */
-let sr = [];
-const RECENT_PLACES_KEY = 'hike_recent_places';
-function parseSearchCoord(input) {
-  if (typeof HikeMath !== 'undefined' && typeof HikeMath.parseSafeSearchCoord === 'function') {
-    return HikeMath.parseSafeSearchCoord(input);
-  }
-  if (input == null) return null;
-  const rawLat = Array.isArray(input) ? input[0] : (input.lat !== undefined ? input.lat : input.latitude);
-  const rawLon = Array.isArray(input) ? input[1] : (input.lng !== undefined ? input.lng : (input.lon !== undefined ? input.lon : input.longitude));
-  if (rawLat == null || rawLon == null || typeof rawLat === 'boolean' || typeof rawLon === 'boolean') return null;
-  const lat = parseFloat(rawLat), lon = parseFloat(rawLon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
-  return { lat, lng: lon, lon, lngLat: [lon, lat] };
-}
-function parseGeoJsonCoord(coords) {
-  if (typeof HikeMath !== 'undefined' && typeof HikeMath.parseGeoJsonLonLat === 'function') {
-    return HikeMath.parseGeoJsonLonLat(coords);
-  }
-  if (!Array.isArray(coords) || coords.length < 2) return null;
-  return parseSearchCoord({ lat: coords[1], lon: coords[0] });
-}
-function loadRecentPlaces() {
-  try {
-    const arr = JSON.parse(localStorage.getItem(RECENT_PLACES_KEY) || '[]');
-    if (!Array.isArray(arr)) return [];
-    const out = [];
-    for (let i = 0; i < arr.length; i++) {
-      const x = arr[i];
-      if (!x || !x.name) continue;
-      const c = parseSearchCoord(x);
-      if (!c) continue;
-      out.push({ ...x, lat: c.lat, lng: c.lng });
-    }
-    return out;
-  } catch (e) { return []; }
-}
-function saveRecentPlace(ll, name, sub) {
-  if (!ll || !name) return;
-  const cleanName = String(name).trim();
-  if (!cleanName || /^koordinate\b/i.test(cleanName)) return;
-  const c = parseSearchCoord(ll);
-  if (!c) return;
-  const lat = c.lat, lng = c.lng;
-  const nn = norm(cleanName);
-  const cleanSub = String(sub || '').replace(/^↺\s*Nedavno\s*·\s*/i, '').trim();
-  const list = loadRecentPlaces().filter(x => !(norm(x.name) === nn && Math.abs(x.lat - lat) < 0.002 && Math.abs(x.lng - lng) < 0.002));
-  list.unshift({ name: cleanName, sub: cleanSub, lat, lng, t: Date.now() });
-  try { localStorage.setItem(RECENT_PLACES_KEY, JSON.stringify(list.slice(0, 6))); } catch (e) {}
-}
-function syncSearchClearBtn() {
-  const wrap = $('qWrap'), q = $('q');
-  if (wrap && q) wrap.classList.toggle('has-val', q.value.length > 0);
-}
+import {
+  NAME_RADS,
+  REC_COLS,
+  searchState,
+  parseSearchCoord,
+  parseGeoJsonCoord,
+  refPt,
+  nf,
+  fj,
+  cached,
+  ok,
+  abortSearchRequests
+} from './search/state.js';
+import {
+  tr,
+  norm,
+  cleanLbl,
+  KIND,
+  kindLabel,
+  parseQ
+} from './search/text.js';
+import {
+  loadRecentPlaces,
+  syncSearchClearBtn,
+  closeSearch,
+  gPickSearchRow,
+  goTo
+} from './search/recent-nav.js';
+
 function gClearSearchInput() {
-  runId++; ctrls.forEach(c => c.abort()); ctrls = []; clearTimeout(tPh);
+  abortSearchRequests();
   gActiveQuickCat = '';
   $('q').value = '';
   syncSearchClearBtn();
@@ -62,165 +38,13 @@ function gClearSearchInput() {
   gSearchRenderFocus();
   if (gTouchMode) { try { $('q').focus(); } catch (e) {} }
 }
-function closeSearch() {
-  runId++; ctrls.forEach(c => c.abort()); ctrls = []; clearTimeout(tPh); gActiveQuickCat = '';
-  const sb = $('sb'), srEl = $('sr'), qEl = $('q');
-  if (sb) { sb.style.display = 'none'; sb.classList.remove('g-open'); }
-  if (srEl) srEl.innerHTML = '';
-  if (qEl) { qEl.value = ''; try { qEl.blur(); } catch (e) {} }
-  syncSearchClearBtn();
-}
-let gLastPlace = null;
-let gSearchPulseLayer = null, gSearchPulseTimer = 0;
-function clearSearchPulse() {
-  if (gSearchPulseTimer) { clearTimeout(gSearchPulseTimer); gSearchPulseTimer = 0; }
-  if (gSearchPulseLayer) {
-    try { if (map && map.hasLayer && map.hasLayer(gSearchPulseLayer)) map.removeLayer(gSearchPulseLayer); } catch (e) {}
-    gSearchPulseLayer = null;
-  }
-}
-function gPickSearchRow(el, idx) {
-  let c = null, name = '', sub = '';
-  if (el && el.dataset && el.dataset.lat !== undefined && el.dataset.lng !== undefined) {
-    c = parseSearchCoord({ lat: el.dataset.lat, lng: el.dataset.lng });
-    name = el.dataset.name || '';
-    sub = el.dataset.sub || '';
-  }
-  if (!c && typeof idx === 'number' && Array.isArray(sr) && sr[idx]) {
-    const it = sr[idx];
-    c = parseSearchCoord(it.ll || it);
-    if (!name) name = it.name || '';
-    if (!sub) sub = it.sub || '';
-  }
-  if (!c) return;
-  goTo(L.latLng(c.lat, c.lng), name, sub);
-}
-function goTo(ll, name, sub) {
-  const c = parseSearchCoord(ll);
-  if (!c) return;
-  const safeLL = L.latLng(c.lat, c.lng);
-  if (name) saveRecentPlace(safeLL, name, sub);
-
-  // Close search and any open menu/sheet so no invisible overlay blocks the map
-  closeSearch();
-  if ($('gMenu') && $('gMenu').classList.contains('on') && typeof gMenuClose === 'function') gMenuClose();
-  if ($('sheet') && $('sheet').style.display === 'block' && typeof sheet === 'function') sheet();
-
-  // Disengage GPS follow, Heading-Up, compass rAF, and car-nav camera auto-resume before moving camera
-  locLock = false;
-  if (typeof follow !== 'undefined') follow = false;
-  if (typeof gReleaseCompassBearingLock === 'function') gReleaseCompassBearingLock();
-  if (typeof hdgRaf !== 'undefined' && hdgRaf) { cancelAnimationFrame(hdgRaf); hdgRaf = 0; }
-  if (typeof gCarNavResumeTimer !== 'undefined' && gCarNavResumeTimer) {
-    clearTimeout(gCarNavResumeTimer);
-    gCarNavResumeTimer = null;
-  }
-
-  gSnapMk = null;
-  gLastPlace = name ? { ll: safeLL, name } : null;
-
-  // Move camera cleanly with validated zoom, stopped prior transitions, and zeroed navigation padding
-  const curZ = map && typeof map.getZoom === 'function' ? Number(map.getZoom()) : 14;
-  const targetZ = Number.isFinite(curZ) ? Math.max(curZ, 14) : 14;
-  gViewAtCross(safeLL, targetZ, false, {
-    cancelPrev: true,
-    padding: { top: 0, bottom: 0, left: 0, right: 0 }
-  });
-
-  // Ensure WebGL canvas resizes cleanly after closing search overlay & mobile virtual keyboard
-  if (map && typeof map.invalidateSize === 'function') {
-    map.invalidateSize();
-    setTimeout(() => {
-      try {
-        map.invalidateSize();
-        if (map._ml && typeof map._ml.triggerRepaint === 'function') map._ml.triggerRepaint();
-      } catch (e) {}
-    }, 180);
-  }
-
-  clearSearchPulse();
-  try {
-    const f = L.circleMarker(safeLL, { radius: 16, color: '#d9702a', weight: 3, fill: false }).addTo(map);
-    gSearchPulseLayer = f;
-    gSearchPulseTimer = setTimeout(() => {
-      gSearchPulseTimer = 0;
-      if (gSearchPulseLayer === f) gSearchPulseLayer = null;
-      try { if (map && map.hasLayer && map.hasLayer(f)) map.removeLayer(f); } catch (e) {}
-    }, 3000);
-  } catch (e) {}
-
-  if (typeof gSyncSmartLocBtn === 'function') gSyncSmartLocBtn();
-  if (typeof gUpdateCross === 'function') gUpdateCross();
-  if (typeof gTickHud === 'function') gTickHud();
-}
-/* --- transliteracija, normalizacija, kategorije --- */
-const CYR = {}; 'АБВГДЂЕЖЗИЈКЛЉМНЊОПРСТЋУФХЦЧЏШ'.split('').forEach((c, i) => { const l = ['A','B','V','G','D','Đ','E','Ž','Z','I','J','K','L','Lj','M','N','Nj','O','P','R','S','T','Ć','U','F','H','C','Č','Dž','Š'][i]; CYR[c] = l; CYR[c.toLowerCase()] = l.toLowerCase(); });
-const tr = s => String(s || '').replace(/[\u0400-\u04FF]/g, c => CYR[c] || c);
-const norm = s => tr(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/dj/g, 'd');
-function cleanLbl(s) {
-  const txt = tr(s).trim();
-  if (!txt || txt.indexOf('/') < 0) return txt;
-  const seen = new Set(), parts = [];
-  for (const seg of txt.split(/\s*\/\s*/)) {
-    const t = seg.trim();
-    const k = norm(t);
-    if (t && !seen.has(k)) { seen.add(k); parts.push(t); }
-  }
-  return parts.join(' / ');
-}
-const H = [['tourism', 'alpine_hut|wilderness_hut'], ['amenity', 'shelter']], SPR = [['natural', 'spring'], ['amenity', 'drinking_water']], WF = [['waterway', 'waterfall']], CV = [['natural', 'cave_entrance']],
-  FOOD = [['amenity', 'restaurant|cafe|fast_food|bar|pub']], BED = [['tourism', 'hotel|guest_house|hostel|motel|chalet|apartment']],
-  MED = [['amenity', 'hospital|clinic']], SHOP = [['shop', 'supermarket|convenience|general']];
-const CAT = { dom: H, domovi: H, planinarski: H, koliba: H, skloniste: H, bivak: H, hut: H, vrh: [['natural', 'peak']], vrhovi: [['natural', 'peak']], jezero: [['natural', 'water']], jezera: [['natural', 'water']], izvor: SPR, izvori: SPR, vrelo: SPR, cesma: SPR, voda: SPR, vodopad: WF, vodopadi: WF, slap: WF, pecina: CV, pecine: CV, spilja: CV,
-  vidikovac: [['tourism', 'viewpoint']], vidikovci: [['tourism', 'viewpoint']], kamp: [['tourism', 'camp_site']], kampovi: [['tourism', 'camp_site']], parking: [['amenity', 'parking']], parkiraliste: [['amenity', 'parking']], garaza: [['amenity', 'parking']], restoran: FOOD, restorani: FOOD, kafic: FOOD, kafana: FOOD, hrana: FOOD, kafa: FOOD, hotel: BED, apartman: BED, smjestaj: BED, prenociste: BED,
-  benzinska: [['amenity', 'fuel']], benzinske: [['amenity', 'fuel']], pumpa: [['amenity', 'fuel']], gorivo: [['amenity', 'fuel']], apoteka: [['amenity', 'pharmacy']], apoteke: [['amenity', 'pharmacy']], bolnica: MED, bolnice: MED, ambulanta: MED, klinika: MED, hitna: MED, market: SHOP, marketi: SHOP, prodavnica: SHOP, trgovina: SHOP, bankomat: [['amenity', 'atm']] };
-const FILL = new Set(['planina', 'planinski', 'masiv', 'mount', 'mt', 'na', 'u', 'i', 'kod', 'blizu', 'oko', 'grad', 'selo']);
-const KIND = {
-  peak: 'Vrh', alpine_hut: 'Planinarski dom', wilderness_hut: 'Koliba', shelter: 'Sklonište',
-  spring: 'Izvor', drinking_water: 'Česma / pitka voda', water: 'Jezero', lake: 'Jezero',
-  reservoir: 'Akumulacija', pond: 'Jezero', waterfall: 'Vodopad', cave_entrance: 'Pećina',
-  viewpoint: 'Vidikovac', camp_site: 'Kamp', hotel: 'Hotel', guest_house: 'Smještaj',
-  hostel: 'Hostel', motel: 'Motel', chalet: 'Brvnara', apartment: 'Apartman',
-  restaurant: 'Restoran', cafe: 'Kafić', bar: 'Bar', pub: 'Pub', fast_food: 'Brza hrana',
-  parking: 'Parkiralište', parking_space: 'Parking', fuel: 'Benzinska',
-  saddle: 'Sedlo', ridge: 'Greben', mountain_range: 'Planina', massif: 'Masiv',
-  valley: 'Dolina', city: 'Grad', town: 'Grad', village: 'Selo', hamlet: 'Zaselak',
-  locality: 'Lokalitet', suburb: 'Naselje', neighbourhood: 'Kvart', quarter: 'Naselje',
-  region: 'Regija', protected_area: 'Zaštićeno područje', nature_reserve: 'Rezervat',
-  national_park: 'Nacionalni park', mountain_pass: 'Prijevoj', pharmacy: 'Apoteka',
-  hospital: 'Bolnica', clinic: 'Ambulanta', atm: 'Bankomat', bank: 'Banka',
-  supermarket: 'Market', convenience: 'Trgovina', general: 'Trgovina', bakery: 'Pekara',
-  bus_stop: 'Autobuska stanica', bus_station: 'Autobuska stanica', train_station: 'Željeznička stanica',
-  residential: 'Ulica', tertiary: 'Cesta', secondary: 'Cesta', primary: 'Magistrala',
-  trunk: 'Magistrala', unclassified: 'Put', service: 'Prilaz', living_street: 'Ulica',
-  pedestrian: 'Šetalište', road: 'Put', footway: 'Staza', path: 'Staza', track: 'Makadam',
-  stream: 'Potok', river: 'Rijeka', forest: 'Šuma', wood: 'Šuma', meadow: 'Livada',
-  building: 'Objekt', house: 'Kuća', place_of_worship: 'Bogomolja', school: 'Škola'
-};
-const RAW_KIND_SKIP = new Set(['yes', 'no', 'true', 'false', 'administrative', 'boundary', 'multipolygon']);
-const kindLabel = v => {
-  const k = String(v || '').toLowerCase();
-  if (!k || RAW_KIND_SKIP.has(k)) return '';
-  return KIND[k] || '';
-};
-function parseQ(q) { const cats = new Map(), toks = [];
-  for (const w of norm(q).split(/[^a-z0-9]+/).filter(Boolean)) { if (CAT[w]) CAT[w].forEach(c => cats.set(c.join('='), c)); else if (!FILL.has(w)) toks.push(w); }
-  return { toks, cats: [...cats.values()] }; }
 
 /* ---------- Lokalni indeks imena (pretraga odmah i offline) ---------- */
 const OPS = ['https://overpass-api.de/api/interpreter', 'https://lz4.overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'], CS = 0.5, sleep = ms => new Promise(r => setTimeout(r, ms));
 const ckey = (a, o) => Math.floor(a / CS) + ':' + Math.floor(o / CS);
 const PT = [['tourism', /^(alpine_hut|wilderness_hut|viewpoint|camp_site)$/], ['natural', /^(peak|saddle|spring|cave_entrance|volcano|mountain_range|massif|water)$/], ['amenity', /^shelter$/], ['place', /^(city|town|village|hamlet|locality)$/], ['waterway', /^waterfall$/]];
-let PL = null, PSEEN = new Set(), CELLS = new Set(), idxBusy = false, idxCancel = false, idxErr = '', idxSt = { d: 0, t: 0, f: 0, run: false };
-const refPt = () => {
-  const c = map.getCenter();
-  const res = typeof HikeMath !== 'undefined' && HikeMath.resolveSearchRefPoint
-    ? HikeMath.resolveSearchRefPoint(me, c, locLock)
-    : { pt: me && dist(me, c) < 5000 ? me : c };
-  return res.pt || c;
-};
-async function loadPlaces() { if (PL) return PL; const arr = await idb('places', 'readonly', o => o.getAll()).catch(() => []);
-  PL = (arr || []).map(p => (p.w = p.nn.split(' '), p)); PSEEN = new Set(PL.map(p => p.id)); CELLS = new Set((await dbGet('meta', 'cells3')) || []); return PL; }
+async function loadPlaces() { if (searchState.PL) return searchState.PL; const arr = await idb('places', 'readonly', o => o.getAll()).catch(() => []);
+  searchState.PL = (arr || []).map(p => (p.w = p.nn.split(' '), p)); searchState.PSEEN = new Set(searchState.PL.map(p => p.id)); searchState.CELLS = new Set((await dbGet('meta', 'cells3')) || []); return searchState.PL; }
 const eq = (k, vs) => vs.map(v => 'nwr["' + k + '"="' + v + '"]["name"];').join('');
 const Q_HIKE = eq('natural', ['peak', 'saddle', 'spring', 'cave_entrance', 'volcano', 'mountain_range', 'massif']) + eq('tourism', ['alpine_hut', 'wilderness_hut', 'viewpoint', 'camp_site']) + eq('amenity', ['shelter']) + eq('waterway', ['waterfall']) +
   ['lake', 'reservoir'].map(v => 'nwr["natural"="water"]["water"="' + v + '"]["name"];').join('');
@@ -232,36 +56,36 @@ async function opost(q) { let err = '', net = true;
       if (j.remark && /error|timed out|out of memory/i.test(j.remark)) { err = String(j.remark).slice(0, 70); net = false; continue; }
       if (Array.isArray(j.elements)) return j; err = 'neispravan odgovor'; net = false;
     } catch (e) { if (e.name === 'AbortError') { err = 'istekao limit'; net = false; } else err = err || 'mreža/CORS'; } finally { clearTimeout(t); } }
-  idxErr = err; const e = new Error(err); e.net = net; throw e; }
+  searchState.idxErr = err; const e = new Error(err); e.net = net; throw e; }
 async function getBox(body, s, w, n, e, depth = 0) {   // ako upit zakaže, polje se dijeli na 4 manja
   try { return (await opost('[out:json][timeout:40][bbox:' + [s, w, n, e].join(',') + '];(' + body + ');out center qt;')).elements; }
   catch (err) { if (err.net || depth >= 2) throw err; const m = (s + n) / 2, o = (w + e) / 2; let r = [];
     for (const [a, b, c, d] of [[s, w, m, o], [s, o, m, e], [m, w, n, o], [m, o, n, e]]) { await sleep(600); r = r.concat(await getBox(body, a, b, c, d, depth + 1)); } return r; } }
 async function indexCell(i, j) {
   const s = i * CS, w = j * CS, els = (await getBox(Q_HIKE, s, w, s + CS, w + CS)).concat(await getBox(Q_PLACE, s, w, s + CS, w + CS)), add = [], loc = new Set();
-  for (const el of els) { const t = el.tags || {}, id = el.type[0] + el.id; if (PSEEN.has(id) || loc.has(id) || !t.name) continue;
+  for (const el of els) { const t = el.tags || {}, id = el.type[0] + el.id; if (searchState.PSEEN.has(id) || loc.has(id) || !t.name) continue;
     const hit = PT.find(([k, re]) => t[k] && re.test(t[k])), p = el.center || el; if (!hit || p.lat == null) continue; loc.add(id); const ev = parseFloat(t.ele);
     add.push({ id, n: tr(t.name), nn: norm(t.name + ' ' + (t.alt_name || '') + ' ' + (t['name:bs'] || '') + ' ' + (t.old_name || '')), t: hit[0], k: t[hit[0]], e: isNaN(ev) ? null : Math.round(ev), a: p.lat, o: p.lon }); }
   if (add.length) await idb('places', 'readwrite', o => { add.forEach(p => o.put(p, p.id)); });
-  add.forEach(p => { p.w = p.nn.split(' '); PSEEN.add(p.id); PL.push(p); });
-  CELLS.add(i + ':' + j); await dbSet('meta', 'cells3', [...CELLS]); return add.length; }
+  add.forEach(p => { p.w = p.nn.split(' '); searchState.PSEEN.add(p.id); searchState.PL.push(p); });
+  searchState.CELLS.add(i + ':' + j); await dbSet('meta', 'cells3', [...searchState.CELLS]); return add.length; }
 async function indexBounds(b, prog) {
-  await loadPlaces(); if (idxBusy) return null; idxBusy = true; idxCancel = false; idxErr = ''; const c = b.getCenter(); let cells = [];
-  for (let i = Math.floor(b.getSouth() / CS); i <= Math.floor(b.getNorth() / CS); i++) for (let j = Math.floor(b.getWest() / CS); j <= Math.floor(b.getEast() / CS); j++) if (!CELLS.has(i + ':' + j)) cells.push([i, j]);
+  await loadPlaces(); if (searchState.idxBusy) return null; searchState.idxBusy = true; searchState.idxCancel = false; searchState.idxErr = ''; const c = b.getCenter(); let cells = [];
+  for (let i = Math.floor(b.getSouth() / CS); i <= Math.floor(b.getNorth() / CS); i++) for (let j = Math.floor(b.getWest() / CS); j <= Math.floor(b.getEast() / CS); j++) if (!searchState.CELLS.has(i + ':' + j)) cells.push([i, j]);
   const dd = x => Math.hypot(x[0] * CS + CS / 2 - c.lat, (x[1] * CS + CS / 2 - c.lng) * .72); cells = cells.sort((x, y) => dd(x) - dd(y)).slice(0, 130);
-  idxSt = { d: 0, t: cells.length, f: 0, run: true }; let consec = 0;
-  for (const [i, j] of cells) { if (idxCancel) break; let bad = 0;
-    try { await indexCell(i, j); consec = 0; idxErr = ''; } catch (e) { idxSt.f++; bad = 1; consec++; idxErr = e.message || idxErr; }
-    idxSt.d++; if (prog) prog(idxSt.d, idxSt.t, idxSt.f);
-    if (consec >= 3) { idxErr = 'prekinuto nakon 3 uzastopne greške (' + idxErr + ')'; break; } await sleep(bad ? 4000 : 700); }
-  idxSt.run = false; idxBusy = false; return { total: cells.length, fail: idxSt.f }; }
-const idxText = () => idxSt.run ? 'Spremanje u toku: polje ' + idxSt.d + '/' + idxSt.t + (idxSt.f ? ' · neuspjelo ' + idxSt.f : '') + (idxErr ? ' · greška: ' + idxErr : '')
-  : idxSt.t ? 'Zadnje spremanje: ' + (idxSt.d - idxSt.f) + '/' + idxSt.t + ' polja' + (idxSt.f ? ' · neuspjelo ' + idxSt.f : '') + (idxErr ? ' (' + idxErr + ')' : '') : !me ? 'Pozadinsko spremanje čeka GPS lokaciju.' : !navigator.onLine ? 'Nema interneta.' : 'Nije pokrenuto.';
+  searchState.idxSt = { d: 0, t: cells.length, f: 0, run: true }; let consec = 0;
+  for (const [i, j] of cells) { if (searchState.idxCancel) break; let bad = 0;
+    try { await indexCell(i, j); consec = 0; searchState.idxErr = ''; } catch (e) { searchState.idxSt.f++; bad = 1; consec++; searchState.idxErr = e.message || searchState.idxErr; }
+    searchState.idxSt.d++; if (prog) prog(searchState.idxSt.d, searchState.idxSt.t, searchState.idxSt.f);
+    if (consec >= 3) { searchState.idxErr = 'prekinuto nakon 3 uzastopne greške (' + searchState.idxErr + ')'; break; } await sleep(bad ? 4000 : 700); }
+  searchState.idxSt.run = false; searchState.idxBusy = false; return { total: cells.length, fail: searchState.idxSt.f }; }
+const idxText = () => searchState.idxSt.run ? 'Spremanje u toku: polje ' + searchState.idxSt.d + '/' + searchState.idxSt.t + (searchState.idxSt.f ? ' · neuspjelo ' + searchState.idxSt.f : '') + (searchState.idxErr ? ' · greška: ' + searchState.idxErr : '')
+  : searchState.idxSt.t ? 'Zadnje spremanje: ' + (searchState.idxSt.d - searchState.idxSt.f) + '/' + searchState.idxSt.t + ' polja' + (searchState.idxSt.f ? ' · neuspjelo ' + searchState.idxSt.f : '') + (searchState.idxErr ? ' (' + searchState.idxErr + ')' : '') : !me ? 'Pozadinsko spremanje čeka GPS lokaciju.' : !navigator.onLine ? 'Nema interneta.' : 'Nije pokrenuto.';
 const boundsAround = (c, R) => L.latLngBounds([c.lat - R / 111320, c.lng - R / (111320 * Math.cos(rad(c.lat)))], [c.lat + R / 111320, c.lng + R / (111320 * Math.cos(rad(c.lat)))]);
 function localSearch(toks, cats, ref) {
-  if (!PL || !PL.length || (!toks.length && !cats.length)) return [];
+  if (!searchState.PL || !searchState.PL.length || (!toks.length && !cats.length)) return [];
   const cf = cats.map(([k, v]) => [k, new RegExp('^(' + v + ')$')]), out = [];
-  for (const p of PL) {
+  for (const p of searchState.PL) {
     if (cf.length && !cf.some(([k, re]) => p.t === k && re.test(p.k))) continue;
     let sc = 0;
     for (const t of toks) {
@@ -277,38 +101,32 @@ function localSearch(toks, cats, ref) {
   }
   return out.sort((a, b) => b.lsc - a.lsc || a.d - b.d).slice(0, 60);
 }
-const nf = n => n.toLocaleString('en').replace(/,/g, ' ');
-const NAME_RADS = [50, 100, 150, 250];
-let nameRadIdx = 1;
 function namesCycleRad() {
-  nameRadIdx = (nameRadIdx + 1) % NAME_RADS.length;
-  const el = $('nRadVal'); if (el) el.textContent = NAME_RADS[nameRadIdx] + ' km ↻';
+  searchState.nameRadIdx = (searchState.nameRadIdx + 1) % NAME_RADS.length;
+  const el = $('nRadVal'); if (el) el.textContent = NAME_RADS[searchState.nameRadIdx] + ' km ↻';
 }
 async function namesOpen() { await loadPlaces(); const ref = refPt();
-  sheet('<b>Imena za pretragu (offline)</b><p style="margin:6px 0">Spremljeno: <b id="nC">' + nf(PL.length) + '</b> objekata (' + CELLS.size + ' polja). Vrhovi, domovi, izvori, vodopadi, jezera, sela… Pretraga i SOS rade bez interneta.</p><div id="nS"><small>' + idxText() + '</small></div>' +
-    '<div class="optList"><button class="optBtn" onclick="namesCycleRad()"><span>Radijus (' + (ref === me ? 'tvoja lokacija' : 'centar mape') + ')</span><b id="nRadVal">' + NAME_RADS[nameRadIdx] + ' km ↻</b></button></div>' +
+  sheet('<b>Imena za pretragu (offline)</b><p style="margin:6px 0">Spremljeno: <b id="nC">' + nf(searchState.PL.length) + '</b> objekata (' + searchState.CELLS.size + ' polja). Vrhovi, domovi, izvori, vodopadi, jezera, sela… Pretraga i SOS rade bez interneta.</p><div id="nS"><small>' + idxText() + '</small></div>' +
+    '<div class="optList"><button class="optBtn" onclick="namesCycleRad()"><span>Radijus (' + (ref === me ? 'tvoja lokacija' : 'centar mape') + ')</span><b id="nRadVal">' + NAME_RADS[searchState.nameRadIdx] + ' km ↻</b></button></div>' +
     '<div class="row"><button onclick="namesGo()">⬇ Spremi imena</button><button class="gray" onclick="idxCancel=true">Prekini</button><button class="red" onclick="namesClearAsk()">Obriši</button><button class="gray" onclick="opTest()">Provjeri servere</button></div><div id="nP"></div>');
-  const iv = setInterval(() => { const e = $('nS'); if (!e) return clearInterval(iv); e.innerHTML = '<small>' + idxText() + '</small>'; $('nC').textContent = nf(PL.length); }, 1000); }
+  const iv = setInterval(() => { const e = $('nS'); if (!e) return clearInterval(iv); e.innerHTML = '<small>' + idxText() + '</small>'; $('nC').textContent = nf(searchState.PL.length); }, 1000); }
 async function opTest() { const rows = [], q = '[out:json][timeout:10];node(43.85,18.35,43.86,18.37)["place"];out 1;'; if ($('nP')) $('nP').textContent = 'Provjeravam servere…';
   for (const u of OPS) { const c = new AbortController(), t = setTimeout(() => c.abort(), 12000), t0 = performance.now(), h = new URL(u).host;
     try { const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: c.signal }); rows.push(h + ': ' + (r.ok ? '✅ radi' : '⚠️ HTTP ' + r.status) + ' · ' + Math.round(performance.now() - t0) + ' ms'); }
     catch (err) { rows.push(h + ': ❌ ' + (err.name === 'AbortError' ? 'istek vremena' : 'blokirano / nema mreže')); } finally { clearTimeout(t); } }
   if ($('nP')) $('nP').innerHTML = rows.join('<br>'); }
-async function namesGo() { const ref = refPt(), p = $('nP'); if (idxBusy) { p.textContent = 'Već traje (u pozadini)…'; return; }
-  const r = await indexBounds(boundsAround(ref, NAME_RADS[nameRadIdx] * 1000), (d, t, f) => { const e = $('nP'); if (e) e.textContent = 'Polje ' + d + '/' + t + (f ? ' (neuspjelo: ' + f + ')' : '') + ' · objekata: ' + nf(PL.length); });
-  const e = $('nP'); if (e && r) e.innerHTML = idxCancel ? 'Prekinuto.' : r.total ? '<b>Gotovo</b> – ' + nf(PL.length) + ' objekata' + (r.fail ? ', ' + r.fail + ' polja neuspjelo (pokušaj ponovo)' : '') + '.' : 'Ovo područje je već spremljeno.'; }
+async function namesGo() { const ref = refPt(), p = $('nP'); if (searchState.idxBusy) { p.textContent = 'Već traje (u pozadini)…'; return; }
+  const r = await indexBounds(boundsAround(ref, NAME_RADS[searchState.nameRadIdx] * 1000), (d, t, f) => { const e = $('nP'); if (e) e.textContent = 'Polje ' + d + '/' + t + (f ? ' (neuspjelo: ' + f + ')' : '') + ' · objekata: ' + nf(searchState.PL.length); });
+  const e = $('nP'); if (e && r) e.innerHTML = searchState.idxCancel ? 'Prekinuto.' : r.total ? '<b>Gotovo</b> – ' + nf(searchState.PL.length) + ' objekata' + (r.fail ? ', ' + r.fail + ' polja neuspjelo (pokušaj ponovo)' : '') + '.' : 'Ovo područje je već spremljeno.'; }
 function namesClearAsk() {
-  sheet('<b>Obrisati spremljena imena?</b><div class="kv">Svi lokalno spremljeni vrhovi, domovi i mjesta (' + nf(PL ? PL.length : 0) + ') bit će uklonjeni.</div>' +
+  sheet('<b>Obrisati spremljena imena?</b><div class="kv">Svi lokalno spremljeni vrhovi, domovi i mjesta (' + nf(searchState.PL ? searchState.PL.length : 0) + ') bit će uklonjeni.</div>' +
     '<div class="row"><button class="red" onclick="namesClearYes()">Da, obriši</button><button class="gray" onclick="namesOpen()">Ne, nazad</button></div>');
 }
-async function namesClearYes() { await idb('places', 'readwrite', o => o.clear()); await dbSet('meta', 'cells3', []); PL = []; PSEEN = new Set(); CELLS = new Set(); await namesOpen(); const e = $('nP'); if (e) e.textContent = '✓ Sva imena obrisana.'; }
+async function namesClearYes() { await idb('places', 'readwrite', o => o.clear()); await dbSet('meta', 'cells3', []); searchState.PL = []; searchState.PSEEN = new Set(); searchState.CELLS = new Set(); await namesOpen(); const e = $('nP'); if (e) e.textContent = '✓ Sva imena obrisana.'; }
 async function autoIndex(n = 0) { const r = await indexBounds(boundsAround(me, 60000)); if (r && r.fail && n < 3) setTimeout(() => autoIndex(n + 1), 60000); }
 loadPlaces().then(() => { const iv = setInterval(() => { if (me && navigator.onLine) { clearInterval(iv); autoIndex(); } }, 4000); });
 
 /* --- izvori: Photon (brz), Overpass (OSM objekti po imenu/kategoriji), Nominatim (rezerva) --- */
-let runId = 0, ctrls = [], tPh = 0; const cache = new Map();
-const fj = (url, opt, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); ctrls.push(c); return fetch(url, { ...opt, signal: c.signal }).finally(() => clearTimeout(t)); };
-const cached = (k, fn) => cache.has(k) ? Promise.resolve(cache.get(k)) : fn().then(v => (cache.set(k, v), v));
 async function photon(q, c) {
   const j = await (await fj('https://photon.komoot.io/api/?limit=15&lat=' + c.lat + '&lon=' + c.lng + '&q=' + encodeURIComponent(q), {}, 5000)).json();
   return (j.features || []).map(f => {
@@ -507,7 +325,6 @@ function finalize(list, toks, ref, opts = {}) {
     limit: opts.limit || 25
   });
 }
-const ok = p => p.then(v => ({ v }), () => ({ v: [], err: 1 }));
 
 /* --- pretraga uživo: rezultati se ispisuju čim stigne prvi izvor (globalno, bez regionalnog ograničenja) --- */
 function instantOfflineMatches(toks, cats, ref) {
@@ -576,13 +393,13 @@ function renderQuickSuggest() {
     return { name: m.name, sub: '📍 Marker · ' + catOf(m.cat).n, ll: L.latLng(mc.lat, mc.lng), d: dist(ref, mc) };
   }).filter(r => r && !seenKey.has(norm(r.name))).sort((a, b) => a.d - b.d).slice(0, 4);
   nearMk.forEach(r => seenKey.add(norm(r.name)));
-  const nearPl = (PL || []).map(p => {
+  const nearPl = (searchState.PL || []).map(p => {
     const pc = parseSearchCoord({ lat: p.a, lon: p.o });
     if (!pc) return null;
     return { name: p.n, sub: (kindLabel(p.k) || p.k) + (p.e ? ' · ' + p.e + ' m' : ''), ll: L.latLng(pc.lat, pc.lng), d: dist(ref, pc) };
   }).filter(r => r && !seenKey.has(norm(r.name))).sort((a, b) => a.d - b.d).slice(0, 6);
   const combined = recents.concat(nearMk, nearPl);
-  sr = combined;
+  searchState.sr = combined;
   if (!combined.length) {
     out.innerHTML = '<small>Upiši naziv mjesta, koordinate ili izaberi kategoriju iznad (npr. Vrhovi, Pl. dom, Izvori).</small>';
     return;
@@ -594,7 +411,7 @@ function gQuickSearch(term) {
   const tog = HikeMath.resolveQuickCatToggle(gActiveQuickCat, term);
   gActiveQuickCat = tog.nextCat;
   if (!tog.active) {
-    runId++; ctrls.forEach(c => c.abort()); ctrls = []; clearTimeout(tPh);
+    abortSearchRequests();
     $('q').value = '';
     syncSearchClearBtn();
     renderQuickSuggest();
@@ -606,14 +423,14 @@ function gQuickSearch(term) {
     return;
   }
   if (term === '__marks__') {
-    runId++; ctrls.forEach(c => c.abort()); ctrls = []; clearTimeout(tPh);
+    abortSearchRequests();
     const ref = refPt();
     const nearMk = MK.map(m => {
       const mc = parseSearchCoord(m);
       if (!mc) return null;
       return { name: m.name, sub: '📍 Marker · ' + catOf(m.cat).n, ll: L.latLng(mc.lat, mc.lng), d: dist(ref, mc) };
     }).filter(Boolean).sort((a, b) => a.d - b.d);
-    sr = nearMk;
+    searchState.sr = nearMk;
     $('q').value = '';
     syncSearchClearBtn();
     $('sr').innerHTML = nearMk.length
@@ -644,7 +461,7 @@ function gQuickSearch(term) {
   }
 }
 function runSearch(q, enter) {
-  const id = ++runId, out = $('sr'); ctrls.forEach(c => c.abort()); ctrls = []; q = q.trim();
+  const id = abortSearchRequests(false), out = $('sr'); q = q.trim();
   syncSearchClearBtn();
   if (q.length < 2) { renderQuickSuggest(); return; }
   const ref = refPt();
@@ -654,7 +471,7 @@ function runSearch(q, enter) {
     if (pc) {
       const ll = L.latLng(pc.lat, pc.lng);
       const dM = dist(ref, ll);
-      sr = [{ ll, name: 'Koordinate ' + parsedCoord.formatted, sub: fmtD(dM) + ' · ' + brg(bearing(ref, ll)), dist: dM }];
+      searchState.sr = [{ ll, name: 'Koordinate ' + parsedCoord.formatted, sub: fmtD(dM) + ' · ' + brg(bearing(ref, ll)), dist: dM }];
       out.innerHTML = '<small>Koordinate (radi i offline)</small>' +
         '<div class="item" data-lat="' + pc.lat + '" data-lng="' + pc.lng + '" data-name="" data-sub="" onclick="gPickSearchRow(this,0)"><span><b>Idi na ' + esc(parsedCoord.formatted) + '</b><br><small>Direktan skok na tačku</small></span><span class="srMeta"><b>' + fmtD(dM) + '</b><small class="srBrg">' + brg(bearing(ref, ll)) + '</small></span></div>';
       if (enter) goTo(ll);
@@ -662,15 +479,15 @@ function runSearch(q, enter) {
     }
   }
   const { toks, cats } = parseQ(q), rk = ref.lat.toFixed(2) + ',' + ref.lng.toFixed(2);
-  const local = instantOfflineMatches(toks, cats, ref), covered = CELLS.has(ckey(ref.lat, ref.lng));
+  const local = instantOfflineMatches(toks, cats, ref), covered = searchState.CELLS.has(ckey(ref.lat, ref.lng));
   const pureCat = cats.length > 0 && toks.length === 0;
   const isCombo = HikeMath.shouldRunComboAnchorSearch(cats, toks);
   const plan = cats.length ? HikeMath.getCategorySearchPlan(cats) : null;
   let all = local.slice(), pend = 1, total = 0, errs = 0, nomDone = false, anchorInfo = null;
   const show = () => {
-    if (id !== runId) return;
+    if (id !== searchState.runId) return;
     const res = finalize(all, toks, ref, { pureCat, hasAnchor: !!anchorInfo, limit: pureCat ? 30 : 25 });
-    sr = res;
+    searchState.sr = res;
     if (!pend && enter && !nomDone && !pureCat && !isCombo && res.length < 4 && (total === 0 || errs < total)) {
       nomDone = true;
       run(cached('n|' + norm(q) + rk, () => nominatim(q, ref)));
@@ -695,7 +512,7 @@ function runSearch(q, enter) {
       }
     }
   };
-  const run = p => { pend++; total++; ok(p).then(r => { pend--; if (id !== runId) return; errs += r.err || 0; all = all.concat(r.v); show(); }); };
+  const run = p => { pend++; total++; ok(p).then(r => { pend--; if (id !== searchState.runId) return; errs += r.err || 0; all = all.concat(r.v); show(); }); };
   if (!pureCat && !isCombo) {
     run(cached('p|' + norm(q) + rk, () => photon(q, ref)));
   } else if (pureCat && enter && navigator.onLine && plan && plan.nomTag) {
@@ -703,7 +520,7 @@ function runSearch(q, enter) {
     run(cached('nc|' + plan.nomTag + rk, () => nominatim(plan.nomTag, ref, { boxDeg: plan.nomBoxDeg, expandBoxDeg: plan.expandBoxDeg, boundedOnly: true, isParking: plan.isParking })));
   }
   const startOp = async () => {
-    if (id !== runId) return;
+    if (id !== searchState.runId) return;
     if (!navigator.onLine) { pend--; show(); return; }
 
     // 1) Combo query: e.g. "parking Zenica", "planinarski dom Vlašić", "jezero Konjic"
@@ -713,14 +530,14 @@ function runSearch(q, enter) {
       // Find best anchor place from offline + Photon (and Nominatim fallback)
       let anchorPool = instantOfflineMatches(toks, [], ref);
       const phAnc = await ok(cached('pa|' + norm(placeQ) + rk, () => photon(placeQ, ref)));
-      if (id !== runId) return;
+      if (id !== searchState.runId) return;
       errs += phAnc.err || 0;
       anchorPool = anchorPool.concat(phAnc.v);
       let g = finalize(anchorPool, toks, ref, { pureCat: false, limit: 5 })[0];
       if (!g) {
         total++;
         const nomAnc = await ok(cached('na|' + norm(placeQ) + rk, () => nominatim(placeQ, ref)));
-        if (id !== runId) return;
+        if (id !== searchState.runId) return;
         errs += nomAnc.err || 0;
         g = finalize(nomAnc.v, toks, ref, { pureCat: false, limit: 5 })[0];
       }
@@ -735,14 +552,14 @@ function runSearch(q, enter) {
         };
         const jobs = [];
         jobs.push(ok(cached('oc|' + cats.join() + ark, () => overpass([], cats, g.ll))).then(res => {
-          if (id !== runId) return;
+          if (id !== searchState.runId) return;
           errs += res.err || 0;
           all = all.concat(res.v.map(tagResult));
           show();
         }));
         if (plan && plan.nomTag) {
           jobs.push(ok(cached('nca|' + plan.nomTag + ark, () => nominatim(plan.nomTag, g.ll, { boxDeg: plan.nomBoxDeg, expandBoxDeg: plan.expandBoxDeg, boundedOnly: true, isParking: plan.isParking }))).then(res => {
-            if (id !== runId) return;
+            if (id !== searchState.runId) return;
             errs += res.err || 0;
             all = all.concat(res.v.map(tagResult));
             show();
@@ -753,7 +570,7 @@ function runSearch(q, enter) {
       } else {
         // Fallback: direct text search if anchor place could not be geocoded
         const ph = await ok(cached('p|' + norm(q) + rk, () => photon(q, ref)));
-        if (id !== runId) return;
+        if (id !== searchState.runId) return;
         errs += ph.err || 0;
         all = all.concat(ph.v);
       }
@@ -764,11 +581,11 @@ function runSearch(q, enter) {
     if (!(cats.length || toks.join('').length >= 3) || (covered && local.length >= 12 && !pureCat)) { pend--; show(); return; }
     total++;
     const r = await ok(cached('o|' + toks + cats.join() + rk, () => overpass(toks, cats, ref, null, part => {
-      if (id !== runId) return;
+      if (id !== searchState.runId) return;
       all = all.concat(part);
       show();
     })));
-    if (id !== runId) return;
+    if (id !== searchState.runId) return;
     errs += r.err || 0;
     all = all.concat(r.v);
     show();
@@ -776,7 +593,7 @@ function runSearch(q, enter) {
       nomDone = true;
       total++;
       const nom = await ok(cached('nc|' + plan.nomTag + rk, () => nominatim(plan.nomTag, ref, { boxDeg: plan.nomBoxDeg, expandBoxDeg: plan.expandBoxDeg, boundedOnly: true, isParking: plan.isParking })));
-      if (id !== runId) return;
+      if (id !== searchState.runId) return;
       errs += nom.err || 0;
       all = all.concat(nom.v);
       show();
@@ -784,7 +601,7 @@ function runSearch(q, enter) {
     if (pureCat && !all.length) {
       total++;
       const ph = await ok(cached('p|' + norm(q) + rk, () => photon(q, ref)));
-      if (id !== runId) return;
+      if (id !== searchState.runId) return;
       errs += ph.err || 0;
       all = all.concat(ph.v);
     }
@@ -800,14 +617,13 @@ $('q').addEventListener('input', () => {
     gActiveQuickCat = '';
     gSearchRenderFocus();
   }
-  clearTimeout(tPh);
-  tPh = setTimeout(() => runSearch($('q').value, false), 250);
+  clearTimeout(searchState.tPh);
+  searchState.tPh = setTimeout(() => runSearch($('q').value, false), 250);
 });
-$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(tPh); runSearch($('q').value, true); $('q').blur(); } });
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(searchState.tPh); runSearch($('q').value, true); $('q').blur(); } });
 
 /* ---------- Rute: prikaz, GPX uvoz/izvoz ---------- */
-const trackCache = {}; let curTrack = null;
-function showTrack(t, fit = true) { curTrack = t;
+function showTrack(t, fit = true) { searchState.curTrack = t;
   if (!t.pts.length) return; const ll = t.pts.map(p => [p.lat, p.lng]);
   L.polyline(ll, { color: '#141618', weight: 7, opacity: .75 }).addTo(trk);
   const l = L.polyline(ll, { color: t.color || '#ff2e93', weight: 4.5, opacity: .98 }).addTo(trk);
@@ -828,22 +644,21 @@ function parseGpx(txt, name) {
 $('gpxIn').onchange = async e => { for (const f of e.target.files) { try { const t = parseGpx(await f.text(), f.name.replace(/\.\w+$/, ''));
     if (!t.pts.length && !t.wpts.length) { info.textContent = 'GPX „' + f.name + '“ nema tačaka.'; continue; }
     t.id = 'trk' + Date.now() + Math.random().toString(36).slice(2, 5); await dbSet('tracks', t.id, t); showTrack(t); } catch (err) { info.textContent = 'Greška pri čitanju GPX-a.'; } } e.target.value = ''; };
-function exportGpx(id) { const t = trackCache[id];
+function exportGpx(id) { const t = searchState.trackCache[id];
   const x = '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="ViaPeak" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>' + esc(t.name) + '</name><trkseg>' +
     t.pts.map(p => '<trkpt lat="' + p.lat + '" lon="' + p.lng + '">' + (p.alt != null ? '<ele>' + p.alt.toFixed(1) + '</ele>' : '') + (p.t ? '<time>' + new Date(p.t).toISOString() + '</time>' : '') + '</trkpt>').join('') + '</trkseg></trk></gpx>';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([x], { type: 'application/gpx+xml' })); a.download = t.name.replace(/[^\w\-]+/g, '_') + '.gpx'; a.click(); }
 async function tracksOpen() {
-  const all = (await idb('tracks', 'readonly', o => o.getAll()).catch(() => [])).filter(t => t && t.id); all.forEach(t => trackCache[t.id] = t);
+  const all = (await idb('tracks', 'readonly', o => o.getAll()).catch(() => [])).filter(t => t && t.id); all.forEach(t => searchState.trackCache[t.id] = t);
   sheet('<b>SPREMLJENE RUTE (' + all.length + ')</b>' + (all.length ? all.sort((a, b) => b.date - a.date).map(t =>
     '<div class="trkRow"><div class="trkTop"><b>' + esc(t.name) + '</b><small>' + fmtD(stats(t.pts).d) + ' · ' + new Date(t.date).toLocaleDateString() + '</small></div>' +
     '<div class="trkAct"><button onclick="trkFollow(\'' + t.id + '\')">▶ Prati</button><button class="gray" onclick="trkShow(\'' + t.id + '\')">Mapa</button><button class="gray" onclick="trkRenameOpen(\'' + t.id + '\')">Naziv</button><button class="gray" onclick="exportGpx(\'' + t.id + '\')">GPX</button><button class="red" onclick="trkDelAsk(\'' + t.id + '\',true)" aria-label="Obriši rutu ' + esc(t.name) + '">Obriši</button></div></div>'
   ).join('') : '<p class="sheetEmpty">Nema spremljenih ruta. Snimi rutu ili uvezi GPX.</p>')); }
-const trkShow = id => { if (typeof gReturnMenu !== 'undefined') gReturnMenu = null; sheet(); showTrack(trackCache[id]); };
-const trkFollow = id => { if (typeof gReturnMenu !== 'undefined') gReturnMenu = null; sheet(); const t = trackCache[id]; if (t) navFollow(t); };
-let renTrkId = null, gRenKbdOn = false, gRenKr = 0, gRenKc = 0;
+const trkShow = id => { if (typeof gReturnMenu !== 'undefined') gReturnMenu = null; sheet(); showTrack(searchState.trackCache[id]); };
+const trkFollow = id => { if (typeof gReturnMenu !== 'undefined') gReturnMenu = null; sheet(); const t = searchState.trackCache[id]; if (t) navFollow(t); };
 function trkRenameOpen(id) {
-  const t = trackCache[id] || (curTrack && curTrack.id === id ? curTrack : null); if (!t) return;
-  renTrkId = id; gRenKbdOn = !gTouchMode; gRenKr = 0; gRenKc = 0;
+  const t = searchState.trackCache[id] || (searchState.curTrack && searchState.curTrack.id === id ? searchState.curTrack : null); if (!t) return;
+  searchState.renTrkId = id; searchState.renKbdOn = !gTouchMode; searchState.renKr = 0; searchState.renKc = 0;
   sheet('<b>Preimenuj rutu</b><div class="row"><input id="renN" ' + (gTouchMode ? '' : 'readonly inputmode="none"') + ' placeholder="Novi naziv rute" value="' + esc(t.name) + '" style="flex:1;min-width:0;font:700 13.5px system-ui,sans-serif"></div>' +
     '<div id="gRenKbd" aria-label="Tastatura za naziv rute"></div>' +
     '<div class="row actRow"><button onclick="trkRenameSave()">Spremi</button><button class="gray" onclick="gRenKbdToggle(true)">Tastatura</button><button class="gray" onclick="tracksOpen()">Odustani</button></div>' +
@@ -851,12 +666,12 @@ function trkRenameOpen(id) {
   setTimeout(() => { if (typeof gRenKbdRender === 'function') gRenKbdRender(); }, 25);
 }
 async function trkRenameSave() {
-  const t = trackCache[renTrkId] || (curTrack && curTrack.id === renTrkId ? curTrack : null);
+  const t = searchState.trackCache[searchState.renTrkId] || (searchState.curTrack && searchState.curTrack.id === searchState.renTrkId ? searchState.curTrack : null);
   const v = ($('renN') && $('renN').value || '').trim();
   if (!t || !v) return;
-  t.name = v; await dbSet('tracks', t.id, t); trackCache[t.id] = t;
-  if (curTrack && curTrack.id === t.id) curTrack.name = v;
-  gRenKbdOn = false; renTrkId = null;
+  t.name = v; await dbSet('tracks', t.id, t); searchState.trackCache[t.id] = t;
+  if (searchState.curTrack && searchState.curTrack.id === t.id) searchState.curTrack.name = v;
+  searchState.renKbdOn = false; searchState.renTrkId = null;
   tracksOpen();
 }
 
@@ -893,7 +708,7 @@ $('bkIn').onchange = async e => {
     if (Array.isArray(data.tracks)) {
       for (const t of data.tracks) {
         if (t && t.id && Array.isArray(t.pts)) {
-          await dbSet('tracks', t.id, t); trackCache[t.id] = t; addedTrk++;
+          await dbSet('tracks', t.id, t); searchState.trackCache[t.id] = t; addedTrk++;
         }
       }
     }
@@ -905,65 +720,53 @@ $('bkIn').onchange = async e => {
 };
 
 /* ---------- Snimanje rute ---------- */
-const REC_COLS = [
-  { name: 'Magenta', hex: '#ff2e93', edge: '#1a0610' },
-  { name: 'Tirkizna', hex: '#00e5ff', edge: '#031b22' },
-  { name: 'Žuta (Hi-Vis)', hex: '#ffd60a', edge: '#1c1600' },
-  { name: 'Zelena (Neon)', hex: '#39ff14', edge: '#061c04' }
-];
-let recColIdx = 0;
-try { const sc = parseInt(localStorage.getItem('hike_recCol'), 10); if (sc >= 0 && sc < REC_COLS.length) recColIdx = sc; } catch (e) {}
-const recColor = () => REC_COLS[recColIdx] || REC_COLS[0];
-let rec = null, recLine = null, recCasing = null, recStartDot = null, wake = null, recLastSaveT = 0;
-const recElapsed = () => HikeMath.calcRecElapsedMs(rec);
+const recColor = () => REC_COLS[searchState.recColIdx] || REC_COLS[0];
+const recElapsed = () => HikeMath.calcRecElapsedMs(searchState.rec);
 function recClearLayers() {
-  if (recCasing) { map.removeLayer(recCasing); recCasing = null; }
-  if (recLine) { map.removeLayer(recLine); recLine = null; }
-  if (recStartDot) { map.removeLayer(recStartDot); recStartDot = null; }
+  if (searchState.recCasing) { map.removeLayer(searchState.recCasing); searchState.recCasing = null; }
+  if (searchState.recLine) { map.removeLayer(searchState.recLine); searchState.recLine = null; }
+  if (searchState.recStartDot) { map.removeLayer(searchState.recStartDot); searchState.recStartDot = null; }
 }
 function recUpdateStyle() {
   const c = recColor();
-  if (recCasing) recCasing.setStyle({ color: c.edge });
-  if (recLine) recLine.setStyle({ color: c.hex, dashArray: rec && rec.paused ? '8 8' : null });
+  if (searchState.recCasing) searchState.recCasing.setStyle({ color: c.edge });
+  if (searchState.recLine) searchState.recLine.setStyle({ color: c.hex, dashArray: searchState.rec && searchState.rec.paused ? '8 8' : null });
 }
 function recNextColor() {
-  recColIdx = (recColIdx + 1) % REC_COLS.length;
-  try { localStorage.setItem('hike_recCol', String(recColIdx)); } catch (e) {}
+  searchState.recColIdx = (searchState.recColIdx + 1) % REC_COLS.length;
+  try { localStorage.setItem('hike_recCol', String(searchState.recColIdx)); } catch (e) {}
   recUpdateStyle();
 }
-let gKeepAwake = true;
-try { gKeepAwake = localStorage.getItem('hike_awake') !== '0'; } catch (e) {}
 async function syncWakeLock() {
   const want = HikeMath.shouldHoldWakeLock({
-    keepAwake: gKeepAwake,
+    keepAwake: searchState.keepAwake,
     isVisible: document.visibilityState === 'visible',
-    isRecording: !!rec,
+    isRecording: !!searchState.rec,
     isNavigating: typeof navT !== 'undefined' && !!navT,
     isRouting: mode === 'route' || (typeof rPts !== 'undefined' && rPts.length > 0),
-    isDownloading: typeof offIsDownloading === 'function' && offIsDownloading()
+    isDownloading: typeof globalThis.offIsDownloading === 'function' && globalThis.offIsDownloading()
   });
   if (!navigator.wakeLock) return;
   if (want) {
-    if (wake) return;
+    if (searchState.wake) return;
     try {
       const s = await navigator.wakeLock.request('screen');
-      wake = s;
+      searchState.wake = s;
       s.addEventListener('release', () => {
-        if (wake === s) wake = null;
+        if (searchState.wake === s) searchState.wake = null;
         if (document.visibilityState === 'visible') setTimeout(syncWakeLock, 300);
       });
     } catch (e) {}
-  } else if (wake) {
-    try { await wake.release(); } catch (e) {}
-    wake = null;
+  } else if (searchState.wake) {
+    try { await searchState.wake.release(); } catch (e) {}
+    searchState.wake = null;
   }
 }
 function toggleKeepAwake() {
-  gKeepAwake = !gKeepAwake;
-  try { localStorage.setItem('hike_awake', gKeepAwake ? '1' : '0'); } catch (e) {}
+  searchState.keepAwake = !searchState.keepAwake;
+  try { localStorage.setItem('hike_awake', searchState.keepAwake ? '1' : '0'); } catch (e) {}
   syncWakeLock();
 }
-let gBgWarnPending = false, gBgWarnAt = 0;
 function playPowerWarn() {
   try {
     if (navigator.vibrate) navigator.vibrate([240, 90, 240, 90, 320]);
@@ -985,10 +788,10 @@ function playPowerWarn() {
   } catch (e) {}
 }
 function showPowerLockWarning() {
-  const isRec = !!(rec && !rec.paused);
+  const isRec = !!(searchState.rec && !searchState.rec.paused);
   const isNav = typeof navT !== 'undefined' && !!navT;
   if (!isRec && !isNav) return;
-  if (typeof gOledOn !== 'undefined' && gOledOn) gOledToggle(false);
+  if (searchState.oledOn) gOledToggle(false);
   if (typeof gMenuClose === 'function') gMenuClose();
   const what = isRec && isNav
     ? 'snimanje rute i zvučno navođenje'
@@ -1006,19 +809,19 @@ function showPowerLockWarning() {
   );
 }
 function handleAppHiddenWarn() {
-  if (rec && rec.pts && rec.pts.length) {
-    recLastSaveT = Date.now();
-    try { dbSet('tracks', 'cur', rec); } catch (e) {}
+  if (searchState.rec && searchState.rec.pts && searchState.rec.pts.length) {
+    searchState.recLastSaveT = Date.now();
+    try { dbSet('tracks', 'cur', searchState.rec); } catch (e) {}
   }
   const shouldWarn = HikeMath.shouldWarnOnBackground({
     isHidden: document.visibilityState === 'hidden',
-    isRecording: !!rec,
-    isRecPaused: !!(rec && rec.paused),
+    isRecording: !!searchState.rec,
+    isRecPaused: !!(searchState.rec && searchState.rec.paused),
     isNavigating: typeof navT !== 'undefined' && !!navT
   });
   if (!shouldWarn) return;
-  gBgWarnPending = true;
-  gBgWarnAt = Date.now();
+  searchState.bgWarnPending = true;
+  searchState.bgWarnAt = Date.now();
   playPowerWarn();
   showPowerLockWarning();
 }
@@ -1027,74 +830,73 @@ document.addEventListener('visibilitychange', () => {
     if (typeof gpsWasHidden !== 'undefined') gpsWasHidden = true;
     handleAppHiddenWarn();
   } else if (document.visibilityState === 'visible') {
-    gLastActAt = Date.now();
+    searchState.lastActAt = Date.now();
     syncWakeLock();
     if (typeof maybeRestartWatch === 'function') maybeRestartWatch('resume');
-    if (gBgWarnPending) {
-      gBgWarnPending = false;
+    if (searchState.bgWarnPending) {
+      searchState.bgWarnPending = false;
       showPowerLockWarning();
-      if (Date.now() - gBgWarnAt > 2500) playPowerWarn();
+      if (Date.now() - searchState.bgWarnAt > 2500) playPowerWarn();
     }
   }
 });
 window.addEventListener('pageshow', () => {
   if (typeof maybeRestartWatch === 'function') maybeRestartWatch('resume');
 });
-let gLastActAt = Date.now();
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => {
-  gLastActAt = Date.now();
+  searchState.lastActAt = Date.now();
   if (typeof tickCtx !== 'undefined' && !tickCtx && typeof unlockTick === 'function') unlockTick();
-  if (!wake) syncWakeLock();
+  if (!searchState.wake) syncWakeLock();
 }, { passive: true }));
 setTimeout(syncWakeLock, 0);
 function recTogglePause() {
-  if (!rec) return;
-  if (!rec.paused) {
-    rec.paused = true;
-    rec.pauseAt = Date.now();
+  if (!searchState.rec) return;
+  if (!searchState.rec.paused) {
+    searchState.rec.paused = true;
+    searchState.rec.pauseAt = Date.now();
   } else {
-    if (rec.pauseAt) rec.pausedMs = (rec.pausedMs || 0) + (Date.now() - rec.pauseAt);
-    rec.pauseAt = null;
-    rec.paused = false;
+    if (searchState.rec.pauseAt) searchState.rec.pausedMs = (searchState.rec.pausedMs || 0) + (Date.now() - searchState.rec.pauseAt);
+    searchState.rec.pauseAt = null;
+    searchState.rec.paused = false;
   }
-  dbSet('tracks', 'cur', rec);
+  dbSet('tracks', 'cur', searchState.rec);
   recUpdateStyle();
   if (typeof gTickHud === 'function') gTickHud();
 }
 async function recStart(cur) {
   startWatch(); unlockTick(); recClearLayers();
-  rec = cur ? { pausedMs: 0, pauseAt: null, ...cur } : { pts: [], paused: false, t0: Date.now(), pausedMs: 0, pauseAt: null };
-  recLastSaveT = Date.now();
-  const ll = rec.pts.map(p => [p.lat, p.lng]), c = recColor();
-  recCasing = L.polyline(ll, { color: c.edge, weight: 8, opacity: .88 }).addTo(map);
-  recLine = L.polyline(ll, { color: c.hex, weight: 4.5, opacity: 1, dashArray: rec.paused ? '8 8' : null }).addTo(map);
-  if (ll.length) recStartDot = L.circleMarker(ll[0], { radius: 7, color: '#fff', weight: 2.5, fillColor: '#22c55e', fillOpacity: 1 }).addTo(map);
+  searchState.rec = cur ? { pausedMs: 0, pauseAt: null, ...cur } : { pts: [], paused: false, t0: Date.now(), pausedMs: 0, pauseAt: null };
+  searchState.recLastSaveT = Date.now();
+  const ll = searchState.rec.pts.map(p => [p.lat, p.lng]), c = recColor();
+  searchState.recCasing = L.polyline(ll, { color: c.edge, weight: 8, opacity: .88 }).addTo(map);
+  searchState.recLine = L.polyline(ll, { color: c.hex, weight: 4.5, opacity: 1, dashArray: searchState.rec.paused ? '8 8' : null }).addTo(map);
+  if (ll.length) searchState.recStartDot = L.circleMarker(ll[0], { radius: 7, color: '#fff', weight: 2.5, fillColor: '#22c55e', fillOpacity: 1 }).addTo(map);
   await syncWakeLock();
   if (typeof gTickHud === 'function') gTickHud();
 }
-function recPoint(pos) { if (!rec || rec.paused) return; const c = pos.coords; if (c.accuracy > 40) return;
-  const p = { lat: c.latitude, lng: c.longitude, alt: c.altitude, t: pos.timestamp }, last = rec.pts[rec.pts.length - 1]; if (last && dist(last, p) < 5) return;
-  rec.pts.push(p);
-  if (recCasing) recCasing.addLatLng(p);
-  if (recLine) recLine.addLatLng(p);
-  if (!recStartDot) recStartDot = L.circleMarker([p.lat, p.lng], { radius: 7, color: '#fff', weight: 2.5, fillColor: '#22c55e', fillOpacity: 1 }).addTo(map);
-  if (rec.pts.length % 3 === 0 || Date.now() - recLastSaveT > 15000) { recLastSaveT = Date.now(); dbSet('tracks', 'cur', rec); }
+function recPoint(pos) { if (!searchState.rec || searchState.rec.paused) return; const c = pos.coords; if (c.accuracy > 40) return;
+  const p = { lat: c.latitude, lng: c.longitude, alt: c.altitude, t: pos.timestamp }, last = searchState.rec.pts[searchState.rec.pts.length - 1]; if (last && dist(last, p) < 5) return;
+  searchState.rec.pts.push(p);
+  if (searchState.recCasing) searchState.recCasing.addLatLng(p);
+  if (searchState.recLine) searchState.recLine.addLatLng(p);
+  if (!searchState.recStartDot) searchState.recStartDot = L.circleMarker([p.lat, p.lng], { radius: 7, color: '#fff', weight: 2.5, fillColor: '#22c55e', fillOpacity: 1 }).addTo(map);
+  if (searchState.rec.pts.length % 3 === 0 || Date.now() - searchState.recLastSaveT > 15000) { searchState.recLastSaveT = Date.now(); dbSet('tracks', 'cur', searchState.rec); }
   if (typeof gTickHud === 'function') gTickHud(); }
 async function recStop() {
-  if (!rec) return;
-  const r = rec; rec = null; recClearLayers(); dbDel('tracks', 'cur'); gOledToggle(false);
+  if (!searchState.rec) return;
+  const r = searchState.rec; searchState.rec = null; recClearLayers(); dbDel('tracks', 'cur'); gOledToggle(false);
   syncWakeLock();
   if (typeof gReturnMenu !== 'undefined') gReturnMenu = null;
   sheet();
   if (r.pts.length < 2) { info.textContent = 'Premalo tačaka – ruta nije spremljena.'; if (typeof gTickHud === 'function') gTickHud(); return; }
   const defNm = 'Tura ' + new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const t = { id: 'trk' + Date.now(), name: defNm, pts: r.pts, date: Date.now(), color: recColor().hex, durMs: HikeMath.calcRecElapsedMs(r) };
-  await dbSet('tracks', t.id, t); trackCache[t.id] = t; showTrack(t);
+  await dbSet('tracks', t.id, t); searchState.trackCache[t.id] = t; showTrack(t);
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud(); }
 function recDiscard() {
-  if (!rec) return;
-  rec = null; recClearLayers(); dbDel('tracks', 'cur');
+  if (!searchState.rec) return;
+  searchState.rec = null; recClearLayers(); dbDel('tracks', 'cur');
   if (typeof navT === 'undefined' || !navT) gOledToggle(false);
   syncWakeLock();
   if (typeof gReturnMenu !== 'undefined') gReturnMenu = null;
@@ -1103,16 +905,16 @@ function recDiscard() {
   if (typeof gTickHud === 'function') gTickHud();
 }
 function recAskStop() {
-  if (!rec) return;
-  const s = stats(rec.pts), dur = fmtT(recElapsed());
-  const few = rec.pts.length < 2;
-  sheet('<b>Zaustaviti snimanje rute?</b><div class="kv">Dužina: <b>' + fmtD(s.d) + '</b> · Aktivno vrijeme: <b>' + dur + '</b><br><small>Tačaka: ' + rec.pts.length + (few ? ' (premalo za spremanje)' : '') + '</small></div>' +
+  if (!searchState.rec) return;
+  const s = stats(searchState.rec.pts), dur = fmtT(recElapsed());
+  const few = searchState.rec.pts.length < 2;
+  sheet('<b>Zaustaviti snimanje rute?</b><div class="kv">Dužina: <b>' + fmtD(s.d) + '</b> · Aktivno vrijeme: <b>' + dur + '</b><br><small>Tačaka: ' + searchState.rec.pts.length + (few ? ' (premalo za spremanje)' : '') + '</small></div>' +
     '<div class="row">' +
     (few ? '<button class="red" onclick="recDiscard()">Zaustavi snimanje</button>' : '<button onclick="recStop()">■ Spremi i zaustavi</button><button class="red" onclick="recDiscard()">Odbaci</button>') +
     '<button class="gray" onclick="recCancelAsk()">Nastavi snimanje</button></div>');
 }
 function recAskDiscard() {
-  if (!rec) return;
+  if (!searchState.rec) return;
   sheet('<b>Odbaciti snimanje?</b><div class="kv">Snimljena ruta neće biti spremljena.</div>' +
     '<div class="row"><button class="red" onclick="recDiscard()">Da, odbaci</button><button class="gray" onclick="recCancelAsk()">Ne, nastavi</button></div>');
 }
@@ -1130,44 +932,160 @@ function recCancelAsk() {
     $('gMenu').classList.add('on'); gMenuRender(); gUpdateCross();
   } else { gUpdateCross(); gTickHud(); }
 }
-let recPendingRecover = null;
 function recAskRecover(c) {
-  recPendingRecover = c;
+  searchState.recPendingRecover = c;
   const s = stats(c.pts);
   sheet('<b>Nađeno prekinuto snimanje</b><div class="kv">Sačuvano: <b>' + fmtD(s.d) + '</b> (' + c.pts.length + ' tačaka). Želite li nastaviti snimanje?</div>' +
     '<div class="row"><button onclick="recDoRecover(true)">Nastavi snimanje</button><button class="red" onclick="recDoRecover(false)">Odbaci</button></div>');
 }
 function recDoRecover(yes) {
-  const c = recPendingRecover; recPendingRecover = null; sheet();
+  const c = searchState.recPendingRecover; searchState.recPendingRecover = null; sheet();
   if (yes && c) recStart(c); else dbDel('tracks', 'cur');
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();
 }
 dbGet('tracks', 'cur').then(c => { if (c && c.pts && c.pts.length > 1) recAskRecover(c); });
 
-let gOledOn = false, gOledTapT = 0, gOledOpenAt = 0, gAutoOled = true;
-try { gAutoOled = localStorage.getItem('hike_autoOled') !== '0'; } catch (e) {}
 function toggleAutoOled() {
-  gAutoOled = !gAutoOled;
-  try { localStorage.setItem('hike_autoOled', gAutoOled ? '1' : '0'); } catch (e) {}
-  gLastActAt = Date.now();
+  searchState.autoOled = !searchState.autoOled;
+  try { localStorage.setItem('hike_autoOled', searchState.autoOled ? '1' : '0'); } catch (e) {}
+  searchState.lastActAt = Date.now();
 }
 function gOledToggle(on, manual = false) {
-  const wasOn = gOledOn;
-  gOledOn = on == null ? !gOledOn : !!on;
-  gOledTapT = 0;
-  if (gOledOn && !wasOn) gOledOpenAt = Date.now();
-  const el = $('gOled'); if (el) el.classList.toggle('on', gOledOn);
-  if (!gOledOn && wasOn) gLastActAt = Date.now();
-  if (gOledOn && manual && typeof gBeep === 'function') gBeep(true);
-  if (gOledOn && typeof gTickHud === 'function') gTickHud();
+  const wasOn = searchState.oledOn;
+  searchState.oledOn = on == null ? !searchState.oledOn : !!on;
+  searchState.oledTapT = 0;
+  if (searchState.oledOn && !wasOn) searchState.oledOpenAt = Date.now();
+  const el = $('gOled'); if (el) el.classList.toggle('on', searchState.oledOn);
+  if (!searchState.oledOn && wasOn) searchState.lastActAt = Date.now();
+  if (searchState.oledOn && manual && typeof gBeep === 'function') gBeep(true);
+  if (searchState.oledOn && typeof gTickHud === 'function') gTickHud();
 }
 if ($('gOled')) {
   $('gOled').addEventListener('click', () => {
     const now = Date.now();
-    if (now - gOledOpenAt < 350) return;
-    if (gOledTapT && now - gOledTapT < 450) { gOledToggle(false); gBeep(true); return; }
-    gOledTapT = now;
+    if (now - searchState.oledOpenAt < 350) return;
+    if (searchState.oledTapT && now - searchState.oledTapT < 450) { gOledToggle(false); gBeep(true); return; }
+    searchState.oledTapT = now;
   });
 }
+
+/* ---------- Public Window Contract (ESM Bridge) ---------- */
+Object.defineProperty(window, 'curTrack', {
+  get: () => searchState.curTrack,
+  set: (v) => { searchState.curTrack = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'idxCancel', {
+  get: () => searchState.idxCancel,
+  set: (v) => { searchState.idxCancel = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'tPh', {
+  get: () => searchState.tPh,
+  set: (v) => { searchState.tPh = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'gRenKbdOn', {
+  get: () => searchState.renKbdOn,
+  set: (v) => { searchState.renKbdOn = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'gRenKr', {
+  get: () => searchState.renKr,
+  set: (v) => { searchState.renKr = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'gRenKc', {
+  get: () => searchState.renKc,
+  set: (v) => { searchState.renKc = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'gBgWarnPending', {
+  get: () => searchState.bgWarnPending,
+  set: (v) => { searchState.bgWarnPending = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'gLastPlace', {
+  get: () => searchState.lastPlace,
+  set: (v) => { searchState.lastPlace = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'PL', {
+  get: () => searchState.PL,
+  set: (v) => { searchState.PL = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'rec', {
+  get: () => searchState.rec,
+  set: (v) => { searchState.rec = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'gKeepAwake', {
+  get: () => searchState.keepAwake,
+  set: (v) => { searchState.keepAwake = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'gLastActAt', {
+  get: () => searchState.lastActAt,
+  set: (v) => { searchState.lastActAt = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'gOledOn', {
+  get: () => searchState.oledOn,
+  set: (v) => { searchState.oledOn = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'gAutoOled', {
+  get: () => searchState.autoOled,
+  set: (v) => { searchState.autoOled = v; },
+  configurable: true
+});
+
+window.trackCache = searchState.trackCache;
+window.KIND = KIND;
+
+window.tr = tr;
+window.fj = fj;
+window.nf = nf;
+window.refPt = refPt;
+window.syncSearchClearBtn = syncSearchClearBtn;
+window.gClearSearchInput = gClearSearchInput;
+window.closeSearch = closeSearch;
+window.gPickSearchRow = gPickSearchRow;
+window.renderQuickSuggest = renderQuickSuggest;
+window.gQuickSearch = gQuickSearch;
+window.runSearch = runSearch;
+window.namesCycleRad = namesCycleRad;
+window.namesOpen = namesOpen;
+window.opTest = opTest;
+window.namesGo = namesGo;
+window.namesClearAsk = namesClearAsk;
+window.namesClearYes = namesClearYes;
+window.tracksOpen = tracksOpen;
+window.trkShow = trkShow;
+window.trkFollow = trkFollow;
+window.trkRenameOpen = trkRenameOpen;
+window.trkRenameSave = trkRenameSave;
+window.exportGpx = exportGpx;
+window.backupOpen = backupOpen;
+window.backupExport = backupExport;
+window.recColor = recColor;
+window.recElapsed = recElapsed;
+window.recNextColor = recNextColor;
+window.recTogglePause = recTogglePause;
+window.recPoint = recPoint;
+window.recStop = recStop;
+window.recDiscard = recDiscard;
+window.recAskStop = recAskStop;
+window.recAskDiscard = recAskDiscard;
+window.recAskStart = recAskStart;
+window.recConfirmStart = recConfirmStart;
+window.recCancelAsk = recCancelAsk;
+window.recDoRecover = recDoRecover;
+window.syncWakeLock = syncWakeLock;
+window.toggleKeepAwake = toggleKeepAwake;
+window.toggleAutoOled = toggleAutoOled;
+window.gOledToggle = gOledToggle;
+
 
