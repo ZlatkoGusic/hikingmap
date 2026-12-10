@@ -50,9 +50,17 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /hike-v137/);
+    assert.match(body, /hike-v138/);
     assert.match(body, /tile-fetch\.js/);
     assert.match(body, /tile-recovery\.js/);
+    for (const mod of [
+      'js/bridge/geometry.js', 'js/bridge/protocols.js', 'js/bridge/sprites.js',
+      'js/bridge/overlays.js', 'js/bridge/marker.js', 'js/bridge/detail-sync.js',
+      'js/bridge/map-layers.js', 'js/bridge/camera-base.js', 'js/bridge/camera-carnav.js',
+      'js/bridge/map-events.js', 'js/bridge/map-adapter.js', 'js/maplibre-bridge.js'
+    ]) {
+      assert.ok(body.includes(`'${mod}'`), `Expected ${mod} in sw.js PRECACHE`);
+    }
     assert.match(body, /alptopo-glyph/);
     assert.match(body, /canonicalTileKey/);
     assert.match(body, /PERSISTENT_CACHES/);
@@ -88,7 +96,11 @@ test('Express static server routes', async (t) => {
       '/css/maplibre-gl.css', '/css/base.css', '/css/overlays.css', '/css/features.css',
       '/css/modern-ui.css', '/css/theme-core.css', '/css/theme-views.css',
       '/css/architects-daughter-latin.woff2', '/css/architects-daughter-latin-ext.woff2',
-      '/js/maplibre-gl.mjs', '/js/maplibre-gl-worker.mjs', '/js/maplibre-contour.min.js', '/js/maplibre-bridge.js',
+      '/js/maplibre-gl.mjs', '/js/maplibre-gl-worker.mjs', '/js/maplibre-contour.min.js',
+      '/js/bridge/geometry.js', '/js/bridge/protocols.js', '/js/bridge/sprites.js',
+      '/js/bridge/overlays.js', '/js/bridge/marker.js', '/js/bridge/detail-sync.js',
+      '/js/bridge/map-layers.js', '/js/bridge/camera-base.js', '/js/bridge/camera-carnav.js',
+      '/js/bridge/map-events.js', '/js/bridge/map-adapter.js', '/js/maplibre-bridge.js',
       '/js/math/tile-fetch.js', '/js/math/tile-recovery.js',
       '/js/app-core.js', '/js/app-alptopo.js', '/js/app-search.js',
       '/js/app-offline.js', '/js/app-nav.js', '/js/app-ui.js',
@@ -98,7 +110,7 @@ test('Express static server routes', async (t) => {
     ]) {
       const r = await fetch(`${baseUrl}${p}`);
       assert.equal(r.status, 200, `Expected 200 for ${p}`);
-      if (p.endsWith('.mjs')) {
+      if (p.endsWith('.mjs') || p.startsWith('/js/bridge/')) {
         assert.match(r.headers.get('content-type') || '', /javascript/, `Expected JS MIME type for ${p}`);
       }
     }
