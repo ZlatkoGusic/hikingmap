@@ -23,7 +23,7 @@ const PRECACHE = [
   'css/architects-daughter-latin.woff2', 'css/architects-daughter-latin-ext.woff2',
   'js/maplibre-gl.mjs', 'js/maplibre-gl-worker.mjs', 'js/maplibre-contour.min.js', 'js/bridge/geometry.js', 'js/bridge/protocols.js', 'js/bridge/sprites.js', 'js/bridge/overlays.js', 'js/bridge/marker.js', 'js/bridge/detail-sync.js', 'js/bridge/map-layers.js', 'js/bridge/camera-base.js', 'js/bridge/camera-carnav.js', 'js/bridge/map-events.js', 'js/bridge/map-adapter.js', 'js/maplibre-bridge.js',
   'js/app-core.js', 'js/app-alptopo.js', 'js/app-search.js', 'js/app-offline.js',
-  'js/app-nav.js', 'js/app-ui.js', 'js/app-horizon.js', 'js/terrain3d/gestures.js', 'js/app-terrain3d.js', 'js/app-boot.js',
+  'js/app-nav.js', 'js/app-ui.js', 'js/horizon/state.js', 'js/app-horizon.js', 'js/terrain3d/gestures.js', 'js/app-terrain3d.js', 'js/app-boot.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'
 ];
 

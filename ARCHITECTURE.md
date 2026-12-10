@@ -40,7 +40,8 @@ ViaPeak je offline-first planinarska i GPS navigaciona web/PWA aplikacija (zero-
 - `js/app-offline.js` — Offline Mape Hub za preuzimanje Alpska Topo karata po državama, regijama i ručnom Topo okviru.
 - `js/app-nav.js` — Kompas sa WMM-2025 deklinacijom, planer ruta, turn-by-turn navigacija, markeri, razmjer, zalazak sunca i SOS.
 - `js/app-ui.js` — Kontroler dodirnog i rukavica (glove) režima, glavnog menija, 5-dnevne vremenske prognoze i PWA/nativnog mosta.
-- `js/app-horizon.js` — 2.5D reljefni horizont (panorama) sa dual-res Terrarium DEM podacima, optičkim zumom i bazom vrhova.
+- `js/horizon/state.js` (76 linija) — Dijeljeno stanje (`hz`), konstante (`G_HORIZ_FOV`, `G_HORIZ_DEFAULT_ZOOM`, `G_HORIZ_DEFAULT_FOV`) i Nivo 0 pomoćne funkcije 2.5D horizonta (`gHorizDirTxt`, `gGetHorizonSamplingSpec`, `gBuildHorizonPanoCanvas`, `gHorizSyncFitBtn`, `gHorizSyncCompBtn`; Nivo 0, bez internih zavisnosti).
+- `js/app-horizon.js` — ESM kontroler 2.5D reljefnog horizonta (završen Korak 1 modularizacije u `js/horizon/`; uvozi `js/horizon/state.js` i izlaže javni `window.*` ugovor za `gHoriz*`, `gOpenHorizon`, `gCloseHorizon`, `gGetOpenFreeMapTileTemplate`, `G_DEM_CACHE_NAME` i `G_MVT_CACHE_NAME`).
 - `js/terrain3d/gestures.js` (170 linija) — MapLibre lifecycle listeneri i PC/touch geste za 3D teren (`endMiddleDrag`, `bindMlLifecycle`, `bindGestures`; Nivo 0, bez internih zavisnosti).
 - `js/app-terrain3d.js` (285 linija) — ESM kontroler nativnog 3D terena i neba u MapLibre GL JS (završen pilot prelazak na `<script type="module">`; uvozi `js/terrain3d/gestures.js` i izlaže `window.gTerrain3d*` / `window.__terrain3dState`).
 - `js/app-boot.js` — Završna sekvenca pokretanja: registracija Service Workera, start GPS praćenja, HUD tajmer, tema i inicijalno prilagođavanje ekrana.
@@ -104,7 +105,7 @@ Aplikacija nema bundler (Webpack/Vite); `server.js` servira `index.html` kao gla
    - ESM `<script type="module">` uvozi `js/maplibre-gl.mjs` i postavlja `window.maplibregl` (interno koristi `js/maplibre-gl-worker.mjs`).
    - `js/maplibre-contour.min.js` (`defer`) dodaje podršku za izohipse, a `js/maplibre-bridge.js` (`type="module"`, čist ESM barrel nad 11 modula u `js/bridge/`: `geometry.js`, `protocols.js`, `sprites.js`, `overlays.js`, `marker.js`, `detail-sync.js`, `map-layers.js`, `camera-base.js`, `camera-carnav.js`, `map-events.js`, `map-adapter.js`) povezuje MapLibre sa ostatkom aplikacije i izlaže `window.L` / `window.MapLibreBridge`.
 3. **Aplikacioni moduli (strogi redoslijed u dokumentu — `defer` i `type="module"` dijele isti red izvršavanja):**
-   `app-core.js` (`defer`) → `app-alptopo.js` (`defer`) → `app-search.js` (`defer`) → `app-offline.js` (`defer`) → `app-nav.js` (`defer`) → `app-ui.js` (`defer`) → `app-horizon.js` (`defer`) → `app-terrain3d.js` (`type="module"`, uvozi `js/terrain3d/gestures.js`) → `app-boot.js` (`defer`).
+   `app-core.js` (`defer`) → `app-alptopo.js` (`defer`) → `app-search.js` (`defer`) → `app-offline.js` (`defer`) → `app-nav.js` (`defer`) → `app-ui.js` (`defer`) → `app-horizon.js` (`type="module"`, uvozi `js/horizon/state.js`) → `app-terrain3d.js` (`type="module"`, uvozi `js/terrain3d/gestures.js`) → `app-boot.js` (`defer`).
 4. **Pokretanje i offline sloj**: `app-boot.js` se izvršava posljednji, registruje `sw.js` (koji kešira navedene fajlove iz `PRECACHE` liste), pokreće GPS i aktivira odabranu temu i režim rada.
 
 ## 3. STROGO ZABRANJENO DIRATI

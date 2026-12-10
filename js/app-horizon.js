@@ -1,16 +1,16 @@
 // ViaPeak — 1:1 2.5D Terrain Horizon (Full-HD DEM, Optical Zoom & Peak DB)
 /* ---------- 1:1 2.5D Reljefni horizont (Dual-res Terrarium DEM + Globalna baza + 2D Karta) ---------- */
-const G_HORIZ_FOV = 56;
-const G_HORIZ_DEFAULT_ZOOM = 1.7;
-const G_HORIZ_DEFAULT_FOV = Math.round((G_HORIZ_FOV / G_HORIZ_DEFAULT_ZOOM) * 100) / 100;
-let gHorizOn = false, gHorizMode = 'peaks', gHorizFollowComp = true, gHorizAz = 0, gHorizZoom = G_HORIZ_DEFAULT_ZOOM, gHorizFov = G_HORIZ_DEFAULT_FOV;
-let gHorizPitchOff = 0, gHorizPanoCvs = null, gHorizPanoMeta = null;
-let gHorizObs = null, gHorizProfile = null, gHorizRawTargets = [], gHorizTargets = [];
-let gHorizPlaced = [], gHorizExtraDots = [], gHorizLocked = null, gHorizReqSeq = 0, gHorizLayer = null;
-let gHorizMapSyncAt = 0, gHorizPrevMapRot = null, gHorizPrevLocLock = null;
-let gHorizMapManualZoom = false, gHorizLastReachM = 12000, gHorizDemDone = false, gHorizFramingMap = false, gHorizLastFrameAz = 0;
-let gHorizDrawerMode = '', gHorizListTab = 'view', gHorizDetailTgt = null;
-let gHorizGloveZone = 'pano', gHorizGloveIdx = 0;
+import {
+  G_HORIZ_FOV,
+  G_HORIZ_DEFAULT_ZOOM,
+  hz,
+  gHorizDirTxt,
+  gGetHorizonSamplingSpec,
+  gBuildHorizonPanoCanvas,
+  gHorizSyncFitBtn,
+  gHorizSyncCompBtn
+} from './horizon/state.js';
+
 const gDemTileCache = new Map();
 const G_DEM_ZOOM_NEAR = 12; // ~27 m/px ultra-sharp nearby hills & ridges (0..12 km)
 const G_DEM_ZOOM_FAR = 10;  // ~110 m/px wide alpine horizon (12..80 km)
@@ -508,123 +508,112 @@ async function gFetchHorizonOsmTargets(obsLat, obsLng, onPartial) {
   return acc;
 }
 
-function gHorizDirTxt(deg) {
-  const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
-  const norm = ((deg % 360) + 360) % 360;
-  return dirs[Math.round(norm / 22.5) % 16];
-}
-
 function gHorizReproject() {
-  if (!gHorizObs) return;
-  if (!gHorizProfile && !gHorizDemDone) {
-    gHorizTargets = [];
+  if (!hz.obs) return;
+  if (!hz.profile && !hz.demDone) {
+    hz.targets = [];
     gHorizDraw(false);
     return;
   }
-  gHorizTargets = HikeMath.projectHorizonTargets(gHorizObs, gHorizRawTargets, gHorizProfile, {
-    mode: gHorizMode,
+  hz.targets = HikeMath.projectHorizonTargets(hz.obs, hz.rawTargets, hz.profile, {
+    mode: hz.mode,
     maxDistKm: 80,
     sampleElevFn: gSampleDemElev
   });
-  const visCnt = gHorizTargets.filter(t => t.visible).length;
+  const visCnt = hz.targets.filter(t => t.visible).length;
   if ($('hzVisCnt')) $('hzVisCnt').textContent = String(visCnt);
   gHorizDraw(true);
-  if (gHorizDrawerMode === 'list') gHorizRenderDrawer();
-}
-
-function gHorizSyncFitBtn() {
-  const b = $('hzMapFitBtn');
-  if (b) b.classList.toggle('fit-on', !gHorizMapManualZoom);
+  if (hz.drawerMode === 'list') gHorizRenderDrawer();
 }
 
 function gHorizSyncMap(force = false) {
-  if (!gHorizOn || !gHorizObs) return;
+  if (!hz.on || !hz.obs) return;
   const now = Date.now();
-  if (!force && now - gHorizMapSyncAt < 75) return;
-  gHorizMapSyncAt = now;
-  if (!gHorizLayer) gHorizLayer = L.layerGroup().addTo(map);
-  gHorizLayer.clearLayers();
+  if (!force && now - hz.mapSyncAt < 75) return;
+  hz.mapSyncAt = now;
+  if (!hz.layer) hz.layer = L.layerGroup().addTo(map);
+  hz.layer.clearLayers();
 
-  const obs = gHorizObs;
-  const reachM = HikeMath.calcHorizonViewReachM(gHorizProfile, gHorizTargets, gHorizAz, gHorizFov);
-  gHorizLastReachM = reachM;
-  const half = gHorizFov / 2;
+  const obs = hz.obs;
+  const reachM = HikeMath.calcHorizonViewReachM(hz.profile, hz.targets, hz.az, hz.fov);
+  hz.lastReachM = reachM;
+  const half = hz.fov / 2;
   const conePts = [[obs.lat, obs.lng]];
   for (let a = -half; a <= half; a += half / 6) {
-    const pt = HikeMath.destinationPoint(obs.lat, obs.lng, reachM, gHorizAz + a);
+    const pt = HikeMath.destinationPoint(obs.lat, obs.lng, reachM, hz.az + a);
     conePts.push([pt.lat, pt.lng]);
   }
   conePts.push([obs.lat, obs.lng]);
   L.polygon(conePts, {
     color: '#0284c7', weight: 1.8, opacity: 0.84,
     fillColor: '#0ea5e9', fillOpacity: 0.19, interactive: false
-  }).addTo(gHorizLayer);
+  }).addTo(hz.layer);
 
   // Center sighting ray extending strictly to visible horizon reach
-  const rayEnd = HikeMath.destinationPoint(obs.lat, obs.lng, reachM, gHorizAz);
+  const rayEnd = HikeMath.destinationPoint(obs.lat, obs.lng, reachM, hz.az);
   L.polyline([[obs.lat, obs.lng], [rayEnd.lat, rayEnd.lng]], {
     color: '#fbbf24', weight: 1.5, opacity: 0.62, dashArray: '4 6', interactive: false
-  }).addTo(gHorizLayer);
+  }).addTo(hz.layer);
 
   // Strictly visible targets ONLY on the 2D map (up to 60 clickable dots across 360°)
-  const mapPins = gHorizTargets.filter(t => t.visible).slice(0, 60);
+  const mapPins = hz.targets.filter(t => t.visible).slice(0, 60);
   for (let i = 0; i < mapPins.length; i++) {
     const t = mapPins[i];
-    const isL = gHorizLocked && t.name === gHorizLocked.name && Math.abs(t.azDeg - gHorizLocked.azDeg) < 0.5;
+    const isL = hz.locked && t.name === hz.locked.name && Math.abs(t.azDeg - hz.locked.azDeg) < 0.5;
     if (isL) continue;
     const mk = L.circleMarker([t.lat, t.lng], {
-      radius: gHorizMode === 'mountains' ? 5.2 : 4.2,
+      radius: hz.mode === 'mountains' ? 5.2 : 4.2,
       color: '#0b1218', weight: 1.4,
-      fillColor: gHorizMode === 'mountains' ? '#f59e0b' : '#9ad67f',
+      fillColor: hz.mode === 'mountains' ? '#f59e0b' : '#9ad67f',
       fillOpacity: 0.88
-    }).addTo(gHorizLayer);
+    }).addTo(hz.layer);
     mk.on('click', () => {
-      gHorizFollowComp = false;
-      gHorizAz = t.azDeg;
-      gHorizPitchOff = 0;
+      hz.followComp = false;
+      hz.az = t.azDeg;
+      hz.pitchOff = 0;
       gHorizSyncCompBtn();
       gHorizDraw(true);
     });
   }
 
   // Highlighted locked target + bright sightline
-  if (gHorizLocked) {
-    L.polyline([[obs.lat, obs.lng], [gHorizLocked.lat, gHorizLocked.lng]], {
+  if (hz.locked) {
+    L.polyline([[obs.lat, obs.lng], [hz.locked.lat, hz.locked.lng]], {
       color: '#fbbf24', weight: 2.6, opacity: 0.94, dashArray: '6 5', interactive: false
-    }).addTo(gHorizLayer);
-    L.circleMarker([gHorizLocked.lat, gHorizLocked.lng], {
+    }).addTo(hz.layer);
+    L.circleMarker([hz.locked.lat, hz.locked.lng], {
       radius: 7.5, color: '#0b1218', weight: 2,
       fillColor: '#fbbf24', fillOpacity: 0.98, interactive: false
-    }).addTo(gHorizLayer);
+    }).addTo(hz.layer);
   }
 
   // Observer point dot
   L.circleMarker([obs.lat, obs.lng], {
     radius: 6.5, color: '#ffffff', weight: 2.2,
     fillColor: '#0ea5e9', fillOpacity: 1, interactive: false
-  }).addTo(gHorizLayer);
+  }).addTo(hz.layer);
 
-  if (force && !gHorizMapManualZoom) gHorizFrameMap();
+  if (force && !hz.mapManualZoom) gHorizFrameMap();
 }
 
 function gHorizFrameMap() {
-  if (!gHorizOn || !gHorizObs) return;
+  if (!hz.on || !hz.obs) return;
   const sz = map.getSize();
   const mapW = sz.x || 360, mapH = sz.y || 640;
-  const obs = gHorizObs;
-  const reachM = HikeMath.calcHorizonViewReachM(gHorizProfile, gHorizTargets, gHorizAz, gHorizFov);
-  gHorizLastReachM = reachM;
-  const half = gHorizFov / 2;
+  const obs = hz.obs;
+  const reachM = HikeMath.calcHorizonViewReachM(hz.profile, hz.targets, hz.az, hz.fov);
+  hz.lastReachM = reachM;
+  const half = hz.fov / 2;
 
   // Bounding points of the unobstructed sight cone + locked target
   const pts = [
     L.latLng(obs.lat, obs.lng),
-    (() => { const p = HikeMath.destinationPoint(obs.lat, obs.lng, reachM, gHorizAz - half); return L.latLng(p.lat, p.lng); })(),
-    (() => { const p = HikeMath.destinationPoint(obs.lat, obs.lng, reachM, gHorizAz); return L.latLng(p.lat, p.lng); })(),
-    (() => { const p = HikeMath.destinationPoint(obs.lat, obs.lng, reachM, gHorizAz + half); return L.latLng(p.lat, p.lng); })()
+    (() => { const p = HikeMath.destinationPoint(obs.lat, obs.lng, reachM, hz.az - half); return L.latLng(p.lat, p.lng); })(),
+    (() => { const p = HikeMath.destinationPoint(obs.lat, obs.lng, reachM, hz.az); return L.latLng(p.lat, p.lng); })(),
+    (() => { const p = HikeMath.destinationPoint(obs.lat, obs.lng, reachM, hz.az + half); return L.latLng(p.lat, p.lng); })()
   ];
-  if (gHorizLocked && gHorizLocked.visible) {
-    pts.push(L.latLng(gHorizLocked.lat, gHorizLocked.lng));
+  if (hz.locked && hz.locked.visible) {
+    pts.push(L.latLng(hz.locked.lat, hz.locked.lng));
   }
 
   // Visible bottom 44% map pane bounds (y: 58%..96%, x: 7%..86% leaving room for right +/- zoom buttons)
@@ -657,20 +646,20 @@ function gHorizFrameMap() {
   const dx = visCenterX - mapW * 0.5;
   const dy = visCenterY - mapH * 0.5;
   const centerLL = map.unproject(L.point(midAtZ.x - dx, midAtZ.y - dy), z);
-  gHorizLastFrameAz = gHorizAz;
-  gHorizFramingMap = true;
-  try { map.setView(centerLL, z, { animate: false }); } finally { gHorizFramingMap = false; }
+  hz.lastFrameAz = hz.az;
+  hz.framingMap = true;
+  try { map.setView(centerLL, z, { animate: false }); } finally { hz.framingMap = false; }
 }
 
 function gHorizMapZoom(dir) {
-  if (!gHorizOn) return;
+  if (!hz.on) return;
   if (dir === 0) {
-    gHorizMapManualZoom = false;
+    hz.mapManualZoom = false;
     gHorizSyncFitBtn();
     gHorizFrameMap();
     return;
   }
-  gHorizMapManualZoom = true;
+  hz.mapManualZoom = true;
   gHorizSyncFitBtn();
   const sz = map.getSize();
   const mapW = sz.x || 360, mapH = sz.y || 640;
@@ -682,39 +671,32 @@ function gHorizMapZoom(dir) {
   const pAtNext = map.project(anchorLL, nextZ);
   const dy = visCenter.y - mapH * 0.5;
   const nextCenter = map.unproject(L.point(pAtNext.x, pAtNext.y - dy), nextZ);
-  gHorizFramingMap = true;
-  try { map.setView(nextCenter, nextZ, { animate: false }); } finally { gHorizFramingMap = false; }
-}
-
-function gHorizSyncCompBtn() {
-  const b = $('hzCompBtn');
-  if (!b) return;
-  b.classList.toggle('comp-on', gHorizFollowComp);
-  b.innerHTML = gHorizFollowComp ? gIco('compass', 'sm') : gIco('hand', 'sm');
+  hz.framingMap = true;
+  try { map.setView(nextCenter, nextZ, { animate: false }); } finally { hz.framingMap = false; }
 }
 
 function gHorizUpdateFoot() {
   const nmEl = $('hzTgtName'), subEl = $('hzTgtSub');
   const bR = $('hzActRoute'), bN = $('hzActNav'), bI = $('hzActInfo');
   if (!nmEl || !subEl) return;
-  const t = gHorizLocked;
-  const reachKm = (gHorizLastReachM / 1000).toFixed(1);
+  const t = hz.locked;
+  const reachKm = (hz.lastReachM / 1000).toFixed(1);
   if (!t) {
-    if (!gHorizProfile) {
+    if (!hz.profile) {
       nmEl.textContent = 'Učitavam reljef i vrhove…';
-    } else if (gHorizPlaced.length === 0 && gHorizExtraDots.length === 0) {
-      nmEl.textContent = gHorizMode === 'mountains' ? 'Nema vidljivih planina' : 'Nema vidljivih vrhova';
+    } else if (hz.placed.length === 0 && hz.extraDots.length === 0) {
+      nmEl.textContent = hz.mode === 'mountains' ? 'Nema vidljivih planina' : 'Nema vidljivih vrhova';
     } else {
-      nmEl.textContent = gHorizMode === 'mountains' ? 'Usmjeri ka vidljivoj planini' : 'Usmjeri ka vidljivom vrhu';
+      nmEl.textContent = hz.mode === 'mountains' ? 'Usmjeri ka vidljivoj planini' : 'Usmjeri ka vidljivom vrhu';
     }
-    subEl.textContent = 'Azimut ' + Math.round(((gHorizAz % 360) + 360) % 360) + '° ' + gHorizDirTxt(gHorizAz) + ' · Pogled do ' + reachKm + ' km · Klizi za 360°';
+    subEl.textContent = 'Azimut ' + Math.round(((hz.az % 360) + 360) % 360) + '° ' + gHorizDirTxt(hz.az) + ' · Pogled do ' + reachKm + ' km · Klizi za 360°';
     if (bR) bR.disabled = true;
     if (bN) bN.disabled = true;
     if (bI) bI.disabled = true;
     return;
   }
-  const det = HikeMath.formatHorizonTargetDetails(t, gHorizObs);
-  const extra = gHorizMode === 'peaks'
+  const det = HikeMath.formatHorizonTargetDetails(t, hz.obs);
+  const extra = hz.mode === 'peaks'
     ? (t.mountain ? '<small>(' + esc(t.mountain) + ')</small>' : '')
     : (t.peakName && t.peakName !== t.name ? '<small>vrh ' + esc(t.peakName) + '</small>' : '');
   nmEl.innerHTML = esc(t.name) + extra;
@@ -736,15 +718,6 @@ function gHzRoundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function gGetHorizonSamplingSpec() {
-  const stg = $('hzStage');
-  const rect = stg ? stg.getBoundingClientRect() : null;
-  const cssW = (rect && rect.width > 10) ? rect.width : ((stg && stg.clientWidth) || (typeof window !== 'undefined' ? window.innerWidth : 360) || 360);
-  const cssH = (rect && rect.height > 10) ? rect.height : ((stg && stg.clientHeight) || 220);
-  const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
-  return HikeMath.calcHorizonSamplingSpec(cssW, cssH, dpr, gHorizFov);
-}
-
 function gHzTraceSmoothCurve(ctx, pts, continuePath = false) {
   if (!pts || pts.length < 2) return;
   if (!continuePath) ctx.moveTo(pts[0].x, pts[0].y);
@@ -757,19 +730,8 @@ function gHzTraceSmoothCurve(ctx, pts, continuePath = false) {
   ctx.lineTo(last.x, last.y);
 }
 
-function gBuildHorizonPanoCanvas(profile) {
-  // Terrain is now rendered directly in crisp HiDPI vector & native viewport resolution inside gHorizDraw
-  // (zero upscaling blur from a 360° offscreen bitmap on wide PC screens).
-  gHorizPanoCvs = null;
-  gHorizPanoMeta = profile ? {
-    w: profile.numRays || 1800,
-    pMin: Math.min(-26, Math.floor(Number(profile.minAngle) || -8) - 20),
-    pMax: Math.max(30, Math.ceil(Number(profile.maxAngle) || 14) + 12)
-  } : null;
-}
-
 function gHorizDraw(forceMap = false) {
-  if (!gHorizOn) return;
+  if (!hz.on) return;
   const cvs = $('gHorizCvs'), stg = $('hzStage');
   if (!cvs || !stg) return;
 
@@ -784,8 +746,8 @@ function gHorizDraw(forceMap = false) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   // STRICT 1:1 optical human-eye proportion (pxPerDegY === pxPerDegX — zero distortion!)
-  const prof = gHorizProfile;
-  const pr = HikeMath.calcHorizonPitchRange(prof, gHorizAz, gHorizFov, W, H, gHorizPitchOff);
+  const prof = hz.profile;
+  const pr = HikeMath.calcHorizonPitchRange(prof, hz.az, hz.fov, W, H, hz.pitchOff);
   const pMin = pr.pMin, pMax = pr.pMax, pSpan = pr.pSpan;
   const topPad = 30, botPad = 14, plotH = Math.max(40, H - topPad - botPad);
   const angToY = (deg) => topPad + (1 - (deg - pMin) / pSpan) * plotH;
@@ -821,12 +783,12 @@ function gHorizDraw(forceMap = false) {
 
   // 2) Direct HiDPI Minimalist Cartographic Relief: pure white to soft pale-gray depth layers
   //    with delicate relief shading and razor-sharp vector black ridge & skyline contour lines
-  const halfFov = gHorizFov / 2;
+  const halfFov = hz.fov / 2;
   if (prof && prof.skyline && prof.skyline.length) {
     const cols = spec.skylineCols;
     const skyPts = [];
     for (let c = 0; c <= cols; c++) {
-      const az = gHorizAz - halfFov + (c / cols) * gHorizFov;
+      const az = hz.az - halfFov + (c / cols) * hz.fov;
       const a = HikeMath.sampleHorizonRidgeAngle(prof, -1, az);
       if (a != null && a > -22) skyPts.push({ x: (c / cols) * W, y: angToY(a) });
     }
@@ -863,7 +825,7 @@ function gHorizDraw(forceMap = false) {
             seg = [];
           };
           for (let c = 0; c <= cols; c++) {
-            const az = gHorizAz - halfFov + (c / cols) * gHorizFov;
+            const az = hz.az - halfFov + (c / cols) * hz.fov;
             const a = HikeMath.sampleHorizonRidgeAngle(prof, b, az);
             if (a != null && a > -22) {
               seg.push({ x: (c / cols) * W, y: angToY(a) });
@@ -880,16 +842,16 @@ function gHorizDraw(forceMap = false) {
         const { rayOffsets, angLo, angHi, distM, shade } = prof.visSpans;
         const numRays = prof.numRays;
         const stepDeg = 360 / numRays;
-        const viewAz = (((gHorizAz % 360) + 360) % 360);
+        const viewAz = (((hz.az % 360) + 360) % 360);
         const startIdx = Math.floor((viewAz - halfFov - stepDeg) / stepDeg);
         const endIdx = Math.ceil((viewAz + halfFov + stepDeg) / stepDeg);
-        const pxPerRay = (stepDeg / gHorizFov) * W;
+        const pxPerRay = (stepDeg / hz.fov) * W;
         const stripW = Math.max(1.2, pxPerRay * 1.25);
 
         for (let idx = startIdx; idx <= endIdx; idx++) {
           const r = ((idx % numRays) + numRays) % numRays;
           const relAz = idx * stepDeg - viewAz;
-          const x = W * 0.5 + (relAz / gHorizFov) * W - stripW * 0.5;
+          const x = W * 0.5 + (relAz / hz.fov) * W - stripW * 0.5;
           const iStart = rayOffsets[r];
           const iEnd = rayOffsets[r + 1];
           for (let i = iStart; i < iEnd; i++) {
@@ -912,14 +874,14 @@ function gHorizDraw(forceMap = false) {
       }
 
       // 2D) Crisp continuous black interior ridge crest curves separating overlapping mountains
-      const ridgeChains = HikeMath.extractHorizonRidgeChains(prof, gHorizAz, gHorizFov);
+      const ridgeChains = HikeMath.extractHorizonRidgeChains(prof, hz.az, hz.fov);
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
       for (let k = 0; k < ridgeChains.length; k++) {
         const ch = ridgeChains[k];
         const pts = [];
         for (let p = 0; p < ch.pts.length; p++) {
-          const x = W * 0.5 + (ch.pts[p].relAz / gHorizFov) * W;
+          const x = W * 0.5 + (ch.pts[p].relAz / hz.fov) * W;
           const y = angToY(ch.pts[p].ang);
           pts.push({ x, y });
         }
@@ -967,13 +929,13 @@ function gHorizDraw(forceMap = false) {
   ctx.strokeStyle = isDay ? 'rgba(15, 23, 42, 0.18)' : 'rgba(255, 255, 255, 0.14)';
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(0, 24); ctx.lineTo(W, 24); ctx.stroke();
-  const startDeg = Math.floor((gHorizAz - halfFov) / 5) * 5;
-  const endDeg = Math.ceil((gHorizAz + halfFov) / 5) * 5;
+  const startDeg = Math.floor((hz.az - halfFov) / 5) * 5;
+  const endDeg = Math.ceil((hz.az + halfFov) / 5) * 5;
   const cardMap = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (let d = startDeg; d <= endDeg; d += 5) {
-    const x = W * 0.5 + ((d - gHorizAz) / gHorizFov) * W;
+    const x = W * 0.5 + ((d - hz.az) / hz.fov) * W;
     if (x < -10 || x > W + 10) continue;
     const normD = ((d % 360) + 360) % 360;
     const card = cardMap[normD];
@@ -1005,7 +967,7 @@ function gHorizDraw(forceMap = false) {
   ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.moveTo(W * 0.5, 24); ctx.lineTo(W * 0.5, H); ctx.stroke();
   ctx.restore();
-  const azBadge = Math.round(((gHorizAz % 360) + 360) % 360) + '° ' + gHorizDirTxt(gHorizAz);
+  const azBadge = Math.round(((hz.az % 360) + 360) % 360) + '° ' + gHorizDirTxt(hz.az);
   ctx.fillStyle = '#0f172a';
   ctx.strokeStyle = isDay ? '#020617' : '#64748b';
   ctx.lineWidth = 1.1;
@@ -1016,7 +978,7 @@ function gHorizDraw(forceMap = false) {
   ctx.fillText(azBadge, W * 0.5, 12.5);
 
   // 4) Anti-collided strictly-visible peaks/mountains snapped 0.00px onto the continuous 2.5D terrain surface
-  const layout = HikeMath.layoutHorizonLabels(gHorizTargets, gHorizAz, gHorizFov, W, H, pMin, pMax);
+  const layout = HikeMath.layoutHorizonLabels(hz.targets, hz.az, hz.fov, W, H, pMin, pMax);
   const snapTo25D = (it) => {
     const rawAng = Number.isFinite(Number(it.anchorAngleDeg)) ? Number(it.anchorAngleDeg) : Number(it.elevAngleDeg);
     const skyAng = prof ? HikeMath.sampleHorizonRidgeAngle(prof, -1, it.azDeg) : null;
@@ -1037,12 +999,12 @@ function gHorizDraw(forceMap = false) {
     const ok = snapTo25D({ ...rawExtra[i] });
     if (ok) snappedExtra.push(ok);
   }
-  gHorizPlaced = snapped;
-  gHorizExtraDots = snappedExtra;
-  gHorizLocked = snapped.find(p => p.isLocked) || snappedExtra.find(p => p.isLocked) || null;
+  hz.placed = snapped;
+  hz.extraDots = snappedExtra;
+  hz.locked = snapped.find(p => p.isLocked) || snappedExtra.find(p => p.isLocked) || null;
 
   // Draw high-contrast clickable small diamonds for extra visible in-view peaks/hills whose text pill didn't fit
-  const isMtnMode = gHorizMode === 'mountains';
+  const isMtnMode = hz.mode === 'mountains';
   for (let i = 0; i < snappedExtra.length; i++) {
     const it = snappedExtra[i];
     ctx.save();
@@ -1062,11 +1024,11 @@ function gHorizDraw(forceMap = false) {
   }
 
   // Draw non-locked first, locked last on top — high-contrast ink & white-halo styling for white-and-black hills
-  const drawOrder = gHorizPlaced.slice().sort((a, b) => (a.isLocked ? 1 : 0) - (b.isLocked ? 1 : 0));
+  const drawOrder = hz.placed.slice().sort((a, b) => (a.isLocked ? 1 : 0) - (b.isLocked ? 1 : 0));
   for (let i = 0; i < drawOrder.length; i++) {
     const it = drawOrder[i];
     const isL = it.isLocked;
-    const isMtn = gHorizMode === 'mountains';
+    const isMtn = hz.mode === 'mountains';
     const depthAlpha = isL ? 1 : (it.depthBand <= 2 ? 0.98 : 0.92);
 
     ctx.save();
@@ -1142,46 +1104,46 @@ function gHorizDraw(forceMap = false) {
 }
 
 function gHorizOnHeading(deg) {
-  if (!gHorizOn || !gHorizFollowComp || !Number.isFinite(deg)) return;
-  gHorizAz = ((deg % 360) + 360) % 360;
-  const dAz = Math.abs((((gHorizAz - gHorizLastFrameAz) % 360) + 540) % 360 - 180);
+  if (!hz.on || !hz.followComp || !Number.isFinite(deg)) return;
+  hz.az = ((deg % 360) + 360) % 360;
+  const dAz = Math.abs((((hz.az - hz.lastFrameAz) % 360) + 540) % 360 - 180);
   gHorizDraw(dAz >= 16);
 }
 
 function gHorizSetMode(m) {
-  gHorizMode = m === 'mountains' ? 'mountains' : 'peaks';
-  gHorizPitchOff = 0;
+  hz.mode = m === 'mountains' ? 'mountains' : 'peaks';
+  hz.pitchOff = 0;
   if ($('hzModePeaks')) {
-    $('hzModePeaks').classList.toggle('on', gHorizMode === 'peaks');
-    $('hzModePeaks').setAttribute('aria-selected', gHorizMode === 'peaks' ? 'true' : 'false');
+    $('hzModePeaks').classList.toggle('on', hz.mode === 'peaks');
+    $('hzModePeaks').setAttribute('aria-selected', hz.mode === 'peaks' ? 'true' : 'false');
   }
   if ($('hzModeMtn')) {
-    $('hzModeMtn').classList.toggle('on', gHorizMode === 'mountains');
-    $('hzModeMtn').setAttribute('aria-selected', gHorizMode === 'mountains' ? 'true' : 'false');
+    $('hzModeMtn').classList.toggle('on', hz.mode === 'mountains');
+    $('hzModeMtn').setAttribute('aria-selected', hz.mode === 'mountains' ? 'true' : 'false');
   }
   gHorizReproject();
 }
 
 function gHorizToggleCompass() {
-  gHorizFollowComp = !gHorizFollowComp;
-  if (gHorizFollowComp) {
+  hz.followComp = !hz.followComp;
+  if (hz.followComp) {
     compassListen();
-    if (Number.isFinite(hdg)) gHorizAz = ((hdg % 360) + 360) % 360;
+    if (Number.isFinite(hdg)) hz.az = ((hdg % 360) + 360) % 360;
   }
   gHorizSyncCompBtn();
   gHorizDraw(true);
 }
 
 function gHorizNudge(deltaDeg) {
-  gHorizFollowComp = false;
-  gHorizAz = (((gHorizAz + deltaDeg) % 360) + 360) % 360;
+  hz.followComp = false;
+  hz.az = (((hz.az + deltaDeg) % 360) + 360) % 360;
   gHorizSyncCompBtn();
   gHorizDraw(true);
 }
 
 function gHorizGloveItems(zone) {
-  const hz = $('gHoriz');
-  if (!hz || !gHorizOn) return [];
+  const elHz = $('gHoriz');
+  if (!elHz || !hz.on) return [];
   const vis = el => {
     if (!el || el.disabled) return false;
     const cs = getComputedStyle(el);
@@ -1189,7 +1151,7 @@ function gHorizGloveItems(zone) {
   };
   if (zone === 'drawer') {
     const dr = $('hzDrawer');
-    if (!dr || !gHorizDrawerMode) return [];
+    if (!dr || !hz.drawerMode) return [];
     return [...dr.querySelectorAll('.hzInfoActs button, .hzDrTabs button, .hzListRow')].filter(vis);
   }
   if (zone === 'acts') {
@@ -1202,58 +1164,58 @@ function gHorizGloveItems(zone) {
 }
 
 function gHorizGloveRenderFocus() {
-  const hz = $('gHoriz');
-  if (!hz) return;
-  hz.querySelectorAll('.g-sel').forEach(el => el.classList.remove('g-sel'));
-  if (!gHorizOn || (typeof gTouchMode !== 'undefined' && gTouchMode)) return;
-  const zone = gHorizDrawerMode ? 'drawer' : gHorizGloveZone;
+  const elHz = $('gHoriz');
+  if (!elHz) return;
+  elHz.querySelectorAll('.g-sel').forEach(el => el.classList.remove('g-sel'));
+  if (!hz.on || (typeof gTouchMode !== 'undefined' && gTouchMode)) return;
+  const zone = hz.drawerMode ? 'drawer' : hz.gloveZone;
   if (zone === 'pano') return;
   const items = gHorizGloveItems(zone);
   if (!items.length) {
-    if (!gHorizDrawerMode) gHorizGloveZone = 'pano';
+    if (!hz.drawerMode) hz.gloveZone = 'pano';
     return;
   }
-  gHorizGloveIdx = ((gHorizGloveIdx % items.length) + items.length) % items.length;
-  const el = items[gHorizGloveIdx];
+  hz.gloveIdx = ((hz.gloveIdx % items.length) + items.length) % items.length;
+  const el = items[hz.gloveIdx];
   el.classList.add('g-sel');
   try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
 }
 
 function gHorizGloveKey(k, fast = false) {
-  if (gHorizDrawerMode) {
+  if (hz.drawerMode) {
     if (k === 'back') { gBeep(false); gHorizCloseDrawer(); return; }
     const items = gHorizGloveItems('drawer');
     if (!items.length) return;
-    if (k === 'up' || k === 'left') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx - 1 + items.length) % items.length; gHorizGloveRenderFocus(); return; }
-    if (k === 'down' || k === 'right') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx + 1) % items.length; gHorizGloveRenderFocus(); return; }
-    if (k === 'ok') { gBeep(true); items[Math.max(0, Math.min(items.length - 1, gHorizGloveIdx))].click(); return; }
+    if (k === 'up' || k === 'left') { gBeep(false); hz.gloveIdx = (hz.gloveIdx - 1 + items.length) % items.length; gHorizGloveRenderFocus(); return; }
+    if (k === 'down' || k === 'right') { gBeep(false); hz.gloveIdx = (hz.gloveIdx + 1) % items.length; gHorizGloveRenderFocus(); return; }
+    if (k === 'ok') { gBeep(true); items[Math.max(0, Math.min(items.length - 1, hz.gloveIdx))].click(); return; }
     return;
   }
   if (k === 'zin') { gBeep(false); gHorizMapZoom(1); return; }
   if (k === 'zout') { gBeep(false); gHorizMapZoom(-1); return; }
 
-  if (gHorizGloveZone === 'acts') {
+  if (hz.gloveZone === 'acts') {
     const acts = gHorizGloveItems('acts');
-    if (!acts.length) { gHorizGloveZone = 'pano'; gHorizGloveRenderFocus(); }
+    if (!acts.length) { hz.gloveZone = 'pano'; gHorizGloveRenderFocus(); }
     else {
-      if (k === 'left') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx - 1 + acts.length) % acts.length; gHorizGloveRenderFocus(); return; }
-      if (k === 'right') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx + 1) % acts.length; gHorizGloveRenderFocus(); return; }
-      if (k === 'ok') { gBeep(true); acts[Math.max(0, Math.min(acts.length - 1, gHorizGloveIdx))].click(); return; }
-      if (k === 'up' || k === 'back') { gBeep(false); gHorizGloveZone = 'pano'; gHorizGloveRenderFocus(); return; }
-      if (k === 'down') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx + 1) % acts.length; gHorizGloveRenderFocus(); return; }
+      if (k === 'left') { gBeep(false); hz.gloveIdx = (hz.gloveIdx - 1 + acts.length) % acts.length; gHorizGloveRenderFocus(); return; }
+      if (k === 'right') { gBeep(false); hz.gloveIdx = (hz.gloveIdx + 1) % acts.length; gHorizGloveRenderFocus(); return; }
+      if (k === 'ok') { gBeep(true); acts[Math.max(0, Math.min(acts.length - 1, hz.gloveIdx))].click(); return; }
+      if (k === 'up' || k === 'back') { gBeep(false); hz.gloveZone = 'pano'; gHorizGloveRenderFocus(); return; }
+      if (k === 'down') { gBeep(false); hz.gloveIdx = (hz.gloveIdx + 1) % acts.length; gHorizGloveRenderFocus(); return; }
       return;
     }
   }
 
-  if (gHorizGloveZone === 'head') {
+  if (hz.gloveZone === 'head') {
     const head = gHorizGloveItems('head');
-    if (!head.length) { gHorizGloveZone = 'pano'; gHorizGloveRenderFocus(); }
+    if (!head.length) { hz.gloveZone = 'pano'; gHorizGloveRenderFocus(); }
     else {
-      if (k === 'left') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx - 1 + head.length) % head.length; gHorizGloveRenderFocus(); return; }
-      if (k === 'right') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx + 1) % head.length; gHorizGloveRenderFocus(); return; }
-      if (k === 'ok') { gBeep(true); head[Math.max(0, Math.min(head.length - 1, gHorizGloveIdx))].click(); gHorizGloveRenderFocus(); return; }
-      if (k === 'down' || k === 'back') { gBeep(false); gHorizGloveZone = 'pano'; gHorizGloveRenderFocus(); return; }
-      if (k === 'up') { gBeep(false); gHorizGloveIdx = (gHorizGloveIdx - 1 + head.length) % head.length; gHorizGloveRenderFocus(); return; }
+      if (k === 'left') { gBeep(false); hz.gloveIdx = (hz.gloveIdx - 1 + head.length) % head.length; gHorizGloveRenderFocus(); return; }
+      if (k === 'right') { gBeep(false); hz.gloveIdx = (hz.gloveIdx + 1) % head.length; gHorizGloveRenderFocus(); return; }
+      if (k === 'ok') { gBeep(true); head[Math.max(0, Math.min(head.length - 1, hz.gloveIdx))].click(); gHorizGloveRenderFocus(); return; }
+      if (k === 'down' || k === 'back') { gBeep(false); hz.gloveZone = 'pano'; gHorizGloveRenderFocus(); return; }
+      if (k === 'up') { gBeep(false); hz.gloveIdx = (hz.gloveIdx - 1 + head.length) % head.length; gHorizGloveRenderFocus(); return; }
       return;
     }
   }
@@ -1265,23 +1227,23 @@ function gHorizGloveKey(k, fast = false) {
   if (k === 'down') {
     const acts = gHorizGloveItems('acts');
     if (acts.length) {
-      gBeep(false); gHorizGloveZone = 'acts'; gHorizGloveIdx = 0; gHorizGloveRenderFocus();
+      gBeep(false); hz.gloveZone = 'acts'; hz.gloveIdx = 0; gHorizGloveRenderFocus();
     } else {
-      gBeep(true); gHorizSetMode(gHorizMode === 'peaks' ? 'mountains' : 'peaks');
+      gBeep(true); gHorizSetMode(hz.mode === 'peaks' ? 'mountains' : 'peaks');
     }
     return;
   }
   if (k === 'up') {
     const head = gHorizGloveItems('head');
     if (head.length) {
-      gBeep(false); gHorizGloveZone = 'head'; gHorizGloveIdx = 0; gHorizGloveRenderFocus();
+      gBeep(false); hz.gloveZone = 'head'; hz.gloveIdx = 0; gHorizGloveRenderFocus();
     }
     return;
   }
   if (k === 'ok') {
     const acts = gHorizGloveItems('acts');
     if (acts.length) {
-      gBeep(true); gHorizGloveZone = 'acts'; gHorizGloveIdx = 0; gHorizGloveRenderFocus();
+      gBeep(true); hz.gloveZone = 'acts'; hz.gloveIdx = 0; gHorizGloveRenderFocus();
     } else {
       gBeep(true); gHorizToggleCompass();
     }
@@ -1289,57 +1251,57 @@ function gHorizGloveKey(k, fast = false) {
 }
 
 function gHorizCloseDrawer() {
-  gHorizDrawerMode = '';
-  gHorizDetailTgt = null;
+  hz.drawerMode = '';
+  hz.detailTgt = null;
   const dr = $('hzDrawer');
   if (dr) { dr.classList.remove('on'); dr.setAttribute('aria-hidden', 'true'); }
   if ($('hzListBtn')) $('hzListBtn').classList.remove('on');
-  gHorizGloveZone = 'pano';
-  gHorizGloveIdx = 0;
+  hz.gloveZone = 'pano';
+  hz.gloveIdx = 0;
   gHorizGloveRenderFocus();
 }
 
 function gHorizToggleList() {
-  if (gHorizDrawerMode === 'list') { gHorizCloseDrawer(); return; }
-  gHorizDrawerMode = 'list';
+  if (hz.drawerMode === 'list') { gHorizCloseDrawer(); return; }
+  hz.drawerMode = 'list';
   gHorizRenderDrawer();
 }
 
 function gHorizSetListTab(tab) {
-  gHorizListTab = tab === 'all' ? 'all' : 'view';
+  hz.listTab = tab === 'all' ? 'all' : 'view';
   gHorizRenderDrawer();
 }
 
 function gHorizOpenDetail(customTgt = null) {
-  const t = customTgt || gHorizLocked;
+  const t = customTgt || hz.locked;
   if (!t) return;
-  gHorizDetailTgt = t;
-  gHorizDrawerMode = 'detail';
+  hz.detailTgt = t;
+  hz.drawerMode = 'detail';
   gHorizRenderDrawer();
 }
 
 function gHorizPickFromList(idx, tab) {
-  const vl = HikeMath.buildHorizonVisibleList(gHorizTargets, gHorizAz, gHorizFov);
+  const vl = HikeMath.buildHorizonVisibleList(hz.targets, hz.az, hz.fov);
   const arr = tab === 'all' ? vl.allVisible : vl.inView;
   const t = arr[idx];
   if (!t) return;
   gHorizCloseDrawer();
-  gHorizFollowComp = false;
-  gHorizAz = t.azDeg;
-  gHorizPitchOff = 0;
+  hz.followComp = false;
+  hz.az = t.azDeg;
+  hz.pitchOff = 0;
   gHorizSyncCompBtn();
   gHorizDraw(true);
 }
 
 function gHorizRenderDrawer() {
   const dr = $('hzDrawer');
-  if (!dr || !gHorizDrawerMode) return;
-  if ($('hzListBtn')) $('hzListBtn').classList.toggle('on', gHorizDrawerMode === 'list');
-  if (gHorizDrawerMode === 'detail' && gHorizDetailTgt) {
-    const t = gHorizDetailTgt;
-    const det = HikeMath.formatHorizonTargetDetails(t, gHorizObs);
+  if (!dr || !hz.drawerMode) return;
+  if ($('hzListBtn')) $('hzListBtn').classList.toggle('on', hz.drawerMode === 'list');
+  if (hz.drawerMode === 'detail' && hz.detailTgt) {
+    const t = hz.detailTgt;
+    const det = HikeMath.formatHorizonTargetDetails(t, hz.obs);
     const relSign = det.relElevM >= 0 ? '+' : '−';
-    const subMtn = gHorizMode === 'peaks'
+    const subMtn = hz.mode === 'peaks'
       ? (t.mountain ? 'Planina / masiv: ' + esc(t.mountain) : '')
       : (t.peakName && t.peakName !== t.name ? 'Najviši vrh: ' + esc(t.peakName) : '');
     dr.innerHTML =
@@ -1365,43 +1327,43 @@ function gHorizRenderDrawer() {
         '</div>' +
       '</div>';
   } else {
-    const vl = HikeMath.buildHorizonVisibleList(gHorizTargets, gHorizAz, gHorizFov);
-    if (gHorizListTab === 'view' && vl.inViewCount === 0 && vl.totalCount > 0) gHorizListTab = 'all';
-    const items = gHorizListTab === 'all' ? vl.allVisible : vl.inView;
+    const vl = HikeMath.buildHorizonVisibleList(hz.targets, hz.az, hz.fov);
+    if (hz.listTab === 'view' && vl.inViewCount === 0 && vl.totalCount > 0) hz.listTab = 'all';
+    const items = hz.listTab === 'all' ? vl.allVisible : vl.inView;
     const rowsHtml = items.length ? items.map((t, idx) => {
-      const det = HikeMath.formatHorizonTargetDetails(t, gHorizObs);
+      const det = HikeMath.formatHorizonTargetDetails(t, hz.obs);
       const sign = det.relElevM >= 0 ? '+' : '−';
-      const parent = gHorizMode === 'peaks' && t.mountain ? ' · ' + esc(t.mountain) : (gHorizMode === 'mountains' && t.peakName && t.peakName !== t.name ? ' · vrh ' + esc(t.peakName) : '');
-      return '<button class="hzListRow' + (t.inView ? ' in-view' : '') + '" onclick="gHorizPickFromList(' + idx + ',\'' + gHorizListTab + '\')">' +
+      const parent = hz.mode === 'peaks' && t.mountain ? ' · ' + esc(t.mountain) : (hz.mode === 'mountains' && t.peakName && t.peakName !== t.name ? ' · vrh ' + esc(t.peakName) : '');
+      return '<button class="hzListRow' + (t.inView ? ' in-view' : '') + '" onclick="gHorizPickFromList(' + idx + ',\'' + hz.listTab + '\')">' +
         '<div class="hzListRowMain">' +
           '<b><span class="hzBadge">' + esc(det.typeLabel) + '</span>' + esc(t.name) + '</b>' +
           '<small>' + det.eleM + ' m (' + sign + Math.abs(det.relElevM) + ' m)' + parent + '</small>' +
         '</div>' +
         '<div class="hzListRowR">' + esc(det.distTxt) + '<span>' + det.azDeg + '° ' + esc(det.dirTxt) + '</span></div>' +
       '</button>';
-    }).join('') : '<div class="hzInfoSub" style="padding:12px 2px">Nema vidljivih ' + (gHorizMode === 'mountains' ? 'planina' : 'vrhova') + ' u ovom prikazu.</div>';
+    }).join('') : '<div class="hzInfoSub" style="padding:12px 2px">Nema vidljivih ' + (hz.mode === 'mountains' ? 'planina' : 'vrhova') + ' u ovom prikazu.</div>';
 
     dr.innerHTML =
       '<div class="hzDrHd">' +
-        '<b>Vidljivi ' + (gHorizMode === 'mountains' ? 'masivi' : 'vrhovi i brda') + '</b>' +
+        '<b>Vidljivi ' + (hz.mode === 'mountains' ? 'masivi' : 'vrhovi i brda') + '</b>' +
         '<div class="hzDrTabs">' +
-          '<button class="hzDrTab' + (gHorizListTab === 'view' ? ' on' : '') + '" onclick="gHorizSetListTab(\'view\')">U kadru (' + vl.inViewCount + ')</button>' +
-          '<button class="hzDrTab' + (gHorizListTab === 'all' ? ' on' : '') + '" onclick="gHorizSetListTab(\'all\')">Svih 360° (' + vl.totalCount + ')</button>' +
+          '<button class="hzDrTab' + (hz.listTab === 'view' ? ' on' : '') + '" onclick="gHorizSetListTab(\'view\')">U kadru (' + vl.inViewCount + ')</button>' +
+          '<button class="hzDrTab' + (hz.listTab === 'all' ? ' on' : '') + '" onclick="gHorizSetListTab(\'all\')">Svih 360° (' + vl.totalCount + ')</button>' +
         '</div>' +
       '</div>' +
       '<div class="hzDrBody">' + rowsHtml + '</div>';
   }
   dr.classList.add('on');
   dr.setAttribute('aria-hidden', 'false');
-  gHorizGloveIdx = 0;
+  hz.gloveIdx = 0;
   gHorizGloveRenderFocus();
 }
 
 function gHorizAct(kind, customTgt = null) {
-  const t = customTgt || gHorizLocked;
+  const t = customTgt || hz.locked;
   if (!t) return;
   const ll = L.latLng(t.lat, t.lng);
-  const fullName = gHorizMode === 'peaks' && t.mountain ? t.name + ' (' + t.mountain + ')' : t.name;
+  const fullName = hz.mode === 'peaks' && t.mountain ? t.name + ' (' + t.mountain + ')' : t.name;
   gCloseHorizon();
   if (kind === 'route') {
     routeToPoint(ll, fullName);
@@ -1419,119 +1381,119 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
   if (typeof gMenuClose === 'function') gMenuClose();
   sheet(); closeSearch();
   if (calOn) calToggle(false);
-  if (typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive() && typeof gTerrain3dExit === 'function') {
-    gTerrain3dExit(true, true);
+  if (typeof globalThis.gTerrain3dIsActive === 'function' && globalThis.gTerrain3dIsActive() && typeof globalThis.gTerrain3dExit === 'function') {
+    globalThis.gTerrain3dExit(true, true);
   }
   const pt = customPt || (me ? me : map.getCenter());
   const isMe = !customPt && !!me;
   const initEle = isMe && meAlt != null && isFinite(meAlt) ? Math.round(meAlt) : null;
-  gHorizObs = { lat: pt.lat, lng: pt.lng, ele: initEle, label: customLabel || (isMe ? 'Moja lokacija' : fmtLL(pt)) };
-  gHorizOn = true;
+  hz.obs = { lat: pt.lat, lng: pt.lng, ele: initEle, label: customLabel || (isMe ? 'Moja lokacija' : fmtLL(pt)) };
+  hz.on = true;
   const initZ = HikeMath.calcHorizonZoomFov(G_HORIZ_FOV, G_HORIZ_DEFAULT_ZOOM);
-  gHorizZoom = initZ.zoom;
-  gHorizFov = initZ.fovDeg;
-  gHorizGloveZone = 'pano';
-  gHorizGloveIdx = 0;
-  gHorizPitchOff = 0;
-  gHorizPanoCvs = null;
-  gHorizPanoMeta = null;
-  gHorizMapManualZoom = false;
-  gHorizDemDone = false;
+  hz.zoom = initZ.zoom;
+  hz.fov = initZ.fovDeg;
+  hz.gloveZone = 'pano';
+  hz.gloveIdx = 0;
+  hz.pitchOff = 0;
+  hz.panoCvs = null;
+  hz.panoMeta = null;
+  hz.mapManualZoom = false;
+  hz.demDone = false;
   gHorizCloseDrawer();
   gHorizSyncFitBtn();
-  gHorizProfile = null;
+  hz.profile = null;
   // Seed immediately with user markers + offline points + permanently cached OSM peaks for instant 0ms display!
   const cachedOsm = gLoadHorizOsmCache(pt.lat, pt.lng) || [];
-  gHorizRawTargets = gCollectLocalHorizonTargets().concat(cachedOsm);
-  gHorizTargets = [];
-  gHorizPlaced = [];
-  gHorizExtraDots = [];
-  gHorizLocked = null;
+  hz.rawTargets = gCollectLocalHorizonTargets().concat(cachedOsm);
+  hz.targets = [];
+  hz.placed = [];
+  hz.extraDots = [];
+  hz.locked = null;
   if ($('hzVisCnt')) $('hzVisCnt').textContent = '0';
-  gHorizPrevMapRot = mapRot;
-  gHorizPrevLocLock = locLock;
+  hz.prevMapRot = mapRot;
+  hz.prevLocLock = locLock;
   locLock = false;
   if (mapRot) setMapRot(false);
   document.body.classList.add('horiz-on');
   $('gHoriz').classList.add('on');
-  gHorizFollowComp = !!(gotOri || gpsMode);
-  gHorizAz = Number.isFinite(hdg) && (gotOri || gpsMode) ? ((hdg % 360) + 360) % 360 : 295;
+  hz.followComp = !!(gotOri || gpsMode);
+  hz.az = Number.isFinite(hdg) && (gotOri || gpsMode) ? ((hdg % 360) + 360) % 360 : 295;
   gHorizSyncCompBtn();
-  gHorizSetMode(gHorizMode);
-  if ($('hzObsTxt')) $('hzObsTxt').textContent = gHorizObs.label + (initEle != null ? ' · ' + initEle + ' m' : '');
+  gHorizSetMode(hz.mode);
+  if ($('hzObsTxt')) $('hzObsTxt').textContent = hz.obs.label + (initEle != null ? ' · ' + initEle + ' m' : '');
   if ($('hzLoad')) { $('hzLoad').textContent = 'Učitavam 2.5D reljef…'; $('hzLoad').classList.add('on'); }
   gUpdateCross(); gTickHud();
   if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
   setTimeout(() => { map.invalidateSize(); gHorizFrameMap(); gHorizDraw(true); }, 40);
   if (gotOri || window.DeviceOrientationEvent) { try { compassListen(); } catch (e) {} }
 
-  const seq = ++gHorizReqSeq;
+  const seq = ++hz.reqSeq;
   let autoAimed = false;
   const rebuildProfile = (allowAutoAim) => {
-    if (seq !== gHorizReqSeq || !gHorizOn) return;
+    if (seq !== hz.reqSeq || !hz.on) return;
     const demObsEle = gSampleDemElev(pt.lat, pt.lng);
     if (demObsEle != null && Number.isFinite(demObsEle)) {
-      gHorizObs.ele = Math.round(demObsEle);
-      if ($('hzObsTxt')) $('hzObsTxt').textContent = gHorizObs.label + ' · ' + gHorizObs.ele + ' m';
+      hz.obs.ele = Math.round(demObsEle);
+      if ($('hzObsTxt')) $('hzObsTxt').textContent = hz.obs.label + ' · ' + hz.obs.ele + ' m';
     }
     const spec = gGetHorizonSamplingSpec();
-    gHorizProfile = HikeMath.computeHorizonProfile(pt.lat, pt.lng, gHorizObs.ele || 350, gSampleDemElev, {
+    hz.profile = HikeMath.computeHorizonProfile(pt.lat, pt.lng, hz.obs.ele || 350, gSampleDemElev, {
       numRays: spec.numRays, stepCount: spec.stepCount, eyeHeightM: 2, maxDistM: 80000
     });
-    gBuildHorizonPanoCanvas(gHorizProfile);
+    gBuildHorizonPanoCanvas(hz.profile);
     gHorizReproject();
-    if (allowAutoAim && !autoAimed && !gHorizFollowComp && gHorizTargets.length) {
-      const bestVis = gHorizTargets.find(t => t.visible);
-      if (bestVis) { autoAimed = true; gHorizAz = bestVis.azDeg; gHorizDraw(true); }
+    if (allowAutoAim && !autoAimed && !hz.followComp && hz.targets.length) {
+      const bestVis = hz.targets.find(t => t.visible);
+      if (bestVis) { autoAimed = true; hz.az = bestVis.azDeg; gHorizDraw(true); }
     }
   };
 
   // 2-phase dual-res DEM (z=12 3x3 + z=10 3x3 instant -> z=10 outer 80 km) & global 2-stage Overpass + Wiki fallback
   const demPromise = gLoadDemGridProgressive(pt.lat, pt.lng, () => {
-    if (seq !== gHorizReqSeq || !gHorizOn) return;
-    gHorizDemDone = true;
+    if (seq !== hz.reqSeq || !hz.on) return;
+    hz.demDone = true;
     rebuildProfile(true);
     if ($('hzLoad')) $('hzLoad').textContent = 'Dopunjavam dalji horizont (80 km)…';
   }).then(ok => {
-    if (seq !== gHorizReqSeq || !gHorizOn) return;
-    gHorizDemDone = true;
+    if (seq !== hz.reqSeq || !hz.on) return;
+    hz.demDone = true;
     if (ok) rebuildProfile(true);
     else gHorizReproject();
     if ($('hzLoad')) $('hzLoad').classList.remove('on');
   }).catch(() => {
-    gHorizDemDone = true;
+    hz.demDone = true;
     gHorizReproject();
-    if (seq === gHorizReqSeq && $('hzLoad')) $('hzLoad').classList.remove('on');
+    if (seq === hz.reqSeq && $('hzLoad')) $('hzLoad').classList.remove('on');
   });
 
   const osmPromise = gFetchHorizonOsmTargets(pt.lat, pt.lng, partialList => {
-    if (seq !== gHorizReqSeq || !gHorizOn || !Array.isArray(partialList) || !partialList.length) return;
-    gHorizRawTargets = gCollectLocalHorizonTargets().concat(partialList);
-    if (gHorizProfile || gHorizDemDone) gHorizReproject();
+    if (seq !== hz.reqSeq || !hz.on || !Array.isArray(partialList) || !partialList.length) return;
+    hz.rawTargets = gCollectLocalHorizonTargets().concat(partialList);
+    if (hz.profile || hz.demDone) gHorizReproject();
   }).then(osmList => {
-    if (seq !== gHorizReqSeq || !gHorizOn) return;
+    if (seq !== hz.reqSeq || !hz.on) return;
     if (Array.isArray(osmList) && osmList.length) {
-      gHorizRawTargets = gCollectLocalHorizonTargets().concat(osmList);
-      if (gHorizProfile || gHorizDemDone) gHorizReproject();
+      hz.rawTargets = gCollectLocalHorizonTargets().concat(osmList);
+      if (hz.profile || hz.demDone) gHorizReproject();
     }
   }).catch(() => {});
 
   await Promise.allSettled([demPromise, osmPromise]);
-  if (seq === gHorizReqSeq && gHorizOn && $('hzLoad')) {
+  if (seq === hz.reqSeq && hz.on && $('hzLoad')) {
     $('hzLoad').classList.remove('on');
   }
 }
 
 function gCloseHorizon() {
-  if (!gHorizOn) return;
-  gHorizOn = false;
-  gHorizReqSeq++;
+  if (!hz.on) return;
+  hz.on = false;
+  hz.reqSeq++;
   gHorizCloseDrawer();
   document.body.classList.remove('horiz-on');
   $('gHoriz').classList.remove('on');
-  if (gHorizLayer) { gHorizLayer.clearLayers(); map.removeLayer(gHorizLayer); gHorizLayer = null; }
-  if (gHorizPrevMapRot) setMapRot(true);
-  if (gHorizPrevLocLock && me) { locLock = true; markAutoZoom(650); centerOnMe(Math.max(map.getZoom(), 14), false); }
+  if (hz.layer) { hz.layer.clearLayers(); map.removeLayer(hz.layer); hz.layer = null; }
+  if (hz.prevMapRot) setMapRot(true);
+  if (hz.prevLocLock && me) { locLock = true; markAutoZoom(650); centerOnMe(Math.max(map.getZoom(), 14), false); }
   setTimeout(() => map.invalidateSize(), 40);
   gUpdateCross(); gTickHud();
   if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
@@ -1543,30 +1505,30 @@ function gCloseHorizon() {
   if (!stg) return;
   let dragging = false, startX = 0, startY = 0, startAz = 0, startPitch = 0, moved = false;
   stg.addEventListener('pointerdown', e => {
-    if (!gHorizOn || e.target.closest('button')) return;
+    if (!hz.on || e.target.closest('button')) return;
     dragging = true; moved = false;
     startX = e.clientX; startY = e.clientY;
-    startAz = gHorizAz; startPitch = gHorizPitchOff;
+    startAz = hz.az; startPitch = hz.pitchOff;
     try { stg.setPointerCapture(e.pointerId); } catch (err) {}
   });
   stg.addEventListener('pointermove', e => {
-    if (!gHorizOn || !dragging) return;
+    if (!hz.on || !dragging) return;
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
     if (Math.hypot(dx, dy) > 4) moved = true;
     if (!moved) return;
-    gHorizFollowComp = false;
+    hz.followComp = false;
     gHorizSyncCompBtn();
     const W = stg.clientWidth || 360;
-    gHorizAz = (((startAz - (dx / W) * gHorizFov) % 360) + 360) % 360;
-    gHorizPitchOff = Math.max(-14, Math.min(18, startPitch + (dy / W) * gHorizFov));
+    hz.az = (((startAz - (dx / W) * hz.fov) % 360) + 360) % 360;
+    hz.pitchOff = Math.max(-14, Math.min(18, startPitch + (dy / W) * hz.fov));
     gHorizDraw(false);
   });
   const endDrag = e => {
     if (!dragging) return;
     dragging = false;
-    const tapPool = gHorizPlaced.concat(gHorizExtraDots);
-    if (!moved && gHorizOn && tapPool.length) {
+    const tapPool = hz.placed.concat(hz.extraDots);
+    if (!moved && hz.on && tapPool.length) {
       const rect = stg.getBoundingClientRect();
       const px = e.clientX - rect.left, py = e.clientY - rect.top;
       let best = null, bestD = 42;
@@ -1578,13 +1540,13 @@ function gCloseHorizon() {
         if (d < bestD) { bestD = d; best = it; }
       }
       if (best) {
-        const alreadyLocked = gHorizLocked && best.name === gHorizLocked.name && Math.abs(best.azDeg - gHorizLocked.azDeg) < 0.4;
+        const alreadyLocked = hz.locked && best.name === hz.locked.name && Math.abs(best.azDeg - hz.locked.azDeg) < 0.4;
         if (alreadyLocked) {
           gHorizOpenDetail(best);
         } else {
-          gHorizFollowComp = false;
-          gHorizAz = best.azDeg;
-          gHorizPitchOff = 0;
+          hz.followComp = false;
+          hz.az = best.azDeg;
+          hz.pitchOff = 0;
           gHorizSyncCompBtn();
           gHorizDraw(true);
         }
@@ -1596,26 +1558,26 @@ function gCloseHorizon() {
   stg.addEventListener('pointerup', endDrag);
   stg.addEventListener('pointercancel', endDrag);
   stg.addEventListener('dblclick', () => {
-    if (!gHorizOn) return;
-    if (Math.abs(gHorizPitchOff) > 0.2) { gHorizPitchOff = 0; gHorizDraw(false); }
+    if (!hz.on) return;
+    if (Math.abs(hz.pitchOff) > 0.2) { hz.pitchOff = 0; gHorizDraw(false); }
   });
   let resizeRefineTimer = null;
   const onHorizonViewportResize = () => {
-    if (!gHorizOn) return;
+    if (!hz.on) return;
     gHorizDraw(true);
     clearTimeout(resizeRefineTimer);
     resizeRefineTimer = setTimeout(() => {
-      if (!gHorizOn || !gHorizObs || !gHorizProfile) return;
+      if (!hz.on || !hz.obs || !hz.profile) return;
       const spec = gGetHorizonSamplingSpec();
-      if (spec.numRays > (gHorizProfile.numRays || 0) || spec.stepCount > (gHorizProfile.stepCount || 0)) {
-        gHorizProfile = HikeMath.computeHorizonProfile(
-          gHorizObs.lat,
-          gHorizObs.lng,
-          gHorizObs.ele || 350,
+      if (spec.numRays > (hz.profile.numRays || 0) || spec.stepCount > (hz.profile.stepCount || 0)) {
+        hz.profile = HikeMath.computeHorizonProfile(
+          hz.obs.lat,
+          hz.obs.lng,
+          hz.obs.ele || 350,
           gSampleDemElev,
           { numRays: spec.numRays, stepCount: spec.stepCount, eyeHeightM: 2, maxDistM: 80000 }
         );
-        gBuildHorizonPanoCanvas(gHorizProfile);
+        gBuildHorizonPanoCanvas(hz.profile);
         gHorizReproject();
       }
     }, 150);
@@ -1624,5 +1586,35 @@ function gCloseHorizon() {
   if (typeof ResizeObserver !== 'undefined') {
     try { new ResizeObserver(onHorizonViewportResize).observe(stg); } catch (e) {}
   }
-  map.on('zoomstart', () => { if (gHorizOn && !gHorizFramingMap) { gHorizMapManualZoom = true; gHorizSyncFitBtn(); } });
+  map.on('zoomstart', () => { if (hz.on && !hz.framingMap) { hz.mapManualZoom = true; gHorizSyncFitBtn(); } });
 })();
+
+/* ---------- Public Window Contract (ESM Bridge) ---------- */
+window.G_DEM_CACHE_NAME = G_DEM_CACHE_NAME;
+window.G_MVT_CACHE_NAME = G_MVT_CACHE_NAME;
+
+Object.defineProperty(window, 'gHorizOn', {
+  get: () => hz.on,
+  set: (v) => { hz.on = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'gHorizDetailTgt', {
+  get: () => hz.detailTgt,
+  set: (v) => { hz.detailTgt = v; },
+  configurable: true
+});
+
+window.gOpenHorizon = gOpenHorizon;
+window.gCloseHorizon = gCloseHorizon;
+window.gHorizDraw = gHorizDraw;
+window.gHorizGloveKey = gHorizGloveKey;
+window.gHorizOnHeading = gHorizOnHeading;
+window.gGetOpenFreeMapTileTemplate = gGetOpenFreeMapTileTemplate;
+window.gHorizSetMode = gHorizSetMode;
+window.gHorizToggleList = gHorizToggleList;
+window.gHorizToggleCompass = gHorizToggleCompass;
+window.gHorizOpenDetail = gHorizOpenDetail;
+window.gHorizAct = gHorizAct;
+window.gHorizMapZoom = gHorizMapZoom;
+window.gHorizPickFromList = gHorizPickFromList;
+window.gHorizSetListTab = gHorizSetListTab;
