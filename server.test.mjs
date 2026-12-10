@@ -50,14 +50,15 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /hike-v138/);
+    assert.match(body, /hike-v139/);
     assert.match(body, /tile-fetch\.js/);
     assert.match(body, /tile-recovery\.js/);
     for (const mod of [
       'js/bridge/geometry.js', 'js/bridge/protocols.js', 'js/bridge/sprites.js',
       'js/bridge/overlays.js', 'js/bridge/marker.js', 'js/bridge/detail-sync.js',
       'js/bridge/map-layers.js', 'js/bridge/camera-base.js', 'js/bridge/camera-carnav.js',
-      'js/bridge/map-events.js', 'js/bridge/map-adapter.js', 'js/maplibre-bridge.js'
+      'js/bridge/map-events.js', 'js/bridge/map-adapter.js', 'js/maplibre-bridge.js',
+      'js/terrain3d/gestures.js'
     ]) {
       assert.ok(body.includes(`'${mod}'`), `Expected ${mod} in sw.js PRECACHE`);
     }
@@ -104,13 +105,13 @@ test('Express static server routes', async (t) => {
       '/js/math/tile-fetch.js', '/js/math/tile-recovery.js',
       '/js/app-core.js', '/js/app-alptopo.js', '/js/app-search.js',
       '/js/app-offline.js', '/js/app-nav.js', '/js/app-ui.js',
-      '/js/app-horizon.js', '/js/app-terrain3d.js', '/js/app-boot.js',
+      '/js/app-horizon.js', '/js/terrain3d/gestures.js', '/js/app-terrain3d.js', '/js/app-boot.js',
       '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png',
       '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png'
     ]) {
       const r = await fetch(`${baseUrl}${p}`);
       assert.equal(r.status, 200, `Expected 200 for ${p}`);
-      if (p.endsWith('.mjs') || p.startsWith('/js/bridge/')) {
+      if (p.endsWith('.mjs') || p.startsWith('/js/bridge/') || p.startsWith('/js/terrain3d/')) {
         assert.match(r.headers.get('content-type') || '', /javascript/, `Expected JS MIME type for ${p}`);
       }
     }

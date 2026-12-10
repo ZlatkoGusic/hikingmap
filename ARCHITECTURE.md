@@ -41,7 +41,8 @@ ViaPeak je offline-first planinarska i GPS navigaciona web/PWA aplikacija (zero-
 - `js/app-nav.js` — Kompas sa WMM-2025 deklinacijom, planer ruta, turn-by-turn navigacija, markeri, razmjer, zalazak sunca i SOS.
 - `js/app-ui.js` — Kontroler dodirnog i rukavica (glove) režima, glavnog menija, 5-dnevne vremenske prognoze i PWA/nativnog mosta.
 - `js/app-horizon.js` — 2.5D reljefni horizont (panorama) sa dual-res Terrarium DEM podacima, optičkim zumom i bazom vrhova.
-- `js/app-terrain3d.js` — Upravljanje nativnim 3D terenom i nebom u MapLibre GL JS putem gesti (nagib sa dva prsta ili srednjim klikom).
+- `js/terrain3d/gestures.js` (170 linija) — MapLibre lifecycle listeneri i PC/touch geste za 3D teren (`endMiddleDrag`, `bindMlLifecycle`, `bindGestures`; Nivo 0, bez internih zavisnosti).
+- `js/app-terrain3d.js` (285 linija) — ESM kontroler nativnog 3D terena i neba u MapLibre GL JS (završen pilot prelazak na `<script type="module">`; uvozi `js/terrain3d/gestures.js` i izlaže `window.gTerrain3d*` / `window.__terrain3dState`).
 - `js/app-boot.js` — Završna sekvenca pokretanja: registracija Service Workera, start GPS praćenja, HUD tajmer, tema i inicijalno prilagođavanje ekrana.
 
 ### `js/math/` (Čisti matematički moduli)
@@ -102,8 +103,8 @@ Aplikacija nema bundler (Webpack/Vite); `server.js` servira `index.html` kao gla
    - `hike-math.js` (`type="module"`) je čist ESM barrel koji uvozi module iz `js/math/` (svih 39 modula, direktno ili preko `alptopo-style.js`: `constants.js`, `geo.js`, `compass.js`, `protractor.js`, `weather.js`, `weather-search.js`, `search-parse.js`, `search-rank.js`, `route-core.js`, `route-geometry.js`, `roundabout.js`, `turns-parse.js`, `turns-nav.js`, `car-snap.js`, `car-motion.js`, `mvt-peaks.js`, `mvt-decoder.js`, `road-labels.js`, `offline-catalog.js`, `offline-tiles.js`, `offline-cache.js`, `tile-fetch.js`, `tile-recovery.js`, `horizon-catalog.js`, `horizon-profile.js`, `horizon-targets.js`, `horizon-layout.js`, `alptopo-relief.js`, `alptopo-contours.js`, `alptopo-classify.js`, `alptopo-labels.js`, `alptopo-style-palette.js`, `alptopo-style-base.js`, `alptopo-style-roads.js`, `alptopo-style-labels.js`, `alptopo-style.js`, `terrain-3d.js`, `ui-state.js`, `map-viewport.js`) i izlaže globalni `window.HikeMath` (koriste ga svi naredni moduli i testovi).
    - ESM `<script type="module">` uvozi `js/maplibre-gl.mjs` i postavlja `window.maplibregl` (interno koristi `js/maplibre-gl-worker.mjs`).
    - `js/maplibre-contour.min.js` (`defer`) dodaje podršku za izohipse, a `js/maplibre-bridge.js` (`type="module"`, čist ESM barrel nad 11 modula u `js/bridge/`: `geometry.js`, `protocols.js`, `sprites.js`, `overlays.js`, `marker.js`, `detail-sync.js`, `map-layers.js`, `camera-base.js`, `camera-carnav.js`, `map-events.js`, `map-adapter.js`) povezuje MapLibre sa ostatkom aplikacije i izlaže `window.L` / `window.MapLibreBridge`.
-3. **Aplikacioni moduli (`defer`, strogi redoslijed)**:
-   `app-core.js` → `app-alptopo.js` → `app-search.js` → `app-offline.js` → `app-nav.js` → `app-ui.js` → `app-horizon.js` → `app-terrain3d.js` → `app-boot.js`.
+3. **Aplikacioni moduli (strogi redoslijed u dokumentu — `defer` i `type="module"` dijele isti red izvršavanja):**
+   `app-core.js` (`defer`) → `app-alptopo.js` (`defer`) → `app-search.js` (`defer`) → `app-offline.js` (`defer`) → `app-nav.js` (`defer`) → `app-ui.js` (`defer`) → `app-horizon.js` (`defer`) → `app-terrain3d.js` (`type="module"`, uvozi `js/terrain3d/gestures.js`) → `app-boot.js` (`defer`).
 4. **Pokretanje i offline sloj**: `app-boot.js` se izvršava posljednji, registruje `sw.js` (koji kešira navedene fajlove iz `PRECACHE` liste), pokreće GPS i aktivira odabranu temu i režim rada.
 
 ## 3. STROGO ZABRANJENO DIRATI
