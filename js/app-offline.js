@@ -1,16 +1,12 @@
 // ViaPeak — Alpska Topo Offline Maps Hub (Countries, Sub-Regions & Alpska Topo Frame)
 /* ---------- Offline Mape (Isključivo Alpska Topo: Države, Regije i Topo okvir) ---------- */
 import {
-  G_OFF_ALP_COUNTRIES_KEY,
-  G_OFF_TOPO_REGIONS_KEY,
   G_OFF_FRAME_MAX_TILES,
   G_OFF_VEC_CONC,
   G_OFF_VEC_MIN_CONC,
   G_OFF_DEM_CONC,
   G_OFF_DEM_MIN_CONC,
   G_OFF_REPAIR_ROUNDS,
-  getOffFontCacheName,
-  getOffFontCssUrl,
   getOffDemUrl,
   getOffMvtCacheName,
   getOffDemCacheName,
@@ -25,6 +21,25 @@ import {
   offSyncBgPill,
   offClearAlpMemoryCaches
 } from './offline/state.js';
+import {
+  offLoadAlpCountriesMeta,
+  offSaveAlpCountriesMeta,
+  offLoadTopoRegions,
+  offSaveTopoRegions,
+  offAutoAlpFrameName,
+  offExtractOfmVer,
+  offFormatVerDate,
+  offDetectCurrentCountry,
+  offPresetShortLabel,
+  offFormatMb,
+  offMenuSubtitle,
+  offPurgeAlpTilesForBbox
+} from './offline/storage.js';
+import {
+  offSleepCancellable,
+  offFetchWithRetry,
+  offCacheAlpFontsAndStyle
+} from './offline/fetch.js';
 
 function offOpenActiveDownload() {
   if (offState.frameBusy) {
@@ -60,186 +75,6 @@ function offOpenActiveDownload() {
     return;
   }
   offOpen();
-}
-
-async function offFetchWithTimeout(url, mode = 'cors', asBlob = false, timeoutMs = 9000, ctrlSet = offState.dlCtrls) {
-  const ctrl = new AbortController();
-  ctrlSet.add(ctrl);
-  let tid = null, hardTid = null;
-  try {
-    const work = (async () => {
-      const r = await fetch(url, mode ? { mode, signal: ctrl.signal } : { signal: ctrl.signal });
-      const retryAfter = parseInt((r.headers && r.headers.get('retry-after')) || '0', 10) || 0;
-      if (!r.ok) return { ok: false, status: r.status, retryAfter, body: null, contentType: '' };
-      const ct = r.headers.get('content-type') || 'application/octet-stream';
-      const body = asBlob ? await r.blob() : await r.arrayBuffer();
-      return { ok: true, status: r.status, retryAfter: 0, body, contentType: ct };
-    })();
-    const guard = new Promise((_, reject) => {
-      tid = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs);
-      hardTid = setTimeout(() => reject(new Error('timeout')), timeoutMs + 600);
-    });
-    return await Promise.race([work, guard]);
-  } finally {
-    if (tid) clearTimeout(tid);
-    if (hardTid) clearTimeout(hardTid);
-    ctrlSet.delete(ctrl);
-  }
-}
-
-async function offSleepCancellable(ms, isCancelled) {
-  const step = 120;
-  let rem = Math.max(0, ms);
-  while (rem > 0) {
-    if (isCancelled && isCancelled()) return;
-    const chunk = Math.min(step, rem);
-    await new Promise(r => setTimeout(r, chunk));
-    rem -= chunk;
-  }
-}
-
-// Zero-delay healthy fetcher with adaptive exponential backoff (2s, 4s, 8s) ONLY on HTTP 429/503
-async function offFetchWithRetry(url, opts = {}) {
-  const mode = opts.mode !== undefined ? opts.mode : 'cors';
-  const asBlob = !!opts.asBlob;
-  const timeoutMs = opts.timeoutMs || 9000;
-  const ctrlSet = opts.ctrlSet || offState.dlCtrls;
-  const isCancelled = opts.isCancelled || (() => offState.dlCancel);
-  const adaptive = opts.adaptive || null;
-  const netRetryDelays = [0, 350, 900, 1800];
-  let lastRes = null;
-
-  for (let attempt = 0; attempt < 4; attempt++) {
-    if (isCancelled()) return null;
-
-    // Wait ONLY if an active 429/503 cooldown is running (zero pause while server is healthy)
-    const waitThrottle = adaptive ? adaptive.getThrottleWaitMs() : Math.max(0, offState.throttleUntil - Date.now());
-    if (waitThrottle > 0) {
-      await offSleepCancellable(waitThrottle, isCancelled);
-      if (isCancelled()) return null;
-    }
-
-    try {
-      const res = await offFetchWithTimeout(url, mode, asBlob, timeoutMs, ctrlSet);
-      lastRes = res;
-      if (res.ok || res.status === 204 || res.status === 404) {
-        if (adaptive) adaptive.onSuccess();
-        return res;
-      }
-      if (res.status === 429 || res.status === 503) {
-        let pauseMs;
-        if (adaptive) {
-          const th = adaptive.onThrottle(res.retryAfter);
-          pauseMs = th.pauseMs;
-          offState.throttleUntil = Math.max(offState.throttleUntil, Date.now() + pauseMs);
-          if (typeof opts.onThrottle === 'function') opts.onThrottle(res.status, th);
-        } else {
-          const seq = [2000, 4000, 8000];
-          const raMs = res.retryAfter > 0 ? Math.min(12000, res.retryAfter * 1000) : 0;
-          pauseMs = Math.max(seq[Math.min(seq.length - 1, attempt)], raMs);
-          offState.throttleUntil = Math.max(offState.throttleUntil, Date.now() + pauseMs);
-          if (typeof opts.onThrottle === 'function') opts.onThrottle(res.status, { pauseMs });
-        }
-        await offSleepCancellable(pauseMs, isCancelled);
-      } else if (attempt < 3) {
-        await offSleepCancellable(netRetryDelays[attempt + 1], isCancelled);
-      }
-    } catch (e) {
-      lastRes = null;
-      if (attempt < 3 && !isCancelled()) {
-        await offSleepCancellable(netRetryDelays[attempt + 1], isCancelled);
-      }
-    }
-  }
-  return lastRes;
-}
-
-function offLoadAlpCountriesMeta() {
-  try { return JSON.parse(localStorage.getItem(G_OFF_ALP_COUNTRIES_KEY) || '{}') || {}; } catch (e) { return {}; }
-}
-function offSaveAlpCountriesMeta(obj) {
-  try { localStorage.setItem(G_OFF_ALP_COUNTRIES_KEY, JSON.stringify(obj || {})); } catch (e) {}
-}
-function offLoadTopoRegions() {
-  try {
-    const arr = JSON.parse(localStorage.getItem(G_OFF_TOPO_REGIONS_KEY) || '[]');
-    return Array.isArray(arr) ? arr.filter(r => r && r.id && Array.isArray(r.bounds) && r.bounds.length === 4) : [];
-  } catch (e) { return []; }
-}
-function offSaveTopoRegions(list) {
-  try { localStorage.setItem(G_OFF_TOPO_REGIONS_KEY, JSON.stringify(Array.isArray(list) ? list : [])); } catch (e) {}
-}
-
-function offAutoAlpFrameName(boundsArr, presetId) {
-  const lat = (boundsArr[0] + boundsArr[2]) / 2;
-  const lng = (boundsArr[1] + boundsArr[3]) / 2;
-  let bestNm = '', bestD = 35000;
-  if (Array.isArray(MK)) {
-    for (let i = 0; i < MK.length; i++) {
-      const m = MK[i];
-      if (!m || !m.name) continue;
-      const d = dist({ lat, lng }, { lat: m.lat, lng: m.lng });
-      if (d < bestD) { bestD = d; bestNm = m.name; }
-    }
-  }
-  const hm = globalThis.HikeMath;
-  if (!bestNm && hm && Array.isArray(hm.BALKAN_PEAKS)) {
-    for (let i = 0; i < hm.BALKAN_PEAKS.length; i++) {
-      const pk = hm.BALKAN_PEAKS[i];
-      const d = dist({ lat, lng }, { lat: pk.lat, lng: pk.lng });
-      if (d < bestD) { bestD = d; bestNm = pk.mtn || pk.name; }
-    }
-  }
-  if (!bestNm && hm && hm.detectCountryAtPoint) {
-    const ct = hm.detectCountryAtPoint(lat, lng);
-    if (ct) bestNm = ct.name;
-  }
-  const base = bestNm || (lat.toFixed(2) + ', ' + lng.toFixed(2));
-  const presetObj = hm.ALPTOPO_OFFLINE_PRESETS.find(p => p.id === presetId) || hm.ALPTOPO_OFFLINE_PRESETS[0];
-  return base + ' · ' + (presetObj.shortLabel || ('Z' + presetObj.vecMaxZ + ' + DEM Z' + presetObj.demMaxZ));
-}
-
-function offExtractOfmVer(tpl) {
-  const m = String(tpl || '').match(/\/(\d{8}_\d{6}[^/]*)\//);
-  return m ? m[1] : '';
-}
-function offFormatVerDate(ver) {
-  const m = String(ver || '').match(/^(\d{4})(\d{2})(\d{2})/);
-  return m ? (m[3] + '.' + m[2] + '.' + m[1]) : (ver || '—');
-}
-function offDetectCurrentCountry() {
-  const p = me || map.getCenter();
-  if (!p) return null;
-  return globalThis.HikeMath.detectCountryAtPoint(p.lat, p.lng);
-}
-function offPresetShortLabel(presetId) {
-  const hm = globalThis.HikeMath;
-  const p = hm.ALPTOPO_OFFLINE_PRESETS.find(x => x.id === presetId) || hm.ALPTOPO_OFFLINE_PRESETS[0];
-  return p.shortLabel || ('Z' + p.vecMaxZ + ' + DEM Z' + p.demMaxZ);
-}
-function offFormatMb(val) {
-  const n = Number(val) || 0;
-  return n < 10 ? n.toFixed(1) : String(Math.round(n));
-}
-
-function offMenuSubtitle() {
-  const savedAlp = offLoadAlpCountriesMeta();
-  const alpList = Object.values(savedAlp).filter(x => x && x.id);
-  const frames = offLoadTopoRegions();
-  const cur = offDetectCurrentCountry();
-  if (alpList.length || frames.length) {
-    const hasUpd = offState.latestVer && alpList.some(x => !x.partial && x.version && x.version !== offState.latestVer);
-    if (hasUpd) return '✓ Alpska Topo · 🔄 Ažuriranje';
-    const parts = [];
-    if (alpList.length) parts.push(alpList.length + (alpList.length === 1 ? ' mapa' : ' mape'));
-    if (frames.length) parts.push(frames.length + (frames.length === 1 ? ' okvir' : ' okvira'));
-    if (cur && savedAlp[cur.id] && !savedAlp[cur.id].partial) {
-      return '✓ ' + cur.name + ' · Alpska Topo';
-    }
-    return '✓ ' + parts.join(' · ') + ' · Alpska';
-  }
-  if (cur) return 'Alpska Topo · ' + cur.name;
-  return 'Alpska Topo · Države, regije i okvir';
 }
 
 async function offCheckWorldUpdates() {
@@ -374,78 +209,6 @@ function offShowTopoRegion(regId) {
   locLock = false;
   map.fitBounds([[reg.bounds[0], reg.bounds[1]], [reg.bounds[2], reg.bounds[3]]], { padding: [18, 18], maxZoom: 13 });
   gUpdateCross(); gTickHud();
-}
-
-function offCollectKeepTileSets(skipAlpId, skipFrameId) {
-  const hm = globalThis.HikeMath;
-  const keepMvt = new Set();
-  const keepDem = new Set();
-  const savedAlp = offLoadAlpCountriesMeta();
-  Object.keys(savedAlp).forEach(oid => {
-    if (oid === skipAlpId) return;
-    const item = hm.findAlpTopoItem(oid);
-    if (!item) return;
-    const om = savedAlp[oid] || {};
-    const op = hm.planAlpTopoCountryDownload(item, { preset: om.preset || 'full' });
-    hm.enumerateBboxTiles(item.bbox, op.vecMinZ, op.vecMaxZ).forEach(t => keepMvt.add(t.z + '/' + t.x + '/' + t.y));
-    hm.enumerateBboxTilesWithHalo(item.bbox, op.demMinZ, op.demMaxZ, op.demHalo).forEach(t => keepDem.add(t.z + '/' + t.x + '/' + t.y));
-  });
-  const frames = offLoadTopoRegions();
-  for (let i = 0; i < frames.length; i++) {
-    const fr = frames[i];
-    if (!fr || fr.id === skipFrameId || fr.kind !== 'alptopo' || !Array.isArray(fr.bounds)) continue;
-    const fp = hm.planAlpTopoCountryDownload({ id: fr.id, name: fr.name, bbox: fr.bounds }, { preset: fr.preset || 'full' });
-    if (!fp) continue;
-    hm.enumerateBboxTiles(fr.bounds, fp.vecMinZ, fp.vecMaxZ).forEach(t => keepMvt.add(t.z + '/' + t.x + '/' + t.y));
-    hm.enumerateBboxTilesWithHalo(fr.bounds, fp.demMinZ, fp.demMaxZ, fp.demHalo).forEach(t => keepDem.add(t.z + '/' + t.x + '/' + t.y));
-  }
-  return { keepMvt, keepDem };
-}
-
-async function offPurgeAlpTilesForBbox(bbox, presetId, skipAlpId, skipFrameId) {
-  if (!Array.isArray(bbox) || bbox.length !== 4 || !('caches' in window)) return;
-  const hm = globalThis.HikeMath;
-  const { keepMvt, keepDem } = offCollectKeepTileSets(skipAlpId, skipFrameId);
-  try {
-    const plan = hm.planAlpTopoCountryDownload({ id: 'del', name: 'del', bbox }, { preset: presetId || 'full' });
-    if (!plan) return;
-    const mvtCache = await caches.open(getOffMvtCacheName());
-    const delMvt = new Set();
-    hm.enumerateBboxTiles(bbox, plan.vecMinZ, plan.vecMaxZ).forEach(t => {
-      const id = t.z + '/' + t.x + '/' + t.y;
-      if (!keepMvt.has(id)) delMvt.add(id);
-    });
-    const mKeys = await mvtCache.keys();
-    for (let i = 0; i < mKeys.length; i++) {
-      const u = mKeys[i].url;
-      const parsed = (hm && hm.parseCanonicalTileCacheKey)
-        ? hm.parseCanonicalTileCacheKey(u)
-        : null;
-      if (parsed && parsed.sourceId === 'alptopo-vec') {
-        const id = parsed.z + '/' + parsed.x + '/' + parsed.y;
-        if (delMvt.has(id)) {
-          await mvtCache.delete(mKeys[i]);
-          if (typeof gMvtTrackDelete === 'function') gMvtTrackDelete(u);
-        }
-      }
-    }
-    const demCache = await caches.open(getOffDemCacheName());
-    const demUrl = getOffDemUrl();
-    const demTiles = hm.enumerateBboxTilesWithHalo(bbox, plan.demMinZ, plan.demMaxZ, plan.demHalo);
-    for (let i = 0; i < demTiles.length; i++) {
-      const t = demTiles[i];
-      const id = t.z + '/' + t.x + '/' + t.y;
-      if (!keepDem.has(id)) {
-        const ck = offDemCanonKey(t.z, t.x, t.y);
-        if (ck) await demCache.delete(ck);
-        const du = demUrl.replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y);
-        await demCache.delete(du);
-      }
-    }
-    if (typeof gAtClearPersistentRenderedCache === 'function') {
-      await gAtClearPersistentRenderedCache();
-    }
-  } catch (e) {}
 }
 
 function offDeleteTopoRegionAsk(regId) {
@@ -763,97 +526,6 @@ function offCancelCountryDl() {
   offState.dlCancel = true;
   offAbortCtrls(offState.dlCtrls);
   if (offState.activeDl && $('ohDlMsg')) $('ohDlMsg').textContent = 'Otkazujem preuzimanje…';
-}
-
-// Pre-cache all Alpska Topo non-tile assets (Google Fonts CSS + .woff2 glyphs + TileJSON), skipping cached items
-async function offCacheAlpFontsAndStyle(ctrlSet, isCancelled, forceUpdate = false) {
-  if (!('caches' in window)) return { fontsCached: 0 };
-  const hm = globalThis.HikeMath;
-  const fontCacheName = getOffFontCacheName();
-  const fontCssUrl = getOffFontCssUrl();
-  let fontsCached = 0;
-  try {
-    const fontCache = await caches.open(fontCacheName);
-    let cssText = '';
-    const cachedCss = !forceUpdate ? await fontCache.match(fontCssUrl) : null;
-    if (cachedCss && cachedCss.ok) {
-      cssText = await cachedCss.text();
-    } else {
-      const cssRes = await offFetchWithRetry(fontCssUrl, { mode: 'cors', asBlob: false, timeoutMs: 8000, ctrlSet, isCancelled });
-      if (cssRes && cssRes.ok && cssRes.body && !isCancelled()) {
-        cssText = new TextDecoder().decode(cssRes.body);
-        await fontCache.put(fontCssUrl, new Response(cssRes.body, {
-          status: 200,
-          headers: { 'Content-Type': cssRes.contentType || 'text/css; charset=utf-8' }
-        }));
-      }
-    }
-    if (cssText && !isCancelled()) {
-      const fontUrls = (hm && hm.extractFontAssetUrlsFromCss)
-        ? hm.extractFontAssetUrlsFromCss(cssText)
-        : [];
-      let fi = 0;
-      const fWorker = async () => {
-        while (fi < fontUrls.length && !isCancelled()) {
-          const fu = fontUrls[fi++];
-          try {
-            const hit = !forceUpdate ? await fontCache.match(fu) : null;
-            if (!hit) {
-              const r = await offFetchWithRetry(fu, { mode: 'cors', asBlob: false, timeoutMs: 8000, ctrlSet, isCancelled });
-              if (r && r.ok && r.body && !isCancelled()) {
-                await fontCache.put(fu, new Response(r.body, {
-                  status: 200,
-                  headers: { 'Content-Type': r.contentType || 'font/woff2' }
-                }));
-              }
-            }
-            fontsCached++;
-          } catch (e) {}
-        }
-      };
-      await Promise.all(Array.from({ length: 4 }, fWorker));
-    }
-  } catch (e) {}
-  try {
-    const fontCache = await caches.open(fontCacheName);
-    const sdfUrls = (hm && hm.enumerateAlpTopoGlyphUrls)
-      ? hm.enumerateAlpTopoGlyphUrls()
-      : [];
-    let gi = 0;
-    const gWorker = async () => {
-      while (gi < sdfUrls.length && !isCancelled()) {
-        const gu = sdfUrls[gi++];
-        try {
-          const m = gu.match(/\/fonts\/([^/]+)\/(\d+-\d+\.pbf)(?:$|[?#])/i);
-          const canonKey = m ? ('/__alptopo_cache__/alptopo-glyph/' + encodeURIComponent(decodeURIComponent(m[1])) + '/' + m[2]) : gu;
-          const hit = !forceUpdate ? (await fontCache.match(canonKey) || await fontCache.match(gu)) : null;
-          if (!hit || hit.status !== 200) {
-            const r = await offFetchWithRetry(gu, { mode: 'cors', asBlob: false, timeoutMs: 8000, ctrlSet, isCancelled });
-            if (r && r.ok && r.body && r.body.byteLength > 0 && !isCancelled()) {
-              await fontCache.put(canonKey, new Response(r.body, {
-                status: 200,
-                headers: { 'Content-Type': r.contentType || 'application/x-protobuf' }
-              }));
-            }
-          }
-          fontsCached++;
-        } catch (e) {}
-      }
-    };
-    if (sdfUrls.length) await Promise.all(Array.from({ length: 4 }, gWorker));
-  } catch (e) {}
-  try {
-    const mvtCache = await caches.open(getOffMvtCacheName());
-    const tjUrl = 'https://tiles.openfreemap.org/planet';
-    const hitTj = !forceUpdate ? await mvtCache.match(tjUrl) : null;
-    if (!hitTj) {
-      const r = await offFetchWithRetry(tjUrl, { mode: 'cors', asBlob: false, timeoutMs: 6500, ctrlSet, isCancelled });
-      if (r && r.ok && r.body && !isCancelled()) {
-        await mvtCache.put(tjUrl, new Response(r.body, { status: 200, headers: { 'Content-Type': 'application/json' } }));
-      }
-    }
-  } catch (e) {}
-  return { fontsCached };
 }
 
 // High-speed adaptive Alpska Topo pipeline: 6 MVT / 8 DEM parallel workers, O(1) cache skip, 429/503 adaptive throttle, live speed & ETA
