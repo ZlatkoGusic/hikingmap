@@ -50,7 +50,7 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /hike-v141/);
+    assert.match(body, /hike-v142/);
     assert.match(body, /tile-fetch\.js/);
     assert.match(body, /tile-recovery\.js/);
     for (const mod of [
@@ -58,7 +58,7 @@ test('Express static server routes', async (t) => {
       'js/bridge/overlays.js', 'js/bridge/marker.js', 'js/bridge/detail-sync.js',
       'js/bridge/map-layers.js', 'js/bridge/camera-base.js', 'js/bridge/camera-carnav.js',
       'js/bridge/map-events.js', 'js/bridge/map-adapter.js', 'js/maplibre-bridge.js',
-      'js/search/state.js', 'js/search/text.js', 'js/search/recent-nav.js', 'js/search/local-index.js', 'js/search/providers.js', 'js/search/results-ui.js', 'js/search/live.js', 'js/search/tracks.js', 'js/search/power.js',
+      'js/search/state.js', 'js/search/text.js', 'js/search/recent-nav.js', 'js/search/local-index.js', 'js/search/providers.js', 'js/search/results-ui.js', 'js/search/live.js', 'js/search/tracks.js', 'js/search/power.js', 'js/search/recording.js',
       'js/offline/state.js', 'js/offline/storage.js', 'js/offline/fetch.js', 'js/offline/pipeline.js', 'js/offline/hub-cards.js', 'js/offline/hub-ui.js', 'js/offline/downloads.js', 'js/offline/frame-ui.js', 'js/offline/frame-dl.js',
       'js/horizon/state.js', 'js/horizon/dem.js', 'js/horizon/mvt-peaks.js',
       'js/horizon/targets.js', 'js/horizon/map-sync.js', 'js/horizon/render-terrain.js',
@@ -108,7 +108,7 @@ test('Express static server routes', async (t) => {
       '/js/bridge/map-layers.js', '/js/bridge/camera-base.js', '/js/bridge/camera-carnav.js',
       '/js/bridge/map-events.js', '/js/bridge/map-adapter.js', '/js/maplibre-bridge.js',
       '/js/math/tile-fetch.js', '/js/math/tile-recovery.js',
-      '/js/app-core.js', '/js/app-alptopo.js', '/js/search/state.js', '/js/search/text.js', '/js/search/recent-nav.js', '/js/search/local-index.js', '/js/search/providers.js', '/js/search/results-ui.js', '/js/search/live.js', '/js/search/tracks.js', '/js/search/power.js', '/js/app-search.js',
+      '/js/app-core.js', '/js/app-alptopo.js', '/js/search/state.js', '/js/search/text.js', '/js/search/recent-nav.js', '/js/search/local-index.js', '/js/search/providers.js', '/js/search/results-ui.js', '/js/search/live.js', '/js/search/tracks.js', '/js/search/power.js', '/js/search/recording.js', '/js/app-search.js',
       '/js/offline/state.js', '/js/offline/storage.js', '/js/offline/fetch.js', '/js/offline/pipeline.js', '/js/offline/hub-cards.js', '/js/offline/hub-ui.js', '/js/offline/downloads.js', '/js/offline/frame-ui.js', '/js/offline/frame-dl.js', '/js/app-offline.js', '/js/app-nav.js', '/js/app-ui.js',
       '/js/horizon/state.js', '/js/horizon/dem.js', '/js/horizon/mvt-peaks.js',
       '/js/horizon/targets.js', '/js/horizon/map-sync.js', '/js/horizon/render-terrain.js',
