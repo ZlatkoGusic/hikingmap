@@ -5,11 +5,7 @@ import {
   Bounds,
   LatLng,
   toLatLng,
-  parseSafeLatLng,
-  sanitizePadding,
-  LatLngBounds,
-  mercatorProject256,
-  mercatorUnproject256
+  LatLngBounds
 } from './bridge/geometry.js';
 import {
   cachedDemGetTile,
@@ -32,6 +28,60 @@ import {
   scheduleSegDistSync,
   syncSegDistances
 } from './bridge/detail-sync.js';
+import {
+  syncBodyClass,
+  applyLayerVisibilities,
+  scheduleOverlaySync,
+  flushOverlays,
+  flushRadius,
+  setRadiusGeoJson,
+  clearRadiusGeoJson,
+  mountChildLayer,
+  unmountChildLayer,
+  addLayer,
+  removeLayer,
+  hasLayer,
+  eachLayer
+} from './bridge/map-layers.js';
+import {
+  getZoom,
+  getMaxZoom,
+  getMinZoom,
+  getCenter,
+  getBounds,
+  getSize,
+  getBearing,
+  isZoomAnimating,
+  setTerrain3dState,
+  setTerrainTransitionLock,
+  clearPendingBearing,
+  setPitchDragging,
+  isPitchDragging,
+  isManualRotating,
+  isTerrainTransitioning,
+  clearFollowPadding,
+  setView,
+  zoomTo,
+  setZoom,
+  zoomIn,
+  zoomOut,
+  panTo,
+  panBy,
+  fitBounds,
+  setBearing,
+  alignNorth,
+  project,
+  unproject,
+  latLngToContainerPoint,
+  containerPointToLatLng,
+  latLngToLayerPoint,
+  layerPointToLatLng,
+  invalidateSize
+} from './bridge/camera-base.js';
+import {
+  setCarNavCamera,
+  jumpCarNavFrame
+} from './bridge/camera-carnav.js';
 
 const global = globalThis;
 const ml = global.maplibregl;
@@ -40,41 +90,6 @@ if (!ml) {
 }
 
   // ==================== MAPLIBRE MAP WRAPPER ====================
-  const LAYER_GROUPS = {
-    topo: ['base-topo-layer'],
-    street: ['base-street-layer'],
-    sat: ['base-sat-layer'],
-    vec: [
-      'vec-bg', 'vec-landcover-wood', 'vec-landcover-grass', 'vec-landuse-res',
-      'vec-water', 'vec-waterway', 'vec-roads-minor', 'vec-roads-major', 'vec-places'
-    ],
-    alptopo: [
-      'at-bg', 'at-landcover-grass', 'at-landcover-farmland', 'at-landcover-rock',
-      'at-landcover-ice', 'at-forest', 'at-landcover-wetland', 'at-landuse-residential',
-      'at-park-fill', 'at-park-outline', 'at-hillshade', 'at-contour-minor',
-      'at-contour-index', 'at-landuse-water-basin',
-      'at-water-intermittent-fill', 'at-water-intermittent-outline',
-      'at-water-fill', 'at-water-outline', 'at-waterway-stream',
-      'at-waterway-river', 'at-buildings', 'at-boundary-country',
-      'at-trail-detail-casing', 'at-trail-casing', 'at-trail-detail-highlight', 'at-trail-highlight',
-      'at-trail-detail-center-low', 'at-trail-detail-dash', 'at-trail-dash',
-      'at-track-detail-casing', 'at-track-casing', 'at-track-detail-fill', 'at-track-fill',
-      'at-road-minor-detail-casing', 'at-road-minor-casing',
-      'at-road-minor-detail-fill', 'at-road-minor-fill',
-      'at-road-tertiary-detail-casing', 'at-road-tertiary-casing',
-      'at-road-tertiary-detail-fill', 'at-road-tertiary-fill',
-      'at-road-secondary-casing', 'at-road-secondary-fill',
-      'at-road-primary-casing', 'at-road-primary-fill', 'at-rail-casing', 'at-rail-dash',
-      'at-contour-labels', 'at-road-seg-dist', 'at-waterway-river-label', 'at-waterway-stream-label',
-      'at-water-label', 'at-place-locality',
-      'at-poi-detail-minor', 'at-poi-minor', 'at-poi-detail-major', 'at-poi-major',
-      'at-place-hamlet', 'at-peak-tier3', 'at-peak-tier2', 'at-peak-tier1',
-      'at-place-village', 'at-place-town-all', 'at-place-town-major', 'at-place-city',
-      'at-place-country'
-    ],
-    trails: ['overlay-trails-layer']
-  };
-
   class MapLibreAdapter {
     constructor(containerId, opts = {}) {
       ensureMapLibreProtocols();
@@ -319,44 +334,8 @@ if (!ml) {
       });
     }
 
-    _syncBodyClass() {
-      if (typeof document !== 'undefined' && document.body) {
-        document.body.classList.toggle('alptopo-on', this._activeBase === 'alptopo');
-      }
-    }
-
-    _applyLayerVisibilities() {
-      if (!this._styleReady || !this._ml) return;
-      const bases = ['topo', 'street', 'sat', 'vec', 'alptopo'];
-      for (let i = 0; i < bases.length; i++) {
-        const b = bases[i];
-        const v = b === this._activeBase ? 'visible' : 'none';
-        const ids = LAYER_GROUPS[b];
-        for (let j = 0; j < ids.length; j++) {
-          try {
-            if (this._ml.getLayer(ids[j])) {
-              this._ml.setLayoutProperty(ids[j], 'visibility', v);
-            }
-          } catch (err) {}
-        }
-      }
-      try {
-        if (this._ml.getLayer('overlay-trails-layer')) {
-          this._ml.setLayoutProperty('overlay-trails-layer', 'visibility', this._trailsVisible ? 'visible' : 'none');
-        }
-      } catch (err) {}
-      try {
-        if (this._ml.getLayer('app-bg')) {
-          const bg = this._activeBase === 'alptopo' ? '#f3efdc' : (this._activeBase === 'vec' ? '#eef1e9' : '#e2e6ea');
-          this._ml.setPaintProperty('app-bg', 'background-color', bg);
-        }
-      } catch (err) {}
-      try {
-        if (typeof this._ml.triggerRepaint === 'function') this._ml.triggerRepaint();
-      } catch (err) {}
-      this._scheduleDetailSync();
-      this._scheduleSegDistSync();
-    }
+    _syncBodyClass() { return syncBodyClass(this); }
+    _applyLayerVisibilities() { return applyLayerVisibilities(this); }
 
     _checkVectorTileRecovery(force) {
       if (!this._styleReady || !this._ml || !this._vecWatchdog) return;
@@ -375,116 +354,17 @@ if (!ml) {
     _scheduleSegDistSync() { return scheduleSegDistSync(this); }
     _syncSegDistances() { return syncSegDistances(this); }
 
-    _scheduleOverlaySync() {
-      if (this._ovRaf) return;
-      this._ovRaf = requestAnimationFrame(() => {
-        this._ovRaf = 0;
-        this._flushOverlays();
-      });
-    }
-
-    _flushOverlays() {
-      if (!this._styleReady || !this._ml) return;
-      try {
-        const src = this._ml.getSource('hike-overlays');
-        if (!src || typeof src.setData !== 'function') return;
-        const items = Array.from(this._geoOverlays).sort((a, b) => (a._zOrder || 0) - (b._zOrder || 0));
-        const features = [];
-        for (let i = 0; i < items.length; i++) {
-          const f = items[i].toFeature();
-          if (f) features.push(f);
-        }
-        src.setData({ type: 'FeatureCollection', features });
-      } catch (err) {}
-    }
-
-    _flushRadius() {
-      if (!this._styleReady || !this._ml) return;
-      try {
-        const src = this._ml.getSource('hike-radius');
-        if (!src) return;
-        src.setData(this._radiusGeoJson || { type: 'FeatureCollection', features: [] });
-      } catch (err) {}
-    }
-
-    setRadiusGeoJson(fc) {
-      this._radiusGeoJson = (fc && fc.type === 'FeatureCollection' && Array.isArray(fc.features))
-        ? fc
-        : { type: 'FeatureCollection', features: [] };
-      this._flushRadius();
-      return this;
-    }
-
-    clearRadiusGeoJson() {
-      this._radiusGeoJson = { type: 'FeatureCollection', features: [] };
-      this._flushRadius();
-      return this;
-    }
-
-    _mountChildLayer(layer) {
-      if (layer._isGeoOverlay) {
-        layer._map = this;
-        this._geoOverlays.add(layer);
-        if (layer._attachTooltip) layer._attachTooltip(this);
-        this._scheduleOverlaySync();
-      } else if (layer._isDomMarker) {
-        this._domMarkers.add(layer);
-        layer._attachToMap(this);
-      } else if (layer._isLayerGroup) {
-        layer._map = this;
-        for (const ch of layer._layers) this._mountChildLayer(ch);
-      }
-    }
-
-    _unmountChildLayer(layer) {
-      if (layer._isGeoOverlay) {
-        this._geoOverlays.delete(layer);
-        if (layer._detachTooltip) layer._detachTooltip();
-        layer._map = null;
-        this._scheduleOverlaySync();
-      } else if (layer._isDomMarker) {
-        this._domMarkers.delete(layer);
-        layer._detachFromMap();
-      } else if (layer._isLayerGroup) {
-        for (const ch of layer._layers) this._unmountChildLayer(ch);
-        layer._map = null;
-      }
-    }
-
-    addLayer(layer) {
-      if (!layer) return this;
-      this._layers.add(layer);
-      if (layer._isBaseLayer) {
-        layer._map = this;
-        if (layer._baseId === 'trails') this._trailsVisible = true;
-        else this._activeBase = layer._baseId;
-        this._syncBodyClass();
-        this._applyLayerVisibilities();
-      } else {
-        this._mountChildLayer(layer);
-      }
-      return this;
-    }
-
-    removeLayer(layer) {
-      if (!layer) return this;
-      this._layers.delete(layer);
-      if (layer._isBaseLayer) {
-        if (layer._baseId === 'trails') this._trailsVisible = false;
-        layer._map = null;
-        this._applyLayerVisibilities();
-      } else {
-        this._unmountChildLayer(layer);
-      }
-      return this;
-    }
-
-    hasLayer(layer) { return this._layers.has(layer); }
-
-    eachLayer(fn, ctx) {
-      for (const l of this._layers) fn.call(ctx || this, l);
-      return this;
-    }
+    _scheduleOverlaySync() { return scheduleOverlaySync(this); }
+    _flushOverlays() { return flushOverlays(this); }
+    _flushRadius() { return flushRadius(this); }
+    setRadiusGeoJson(fc) { return setRadiusGeoJson(this, fc); }
+    clearRadiusGeoJson() { return clearRadiusGeoJson(this); }
+    _mountChildLayer(layer) { return mountChildLayer(this, layer); }
+    _unmountChildLayer(layer) { return unmountChildLayer(this, layer); }
+    addLayer(layer) { return addLayer(this, layer); }
+    removeLayer(layer) { return removeLayer(this, layer); }
+    hasLayer(layer) { return hasLayer(this, layer); }
+    eachLayer(fn, ctx) { return eachLayer(this, fn, ctx); }
 
     on(ev, fn) {
       for (const name of String(ev).split(/\s+/).filter(Boolean)) {
@@ -512,454 +392,41 @@ if (!ml) {
     }
 
     // Zoom convention: App uses 256px Web Mercator zoom Z_L = Z_ML + 1
-    getZoom() { return this._ml.getZoom() + 1; }
-    getMaxZoom() { return this._ml.getMaxZoom() + 1; }
-    getMinZoom() { return this._ml.getMinZoom() + 1; }
-
-    getCenter() {
-      const c = this._ml.getCenter();
-      return new LatLng(c.lat, c.lng);
-    }
-
-    getBounds() {
-      const b = this._ml.getBounds();
-      return new LatLngBounds(new LatLng(b.getSouth(), b.getWest()), new LatLng(b.getNorth(), b.getEast()));
-    }
-
-    getSize() {
-      const el = this._container;
-      return new Point(el ? el.clientWidth : window.innerWidth, el ? el.clientHeight : window.innerHeight);
-    }
-
-    isZoomAnimating() {
-      return Date.now() < this._zoomAnimUntil;
-    }
-
-    setTerrain3dState(on) {
-      this._terrain3dActive = !!on;
-      return this;
-    }
-
-    setTerrainTransitionLock(ms = 0) {
-      this._terrainTransitionUntil = ms > 0 ? (Date.now() + Number(ms)) : 0;
-      return this;
-    }
-
-    clearPendingBearing() {
-      this._pendingBearing = null;
-      return this;
-    }
-
-    setPitchDragging(on) {
-      this._pitchDragging = !!on;
-      if (!this._pitchDragging && this._pendingBearing != null && !this._mlPitching && !this._mlRotating) {
-        const pb = this._pendingBearing;
-        this._pendingBearing = null;
-        try { this._ml.setBearing(pb); } catch (err) {}
-      }
-      return this;
-    }
-
-    isPitchDragging() {
-      return !!(this._pitchDragging || this._mlPitching);
-    }
-
-    isManualRotating() {
-      return !!(this._mlRotating || this._pitchDragging);
-    }
-
-    isTerrainTransitioning() {
-      return !!(this._pitchDragging || this._mlPitching || this._mlRotating || Date.now() < this._terrainTransitionUntil);
-    }
-
-    clearFollowPadding() {
-      const curPad = this._ml && typeof this._ml.getPadding === 'function' ? this._ml.getPadding() : null;
-      if ((curPad && (curPad.top > 0 || curPad.bottom > 0 || curPad.left > 0 || curPad.right > 0)) || this._followPaddingTop > 0) {
-        const sz = this.getSize();
-        const visCenter = this._ml.unproject([sz.x / 2, sz.y / 2]);
-        this._followPaddingTop = 0;
-        this._ml.jumpTo({
-          center: [visCenter.lng, visCenter.lat],
-          padding: { top: 0, bottom: 0, left: 0, right: 0 }
-        });
-      }
-      return this;
-    }
-
-    setView(ll, zoom, opts = {}) {
-      if (!this._ml) return this;
-      const p = parseSafeLatLng(ll);
-      if (!p) return this;
-      const curZ = this._ml.getZoom();
-      const rawZ = zoom != null ? Number(zoom) - 1 : curZ;
-      const zMl = Number.isFinite(rawZ) ? Math.max(1, Math.min(18, rawZ)) : (Number.isFinite(curZ) ? curZ : 13);
-      const anim = opts && opts.animate === true;
-      const camOpts = { center: [p.lng, p.lat], zoom: zMl };
-      if (opts && Number.isFinite(Number(opts.bearing))) {
-        camOpts.bearing = ((Number(opts.bearing) % 360) + 360) % 360;
-      }
-      if (opts && Number.isFinite(Number(opts.pitch))) {
-        camOpts.pitch = Math.max(0, Math.min(70, Number(opts.pitch)));
-      }
-      const cleanPad = opts && opts.padding ? sanitizePadding(opts.padding) : null;
-      if (cleanPad) {
-        camOpts.padding = cleanPad;
-        this._followPaddingTop = cleanPad.top;
-      } else if (opts && opts.offset) {
-        camOpts.offset = opts.offset;
-      } else if (!opts || !opts.keepPadding) {
-        const curPad = typeof this._ml.getPadding === 'function' ? this._ml.getPadding() : null;
-        if ((curPad && (curPad.top > 0 || curPad.bottom > 0 || curPad.left > 0 || curPad.right > 0)) || this._followPaddingTop > 0) {
-          camOpts.padding = { top: 0, bottom: 0, left: 0, right: 0 };
-          this._followPaddingTop = 0;
-        }
-      }
-      if (opts && opts.cancelPrev) {
-        this._pendingBearing = null;
-        this._followEaseUntil = 0;
-        this._zoomAnimTarget = null;
-        this._zoomAnimUntil = 0;
-        if (typeof this._ml.stop === 'function') {
-          try { this._ml.stop(); } catch (err) {}
-        }
-      }
-      if (anim) {
-        const dRaw = opts && opts.duration != null ? Number(opts.duration) : 240;
-        camOpts.duration = Number.isFinite(dRaw) && dRaw >= 0 ? (dRaw < 20 && dRaw > 0 ? dRaw * 1000 : dRaw) : 240;
-        if (cleanPad && cleanPad.top > 0) {
-          this._followEaseUntil = Date.now() + camOpts.duration + 40;
-        }
-        this._ml.easeTo(camOpts);
-      } else {
-        this._followEaseUntil = 0;
-        this._ml.jumpTo(camOpts);
-      }
-      return this;
-    }
-
-    setCarNavCamera(opts = {}) {
-      if (!this._ml) return this;
-      const o = opts || {};
-      const camOpts = {};
-      if (o.center) {
-        const p = parseSafeLatLng(o.center);
-        if (!p) return this;
-        camOpts.center = [p.lng, p.lat];
-      }
-      if (o.zoom != null && Number.isFinite(Number(o.zoom))) {
-        camOpts.zoom = Math.max(1, Math.min(18, Number(o.zoom) - 1));
-      }
-      if (o.bearing != null && Number.isFinite(Number(o.bearing))) {
-        camOpts.bearing = ((Number(o.bearing) % 360) + 360) % 360;
-      }
-      if (o.pitch != null && Number.isFinite(Number(o.pitch))) {
-        camOpts.pitch = Math.max(0, Math.min(70, Number(o.pitch)));
-      }
-      if (o.padding) {
-        const cleanPad = sanitizePadding(o.padding);
-        if (cleanPad) {
-          camOpts.padding = cleanPad;
-          this._followPaddingTop = cleanPad.top;
-        }
-      }
-      const dur = o.animate === false ? 0 : (Number.isFinite(o.duration) ? Number(o.duration) : 420);
-      this._pendingBearing = null;
-
-      // Handle 3D terrain toggle cleanly for Car Navigation (3D = ON, 2D = OFF for performance)
-      if (o.terrainEnabled === true) {
-        this._terrain3dActive = true;
-        try {
-          if (typeof global.gTerrain3dRedrawTheme === 'function') global.gTerrain3dRedrawTheme();
-          if (this._ml.getSource && this._ml.getSource('terrain-dem')) {
-            const curTer = typeof this._ml.getTerrain === 'function' ? this._ml.getTerrain() : null;
-            if (!curTer || curTer.source !== 'terrain-dem') {
-              this._ml.setTerrain({ source: 'terrain-dem', exaggeration: 1.3 });
-            }
-          }
-        } catch (err) {}
-      } else if (o.terrainEnabled === false) {
-        this._terrain3dActive = false;
-        if (dur === 0 || (this._ml.getPitch && this._ml.getPitch() < 3)) {
-          try {
-            if (typeof this._ml.getTerrain === 'function' && this._ml.getTerrain()) {
-              this._ml.setTerrain(null);
-            }
-          } catch (err) {}
-        }
-      }
-
-      if (typeof this._ml.stop === 'function') {
-        try { this._ml.stop(); } catch (err) {}
-      }
-
-      if (dur > 0) {
-        camOpts.duration = dur;
-        camOpts.essential = true;
-        this._followEaseUntil = Date.now() + dur + 60;
-        this._carNavCameraLockUntil = Date.now() + dur + 160;
-        if (o.pitch != null) {
-          this.setTerrainTransitionLock(dur + 80);
-        }
-        let settled = false;
-        const finishCarCam = () => {
-          if (settled) return;
-          settled = true;
-          this._carNavCameraLockUntil = 0;
-          this._mlPitching = false;
-          this.setTerrainTransitionLock(0);
-          if (o.terrainEnabled === false && this._ml && typeof this._ml.getPitch === 'function' && this._ml.getPitch() < 3) {
-            try {
-              if (typeof this._ml.getTerrain === 'function' && this._ml.getTerrain()) {
-                this._ml.setTerrain(null);
-              }
-            } catch (err) {}
-          }
-          if (o.terrainEnabled !== undefined && typeof global.gTerrain3dSyncState === 'function') {
-            global.gTerrain3dSyncState(!!o.terrainEnabled);
-          }
-        };
-        this._ml.once('moveend', finishCarCam);
-        setTimeout(finishCarCam, dur + 220);
-        this._ml.easeTo(camOpts);
-      } else {
-        this._followEaseUntil = 0;
-        this._carNavCameraLockUntil = 0;
-        this._mlPitching = false;
-        this.setTerrainTransitionLock(0);
-        this._ml.jumpTo(camOpts);
-        if (o.terrainEnabled !== undefined && typeof global.gTerrain3dSyncState === 'function') {
-          global.gTerrain3dSyncState(!!o.terrainEnabled);
-        }
-      }
-      return this;
-    }
-
-    jumpCarNavFrame(opts = {}) {
-      if (!this._ml) return this;
-      const o = opts || {};
-      const camOpts = {};
-      if (o.center) {
-        const p = parseSafeLatLng(o.center);
-        if (!p) return this;
-        camOpts.center = [p.lng, p.lat];
-      }
-      if (o.zoom != null && Number.isFinite(Number(o.zoom))) {
-        camOpts.zoom = Math.max(1, Math.min(18, Number(o.zoom) - 1));
-      }
-      if (o.bearing != null && Number.isFinite(Number(o.bearing))) {
-        camOpts.bearing = ((Number(o.bearing) % 360) + 360) % 360;
-      }
-      if (o.pitch != null && Number.isFinite(Number(o.pitch))) {
-        camOpts.pitch = Math.max(0, Math.min(70, Number(o.pitch)));
-      }
-      if (o.padding) {
-        const cleanPad = sanitizePadding(o.padding);
-        if (cleanPad) {
-          camOpts.padding = cleanPad;
-          this._followPaddingTop = cleanPad.top;
-        }
-      }
-
-      const targetPitch = camOpts.pitch != null ? camOpts.pitch : this._ml.getPitch();
-      this._carNavCameraLockUntil = Date.now() + 250;
-
-      if (o.terrainWanted === true && targetPitch > 3) {
-        if (!this._terrain3dActive) {
-          this._terrain3dActive = true;
-          try {
-            if (typeof global.gTerrain3dRedrawTheme === 'function') global.gTerrain3dRedrawTheme();
-            if (this._ml.getSource && this._ml.getSource('terrain-dem')) {
-              const curTer = typeof this._ml.getTerrain === 'function' ? this._ml.getTerrain() : null;
-              if (!curTer || curTer.source !== 'terrain-dem') {
-                this._ml.setTerrain({ source: 'terrain-dem', exaggeration: 1.3 });
-              }
-            }
-            if (typeof global.gTerrain3dSyncState === 'function') global.gTerrain3dSyncState(true);
-          } catch (err) {}
-        }
-      } else if (o.terrainWanted === false && targetPitch <= 1.5) {
-        if (this._terrain3dActive || (typeof this._ml.getTerrain === 'function' && this._ml.getTerrain())) {
-          this._terrain3dActive = false;
-          try {
-            if (typeof this._ml.getTerrain === 'function' && this._ml.getTerrain()) {
-              this._ml.setTerrain(null);
-            }
-            if (typeof global.gTerrain3dSyncState === 'function') global.gTerrain3dSyncState(false);
-          } catch (err) {}
-        }
-      }
-
-      this._inCarNavJump = true;
-      try {
-        this._ml.jumpTo(camOpts);
-      } finally {
-        this._inCarNavJump = false;
-      }
-      return this;
-    }
-
-    zoomTo(zoom, opts = {}) {
-      if (this.isTerrainTransitioning()) return this;
-      const rawZ = Number(zoom) - 1;
-      if (!Number.isFinite(rawZ)) return this;
-      const zMl = Math.max(1, Math.min(18, rawZ));
-      if (opts && opts.animate === false) {
-        this._zoomAnimTarget = null;
-        this._zoomAnimUntil = 0;
-        this._ml.jumpTo({ zoom: zMl });
-      } else {
-        const dur = opts && opts.duration != null && Number.isFinite(Number(opts.duration)) ? Number(opts.duration) : 250;
-        this._zoomAnimTarget = zMl;
-        this._zoomAnimUntil = Date.now() + dur + 80;
-        this._ml.zoomTo(zMl, { duration: dur });
-      }
-      return this;
-    }
-
-    setZoom(zoom, opts = {}) {
-      return this.zoomTo(zoom, opts);
-    }
-
-    zoomIn(delta = 1, opts = {}) {
-      if (this.isTerrainTransitioning()) return this;
-      const locked = (typeof locLock !== 'undefined' && !!locLock) || !!global.locLock;
-      if (!locked && this._followPaddingTop > 0) {
-        this.clearFollowPadding();
-      }
-      const baseMl = (this._zoomAnimTarget != null && Date.now() < this._zoomAnimUntil)
-        ? this._zoomAnimTarget
-        : this._ml.getZoom();
-      const targetMl = Math.max(1, Math.min(18, baseMl + Number(delta || 1)));
-      return this.zoomTo(targetMl + 1, opts);
-    }
-
-    zoomOut(delta = 1, opts = {}) {
-      if (this.isTerrainTransitioning()) return this;
-      const locked = (typeof locLock !== 'undefined' && !!locLock) || !!global.locLock;
-      if (!locked && this._followPaddingTop > 0) {
-        this.clearFollowPadding();
-      }
-      const baseMl = (this._zoomAnimTarget != null && Date.now() < this._zoomAnimUntil)
-        ? this._zoomAnimTarget
-        : this._ml.getZoom();
-      const targetMl = Math.max(1, Math.min(18, baseMl - Number(delta || 1)));
-      return this.zoomTo(targetMl + 1, opts);
-    }
-
-    panTo(ll, opts = {}) {
-      const p = parseSafeLatLng(ll);
-      if (!p) return this;
-      const camOpts = { center: [p.lng, p.lat] };
-      if (opts && opts.padding) {
-        const cleanPad = sanitizePadding(opts.padding);
-        if (cleanPad) {
-          camOpts.padding = cleanPad;
-          this._followPaddingTop = cleanPad.top;
-        }
-      }
-      if (opts && opts.animate === false) this._ml.jumpTo(camOpts);
-      else this._ml.easeTo(Object.assign(camOpts, { duration: 220 }));
-      return this;
-    }
-
-    panBy(offset, opts = {}) {
-      const pt = toPoint(offset);
-      const dur = (opts && opts.animate === false) ? 0 : (opts && opts.duration ? opts.duration * 1000 : 120);
-      this._ml.panBy([pt.x, pt.y], { duration: dur });
-      return this;
-    }
-
-    fitBounds(bounds, opts = {}) {
-      const b = bounds instanceof LatLngBounds ? bounds : new LatLngBounds(bounds);
-      if (!b.isValid()) return this;
-      this._followPaddingTop = 0;
-      let pad = 28;
-      if (Array.isArray(opts.paddingTopLeft) || Array.isArray(opts.paddingBottomRight)) {
-        const tl = opts.paddingTopLeft || [24, 24];
-        const br = opts.paddingBottomRight || [24, 24];
-        pad = { left: tl[0] || 0, top: tl[1] || 0, right: br[0] || 0, bottom: br[1] || 0 };
-      } else if (Array.isArray(opts.padding)) {
-        pad = { left: opts.padding[0] || 24, right: opts.padding[0] || 24, top: opts.padding[1] || opts.padding[0] || 24, bottom: opts.padding[1] || opts.padding[0] || 24 };
-      } else if (typeof opts.padding === 'number') {
-        pad = opts.padding;
-      }
-      const maxZ = opts.maxZoom != null ? Math.min(18, Number(opts.maxZoom) - 1) : 16;
-      const dur = opts.animate === false ? 0 : 280;
-      this._ml.fitBounds(
-        [[b.getWest(), b.getSouth()], [b.getEast(), b.getNorth()]],
-        { padding: pad, maxZoom: maxZ, duration: dur }
-      );
-      return this;
-    }
-
-    setBearing(deg, smooth = false) {
-      const b = ((Number(deg) || 0) % 360 + 360) % 360;
-      if (this._mlRotating) {
-        this._pendingBearing = null;
-        return this;
-      }
-      // Never abort an active zoomTo(), follow easeTo(), or 2D<->3D pitch animation from 60 FPS compass ticks!
-      if (
-        this.isTerrainTransitioning() ||
-        Date.now() < this._zoomAnimUntil ||
-        Date.now() < this._followEaseUntil ||
-        (typeof this._ml.isZooming === 'function' && this._ml.isZooming())
-      ) {
-        this._pendingBearing = b;
-        return this;
-      }
-      this._pendingBearing = null;
-      if (smooth) {
-        this._ml.easeTo({ bearing: b, duration: 300 });
-      } else {
-        const cur = ((this._ml.getBearing() % 360) + 360) % 360;
-        const diff = Math.abs((((b - cur + 540) % 360) - 180));
-        if (diff >= 0.05) this._ml.setBearing(b);
-      }
-      return this;
-    }
-
-    alignNorth(duration = 300) {
-      this._pendingBearing = null;
-      this._ml.easeTo({ bearing: 0, duration: Number(duration) || 300 });
-      return this;
-    }
-
-    getBearing() { return this._ml.getBearing(); }
-
-    project(ll, z) {
-      return mercatorProject256(ll, z != null ? z : this.getZoom());
-    }
-
-    unproject(pt, z) {
-      return mercatorUnproject256(pt, z != null ? z : this.getZoom());
-    }
-
-    latLngToContainerPoint(ll) {
-      const p = parseSafeLatLng(ll);
-      if (!p) return new Point(0, 0);
-      const pt = this._ml.project([p.lng, p.lat]);
-      return new Point(pt.x, pt.y);
-    }
-
-    containerPointToLatLng(pt) {
-      const p = toPoint(pt);
-      const ll = this._ml.unproject([p.x, p.y]);
-      return new LatLng(ll.lat, ll.lng);
-    }
-
-    latLngToLayerPoint(ll) {
-      return this.latLngToContainerPoint(ll);
-    }
-
-    layerPointToLatLng(pt) {
-      return this.containerPointToLatLng(pt);
-    }
-
-    invalidateSize() {
-      try { this._ml.resize(); } catch (e) {}
-      return this;
-    }
+    getZoom() { return getZoom(this); }
+    getMaxZoom() { return getMaxZoom(this); }
+    getMinZoom() { return getMinZoom(this); }
+    getCenter() { return getCenter(this); }
+    getBounds() { return getBounds(this); }
+    getSize() { return getSize(this); }
+    isZoomAnimating() { return isZoomAnimating(this); }
+    setTerrain3dState(on) { return setTerrain3dState(this, on); }
+    setTerrainTransitionLock(ms = 0) { return setTerrainTransitionLock(this, ms); }
+    clearPendingBearing() { return clearPendingBearing(this); }
+    setPitchDragging(on) { return setPitchDragging(this, on); }
+    isPitchDragging() { return isPitchDragging(this); }
+    isManualRotating() { return isManualRotating(this); }
+    isTerrainTransitioning() { return isTerrainTransitioning(this); }
+    clearFollowPadding() { return clearFollowPadding(this); }
+    setView(ll, zoom, opts = {}) { return setView(this, ll, zoom, opts); }
+    setCarNavCamera(opts = {}) { return setCarNavCamera(this, opts); }
+    jumpCarNavFrame(opts = {}) { return jumpCarNavFrame(this, opts); }
+    zoomTo(zoom, opts = {}) { return zoomTo(this, zoom, opts); }
+    setZoom(zoom, opts = {}) { return setZoom(this, zoom, opts); }
+    zoomIn(delta = 1, opts = {}) { return zoomIn(this, delta, opts); }
+    zoomOut(delta = 1, opts = {}) { return zoomOut(this, delta, opts); }
+    panTo(ll, opts = {}) { return panTo(this, ll, opts); }
+    panBy(offset, opts = {}) { return panBy(this, offset, opts); }
+    fitBounds(bounds, opts = {}) { return fitBounds(this, bounds, opts); }
+    setBearing(deg, smooth = false) { return setBearing(this, deg, smooth); }
+    alignNorth(duration = 300) { return alignNorth(this, duration); }
+    getBearing() { return getBearing(this); }
+    project(ll, z) { return project(this, ll, z); }
+    unproject(pt, z) { return unproject(this, pt, z); }
+    latLngToContainerPoint(ll) { return latLngToContainerPoint(this, ll); }
+    containerPointToLatLng(pt) { return containerPointToLatLng(this, pt); }
+    latLngToLayerPoint(ll) { return latLngToLayerPoint(this, ll); }
+    layerPointToLatLng(pt) { return layerPointToLatLng(this, pt); }
+    invalidateSize() { return invalidateSize(this); }
 
     getContainer() { return this._container; }
   }
