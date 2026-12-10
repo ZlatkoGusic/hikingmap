@@ -1,157 +1,60 @@
 // ViaPeak — Alpska Topo Offline Maps Hub (Countries, Sub-Regions & Alpska Topo Frame)
 /* ---------- Offline Mape (Isključivo Alpska Topo: Države, Regije i Topo okvir) ---------- */
-const G_OFF_ALP_COUNTRIES_KEY = 'hike_off_alptopo_v1';
-const G_OFF_TOPO_REGIONS_KEY = 'hike_off_topo_regions_v1';
-const G_OFF_FONT_CACHE_NAME = (typeof G_AT_FONT_CACHE_NAME !== 'undefined') ? G_AT_FONT_CACHE_NAME : 'hike-fonts-v1';
-const G_OFF_FONT_CSS_URL = (typeof G_AT_FONT_CSS_URL !== 'undefined')
-  ? G_AT_FONT_CSS_URL
-  : 'https://fonts.googleapis.com/css2?family=Noto+Sans:wght@500;600;700&family=Noto+Serif:ital,wght@1,500;1,600&display=swap';
-const G_DEM_URL = (typeof G_AT_DEM_SOURCE !== 'undefined' && G_AT_DEM_SOURCE.url)
-  ? G_AT_DEM_SOURCE.url
-  : 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
-const G_OFF_FRAME_MAX_TILES = 18000;
-const G_OFF_VEC_CONC = 6;
-const G_OFF_VEC_MIN_CONC = 2;
-const G_OFF_DEM_CONC = 8;
-const G_OFF_DEM_MIN_CONC = 3;
-const G_OFF_REPAIR_ROUNDS = 3;
-
-function offMvtCanonKey(z, x, y) {
-  return (typeof HikeMath !== 'undefined' && HikeMath.makeCanonicalTileCacheKey)
-    ? HikeMath.makeCanonicalTileCacheKey('alptopo-vec', z, x, y)
-    : ('/__alptopo_cache__/alptopo-vec/' + z + '/' + x + '/' + y);
-}
-function offDemCanonKey(z, x, y) {
-  return (typeof HikeMath !== 'undefined' && HikeMath.makeCanonicalTileCacheKey)
-    ? HikeMath.makeCanonicalTileCacheKey('alptopo-dem', z, x, y)
-    : ('/__alptopo_cache__/alptopo-dem/' + z + '/' + x + '/' + y);
-}
-function offIsValidTileRes(sourceId, res) {
-  if (!res || !res.ok || res.status !== 200 || !res.body) return false;
-  if (typeof HikeMath !== 'undefined' && HikeMath.isValidCachedTilePayload) {
-    return HikeMath.isValidCachedTilePayload(sourceId, res.status, res.body);
-  }
-  const len = res.body.byteLength != null ? res.body.byteLength : (res.body.size || 0);
-  return len > 0;
-}
-
-let offB, offZ, cancel = false;
-let gOffHubOn = false, gOffFrameOn = false, gOffHubTab = 'alptopo';
-let gOffCont = null, gOffCountry = null, gOffQuery = '', gOffHubIdx = 0;
-let gOffLatestVer = '', gOffLatestDateTxt = '';
-let gOffActiveDl = null, gOffDlCancel = false, gOffDlMode = 'pause';
-let gOffThrottleUntil = 0;
-let gOffFramePreset = 'full', gOffFramePrevLayIdx = -1, gOffFrameBusy = false, gOffFrameDidDl = false;
-let gOffFrameCancel = false, gOffFrameMode = 'pause', gOffFrameActiveRegId = null, gOffFrameState = null;
-let gOffFrameFocus = 'map', gOffFrameDockIdx = 0;
-const gOffDlCtrls = new Set();
-const gOffFrameCtrls = new Set();
-
-function offAbortCtrls(set) {
-  set.forEach(ctrl => { try { ctrl.abort(); } catch (e) {} });
-  set.clear();
-}
-
-function offIsDownloading() {
-  return Boolean(gOffActiveDl || gOffFrameBusy);
-}
-
-function offCallWakeLock() {
-  if (typeof syncWakeLock === 'function') {
-    try { syncWakeLock(); } catch (e) {}
-  }
-}
-
-function offFormatProgStatsHtml(st) {
-  if (!st) return '';
-  const parts = [];
-  if (st.tilesPerSec > 0) parts.push('<span>' + st.tilesPerSec + ' pločica/s</span>');
-  if (st.etaText) parts.push('<span>' + esc(st.etaText) + '</span>');
-  if (st.cachedSkipped > 0 && st.done < st.total) {
-    parts.push('<span>keš: ' + nf(st.cachedSkipped) + '</span>');
-  }
-  if (st.throttled) {
-    const cTxt = st.concurrency ? (' ×' + st.concurrency) : '';
-    parts.push('<span class="thr">429 pauza' + cTxt + '</span>');
-  }
-  if (!parts.length && st.cachedSkipped > 0) {
-    parts.push('<span>Iz lokalnog keša (' + nf(st.cachedSkipped) + ')</span>');
-  }
-  return parts.join('');
-}
-
-function offGetActiveDownloadSummary() {
-  if (gOffActiveDl) {
-    const pct = gOffActiveDl.total ? Math.min(100, Math.round((gOffActiveDl.done / gOffActiveDl.total) * 100)) : 0;
-    return {
-      source: 'hub',
-      name: gOffActiveDl.name || 'Alpska Topo',
-      pct,
-      etaText: gOffActiveDl.etaText || '',
-      tilesPerSec: gOffActiveDl.tilesPerSec || 0,
-      throttled: !!gOffActiveDl.throttled
-    };
-  }
-  if (gOffFrameBusy && gOffFrameState) {
-    return {
-      source: 'frame',
-      name: gOffFrameState.name || 'Alpska Topo',
-      pct: gOffFrameState.pct || 0,
-      etaText: gOffFrameState.etaText || '',
-      tilesPerSec: gOffFrameState.tilesPerSec || 0,
-      throttled: !!gOffFrameState.throttled
-    };
-  }
-  return null;
-}
-
-function offSyncBgPill() {
-  const pill = $('gOffBgPill');
-  if (!pill) return;
-  const st = offGetActiveDownloadSummary();
-  const show = Boolean(st && !gOffHubOn && !gOffFrameOn);
-  pill.classList.toggle('on', show);
-  pill.classList.toggle('throttled', Boolean(st && st.throttled));
-  if (st) {
-    const txtEl = $('gOffBgTxt');
-    const fillEl = $('gOffBgFill');
-    if (txtEl) {
-      const etaSuffix = st.etaText ? (' · ' + st.etaText) : '';
-      txtEl.textContent = 'Alpska Topo · ' + st.pct + '%' + etaSuffix;
-    }
-    if (fillEl) fillEl.style.width = st.pct + '%';
-  }
-}
+import {
+  G_OFF_ALP_COUNTRIES_KEY,
+  G_OFF_TOPO_REGIONS_KEY,
+  G_OFF_FRAME_MAX_TILES,
+  G_OFF_VEC_CONC,
+  G_OFF_VEC_MIN_CONC,
+  G_OFF_DEM_CONC,
+  G_OFF_DEM_MIN_CONC,
+  G_OFF_REPAIR_ROUNDS,
+  getOffFontCacheName,
+  getOffFontCssUrl,
+  getOffDemUrl,
+  getOffMvtCacheName,
+  getOffDemCacheName,
+  offState,
+  offMvtCanonKey,
+  offDemCanonKey,
+  offIsValidTileRes,
+  offAbortCtrls,
+  offIsDownloading,
+  offCallWakeLock,
+  offFormatProgStatsHtml,
+  offSyncBgPill,
+  offClearAlpMemoryCaches
+} from './offline/state.js';
 
 function offOpenActiveDownload() {
-  if (gOffFrameBusy) {
+  if (offState.frameBusy) {
     offStartFrame();
     return;
   }
-  if (gOffActiveDl) {
-    if (gOffActiveDl.kind === 'alptopo') {
-      const item = HikeMath.findAlpTopoItem(gOffActiveDl.id);
+  if (offState.activeDl) {
+    if (offState.activeDl.kind === 'alptopo') {
+      const item = globalThis.HikeMath.findAlpTopoItem(offState.activeDl.id);
       if (item && item.parentId) {
-        gOffCountry = item.parentId;
-        gOffCont = null;
-        gOffQuery = '';
+        offState.country = item.parentId;
+        offState.cont = null;
+        offState.query = '';
       } else if (item) {
         const cur = offDetectCurrentCountry();
         const saved = offLoadAlpCountriesMeta();
         if ((!cur || cur.id !== item.id) && !saved[item.id]) {
-          gOffCont = item.cont || null;
-          gOffCountry = null;
-          gOffQuery = '';
+          offState.cont = item.cont || null;
+          offState.country = null;
+          offState.query = '';
         } else {
-          gOffCont = null;
-          gOffCountry = null;
-          gOffQuery = '';
+          offState.cont = null;
+          offState.country = null;
+          offState.query = '';
         }
       }
     } else {
-      gOffCont = null;
-      gOffCountry = null;
-      gOffQuery = '';
+      offState.cont = null;
+      offState.country = null;
+      offState.query = '';
     }
     offOpen(true);
     return;
@@ -159,7 +62,7 @@ function offOpenActiveDownload() {
   offOpen();
 }
 
-async function offFetchWithTimeout(url, mode = 'cors', asBlob = false, timeoutMs = 9000, ctrlSet = gOffDlCtrls) {
+async function offFetchWithTimeout(url, mode = 'cors', asBlob = false, timeoutMs = 9000, ctrlSet = offState.dlCtrls) {
   const ctrl = new AbortController();
   ctrlSet.add(ctrl);
   let tid = null, hardTid = null;
@@ -200,8 +103,8 @@ async function offFetchWithRetry(url, opts = {}) {
   const mode = opts.mode !== undefined ? opts.mode : 'cors';
   const asBlob = !!opts.asBlob;
   const timeoutMs = opts.timeoutMs || 9000;
-  const ctrlSet = opts.ctrlSet || gOffDlCtrls;
-  const isCancelled = opts.isCancelled || (() => gOffDlCancel);
+  const ctrlSet = opts.ctrlSet || offState.dlCtrls;
+  const isCancelled = opts.isCancelled || (() => offState.dlCancel);
   const adaptive = opts.adaptive || null;
   const netRetryDelays = [0, 350, 900, 1800];
   let lastRes = null;
@@ -210,7 +113,7 @@ async function offFetchWithRetry(url, opts = {}) {
     if (isCancelled()) return null;
 
     // Wait ONLY if an active 429/503 cooldown is running (zero pause while server is healthy)
-    const waitThrottle = adaptive ? adaptive.getThrottleWaitMs() : Math.max(0, gOffThrottleUntil - Date.now());
+    const waitThrottle = adaptive ? adaptive.getThrottleWaitMs() : Math.max(0, offState.throttleUntil - Date.now());
     if (waitThrottle > 0) {
       await offSleepCancellable(waitThrottle, isCancelled);
       if (isCancelled()) return null;
@@ -228,13 +131,13 @@ async function offFetchWithRetry(url, opts = {}) {
         if (adaptive) {
           const th = adaptive.onThrottle(res.retryAfter);
           pauseMs = th.pauseMs;
-          gOffThrottleUntil = Math.max(gOffThrottleUntil, Date.now() + pauseMs);
+          offState.throttleUntil = Math.max(offState.throttleUntil, Date.now() + pauseMs);
           if (typeof opts.onThrottle === 'function') opts.onThrottle(res.status, th);
         } else {
           const seq = [2000, 4000, 8000];
           const raMs = res.retryAfter > 0 ? Math.min(12000, res.retryAfter * 1000) : 0;
           pauseMs = Math.max(seq[Math.min(seq.length - 1, attempt)], raMs);
-          gOffThrottleUntil = Math.max(gOffThrottleUntil, Date.now() + pauseMs);
+          offState.throttleUntil = Math.max(offState.throttleUntil, Date.now() + pauseMs);
           if (typeof opts.onThrottle === 'function') opts.onThrottle(res.status, { pauseMs });
         }
         await offSleepCancellable(pauseMs, isCancelled);
@@ -279,19 +182,20 @@ function offAutoAlpFrameName(boundsArr, presetId) {
       if (d < bestD) { bestD = d; bestNm = m.name; }
     }
   }
-  if (!bestNm && typeof HikeMath !== 'undefined' && Array.isArray(HikeMath.BALKAN_PEAKS)) {
-    for (let i = 0; i < HikeMath.BALKAN_PEAKS.length; i++) {
-      const pk = HikeMath.BALKAN_PEAKS[i];
+  const hm = globalThis.HikeMath;
+  if (!bestNm && hm && Array.isArray(hm.BALKAN_PEAKS)) {
+    for (let i = 0; i < hm.BALKAN_PEAKS.length; i++) {
+      const pk = hm.BALKAN_PEAKS[i];
       const d = dist({ lat, lng }, { lat: pk.lat, lng: pk.lng });
       if (d < bestD) { bestD = d; bestNm = pk.mtn || pk.name; }
     }
   }
-  if (!bestNm && typeof HikeMath !== 'undefined' && HikeMath.detectCountryAtPoint) {
-    const ct = HikeMath.detectCountryAtPoint(lat, lng);
+  if (!bestNm && hm && hm.detectCountryAtPoint) {
+    const ct = hm.detectCountryAtPoint(lat, lng);
     if (ct) bestNm = ct.name;
   }
   const base = bestNm || (lat.toFixed(2) + ', ' + lng.toFixed(2));
-  const presetObj = HikeMath.ALPTOPO_OFFLINE_PRESETS.find(p => p.id === presetId) || HikeMath.ALPTOPO_OFFLINE_PRESETS[0];
+  const presetObj = hm.ALPTOPO_OFFLINE_PRESETS.find(p => p.id === presetId) || hm.ALPTOPO_OFFLINE_PRESETS[0];
   return base + ' · ' + (presetObj.shortLabel || ('Z' + presetObj.vecMaxZ + ' + DEM Z' + presetObj.demMaxZ));
 }
 
@@ -306,10 +210,11 @@ function offFormatVerDate(ver) {
 function offDetectCurrentCountry() {
   const p = me || map.getCenter();
   if (!p) return null;
-  return HikeMath.detectCountryAtPoint(p.lat, p.lng);
+  return globalThis.HikeMath.detectCountryAtPoint(p.lat, p.lng);
 }
 function offPresetShortLabel(presetId) {
-  const p = HikeMath.ALPTOPO_OFFLINE_PRESETS.find(x => x.id === presetId) || HikeMath.ALPTOPO_OFFLINE_PRESETS[0];
+  const hm = globalThis.HikeMath;
+  const p = hm.ALPTOPO_OFFLINE_PRESETS.find(x => x.id === presetId) || hm.ALPTOPO_OFFLINE_PRESETS[0];
   return p.shortLabel || ('Z' + p.vecMaxZ + ' + DEM Z' + p.demMaxZ);
 }
 function offFormatMb(val) {
@@ -323,7 +228,7 @@ function offMenuSubtitle() {
   const frames = offLoadTopoRegions();
   const cur = offDetectCurrentCountry();
   if (alpList.length || frames.length) {
-    const hasUpd = gOffLatestVer && alpList.some(x => !x.partial && x.version && x.version !== gOffLatestVer);
+    const hasUpd = offState.latestVer && alpList.some(x => !x.partial && x.version && x.version !== offState.latestVer);
     if (hasUpd) return '✓ Alpska Topo · 🔄 Ažuriranje';
     const parts = [];
     if (alpList.length) parts.push(alpList.length + (alpList.length === 1 ? ' mapa' : ' mape'));
@@ -339,31 +244,19 @@ function offMenuSubtitle() {
 
 async function offCheckWorldUpdates() {
   try {
-    const tpl = await gGetOpenFreeMapTileTemplate();
+    const tpl = await globalThis.gGetOpenFreeMapTileTemplate();
     const ver = offExtractOfmVer(tpl);
     if (ver) {
-      gOffLatestVer = ver;
-      gOffLatestDateTxt = offFormatVerDate(ver);
-      if (gOffHubOn) offHubRender();
+      offState.latestVer = ver;
+      offState.latestDateTxt = offFormatVerDate(ver);
+      if (offState.hubOn) offHubRender();
     }
   } catch (e) {}
 }
 
-function offClearAlpMemoryCaches() {
-  if (typeof gVecDecodedCache !== 'undefined') gVecDecodedCache.clear();
-  if (typeof gAtDemElevCache !== 'undefined') gAtDemElevCache.clear();
-  if (typeof gAtDemInfoCache !== 'undefined') gAtDemInfoCache.clear();
-  if (typeof gAtBaseTileCache !== 'undefined') {
-    if (typeof gAtReleaseCanvas === 'function') {
-      for (const cv of gAtBaseTileCache.values()) gAtReleaseCanvas(cv);
-    }
-    gAtBaseTileCache.clear();
-  }
-}
-
 function offHubFocusItems() {
   const hub = $('gOffHub');
-  if (!hub || !gOffHubOn) return [];
+  if (!hub || !offState.hubOn) return [];
   return [...hub.querySelectorAll('.ohTabs button, #ohBody button')].filter(el => {
     if (el.disabled) return false;
     const cs = getComputedStyle(el);
@@ -376,10 +269,10 @@ function offHubHighlight(delta = 0, explicitIdx = null) {
   hub.querySelectorAll('.g-sel').forEach(el => el.classList.remove('g-sel'));
   if (typeof gTouchMode !== 'undefined' && gTouchMode) return;
   const items = offHubFocusItems();
-  if (!items.length) { gOffHubIdx = 0; return; }
-  if (explicitIdx != null) gOffHubIdx = Math.max(0, Math.min(items.length - 1, explicitIdx));
-  else gOffHubIdx = ((gOffHubIdx + delta) % items.length + items.length) % items.length;
-  const target = items[gOffHubIdx];
+  if (!items.length) { offState.hubIdx = 0; return; }
+  if (explicitIdx != null) offState.hubIdx = Math.max(0, Math.min(items.length - 1, explicitIdx));
+  else offState.hubIdx = ((offState.hubIdx + delta) % items.length + items.length) % items.length;
+  const target = items[offState.hubIdx];
   if (target) {
     target.classList.add('g-sel');
     try { target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
@@ -388,13 +281,13 @@ function offHubHighlight(delta = 0, explicitIdx = null) {
 function offHubActivate() {
   const items = offHubFocusItems();
   if (!items.length) return;
-  const idx = Math.max(0, Math.min(items.length - 1, gOffHubIdx));
+  const idx = Math.max(0, Math.min(items.length - 1, offState.hubIdx));
   items[idx].click();
 }
 function offSyncTabButtons() {
   if ($('ohTabAlp')) {
-    $('ohTabAlp').classList.toggle('on', gOffHubTab === 'alptopo');
-    $('ohTabAlp').setAttribute('aria-selected', gOffHubTab === 'alptopo' ? 'true' : 'false');
+    $('ohTabAlp').classList.toggle('on', offState.hubTab === 'alptopo');
+    $('ohTabAlp').setAttribute('aria-selected', offState.hubTab === 'alptopo' ? 'true' : 'false');
   }
   if ($('ohTabFrame')) {
     $('ohTabFrame').classList.remove('on');
@@ -403,13 +296,13 @@ function offSyncTabButtons() {
 }
 
 function offOpen(preserveNav = false) {
-  gOffHubOn = true;
-  gOffHubTab = 'alptopo';
-  gOffHubIdx = 0;
+  offState.hubOn = true;
+  offState.hubTab = 'alptopo';
+  offState.hubIdx = 0;
   if (!preserveNav) {
     // Keep existing browsing state unless caller explicitly asks otherwise
   }
-  if (gOffFrameOn) offCloseFrame(false);
+  if (offState.frameOn) offCloseFrame(false);
   document.body.classList.add('off-ui-on');
   $('gOffHub').classList.add('on');
   offSyncTabButtons();
@@ -419,26 +312,26 @@ function offOpen(preserveNav = false) {
   gSyncTouchBar();
 }
 function offHubClose() {
-  gOffHubOn = false;
+  offState.hubOn = false;
   $('gOffHub').classList.remove('on');
   $('gOffHub').querySelectorAll('.g-sel').forEach(el => el.classList.remove('g-sel'));
-  if (!gOffFrameOn) document.body.classList.remove('off-ui-on');
+  if (!offState.frameOn) document.body.classList.remove('off-ui-on');
   offSyncBgPill();
   gUpdateCross(); gTickHud();
 }
 function offHubSetTab(tab) {
   if (tab === 'frame') { offStartFrame(); return; }
-  gOffHubTab = 'alptopo';
-  gOffCont = null;
-  gOffCountry = null;
-  gOffHubIdx = 0;
+  offState.hubTab = 'alptopo';
+  offState.cont = null;
+  offState.country = null;
+  offState.hubIdx = 0;
   offSyncTabButtons();
   offHubRender();
 }
 function offOpenCountryRegions(countryId) {
-  gOffCountry = countryId || null;
-  gOffQuery = '';
-  gOffHubIdx = 2;
+  offState.country = countryId || null;
+  offState.query = '';
+  offState.hubIdx = 2;
   offHubRender();
 }
 
@@ -458,7 +351,7 @@ function offEnsureAlpTopoLayer() {
 }
 
 function offSwitchToAlpTopo(itemId) {
-  const item = itemId ? HikeMath.findAlpTopoItem(itemId) : null;
+  const item = itemId ? globalThis.HikeMath.findAlpTopoItem(itemId) : null;
   offEnsureAlpTopoLayer();
   offHubClose();
   if (item && Array.isArray(item.bbox)) {
@@ -484,47 +377,49 @@ function offShowTopoRegion(regId) {
 }
 
 function offCollectKeepTileSets(skipAlpId, skipFrameId) {
+  const hm = globalThis.HikeMath;
   const keepMvt = new Set();
   const keepDem = new Set();
   const savedAlp = offLoadAlpCountriesMeta();
   Object.keys(savedAlp).forEach(oid => {
     if (oid === skipAlpId) return;
-    const item = HikeMath.findAlpTopoItem(oid);
+    const item = hm.findAlpTopoItem(oid);
     if (!item) return;
     const om = savedAlp[oid] || {};
-    const op = HikeMath.planAlpTopoCountryDownload(item, { preset: om.preset || 'full' });
-    HikeMath.enumerateBboxTiles(item.bbox, op.vecMinZ, op.vecMaxZ).forEach(t => keepMvt.add(t.z + '/' + t.x + '/' + t.y));
-    HikeMath.enumerateBboxTilesWithHalo(item.bbox, op.demMinZ, op.demMaxZ, op.demHalo).forEach(t => keepDem.add(t.z + '/' + t.x + '/' + t.y));
+    const op = hm.planAlpTopoCountryDownload(item, { preset: om.preset || 'full' });
+    hm.enumerateBboxTiles(item.bbox, op.vecMinZ, op.vecMaxZ).forEach(t => keepMvt.add(t.z + '/' + t.x + '/' + t.y));
+    hm.enumerateBboxTilesWithHalo(item.bbox, op.demMinZ, op.demMaxZ, op.demHalo).forEach(t => keepDem.add(t.z + '/' + t.x + '/' + t.y));
   });
   const frames = offLoadTopoRegions();
   for (let i = 0; i < frames.length; i++) {
     const fr = frames[i];
     if (!fr || fr.id === skipFrameId || fr.kind !== 'alptopo' || !Array.isArray(fr.bounds)) continue;
-    const fp = HikeMath.planAlpTopoCountryDownload({ id: fr.id, name: fr.name, bbox: fr.bounds }, { preset: fr.preset || 'full' });
+    const fp = hm.planAlpTopoCountryDownload({ id: fr.id, name: fr.name, bbox: fr.bounds }, { preset: fr.preset || 'full' });
     if (!fp) continue;
-    HikeMath.enumerateBboxTiles(fr.bounds, fp.vecMinZ, fp.vecMaxZ).forEach(t => keepMvt.add(t.z + '/' + t.x + '/' + t.y));
-    HikeMath.enumerateBboxTilesWithHalo(fr.bounds, fp.demMinZ, fp.demMaxZ, fp.demHalo).forEach(t => keepDem.add(t.z + '/' + t.x + '/' + t.y));
+    hm.enumerateBboxTiles(fr.bounds, fp.vecMinZ, fp.vecMaxZ).forEach(t => keepMvt.add(t.z + '/' + t.x + '/' + t.y));
+    hm.enumerateBboxTilesWithHalo(fr.bounds, fp.demMinZ, fp.demMaxZ, fp.demHalo).forEach(t => keepDem.add(t.z + '/' + t.x + '/' + t.y));
   }
   return { keepMvt, keepDem };
 }
 
 async function offPurgeAlpTilesForBbox(bbox, presetId, skipAlpId, skipFrameId) {
   if (!Array.isArray(bbox) || bbox.length !== 4 || !('caches' in window)) return;
+  const hm = globalThis.HikeMath;
   const { keepMvt, keepDem } = offCollectKeepTileSets(skipAlpId, skipFrameId);
   try {
-    const plan = HikeMath.planAlpTopoCountryDownload({ id: 'del', name: 'del', bbox }, { preset: presetId || 'full' });
+    const plan = hm.planAlpTopoCountryDownload({ id: 'del', name: 'del', bbox }, { preset: presetId || 'full' });
     if (!plan) return;
-    const mvtCache = await caches.open(G_MVT_CACHE_NAME);
+    const mvtCache = await caches.open(getOffMvtCacheName());
     const delMvt = new Set();
-    HikeMath.enumerateBboxTiles(bbox, plan.vecMinZ, plan.vecMaxZ).forEach(t => {
+    hm.enumerateBboxTiles(bbox, plan.vecMinZ, plan.vecMaxZ).forEach(t => {
       const id = t.z + '/' + t.x + '/' + t.y;
       if (!keepMvt.has(id)) delMvt.add(id);
     });
     const mKeys = await mvtCache.keys();
     for (let i = 0; i < mKeys.length; i++) {
       const u = mKeys[i].url;
-      const parsed = (typeof HikeMath !== 'undefined' && HikeMath.parseCanonicalTileCacheKey)
-        ? HikeMath.parseCanonicalTileCacheKey(u)
+      const parsed = (hm && hm.parseCanonicalTileCacheKey)
+        ? hm.parseCanonicalTileCacheKey(u)
         : null;
       if (parsed && parsed.sourceId === 'alptopo-vec') {
         const id = parsed.z + '/' + parsed.x + '/' + parsed.y;
@@ -534,15 +429,16 @@ async function offPurgeAlpTilesForBbox(bbox, presetId, skipAlpId, skipFrameId) {
         }
       }
     }
-    const demCache = await caches.open(G_DEM_CACHE_NAME);
-    const demTiles = HikeMath.enumerateBboxTilesWithHalo(bbox, plan.demMinZ, plan.demMaxZ, plan.demHalo);
+    const demCache = await caches.open(getOffDemCacheName());
+    const demUrl = getOffDemUrl();
+    const demTiles = hm.enumerateBboxTilesWithHalo(bbox, plan.demMinZ, plan.demMaxZ, plan.demHalo);
     for (let i = 0; i < demTiles.length; i++) {
       const t = demTiles[i];
       const id = t.z + '/' + t.x + '/' + t.y;
       if (!keepDem.has(id)) {
         const ck = offDemCanonKey(t.z, t.x, t.y);
         if (ck) await demCache.delete(ck);
-        const du = G_DEM_URL.replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y);
+        const du = demUrl.replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y);
         await demCache.delete(du);
       }
     }
@@ -561,6 +457,7 @@ function offDeleteTopoRegionAsk(regId) {
 
 async function offDeleteTopoRegionYes(regId) {
   sheet();
+  const hm = globalThis.HikeMath;
   const regs = offLoadTopoRegions();
   const target = regs.find(r => r.id === regId);
   const remaining = regs.filter(r => r.id !== regId);
@@ -568,11 +465,11 @@ async function offDeleteTopoRegionYes(regId) {
   if (target) {
     if (target.kind === 'alptopo') {
       await offPurgeAlpTilesForBbox(target.bounds, target.preset || 'full', null, regId);
-    } else if (typeof HikeMath !== 'undefined' && HikeMath.computeDeletableTopoTileKeys) {
+    } else if (hm && hm.computeDeletableTopoTileKeys) {
       // Legacy cleanup if user had old raster Topo frames saved previously
       try {
         const legacyRem = remaining.filter(r => r.kind !== 'alptopo');
-        const delKeys = HikeMath.computeDeletableTopoTileKeys(target, legacyRem, { topo: LAY.topo.max, street: LAY.street.max });
+        const delKeys = hm.computeDeletableTopoTileKeys(target, legacyRem, { topo: LAY.topo.max, street: LAY.street.max });
         if (delKeys.length) {
           await idb('tiles', 'readwrite', o => {
             for (let i = 0; i < delKeys.length; i++) o.delete(delKeys[i]);
@@ -582,12 +479,12 @@ async function offDeleteTopoRegionYes(regId) {
     }
   }
   offClearAlpMemoryCaches();
-  if (gOffHubOn) offHubRender();
+  if (offState.hubOn) offHubRender();
 }
 
 function offRenderTopoRegionCard(reg) {
   const isAlp = reg.kind === 'alptopo';
-  const isActive = gOffActiveDl && gOffActiveDl.kind === 'frame' && gOffActiveDl.id === reg.id;
+  const isActive = offState.activeDl && offState.activeDl.kind === 'frame' && offState.activeDl.id === reg.id;
   const partialPct = (reg.partial && reg.total) ? Math.min(99, Math.round((reg.done / reg.total) * 100)) : 0;
   const dims = (reg.widthKm && reg.heightKm) ? (reg.widthKm.toFixed(1) + ' × ' + reg.heightKm.toFixed(1) + ' km · ') : '';
   const presetTag = isAlp ? (' · ' + offPresetShortLabel(reg.preset || 'full')) : '';
@@ -604,9 +501,9 @@ function offRenderTopoRegionCard(reg) {
 
   let progHtml = '';
   if (isActive) {
-    const pct = gOffActiveDl.total ? Math.min(100, Math.round((gOffActiveDl.done / gOffActiveDl.total) * 100)) : 0;
-    const statsHtml = offFormatProgStatsHtml(gOffActiveDl);
-    progHtml = '<div class="ohProg"><div class="ohMeta" id="ohDlMsg">' + esc(gOffActiveDl.msg) + ' (' + pct + '%)</div>' +
+    const pct = offState.activeDl.total ? Math.min(100, Math.round((offState.activeDl.done / offState.activeDl.total) * 100)) : 0;
+    const statsHtml = offFormatProgStatsHtml(offState.activeDl);
+    progHtml = '<div class="ohProg"><div class="ohMeta" id="ohDlMsg">' + esc(offState.activeDl.msg) + ' (' + pct + '%)</div>' +
       '<div class="ohProgStats" id="ohDlStats">' + statsHtml + '</div>' +
       '<div class="ohBar"><i id="ohDlFill" style="width:' + pct + '%"></i></div></div>';
   } else if (reg.partial && partialPct > 0) {
@@ -639,15 +536,16 @@ function offRenderTopoRegionCard(reg) {
 }
 
 function offRenderAlpItemCard(item, savedAlp, opts = {}) {
+  const hm = globalThis.HikeMath;
   const isRec = !!opts.isRec;
   const allowDrill = opts.allowDrill !== false;
-  const regions = (!item.parentId && allowDrill && HikeMath.getCountryRegions) ? HikeMath.getCountryRegions(item.id) : [];
+  const regions = (!item.parentId && allowDrill && hm.getCountryRegions) ? hm.getCountryRegions(item.id) : [];
   const hasRegions = regions.length > 0;
   const meta = savedAlp[item.id];
   const preset = (meta && meta.preset) ? meta.preset : 'full';
-  const plan = HikeMath.planAlpTopoCountryDownload(item, { preset });
-  const isActive = gOffActiveDl && gOffActiveDl.kind === 'alptopo' && gOffActiveDl.id === item.id;
-  const hasUpd = !!(meta && !meta.partial && gOffLatestVer && meta.version && meta.version !== gOffLatestVer);
+  const plan = hm.planAlpTopoCountryDownload(item, { preset });
+  const isActive = offState.activeDl && offState.activeDl.kind === 'alptopo' && offState.activeDl.id === item.id;
+  const hasUpd = !!(meta && !meta.partial && offState.latestVer && meta.version && meta.version !== offState.latestVer);
   const partialPct = (meta && meta.partial && meta.total) ? Math.min(99, Math.round((meta.done / meta.total) * 100)) : 0;
 
   // Count how many sub-regions of this country are already downloaded
@@ -657,7 +555,7 @@ function offRenderAlpItemCard(item, savedAlp, opts = {}) {
     for (let i = 0; i < regions.length; i++) {
       const rm = savedAlp[regions[i].id];
       if (rm && !rm.partial) savedRegCnt++;
-      if (gOffActiveDl && gOffActiveDl.kind === 'alptopo' && gOffActiveDl.id === regions[i].id) activeReg = regions[i];
+      if (offState.activeDl && offState.activeDl.kind === 'alptopo' && offState.activeDl.id === regions[i].id) activeReg = regions[i];
     }
   }
 
@@ -674,11 +572,11 @@ function offRenderAlpItemCard(item, savedAlp, opts = {}) {
               : (hasUpd ? '<span class="ohBadge upd">' + gIco('refresh', 'xs') + ' Novo</span>' : '<span class="ohBadge ok">' + gIco('check', 'xs') + ' Offline</span>')))
         : (savedRegCnt > 0 ? '<span class="ohBadge ok">' + gIco('check', 'xs') + ' ' + savedRegCnt + '/' + regions.length + ' reg.</span>' : '')));
 
-  const parentCountry = (item.parentId && !opts.hideParent) ? HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === item.parentId) : null;
-  const contObj = HikeMath.WORLD_OFFLINE_CONTINENTS.find(x => x.id === item.cont);
+  const parentCountry = (item.parentId && !opts.hideParent) ? hm.WORLD_OFFLINE_CATALOG.find(x => x.id === item.parentId) : null;
+  const contObj = hm.WORLD_OFFLINE_CONTINENTS.find(x => x.id === item.cont);
   const prefix = parentCountry ? (parentCountry.name + ' · ') : (contObj && !opts.hideCont ? (contObj.name + ' · ') : '');
-  const fastPlan = HikeMath.planAlpTopoCountryDownload(item, { preset: 'balanced' });
-  const detPlan = HikeMath.planAlpTopoCountryDownload(item, { preset: 'full' });
+  const fastPlan = hm.planAlpTopoCountryDownload(item, { preset: 'balanced' });
+  const detPlan = hm.planAlpTopoCountryDownload(item, { preset: 'full' });
   const zoomTag = 'Vektor Z6–' + (meta && meta.vecMaxZ ? meta.vecMaxZ : plan.vecMaxZ) + ' + DEM Z' + (meta && meta.demMaxZ ? meta.demMaxZ : plan.demMaxZ);
   const sub = meta
     ? (prefix + nf(meta.total || plan.totalTiles) + ' pločica · ≈ ' + offFormatMb(meta.estMb || plan.estMb) + ' MB · ' + zoomTag + ' · ' + offFormatVerDate(meta.version))
@@ -687,9 +585,9 @@ function offRenderAlpItemCard(item, savedAlp, opts = {}) {
 
   let progHtml = '';
   if (isActive) {
-    const pct = gOffActiveDl.total ? Math.min(100, Math.round((gOffActiveDl.done / gOffActiveDl.total) * 100)) : 0;
-    const statsHtml = offFormatProgStatsHtml(gOffActiveDl);
-    progHtml = '<div class="ohProg"><div class="ohMeta" id="ohDlMsg">' + esc(gOffActiveDl.msg) + ' (' + pct + '%)</div>' +
+    const pct = offState.activeDl.total ? Math.min(100, Math.round((offState.activeDl.done / offState.activeDl.total) * 100)) : 0;
+    const statsHtml = offFormatProgStatsHtml(offState.activeDl);
+    progHtml = '<div class="ohProg"><div class="ohMeta" id="ohDlMsg">' + esc(offState.activeDl.msg) + ' (' + pct + '%)</div>' +
       '<div class="ohProgStats" id="ohDlStats">' + statsHtml + '</div>' +
       '<div class="ohBar"><i id="ohDlFill" style="width:' + pct + '%"></i></div></div>';
   } else if (meta && meta.partial && partialPct > 0) {
@@ -744,10 +642,11 @@ function offRenderAlpItemCard(item, savedAlp, opts = {}) {
 function offHubRender() {
   const body = $('ohBody');
   if (!body) return;
+  const hm = globalThis.HikeMath;
   const savedAlp = offLoadAlpCountriesMeta();
   const savedItems = Object.values(savedAlp)
     .filter(x => x && x.id)
-    .map(m => HikeMath.findAlpTopoItem(m.id))
+    .map(m => hm.findAlpTopoItem(m.id))
     .filter(Boolean);
   const topoRegs = offLoadTopoRegions();
   const alpMb = Object.values(savedAlp).reduce((a, x) => a + (Number(x.estMb) || 0), 0);
@@ -765,28 +664,28 @@ function offHubRender() {
 
   let html = '';
 
-  if (!gOffQuery.trim() && !gOffCont && !gOffCountry) {
+  if (!offState.query.trim() && !offState.cont && !offState.country) {
     html += '<div class="ohNotice"><b>Alpska Topo Offline</b> · Vektor do <b>Z14</b> (oštar overzoom na Z15–Z18), DEM reljef do <b>Z12</b> (Terrarium 256px bez šavova), fontovi i simboli — učitavanje <b>Cache-First</b> bez interneta.</div>';
   }
 
   // Search box for countries & sub-regions
-  html += '<input class="ohSearch" id="ohSearchIn" type="search" placeholder="Traži državu ili regiju…" value="' + esc(gOffQuery) + '" oninput="offHubSearch(this.value)">';
+  html += '<input class="ohSearch" id="ohSearchIn" type="search" placeholder="Traži državu ili regiju…" value="' + esc(offState.query) + '" oninput="offHubSearch(this.value)">';
 
-  const q = gOffQuery.trim().toLowerCase();
+  const q = offState.query.trim().toLowerCase();
   if (q) {
-    const matches = HikeMath.searchAlpTopoCatalog ? HikeMath.searchAlpTopoCatalog(q) : HikeMath.WORLD_OFFLINE_CATALOG.filter(c =>
+    const matches = hm.searchAlpTopoCatalog ? hm.searchAlpTopoCatalog(q) : hm.WORLD_OFFLINE_CATALOG.filter(c =>
       c.name.toLowerCase().includes(q) || c.id.toLowerCase() === q
     );
     html += '<div class="ohSecTitle">Rezultati (' + matches.length + ')</div>';
     html += matches.length
       ? '<div class="ohList">' + matches.map(it => offRenderAlpItemCard(it, savedAlp, { allowDrill: !it.parentId })).join('') + '</div>'
-      : '<div class="ohCard"><div class="ohMeta">Nema rezultata za "' + esc(gOffQuery) + '".</div></div>';
-  } else if (gOffCountry) {
-    const country = HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === gOffCountry);
-    const regions = country && HikeMath.getCountryRegions ? HikeMath.getCountryRegions(country.id) : [];
-    const backLbl = gOffCont ? '← ' + ((HikeMath.WORLD_OFFLINE_CONTINENTS.find(x => x.id === gOffCont) || {}).name || 'Kontinent') : '← Sve mape';
+      : '<div class="ohCard"><div class="ohMeta">Nema rezultata za "' + esc(offState.query) + '".</div></div>';
+  } else if (offState.country) {
+    const country = hm.WORLD_OFFLINE_CATALOG.find(x => x.id === offState.country);
+    const regions = country && hm.getCountryRegions ? hm.getCountryRegions(country.id) : [];
+    const backLbl = offState.cont ? '← ' + ((hm.WORLD_OFFLINE_CONTINENTS.find(x => x.id === offState.cont) || {}).name || 'Kontinent') : '← Sve mape';
     html += '<div class="ohBackRow"><button class="ohBtn sec" onclick="gOffCountry=null;gOffHubIdx=2;offHubRender()">' + esc(backLbl) + '</button>' +
-      '<div class="ohSecTitle" style="margin:0">' + esc(country ? country.name : gOffCountry) + '</div></div>';
+      '<div class="ohSecTitle" style="margin:0">' + esc(country ? country.name : offState.country) + '</div></div>';
     if (country) {
       html += '<div class="ohHint">Preuzmi pojedinačnu regiju radi uštede memorije ili kompletnu državu.</div>';
       html += '<div class="ohSecTitle">Cijela država</div>';
@@ -796,11 +695,11 @@ function offHubRender() {
         html += '<div class="ohList">' + regions.map(r => offRenderAlpItemCard(r, savedAlp, { allowDrill: false, hideCont: true, hideParent: true })).join('') + '</div>';
       }
     }
-  } else if (gOffCont) {
-    const contObj = HikeMath.WORLD_OFFLINE_CONTINENTS.find(x => x.id === gOffCont);
-    const list = HikeMath.WORLD_OFFLINE_CATALOG.filter(c => c.cont === gOffCont);
+  } else if (offState.cont) {
+    const contObj = hm.WORLD_OFFLINE_CONTINENTS.find(x => x.id === offState.cont);
+    const list = hm.WORLD_OFFLINE_CATALOG.filter(c => c.cont === offState.cont);
     html += '<div class="ohBackRow"><button class="ohBtn sec" onclick="gOffCont=null;gOffHubIdx=2;offHubRender()">← Kontinenti</button>' +
-      '<div class="ohSecTitle" style="margin:0">' + esc(contObj ? contObj.name : gOffCont) + ' (' + list.length + ')</div></div>';
+      '<div class="ohSecTitle" style="margin:0">' + esc(contObj ? contObj.name : offState.cont) + ' (' + list.length + ')</div></div>';
     html += '<div class="ohList">' + list.map(c => offRenderAlpItemCard(c, savedAlp, { allowDrill: true })).join('') + '</div>';
   } else {
     // GPS auto-recommended country card
@@ -826,9 +725,9 @@ function offHubRender() {
 
     // Continents list
     html += '<div class="ohSecTitle">Kontinenti</div><div class="ohList">';
-    for (let i = 0; i < HikeMath.WORLD_OFFLINE_CONTINENTS.length; i++) {
-      const ct = HikeMath.WORLD_OFFLINE_CONTINENTS[i];
-      const cnt = HikeMath.WORLD_OFFLINE_CATALOG.filter(c => c.cont === ct.id).length;
+    for (let i = 0; i < hm.WORLD_OFFLINE_CONTINENTS.length; i++) {
+      const ct = hm.WORLD_OFFLINE_CONTINENTS[i];
+      const cnt = hm.WORLD_OFFLINE_CATALOG.filter(c => c.cont === ct.id).length;
       const dlCnt = savedItems.filter(c => c.cont === ct.id).length;
       html += '<button class="ohContBtn" onclick="gOffCont=\'' + ct.id + '\';gOffCountry=null;gOffHubIdx=3;offHubRender()">' +
         '<span>' + esc(ct.name) + (dlCnt ? ' <span class="ohBadge ok">' + dlCnt + '</span>' : '') + '</span>' +
@@ -844,51 +743,54 @@ function offHubRender() {
     try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
   }
   if (typeof gTouchMode !== 'undefined' && !gTouchMode) {
-    offHubHighlight(0, Math.min(gOffHubIdx, Math.max(0, offHubFocusItems().length - 1)));
+    offHubHighlight(0, Math.min(offState.hubIdx, Math.max(0, offHubFocusItems().length - 1)));
   }
 }
 
 function offHubSearch(v) {
-  gOffQuery = String(v || '');
+  offState.query = String(v || '');
   offHubRender();
 }
 
 function offPauseCountryDl() {
-  gOffDlMode = 'pause';
-  gOffDlCancel = true;
-  offAbortCtrls(gOffDlCtrls);
-  if (gOffActiveDl && $('ohDlMsg')) $('ohDlMsg').textContent = 'Pauziram preuzimanje…';
+  offState.dlMode = 'pause';
+  offState.dlCancel = true;
+  offAbortCtrls(offState.dlCtrls);
+  if (offState.activeDl && $('ohDlMsg')) $('ohDlMsg').textContent = 'Pauziram preuzimanje…';
 }
 function offCancelCountryDl() {
-  gOffDlMode = 'cancel';
-  gOffDlCancel = true;
-  offAbortCtrls(gOffDlCtrls);
-  if (gOffActiveDl && $('ohDlMsg')) $('ohDlMsg').textContent = 'Otkazujem preuzimanje…';
+  offState.dlMode = 'cancel';
+  offState.dlCancel = true;
+  offAbortCtrls(offState.dlCtrls);
+  if (offState.activeDl && $('ohDlMsg')) $('ohDlMsg').textContent = 'Otkazujem preuzimanje…';
 }
 
 // Pre-cache all Alpska Topo non-tile assets (Google Fonts CSS + .woff2 glyphs + TileJSON), skipping cached items
 async function offCacheAlpFontsAndStyle(ctrlSet, isCancelled, forceUpdate = false) {
   if (!('caches' in window)) return { fontsCached: 0 };
+  const hm = globalThis.HikeMath;
+  const fontCacheName = getOffFontCacheName();
+  const fontCssUrl = getOffFontCssUrl();
   let fontsCached = 0;
   try {
-    const fontCache = await caches.open(G_OFF_FONT_CACHE_NAME);
+    const fontCache = await caches.open(fontCacheName);
     let cssText = '';
-    const cachedCss = !forceUpdate ? await fontCache.match(G_OFF_FONT_CSS_URL) : null;
+    const cachedCss = !forceUpdate ? await fontCache.match(fontCssUrl) : null;
     if (cachedCss && cachedCss.ok) {
       cssText = await cachedCss.text();
     } else {
-      const cssRes = await offFetchWithRetry(G_OFF_FONT_CSS_URL, { mode: 'cors', asBlob: false, timeoutMs: 8000, ctrlSet, isCancelled });
+      const cssRes = await offFetchWithRetry(fontCssUrl, { mode: 'cors', asBlob: false, timeoutMs: 8000, ctrlSet, isCancelled });
       if (cssRes && cssRes.ok && cssRes.body && !isCancelled()) {
         cssText = new TextDecoder().decode(cssRes.body);
-        await fontCache.put(G_OFF_FONT_CSS_URL, new Response(cssRes.body, {
+        await fontCache.put(fontCssUrl, new Response(cssRes.body, {
           status: 200,
           headers: { 'Content-Type': cssRes.contentType || 'text/css; charset=utf-8' }
         }));
       }
     }
     if (cssText && !isCancelled()) {
-      const fontUrls = (typeof HikeMath !== 'undefined' && HikeMath.extractFontAssetUrlsFromCss)
-        ? HikeMath.extractFontAssetUrlsFromCss(cssText)
+      const fontUrls = (hm && hm.extractFontAssetUrlsFromCss)
+        ? hm.extractFontAssetUrlsFromCss(cssText)
         : [];
       let fi = 0;
       const fWorker = async () => {
@@ -913,9 +815,9 @@ async function offCacheAlpFontsAndStyle(ctrlSet, isCancelled, forceUpdate = fals
     }
   } catch (e) {}
   try {
-    const fontCache = await caches.open(G_OFF_FONT_CACHE_NAME);
-    const sdfUrls = (typeof HikeMath !== 'undefined' && HikeMath.enumerateAlpTopoGlyphUrls)
-      ? HikeMath.enumerateAlpTopoGlyphUrls()
+    const fontCache = await caches.open(fontCacheName);
+    const sdfUrls = (hm && hm.enumerateAlpTopoGlyphUrls)
+      ? hm.enumerateAlpTopoGlyphUrls()
       : [];
     let gi = 0;
     const gWorker = async () => {
@@ -941,7 +843,7 @@ async function offCacheAlpFontsAndStyle(ctrlSet, isCancelled, forceUpdate = fals
     if (sdfUrls.length) await Promise.all(Array.from({ length: 4 }, gWorker));
   } catch (e) {}
   try {
-    const mvtCache = await caches.open(G_MVT_CACHE_NAME);
+    const mvtCache = await caches.open(getOffMvtCacheName());
     const tjUrl = 'https://tiles.openfreemap.org/planet';
     const hitTj = !forceUpdate ? await mvtCache.match(tjUrl) : null;
     if (!hitTj) {
@@ -956,27 +858,28 @@ async function offCacheAlpFontsAndStyle(ctrlSet, isCancelled, forceUpdate = fals
 
 // High-speed adaptive Alpska Topo pipeline: 6 MVT / 8 DEM parallel workers, O(1) cache skip, 429/503 adaptive throttle, live speed & ETA
 async function offRunAlpTopoPipeline(bbox, presetId, opts = {}) {
+  const hm = globalThis.HikeMath;
   const forceUpdate = !!opts.forceUpdate;
-  const ctrlSet = opts.ctrlSet || gOffDlCtrls;
-  const isCancelled = opts.isCancelled || (() => gOffDlCancel);
+  const ctrlSet = opts.ctrlSet || offState.dlCtrls;
+  const isCancelled = opts.isCancelled || (() => offState.dlCancel);
   const onProgress = opts.onProgress || (() => {});
 
-  const plan = HikeMath.planAlpTopoCountryDownload({ id: opts.id || 'pack', name: opts.name || 'Alpska Topo', bbox }, { preset: presetId || 'full' });
-  const vecJobs = HikeMath.enumerateBboxTiles(bbox, plan.vecMinZ, plan.vecMaxZ);
-  const demJobs = HikeMath.enumerateBboxTilesWithHalo(bbox, plan.demMinZ, plan.demMaxZ, plan.demHalo);
+  const plan = hm.planAlpTopoCountryDownload({ id: opts.id || 'pack', name: opts.name || 'Alpska Topo', bbox }, { preset: presetId || 'full' });
+  const vecJobs = hm.enumerateBboxTiles(bbox, plan.vecMinZ, plan.vecMaxZ);
+  const demJobs = hm.enumerateBboxTilesWithHalo(bbox, plan.demMinZ, plan.demMaxZ, plan.demHalo);
   const total = vecJobs.length + demJobs.length;
   let done = 0, fail = 0, cachedSkipped = 0, netDone = 0, retries429 = 0;
-  let ver = gOffLatestVer || 'live';
+  let ver = offState.latestVer || 'live';
 
-  const tpl = await gGetOpenFreeMapTileTemplate();
-  ver = offExtractOfmVer(tpl) || gOffLatestVer || 'live';
-  if (ver && ver !== 'live') { gOffLatestVer = ver; gOffLatestDateTxt = offFormatVerDate(ver); }
+  const tpl = await globalThis.gGetOpenFreeMapTileTemplate();
+  ver = offExtractOfmVer(tpl) || offState.latestVer || 'live';
+  if (ver && ver !== 'live') { offState.latestVer = ver; offState.latestDateTxt = offFormatVerDate(ver); }
 
   let mvtCache = null, demCache = null;
   try {
     if ('caches' in window) {
-      mvtCache = await caches.open(G_MVT_CACHE_NAME);
-      demCache = await caches.open(G_DEM_CACHE_NAME);
+      mvtCache = await caches.open(getOffMvtCacheName());
+      demCache = await caches.open(getOffDemCacheName());
     }
   } catch (e) {}
 
@@ -993,7 +896,7 @@ async function offRunAlpTopoPipeline(bbox, presetId, opts = {}) {
     if (force || now - lastPaint > 160 || done >= total) {
       lastPaint = now;
       const rem = Math.max(0, total - done);
-      const rate = HikeMath.calcDownloadRateAndEta(rateSamples, rem, 6000);
+      const rate = hm.calcDownloadRateAndEta(rateSamples, rem, 6000);
       onProgress({
         phase,
         done,
@@ -1024,8 +927,8 @@ async function offRunAlpTopoPipeline(bbox, presetId, opts = {}) {
       const mKeys = await mvtCache.keys();
       cachedMvtSet = new Set();
       for (let i = 0; i < mKeys.length; i++) {
-        const parsed = (typeof HikeMath !== 'undefined' && HikeMath.parseCanonicalTileCacheKey)
-          ? HikeMath.parseCanonicalTileCacheKey(mKeys[i].url)
+        const parsed = (hm && hm.parseCanonicalTileCacheKey)
+          ? hm.parseCanonicalTileCacheKey(mKeys[i].url)
           : null;
         if (parsed && parsed.sourceId === 'alptopo-vec') {
           cachedMvtSet.add(parsed.z + '/' + parsed.x + '/' + parsed.y);
@@ -1038,7 +941,7 @@ async function offRunAlpTopoPipeline(bbox, presetId, opts = {}) {
   let failedDemJobs = [];
 
   // Phase 1: OpenFreeMap MVT vector tiles (6 parallel workers, canonical sourceId/z/x/y cache keys, strict 200 & size>0)
-  const vecCtrl = HikeMath.createAdaptiveDownloadController({
+  const vecCtrl = hm.createAdaptiveDownloadController({
     baseConcurrency: G_OFF_VEC_CONC,
     minConcurrency: G_OFF_VEC_MIN_CONC,
     backoffSeqMs: [2000, 4000, 8000],
@@ -1111,8 +1014,8 @@ async function offRunAlpTopoPipeline(bbox, presetId, opts = {}) {
       const dKeys = await demCache.keys();
       cachedDemSet = new Set();
       for (let i = 0; i < dKeys.length; i++) {
-        const parsed = (typeof HikeMath !== 'undefined' && HikeMath.parseCanonicalTileCacheKey)
-          ? HikeMath.parseCanonicalTileCacheKey(dKeys[i].url)
+        const parsed = (hm && hm.parseCanonicalTileCacheKey)
+          ? hm.parseCanonicalTileCacheKey(dKeys[i].url)
           : null;
         if (parsed && parsed.sourceId === 'alptopo-dem') {
           cachedDemSet.add(parsed.z + '/' + parsed.x + '/' + parsed.y);
@@ -1122,7 +1025,8 @@ async function offRunAlpTopoPipeline(bbox, presetId, opts = {}) {
   }
 
   // Phase 2: AWS Terrarium DEM tiles (8 parallel workers, canonical sourceId/z/x/y cache keys, strict 200+PNG validation)
-  const demCtrl = HikeMath.createAdaptiveDownloadController({
+  const demUrl = getOffDemUrl();
+  const demCtrl = hm.createAdaptiveDownloadController({
     baseConcurrency: G_OFF_DEM_CONC,
     minConcurrency: G_OFF_DEM_MIN_CONC,
     backoffSeqMs: [2000, 4000, 8000],
@@ -1146,7 +1050,7 @@ async function offRunAlpTopoPipeline(bbox, presetId, opts = {}) {
       const j = demJobs[di++];
       const coordId = j.z + '/' + j.x + '/' + j.y;
       const canonKey = offDemCanonKey(j.z, j.x, j.y);
-      const u = G_DEM_URL.replace('{z}', j.z).replace('{x}', j.x).replace('{y}', j.y);
+      const u = demUrl.replace('{z}', j.z).replace('{x}', j.x).replace('{y}', j.y);
       try {
         let hit = false;
         if (!forceUpdate && demCache) {
@@ -1229,7 +1133,7 @@ async function offRunAlpTopoPipeline(bbox, presetId, opts = {}) {
         while (!isCancelled() && rdi < failedDemJobs.length) {
           const j = failedDemJobs[rdi++];
           const canonKey = offDemCanonKey(j.z, j.x, j.y);
-          const u = G_DEM_URL.replace('{z}', j.z).replace('{x}', j.x).replace('{y}', j.y);
+          const u = demUrl.replace('{z}', j.z).replace('{x}', j.x).replace('{y}', j.y);
           try {
             const res = await offFetchWithRetry(u, {
               mode: 'cors', asBlob: false, timeoutMs: 9500, ctrlSet, isCancelled,
@@ -1263,12 +1167,13 @@ async function offRunAlpTopoPipeline(bbox, presetId, opts = {}) {
 }
 
 function offAskAlpDownload(id, forceUpdate = false, presetId = 'balanced') {
-  if (gOffActiveDl || gOffFrameBusy) return;
-  const item = HikeMath.findAlpTopoItem(id);
+  if (offState.activeDl || offState.frameBusy) return;
+  const hm = globalThis.HikeMath;
+  const item = hm.findAlpTopoItem(id);
   if (!item) return;
   const activePreset = (presetId === 'full' || presetId === 'balanced') ? presetId : 'balanced';
-  const fastPlan = HikeMath.planAlpTopoCountryDownload(item, { preset: 'balanced' });
-  const detPlan = HikeMath.planAlpTopoCountryDownload(item, { preset: 'full' });
+  const fastPlan = hm.planAlpTopoCountryDownload(item, { preset: 'balanced' });
+  const detPlan = hm.planAlpTopoCountryDownload(item, { preset: 'full' });
   const plan = activePreset === 'full' ? detPlan : fastPlan;
   if (!plan) return;
 
@@ -1295,7 +1200,7 @@ function offAskAlpDownload(id, forceUpdate = false, presetId = 'balanced') {
     '</button>';
   }).join('');
 
-  const parentCountry = item.parentId ? HikeMath.WORLD_OFFLINE_CATALOG.find(x => x.id === item.parentId) : null;
+  const parentCountry = item.parentId ? hm.WORLD_OFFLINE_CATALOG.find(x => x.id === item.parentId) : null;
   const heading = parentCountry ? (parentCountry.name + ' · ' + item.name) : item.name;
   const descLine = item.desc ? ('<div style="margin-bottom:5px;opacity:.85">' + esc(item.desc) + '</div>') : '';
 
@@ -1318,17 +1223,18 @@ function offAskAlpDownload(id, forceUpdate = false, presetId = 'balanced') {
 }
 
 async function offDownloadAlpCountry(id, forceUpdate = false, presetId = 'balanced') {
-  if (gOffActiveDl || gOffFrameBusy) return;
-  const item = HikeMath.findAlpTopoItem(id);
+  if (offState.activeDl || offState.frameBusy) return;
+  const hm = globalThis.HikeMath;
+  const item = hm.findAlpTopoItem(id);
   if (!item) return;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
-  const plan0 = HikeMath.planAlpTopoCountryDownload(item, { preset: presetId });
-  gOffDlCancel = false;
-  gOffDlMode = 'pause';
-  gOffThrottleUntil = 0;
-  offAbortCtrls(gOffDlCtrls);
-  gOffActiveDl = {
+  const plan0 = hm.planAlpTopoCountryDownload(item, { preset: presetId });
+  offState.dlCancel = false;
+  offState.dlMode = 'pause';
+  offState.throttleUntil = 0;
+  offAbortCtrls(offState.dlCtrls);
+  offState.activeDl = {
     kind: 'alptopo',
     id: item.id,
     name: item.name,
@@ -1348,35 +1254,35 @@ async function offDownloadAlpCountry(id, forceUpdate = false, presetId = 'balanc
   offSyncBgPill();
   offHubRender();
 
-  let res = { plan: plan0, ver: gOffLatestVer || 'live', done: 0, total: plan0.totalTiles, fail: 0, retries429: 0 };
+  let res = { plan: plan0, ver: offState.latestVer || 'live', done: 0, total: plan0.totalTiles, fail: 0, retries429: 0 };
   let completed = false;
   try {
     res = await offRunAlpTopoPipeline(item.bbox, plan0.preset, {
       id: item.id,
       name: item.name,
       forceUpdate,
-      ctrlSet: gOffDlCtrls,
-      isCancelled: () => gOffDlCancel,
+      ctrlSet: offState.dlCtrls,
+      isCancelled: () => offState.dlCancel,
       onProgress: (st) => {
-        if (!gOffActiveDl) return;
-        gOffActiveDl.done = st.done;
-        gOffActiveDl.fail = st.fail;
-        gOffActiveDl.total = st.total;
-        gOffActiveDl.cachedSkipped = st.cachedSkipped;
-        gOffActiveDl.retries429 = st.retries429;
-        gOffActiveDl.throttled = st.throttled;
-        gOffActiveDl.concurrency = st.concurrency;
-        gOffActiveDl.tilesPerSec = st.tilesPerSec;
-        gOffActiveDl.etaText = st.etaText;
-        gOffActiveDl.msg = st.phase + ' · ' + nf(st.done) + '/' + nf(st.total);
+        if (!offState.activeDl) return;
+        offState.activeDl.done = st.done;
+        offState.activeDl.fail = st.fail;
+        offState.activeDl.total = st.total;
+        offState.activeDl.cachedSkipped = st.cachedSkipped;
+        offState.activeDl.retries429 = st.retries429;
+        offState.activeDl.throttled = st.throttled;
+        offState.activeDl.concurrency = st.concurrency;
+        offState.activeDl.tilesPerSec = st.tilesPerSec;
+        offState.activeDl.etaText = st.etaText;
+        offState.activeDl.msg = st.phase + ' · ' + nf(st.done) + '/' + nf(st.total);
         offSyncBgPill();
-        if (gOffHubOn) {
+        if (offState.hubOn) {
           const pct = st.total ? Math.min(100, Math.round((st.done / st.total) * 100)) : 100;
           const msgEl = $('ohDlMsg'), fillEl = $('ohDlFill'), statsEl = $('ohDlStats');
           if (msgEl && fillEl) {
-            msgEl.textContent = gOffActiveDl.msg + ' (' + pct + '%)';
+            msgEl.textContent = offState.activeDl.msg + ' (' + pct + '%)';
             fillEl.style.width = pct + '%';
-            if (statsEl) statsEl.innerHTML = offFormatProgStatsHtml(gOffActiveDl);
+            if (statsEl) statsEl.innerHTML = offFormatProgStatsHtml(offState.activeDl);
           } else {
             offHubRender();
           }
@@ -1384,13 +1290,13 @@ async function offDownloadAlpCountry(id, forceUpdate = false, presetId = 'balanc
       }
     });
   } finally {
-    offAbortCtrls(gOffDlCtrls);
+    offAbortCtrls(offState.dlCtrls);
     const savedAlp = offLoadAlpCountriesMeta();
-    const doneCount = res.done || (gOffActiveDl ? gOffActiveDl.done : 0);
+    const doneCount = res.done || (offState.activeDl ? offState.activeDl.done : 0);
     const missingCount = Math.max(0, Number(res.missingCount != null ? res.missingCount : (res.fail || 0)) || 0);
     const total = res.total || plan0.totalTiles;
-    completed = !gOffDlCancel && doneCount >= total;
-    if (gOffDlCancel && gOffDlMode === 'cancel') {
+    completed = !offState.dlCancel && doneCount >= total;
+    if (offState.dlCancel && offState.dlMode === 'cancel') {
       if (savedAlp[item.id] && savedAlp[item.id].partial) {
         delete savedAlp[item.id];
         offSaveAlpCountriesMeta(savedAlp);
@@ -1419,28 +1325,29 @@ async function offDownloadAlpCountry(id, forceUpdate = false, presetId = 'balanc
       offSaveAlpCountriesMeta(savedAlp);
     }
     offClearAlpMemoryCaches();
-    gOffActiveDl = null;
+    offState.activeDl = null;
     offCallWakeLock();
     offSyncBgPill();
-    if (gOffHubOn) offHubRender();
+    if (offState.hubOn) offHubRender();
     if (typeof gBeep === 'function') gBeep(completed);
   }
 }
 
 async function offResumeAlpFrame(regId) {
-  if (gOffActiveDl || gOffFrameBusy) return;
+  if (offState.activeDl || offState.frameBusy) return;
+  const hm = globalThis.HikeMath;
   const regs = offLoadTopoRegions();
   const reg = regs.find(r => r.id === regId && r.kind === 'alptopo');
   if (!reg) return;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   const presetId = reg.preset || 'full';
-  const plan0 = HikeMath.planAlpTopoCountryDownload({ id: reg.id, name: reg.name, bbox: reg.bounds }, { preset: presetId });
-  gOffDlCancel = false;
-  gOffDlMode = 'pause';
-  gOffThrottleUntil = 0;
-  offAbortCtrls(gOffDlCtrls);
-  gOffActiveDl = {
+  const plan0 = hm.planAlpTopoCountryDownload({ id: reg.id, name: reg.name, bbox: reg.bounds }, { preset: presetId });
+  offState.dlCancel = false;
+  offState.dlMode = 'pause';
+  offState.throttleUntil = 0;
+  offAbortCtrls(offState.dlCtrls);
+  offState.activeDl = {
     kind: 'frame',
     id: reg.id,
     name: reg.name,
@@ -1460,35 +1367,35 @@ async function offResumeAlpFrame(regId) {
   offSyncBgPill();
   offHubRender();
 
-  let res = { plan: plan0, ver: gOffLatestVer || 'live', done: 0, total: plan0.totalTiles, fail: 0, retries429: 0 };
+  let res = { plan: plan0, ver: offState.latestVer || 'live', done: 0, total: plan0.totalTiles, fail: 0, retries429: 0 };
   let completed = false;
   try {
     res = await offRunAlpTopoPipeline(reg.bounds, plan0.preset, {
       id: reg.id,
       name: reg.name,
       forceUpdate: false,
-      ctrlSet: gOffDlCtrls,
-      isCancelled: () => gOffDlCancel,
+      ctrlSet: offState.dlCtrls,
+      isCancelled: () => offState.dlCancel,
       onProgress: (st) => {
-        if (!gOffActiveDl) return;
-        gOffActiveDl.done = st.done;
-        gOffActiveDl.fail = st.fail;
-        gOffActiveDl.total = st.total;
-        gOffActiveDl.cachedSkipped = st.cachedSkipped;
-        gOffActiveDl.retries429 = st.retries429;
-        gOffActiveDl.throttled = st.throttled;
-        gOffActiveDl.concurrency = st.concurrency;
-        gOffActiveDl.tilesPerSec = st.tilesPerSec;
-        gOffActiveDl.etaText = st.etaText;
-        gOffActiveDl.msg = st.phase + ' · ' + nf(st.done) + '/' + nf(st.total);
+        if (!offState.activeDl) return;
+        offState.activeDl.done = st.done;
+        offState.activeDl.fail = st.fail;
+        offState.activeDl.total = st.total;
+        offState.activeDl.cachedSkipped = st.cachedSkipped;
+        offState.activeDl.retries429 = st.retries429;
+        offState.activeDl.throttled = st.throttled;
+        offState.activeDl.concurrency = st.concurrency;
+        offState.activeDl.tilesPerSec = st.tilesPerSec;
+        offState.activeDl.etaText = st.etaText;
+        offState.activeDl.msg = st.phase + ' · ' + nf(st.done) + '/' + nf(st.total);
         offSyncBgPill();
-        if (gOffHubOn) {
+        if (offState.hubOn) {
           const pct = st.total ? Math.min(100, Math.round((st.done / st.total) * 100)) : 100;
           const msgEl = $('ohDlMsg'), fillEl = $('ohDlFill'), statsEl = $('ohDlStats');
           if (msgEl && fillEl) {
-            msgEl.textContent = gOffActiveDl.msg + ' (' + pct + '%)';
+            msgEl.textContent = offState.activeDl.msg + ' (' + pct + '%)';
             fillEl.style.width = pct + '%';
-            if (statsEl) statsEl.innerHTML = offFormatProgStatsHtml(gOffActiveDl);
+            if (statsEl) statsEl.innerHTML = offFormatProgStatsHtml(offState.activeDl);
           } else {
             offHubRender();
           }
@@ -1496,15 +1403,15 @@ async function offResumeAlpFrame(regId) {
       }
     });
   } finally {
-    offAbortCtrls(gOffDlCtrls);
+    offAbortCtrls(offState.dlCtrls);
     const curRegs = offLoadTopoRegions();
     const idx = curRegs.findIndex(r => r.id === reg.id);
-    const doneCount = res.done || (gOffActiveDl ? gOffActiveDl.done : 0);
+    const doneCount = res.done || (offState.activeDl ? offState.activeDl.done : 0);
     const missingCount = Math.max(0, Number(res.missingCount != null ? res.missingCount : (res.fail || 0)) || 0);
     const total = res.total || plan0.totalTiles;
-    completed = !gOffDlCancel && doneCount >= total;
+    completed = !offState.dlCancel && doneCount >= total;
     if (idx >= 0) {
-      if (gOffDlCancel && gOffDlMode === 'cancel') {
+      if (offState.dlCancel && offState.dlMode === 'cancel') {
         if (curRegs[idx].partial) curRegs.splice(idx, 1);
       } else {
         curRegs[idx] = {
@@ -1523,16 +1430,16 @@ async function offResumeAlpFrame(regId) {
       offSaveTopoRegions(curRegs);
     }
     offClearAlpMemoryCaches();
-    gOffActiveDl = null;
+    offState.activeDl = null;
     offCallWakeLock();
     offSyncBgPill();
-    if (gOffHubOn) offHubRender();
+    if (offState.hubOn) offHubRender();
     if (typeof gBeep === 'function') gBeep(completed);
   }
 }
 
 function offDeleteAlpCountryAsk(id) {
-  const item = HikeMath.findAlpTopoItem(id);
+  const item = globalThis.HikeMath.findAlpTopoItem(id);
   if (!item) return;
   const label = item.parentId ? ('regiju: ' + item.name) : item.name;
   sheet('<b>Obrisati Alpska Topo ' + esc(label) + '?</b><div class="kv">Brišu se samo vektorske i DEM reljefne pločice ove mape koje ne dijele druge preuzete države, regije ili okviri. Markeri i rute ostaju sačuvani.</div>' +
@@ -1541,7 +1448,7 @@ function offDeleteAlpCountryAsk(id) {
 
 async function offDeleteAlpCountryYes(id) {
   sheet();
-  const item = HikeMath.findAlpTopoItem(id);
+  const item = globalThis.HikeMath.findAlpTopoItem(id);
   const savedAlp = offLoadAlpCountriesMeta();
   const prevMeta = savedAlp[id] || {};
   delete savedAlp[id];
@@ -1550,14 +1457,16 @@ async function offDeleteAlpCountryYes(id) {
     await offPurgeAlpTilesForBbox(item.bbox, prevMeta.preset || 'full', id, null);
   }
   offClearAlpMemoryCaches();
-  if (gOffHubOn) offHubRender();
+  if (offState.hubOn) offHubRender();
 }
 
 /* ---------- Interactive On-Screen Framing Overlay for Alpska Topo ---------- */
 function offGetFrameBounds() {
+  const hm = globalThis.HikeMath;
+  const LRef = globalThis.L;
   const box = $('gOffFrameBox');
   const mapEl = $('map');
-  if (box && mapEl && gOffFrameOn) {
+  if (box && mapEl && offState.frameOn) {
     const br = box.getBoundingClientRect();
     const mr = mapEl.getBoundingClientRect();
     if (br.width > 20 && br.height > 20 && mr.width > 20) {
@@ -1571,7 +1480,7 @@ function offGetFrameBounds() {
       const east = Math.max(nw.lng, se.lng, sw.lng, ne.lng);
       const midLat = (south + north) / 2;
       return {
-        bounds: L.latLngBounds([south, west], [north, east]),
+        bounds: LRef.latLngBounds([south, west], [north, east]),
         south, west, north, east,
         widthKm: Math.round((dist({ lat: midLat, lng: west }, { lat: midLat, lng: east }) / 1000) * 10) / 10,
         heightKm: Math.round((dist({ lat: south, lng: (west + east) / 2 }, { lat: north, lng: (west + east) / 2 }) / 1000) * 10) / 10
@@ -1579,21 +1488,21 @@ function offGetFrameBounds() {
     }
   }
   const mb = map.getBounds();
-  const fb = HikeMath.computeFrameSelectionBounds({ south: mb.getSouth(), west: mb.getWest(), north: mb.getNorth(), east: mb.getEast() });
+  const fb = hm.computeFrameSelectionBounds({ south: mb.getSouth(), west: mb.getWest(), north: mb.getNorth(), east: mb.getEast() });
   return {
-    bounds: L.latLngBounds([fb.south, fb.west], [fb.north, fb.east]),
+    bounds: LRef.latLngBounds([fb.south, fb.west], [fb.north, fb.east]),
     ...fb
   };
 }
 
 function offFrameSetPreset(presetId) {
-  if (gOffFrameBusy) return;
-  const ok = HikeMath.ALPTOPO_OFFLINE_PRESETS.some(p => p.id === presetId);
-  gOffFramePreset = ok ? presetId : 'full';
+  if (offState.frameBusy) return;
+  const ok = globalThis.HikeMath.ALPTOPO_OFFLINE_PRESETS.some(p => p.id === presetId);
+  offState.framePreset = ok ? presetId : 'full';
   const wrap = $('ofdPresets');
   if (wrap) {
     wrap.querySelectorAll('.ofdChip').forEach(btn => {
-      const isOn = btn.getAttribute('data-preset') === gOffFramePreset;
+      const isOn = btn.getAttribute('data-preset') === offState.framePreset;
       btn.classList.toggle('on', isOn);
       btn.setAttribute('aria-checked', isOn ? 'true' : 'false');
     });
@@ -1604,13 +1513,13 @@ function offFrameSetPreset(presetId) {
 function offFrameRenderActRow() {
   const row = $('ofdActRow');
   if (!row) return;
-  if (gOffFrameBusy) {
+  if (offState.frameBusy) {
     row.innerHTML =
       '<button class="ohBtn upd" style="flex:1" id="ofdPauseBtn" onclick="offFramePause()">' + gIco('pause', 'xs') + ' Pauziraj</button>' +
       '<button class="ohBtn red" style="flex:1" id="ofdCancelBtn" onclick="offFrameCancelDl()">' + gIco('x', 'xs') + ' Otkaži</button>';
   } else {
-    const f = offB ? { south: offB.getSouth(), west: offB.getWest(), north: offB.getNorth(), east: offB.getEast() } : null;
-    const plan = f ? HikeMath.planAlpTopoCountryDownload({ id: 'frame', name: 'Okvir', bbox: [f.south, f.west, f.north, f.east] }, { preset: gOffFramePreset }) : null;
+    const f = offState.offB ? { south: offState.offB.getSouth(), west: offState.offB.getWest(), north: offState.offB.getNorth(), east: offState.offB.getEast() } : null;
+    const plan = f ? globalThis.HikeMath.planAlpTopoCountryDownload({ id: 'frame', name: 'Okvir', bbox: [f.south, f.west, f.north, f.east] }, { preset: offState.framePreset }) : null;
     const mbLbl = plan ? (' (~' + offFormatMb(plan.estMb) + ' MB)') : '';
     row.innerHTML =
       '<button class="ohBtn" style="flex:1" id="ofdGoBtn" onclick="offGo()">' + gIco('download', 'xs') + ' Preuzmi Alpsku' + mbLbl + '</button>' +
@@ -1619,19 +1528,19 @@ function offFrameRenderActRow() {
 }
 
 function offFrameSync() {
-  if (!gOffFrameOn) return;
+  if (!offState.frameOn) return;
   const f = offGetFrameBounds();
-  offB = f.bounds;
-  offZ = Math.round(map.getZoom());
+  offState.offB = f.bounds;
+  offState.offZ = Math.round(map.getZoom());
   if ($('gOffFrameTag')) $('gOffFrameTag').textContent = 'ALPSKA TOPO · ' + f.widthKm.toFixed(1) + ' × ' + f.heightKm.toFixed(1) + ' km';
   if ($('ofdNameIn') && !$('ofdNameIn').value.trim()) {
-    const autoNm = offAutoAlpFrameName([f.south, f.west, f.north, f.east], gOffFramePreset);
+    const autoNm = offAutoAlpFrameName([f.south, f.west, f.north, f.east], offState.framePreset);
     $('ofdNameIn').placeholder = 'Naziv (auto: ' + autoNm + ')';
   }
   offEst();
-  if (!gOffFrameBusy) offFrameRenderActRow();
-  if (typeof gTouchMode !== 'undefined' && !gTouchMode && gOffFrameOn && gOffFrameFocus === 'dock') {
-    offFrameHighlight(0, gOffFrameDockIdx);
+  if (!offState.frameBusy) offFrameRenderActRow();
+  if (typeof gTouchMode !== 'undefined' && !gTouchMode && offState.frameOn && offState.frameFocus === 'dock') {
+    offFrameHighlight(0, offState.frameDockIdx);
   }
 }
 
@@ -1641,19 +1550,19 @@ function offFrameDockItems() {
 }
 function offFrameHighlight(delta = 0, explicitIdx = null) {
   document.querySelectorAll('#gOffFrame .g-sel').forEach(el => el.classList.remove('g-sel'));
-  if ((typeof gTouchMode !== 'undefined' && gTouchMode) || !gOffFrameOn || gOffFrameFocus !== 'dock') return;
+  if ((typeof gTouchMode !== 'undefined' && gTouchMode) || !offState.frameOn || offState.frameFocus !== 'dock') return;
   const items = offFrameDockItems();
-  if (!items.length) { gOffFrameDockIdx = 0; return; }
-  if (explicitIdx != null) gOffFrameDockIdx = ((explicitIdx % items.length) + items.length) % items.length;
-  else gOffFrameDockIdx = ((gOffFrameDockIdx + delta) % items.length + items.length) % items.length;
-  const el = items[gOffFrameDockIdx];
+  if (!items.length) { offState.frameDockIdx = 0; return; }
+  if (explicitIdx != null) offState.frameDockIdx = ((explicitIdx % items.length) + items.length) % items.length;
+  else offState.frameDockIdx = ((offState.frameDockIdx + delta) % items.length + items.length) % items.length;
+  const el = items[offState.frameDockIdx];
   if (el) {
     el.classList.add('g-sel');
     try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
   }
 }
 function offFrameKey(k, fast = false) {
-  if (!gOffFrameOn) return;
+  if (!offState.frameOn) return;
   if (k === 'zin') {
     gBeep(false);
     map.zoomIn(1);
@@ -1666,10 +1575,10 @@ function offFrameKey(k, fast = false) {
     setTimeout(() => { if (typeof offFrameSync === 'function') offFrameSync(); }, 180);
     return;
   }
-  if (gOffFrameFocus === 'dock') {
+  if (offState.frameFocus === 'dock') {
     if (k === 'back') {
       gBeep(false);
-      gOffFrameFocus = 'map';
+      offState.frameFocus = 'map';
       offFrameHighlight();
       return;
     }
@@ -1677,7 +1586,7 @@ function offFrameKey(k, fast = false) {
     if (k === 'right' || k === 'down') { gBeep(false); offFrameHighlight(1); return; }
     if (k === 'ok') {
       const items = offFrameDockItems();
-      const el = items[gOffFrameDockIdx];
+      const el = items[offState.frameDockIdx];
       gBeep(true);
       if (el) el.click();
       return;
@@ -1693,7 +1602,7 @@ function offFrameKey(k, fast = false) {
   }
   if (k === 'ok') {
     gBeep(true);
-    gOffFrameFocus = 'dock';
+    offState.frameFocus = 'dock';
     const items = offFrameDockItems();
     const goIdx = items.indexOf($('ofdGoBtn'));
     offFrameHighlight(0, goIdx >= 0 ? goIdx : 0);
@@ -1701,18 +1610,18 @@ function offFrameKey(k, fast = false) {
 }
 
 function offStartFrame() {
-  if (gOffHubOn) { gOffHubOn = false; $('gOffHub').classList.remove('on'); }
-  if (typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive() && typeof gTerrain3dExit === 'function') {
-    gTerrain3dExit(true, true);
+  if (offState.hubOn) { offState.hubOn = false; $('gOffHub').classList.remove('on'); }
+  if (typeof globalThis.gTerrain3dIsActive === 'function' && globalThis.gTerrain3dIsActive() && typeof globalThis.gTerrain3dExit === 'function') {
+    globalThis.gTerrain3dExit(true, true);
   }
-  const resumingActive = gOffFrameBusy && gOffFrameState;
-  gOffFrameOn = true;
-  if (!resumingActive) gOffFrameDidDl = false;
-  gOffFrameFocus = 'map';
-  gOffFrameDockIdx = 0;
+  const resumingActive = offState.frameBusy && offState.frameState;
+  offState.frameOn = true;
+  if (!resumingActive) offState.frameDidDl = false;
+  offState.frameFocus = 'map';
+  offState.frameDockIdx = 0;
   locLock = false;
   // Auto-show Alpska Topo while framing so user sees the exact cartography being saved
-  if (gOffFramePrevLayIdx < 0) gOffFramePrevLayIdx = gLayIdx;
+  if (offState.framePrevLayIdx < 0) offState.framePrevLayIdx = gLayIdx;
   const aIdx = typeof alptopo !== 'undefined' ? gLayers.findIndex(x => x.layer === alptopo) : -1;
   if (aIdx >= 0 && aIdx !== gLayIdx) {
     map.removeLayer(gLayers[gLayIdx].layer);
@@ -1733,7 +1642,7 @@ function offStartFrame() {
   map.on('move', offFrameSync);
   map.on('zoom', offFrameSync);
   if (resumingActive) {
-    const st = gOffFrameState;
+    const st = offState.frameState;
     if ($('gOffFrameProg')) {
       $('gOffFrameProg').innerHTML =
         '<div id="ofdProgMsg">' + esc(st.msg || 'Preuzimanje…') + '</div>' +
@@ -1744,7 +1653,7 @@ function offStartFrame() {
   } else {
     if ($('ofdNameIn')) $('ofdNameIn').value = '';
     if ($('gOffFrameProg')) $('gOffFrameProg').innerHTML = '';
-    offFrameSetPreset(gOffFramePreset);
+    offFrameSetPreset(offState.framePreset);
   }
   offFrameHighlight();
   gUpdateCross(); gTickHud();
@@ -1752,30 +1661,30 @@ function offStartFrame() {
 
 function offCloseFrame(reopenHub = false) {
   // Closing the frame overlay MUST NOT abort an active download — let it continue in background with floating pill
-  gOffFrameOn = false;
-  gOffFrameFocus = 'map';
+  offState.frameOn = false;
+  offState.frameFocus = 'map';
   document.querySelectorAll('#gOffFrame .g-sel').forEach(el => el.classList.remove('g-sel'));
   $('gOffFrame').classList.remove('on');
   map.off('move', offFrameSync);
   map.off('zoom', offFrameSync);
-  if (!gOffFrameBusy) {
-    if (!gOffFrameDidDl && gOffFramePrevLayIdx >= 0 && gOffFramePrevLayIdx < gLayers.length && gOffFramePrevLayIdx !== gLayIdx) {
+  if (!offState.frameBusy) {
+    if (!offState.frameDidDl && offState.framePrevLayIdx >= 0 && offState.framePrevLayIdx < gLayers.length && offState.framePrevLayIdx !== gLayIdx) {
       map.removeLayer(gLayers[gLayIdx].layer);
-      gLayIdx = gOffFramePrevLayIdx;
+      gLayIdx = offState.framePrevLayIdx;
       map.addLayer(gLayers[gLayIdx].layer);
       if (trailsOn) trails.bringToFront();
-    } else if (gOffFrameDidDl) {
+    } else if (offState.frameDidDl) {
       try {
         const curLay = gLayers[gLayIdx];
         if (curLay && curLay.id) localStorage.setItem('hike_lay_id', curLay.id);
       } catch (e) {}
     }
-    gOffFramePrevLayIdx = -1;
+    offState.framePrevLayIdx = -1;
   }
   if (reopenHub) {
-    gOffCountry = null;
-    gOffCont = null;
-    gOffQuery = '';
+    offState.country = null;
+    offState.cont = null;
+    offState.query = '';
     offOpen();
   } else {
     document.body.classList.remove('off-ui-on');
@@ -1785,9 +1694,9 @@ function offCloseFrame(reopenHub = false) {
 }
 
 function offEst() {
-  if (!offB) return;
-  const bbox = [offB.getSouth(), offB.getWest(), offB.getNorth(), offB.getEast()];
-  const plan = HikeMath.planAlpTopoCountryDownload({ id: 'frame', name: 'Okvir', bbox }, { preset: gOffFramePreset });
+  if (!offState.offB) return;
+  const bbox = [offState.offB.getSouth(), offState.offB.getWest(), offState.offB.getNorth(), offState.offB.getEast()];
+  const plan = globalThis.HikeMath.planAlpTopoCountryDownload({ id: 'frame', name: 'Okvir', bbox }, { preset: offState.framePreset });
   if (!plan) return;
   const el = $('gOffFrameEst');
   if (el) {
@@ -1800,31 +1709,31 @@ function offEst() {
 }
 
 function offFramePause() {
-  if (!gOffFrameBusy) return;
-  gOffFrameMode = 'pause';
-  gOffFrameCancel = true;
-  cancel = true;
-  offAbortCtrls(gOffFrameCtrls);
+  if (!offState.frameBusy) return;
+  offState.frameMode = 'pause';
+  offState.frameCancel = true;
+  offState.cancel = true;
+  offAbortCtrls(offState.frameCtrls);
   const msgEl = $('ofdProgMsg');
   if (msgEl) msgEl.textContent = 'Pauziram preuzimanje…';
 }
 
 function offFrameCancelDl() {
-  if (!gOffFrameBusy) return;
-  gOffFrameMode = 'cancel';
-  gOffFrameCancel = true;
-  cancel = true;
-  offAbortCtrls(gOffFrameCtrls);
+  if (!offState.frameBusy) return;
+  offState.frameMode = 'cancel';
+  offState.frameCancel = true;
+  offState.cancel = true;
+  offAbortCtrls(offState.frameCtrls);
   const msgEl = $('ofdProgMsg');
   if (msgEl) msgEl.textContent = 'Otkazujem preuzimanje…';
 }
 
 async function offGo() {
-  if (gOffFrameBusy) {
+  if (offState.frameBusy) {
     offFramePause();
     return;
   }
-  if (gOffActiveDl) {
+  if (offState.activeDl) {
     const prog = $('gOffFrameProg');
     if (prog) prog.innerHTML = '<span style="color:#fcd34d">Drugo preuzimanje je već aktivno.</span>';
     return;
@@ -1832,7 +1741,7 @@ async function offGo() {
   offFrameSync();
   const snap = offGetFrameBounds();
   const bbox = [snap.south, snap.west, snap.north, snap.east];
-  const plan0 = HikeMath.planAlpTopoCountryDownload({ id: 'frame', name: 'Okvir', bbox }, { preset: gOffFramePreset });
+  const plan0 = globalThis.HikeMath.planAlpTopoCountryDownload({ id: 'frame', name: 'Okvir', bbox }, { preset: offState.framePreset });
   const prog = $('gOffFrameProg');
   if (!plan0) return;
   if (plan0.totalTiles > G_OFF_FRAME_MAX_TILES) {
@@ -1841,18 +1750,18 @@ async function offGo() {
     return;
   }
 
-  gOffFrameBusy = true;
-  gOffFrameCancel = false;
-  gOffFrameMode = 'pause';
-  cancel = false;
-  gOffThrottleUntil = 0;
-  offAbortCtrls(gOffFrameCtrls);
+  offState.frameBusy = true;
+  offState.frameCancel = false;
+  offState.frameMode = 'pause';
+  offState.cancel = false;
+  offState.throttleUntil = 0;
+  offAbortCtrls(offState.frameCtrls);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   const typedName = ($('ofdNameIn') && $('ofdNameIn').value || '').trim();
   const regName = typedName || offAutoAlpFrameName(bbox, plan0.preset);
-  gOffFrameActiveRegId = 'alpframe_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-  gOffFrameState = {
+  offState.frameActiveRegId = 'alpframe_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+  offState.frameState = {
     name: regName,
     done: 0,
     total: plan0.totalTiles,
@@ -1869,51 +1778,51 @@ async function offGo() {
 
   offFrameRenderActRow();
   if (prog) {
-    prog.innerHTML = '<div id="ofdProgMsg">' + esc(gOffFrameState.msg) + '</div>' +
+    prog.innerHTML = '<div id="ofdProgMsg">' + esc(offState.frameState.msg) + '</div>' +
       '<div class="ohProgStats" id="ofdProgStats"></div>' +
       '<div class="ohBar"><i id="ofdProgFill" style="width:0%"></i></div>';
   }
 
-  let res = { plan: plan0, ver: gOffLatestVer || 'live', done: 0, total: plan0.totalTiles, fail: 0, retries429: 0 };
+  let res = { plan: plan0, ver: offState.latestVer || 'live', done: 0, total: plan0.totalTiles, fail: 0, retries429: 0 };
   let completed = false;
   try {
     res = await offRunAlpTopoPipeline(bbox, plan0.preset, {
-      id: gOffFrameActiveRegId,
+      id: offState.frameActiveRegId,
       name: regName,
       forceUpdate: false,
-      ctrlSet: gOffFrameCtrls,
-      isCancelled: () => gOffFrameCancel,
+      ctrlSet: offState.frameCtrls,
+      isCancelled: () => offState.frameCancel,
       onProgress: (st) => {
         const pct = st.total ? Math.min(100, Math.round((st.done / st.total) * 100)) : 100;
         const msgTxt = st.phase + ' · ' + nf(st.done) + '/' + nf(st.total) + ' (' + pct + '%)';
-        if (gOffFrameState) {
-          gOffFrameState.done = st.done;
-          gOffFrameState.total = st.total;
-          gOffFrameState.pct = pct;
-          gOffFrameState.cachedSkipped = st.cachedSkipped;
-          gOffFrameState.throttled = st.throttled;
-          gOffFrameState.concurrency = st.concurrency;
-          gOffFrameState.tilesPerSec = st.tilesPerSec;
-          gOffFrameState.etaText = st.etaText;
-          gOffFrameState.msg = msgTxt;
+        if (offState.frameState) {
+          offState.frameState.done = st.done;
+          offState.frameState.total = st.total;
+          offState.frameState.pct = pct;
+          offState.frameState.cachedSkipped = st.cachedSkipped;
+          offState.frameState.throttled = st.throttled;
+          offState.frameState.concurrency = st.concurrency;
+          offState.frameState.tilesPerSec = st.tilesPerSec;
+          offState.frameState.etaText = st.etaText;
+          offState.frameState.msg = msgTxt;
         }
         offSyncBgPill();
         const msgEl = $('ofdProgMsg'), statsEl = $('ofdProgStats'), fillEl = $('ofdProgFill');
         if (msgEl) msgEl.textContent = msgTxt;
-        if (statsEl && gOffFrameState) statsEl.innerHTML = offFormatProgStatsHtml(gOffFrameState);
+        if (statsEl && offState.frameState) statsEl.innerHTML = offFormatProgStatsHtml(offState.frameState);
         if (fillEl) fillEl.style.width = pct + '%';
       }
     });
 
     const total = res.total || plan0.totalTiles;
     const missingCount = Math.max(0, Number(res.missingCount != null ? res.missingCount : (res.fail || 0)) || 0);
-    completed = !gOffFrameCancel && res.done >= total;
+    completed = !offState.frameCancel && res.done >= total;
 
-    if (completed || (gOffFrameCancel && gOffFrameMode === 'pause' && res.done >= 1)) {
-      gOffFrameDidDl = true;
+    if (completed || (offState.frameCancel && offState.frameMode === 'pause' && res.done >= 1)) {
+      offState.frameDidDl = true;
       const regs = offLoadTopoRegions();
       regs.unshift({
-        id: gOffFrameActiveRegId,
+        id: offState.frameActiveRegId,
         kind: 'alptopo',
         name: regName,
         preset: res.plan.preset,
@@ -1945,7 +1854,7 @@ async function offGo() {
         prog.innerHTML = '<b>✓ Gotovo</b> – ' + nf(total) + ' Alpska Topo pločica spremljeno (≈ ' + offFormatMb(res.plan.estMb) + ' MB).';
       } else if (completed && missingCount > 0) {
         prog.innerHTML = '<span style="color:#fcd34d">⚠ Sačuvano, ali fali ' + nf(missingCount) + ' pločica nakon 3 pokušaja — otvori "Mape" i klikni <b>Dopuni nedostajuće</b>.</span>';
-      } else if (gOffFrameCancel && gOffFrameMode === 'pause' && res.done >= 1) {
+      } else if (offState.frameCancel && offState.frameMode === 'pause' && res.done >= 1) {
         const pct = total ? Math.min(99, Math.round((res.done / total) * 100)) : 0;
         prog.innerHTML = '<span style="color:#fcd34d">⏸ Pauzirano (' + pct + '%) — možeš nastaviti iz liste mapa.</span>';
       } else {
@@ -1953,15 +1862,15 @@ async function offGo() {
       }
     }
   } finally {
-    offAbortCtrls(gOffFrameCtrls);
+    offAbortCtrls(offState.frameCtrls);
     offClearAlpMemoryCaches();
-    gOffFrameBusy = false;
-    gOffFrameActiveRegId = null;
-    gOffFrameState = null;
+    offState.frameBusy = false;
+    offState.frameActiveRegId = null;
+    offState.frameState = null;
     offCallWakeLock();
     offSyncBgPill();
     offFrameRenderActRow();
-    if (gOffHubOn) offHubRender();
+    if (offState.hubOn) offHubRender();
     if (typeof gBeep === 'function') gBeep(completed);
   }
 }
@@ -1974,8 +1883,8 @@ async function offClearYes() {
   offSaveAlpCountriesMeta({});
   offSaveTopoRegions([]);
   if ('caches' in window) {
-    try { await caches.delete(G_MVT_CACHE_NAME); } catch (e) {}
-    try { await caches.delete(G_DEM_CACHE_NAME); } catch (e) {}
+    try { await caches.delete(getOffMvtCacheName()); } catch (e) {}
+    try { await caches.delete(getOffDemCacheName()); } catch (e) {}
   }
   if (typeof gAtClearPersistentRenderedCache === 'function') {
     try { await gAtClearPersistentRenderedCache(); } catch (e) {}
@@ -1984,5 +1893,69 @@ async function offClearYes() {
   offClearAlpMemoryCaches();
   sheet();
   if ($('gOffFrameProg')) $('gOffFrameProg').innerHTML = '<span style="color:#86efac">✓ Sve offline mape obrisane.</span>';
-  if (gOffHubOn) offHubRender();
+  if (offState.hubOn) offHubRender();
 }
+
+/* ---------- Public Window Contract (ESM Bridge) ---------- */
+Object.defineProperty(window, 'gOffHubOn', {
+  get: () => offState.hubOn,
+  set: (v) => { offState.hubOn = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'gOffFrameOn', {
+  get: () => offState.frameOn,
+  set: (v) => { offState.frameOn = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'gOffQuery', {
+  get: () => offState.query,
+  set: (v) => { offState.query = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'gOffCountry', {
+  get: () => offState.country,
+  set: (v) => { offState.country = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'gOffCont', {
+  get: () => offState.cont,
+  set: (v) => { offState.cont = v; },
+  configurable: true
+});
+Object.defineProperty(window, 'gOffHubIdx', {
+  get: () => offState.hubIdx,
+  set: (v) => { offState.hubIdx = v; },
+  configurable: true
+});
+
+window.offIsDownloading = offIsDownloading;
+window.offMenuSubtitle = offMenuSubtitle;
+window.offOpen = offOpen;
+window.offHubClose = offHubClose;
+window.offHubRender = offHubRender;
+window.offHubHighlight = offHubHighlight;
+window.offHubActivate = offHubActivate;
+window.offCloseFrame = offCloseFrame;
+window.offFrameKey = offFrameKey;
+window.offOpenActiveDownload = offOpenActiveDownload;
+window.offHubSetTab = offHubSetTab;
+window.offStartFrame = offStartFrame;
+window.offFrameSetPreset = offFrameSetPreset;
+window.offGo = offGo;
+window.offHubSearch = offHubSearch;
+window.offOpenCountryRegions = offOpenCountryRegions;
+window.offSwitchToAlpTopo = offSwitchToAlpTopo;
+window.offShowTopoRegion = offShowTopoRegion;
+window.offAskAlpDownload = offAskAlpDownload;
+window.offDownloadAlpCountry = offDownloadAlpCountry;
+window.offResumeAlpFrame = offResumeAlpFrame;
+window.offPauseCountryDl = offPauseCountryDl;
+window.offCancelCountryDl = offCancelCountryDl;
+window.offDeleteAlpCountryAsk = offDeleteAlpCountryAsk;
+window.offDeleteAlpCountryYes = offDeleteAlpCountryYes;
+window.offDeleteTopoRegionAsk = offDeleteTopoRegionAsk;
+window.offDeleteTopoRegionYes = offDeleteTopoRegionYes;
+window.offFramePause = offFramePause;
+window.offFrameCancelDl = offFrameCancelDl;
+window.offClearYes = offClearYes;
+window.offClearAsk = offClearAsk;
