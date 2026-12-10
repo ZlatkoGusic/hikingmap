@@ -34,106 +34,30 @@ import {
   runSearch,
   initSearchInputListeners
 } from './search/live.js';
+import {
+  showTrack,
+  exportGpx,
+  tracksOpen,
+  trkShow,
+  trkFollow,
+  trkRenameOpen,
+  trkRenameSave,
+  backupOpen,
+  backupExport,
+  initTrackInputListeners
+} from './search/tracks.js';
+import {
+  syncWakeLock,
+  toggleKeepAwake,
+  toggleAutoOled,
+  gOledToggle,
+  initPowerLifecycle
+} from './search/power.js';
 
 initLocalIndexAuto();
 initSearchInputListeners();
-
-/* ---------- Rute: prikaz, GPX uvoz/izvoz ---------- */
-function showTrack(t, fit = true) { searchState.curTrack = t;
-  if (!t.pts.length) return; const ll = t.pts.map(p => [p.lat, p.lng]);
-  L.polyline(ll, { color: '#141618', weight: 7, opacity: .75 }).addTo(trk);
-  const l = L.polyline(ll, { color: t.color || '#ff2e93', weight: 4.5, opacity: .98 }).addTo(trk);
-  dot(ll[0], '#2e7d32', trk); dot(ll[ll.length - 1], '#d93025', trk);
-  (t.wpts || []).forEach(w => dot([w.lat, w.lng], '#1a73e8', trk).bindTooltip('<span class="cr">' + esc(w.name) + '</span>', { direction: 'center', className: 'lbl' }));
-  const s = stats(t.pts), a = t.pts[0], b = t.pts[t.pts.length - 1];
-  info.innerHTML = '<b class="big">' + esc(t.name) + '</b><br>Dužina: <b>' + fmtD(s.d) + '</b>' + (s.ms ? ' · Vrijeme: ' + fmtT(s.ms) : '') +
-    (s.el.length ? '<br>Uspon +' + Math.round(s.up) + ' m · Spust −' + Math.round(s.dn) + ' m<br>Min/Max: ' + Math.round(Math.min(...s.el)) + ' / ' + Math.round(Math.max(...s.el)) + ' m' : '') +
-    '<br>Start→kraj: ' + brg(bearing(a, b)) + ' · ' + fmtD(dist(a, b)) + (t.pts.length > 1 ? '<br><button onclick="navFollow(curTrack)">▶ Prati rutu</button>' : '');
-  if (s.el.length > 1) drawProfile(s.el, s.d); else prof.style.display = 'none';
-  if (fit) map.fitBounds(l.getBounds(), { padding: [30, 30] }); }
-function parseGpx(txt, name) {
-  const x = new DOMParser().parseFromString(txt, 'application/xml'), q = (n, s) => n.querySelector(s),
-    pt = n => ({ lat: +n.getAttribute('lat'), lng: +n.getAttribute('lon'), alt: q(n, 'ele') ? +q(n, 'ele').textContent : null, t: q(n, 'time') ? Date.parse(q(n, 'time').textContent) : null });
-  let pts = [...x.querySelectorAll('trkpt')].map(pt); if (!pts.length) pts = [...x.querySelectorAll('rtept')].map(pt);
-  const wpts = [...x.querySelectorAll('wpt')].map(n => ({ ...pt(n), name: q(n, 'name') ? q(n, 'name').textContent : '' }));
-  const nm = q(x, 'trk > name') || q(x, 'rte > name') || q(x, 'metadata > name'); return { name: nm ? nm.textContent : name, pts, wpts, date: Date.now() }; }
-$('gpxIn').onchange = async e => { for (const f of e.target.files) { try { const t = parseGpx(await f.text(), f.name.replace(/\.\w+$/, ''));
-    if (!t.pts.length && !t.wpts.length) { info.textContent = 'GPX „' + f.name + '“ nema tačaka.'; continue; }
-    t.id = 'trk' + Date.now() + Math.random().toString(36).slice(2, 5); await dbSet('tracks', t.id, t); showTrack(t); } catch (err) { info.textContent = 'Greška pri čitanju GPX-a.'; } } e.target.value = ''; };
-function exportGpx(id) { const t = searchState.trackCache[id];
-  const x = '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="ViaPeak" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>' + esc(t.name) + '</name><trkseg>' +
-    t.pts.map(p => '<trkpt lat="' + p.lat + '" lon="' + p.lng + '">' + (p.alt != null ? '<ele>' + p.alt.toFixed(1) + '</ele>' : '') + (p.t ? '<time>' + new Date(p.t).toISOString() + '</time>' : '') + '</trkpt>').join('') + '</trkseg></trk></gpx>';
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([x], { type: 'application/gpx+xml' })); a.download = t.name.replace(/[^\w\-]+/g, '_') + '.gpx'; a.click(); }
-async function tracksOpen() {
-  const all = (await idb('tracks', 'readonly', o => o.getAll()).catch(() => [])).filter(t => t && t.id); all.forEach(t => searchState.trackCache[t.id] = t);
-  sheet('<b>SPREMLJENE RUTE (' + all.length + ')</b>' + (all.length ? all.sort((a, b) => b.date - a.date).map(t =>
-    '<div class="trkRow"><div class="trkTop"><b>' + esc(t.name) + '</b><small>' + fmtD(stats(t.pts).d) + ' · ' + new Date(t.date).toLocaleDateString() + '</small></div>' +
-    '<div class="trkAct"><button onclick="trkFollow(\'' + t.id + '\')">▶ Prati</button><button class="gray" onclick="trkShow(\'' + t.id + '\')">Mapa</button><button class="gray" onclick="trkRenameOpen(\'' + t.id + '\')">Naziv</button><button class="gray" onclick="exportGpx(\'' + t.id + '\')">GPX</button><button class="red" onclick="trkDelAsk(\'' + t.id + '\',true)" aria-label="Obriši rutu ' + esc(t.name) + '">Obriši</button></div></div>'
-  ).join('') : '<p class="sheetEmpty">Nema spremljenih ruta. Snimi rutu ili uvezi GPX.</p>')); }
-const trkShow = id => { if (typeof gReturnMenu !== 'undefined') gReturnMenu = null; sheet(); showTrack(searchState.trackCache[id]); };
-const trkFollow = id => { if (typeof gReturnMenu !== 'undefined') gReturnMenu = null; sheet(); const t = searchState.trackCache[id]; if (t) navFollow(t); };
-function trkRenameOpen(id) {
-  const t = searchState.trackCache[id] || (searchState.curTrack && searchState.curTrack.id === id ? searchState.curTrack : null); if (!t) return;
-  searchState.renTrkId = id; searchState.renKbdOn = !gTouchMode; searchState.renKr = 0; searchState.renKc = 0;
-  sheet('<b>Preimenuj rutu</b><div class="row"><input id="renN" ' + (gTouchMode ? '' : 'readonly inputmode="none"') + ' placeholder="Novi naziv rute" value="' + esc(t.name) + '" style="flex:1;min-width:0;font:700 13.5px system-ui,sans-serif"></div>' +
-    '<div id="gRenKbd" aria-label="Tastatura za naziv rute"></div>' +
-    '<div class="row actRow"><button onclick="trkRenameSave()">Spremi</button><button class="gray" onclick="gRenKbdToggle(true)">Tastatura</button><button class="gray" onclick="tracksOpen()">Odustani</button></div>' +
-    '<div class="sheetHint">▲▼◄► Slovo · OK Unesi · NAZAD Dugmad</div>');
-  setTimeout(() => { if (typeof gRenKbdRender === 'function') gRenKbdRender(); }, 25);
-}
-async function trkRenameSave() {
-  const t = searchState.trackCache[searchState.renTrkId] || (searchState.curTrack && searchState.curTrack.id === searchState.renTrkId ? searchState.curTrack : null);
-  const v = ($('renN') && $('renN').value || '').trim();
-  if (!t || !v) return;
-  t.name = v; await dbSet('tracks', t.id, t); searchState.trackCache[t.id] = t;
-  if (searchState.curTrack && searchState.curTrack.id === t.id) searchState.curTrack.name = v;
-  searchState.renKbdOn = false; searchState.renTrkId = null;
-  tracksOpen();
-}
-
-/* ---------- Backup / Restore (svi markeri + sve rute) ---------- */
-async function backupOpen() {
-  const trks = (await idb('tracks', 'readonly', o => o.getAll()).catch(() => [])).filter(t => t && t.id);
-  sheet('<b>Backup i vraćanje podataka</b><div class="kv">Markeri: <b>' + MK.length + '</b> · Rute: <b>' + trks.length + '</b><small>Izvezi sve u jedan .json fajl kako nikad ne bi izgubio ture ako promijeniš telefon ili obrišeš cache.</small></div>' +
-    '<div class="row actRow"><button onclick="backupExport()">Izvezi (.json)</button><button class="gray" onclick="$(\'bkIn\').click()">Uvezi backup</button></div><div id="bkMsg"></div>');
-}
-async function backupExport() {
-  const trks = (await idb('tracks', 'readonly', o => o.getAll()).catch(() => [])).filter(t => t && t.id);
-  const payload = { app: 'ViaPeak', version: 1, exportedAt: new Date().toISOString(), marks: MK, tracks: trks };
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
-  a.download = 'viapeak-backup-' + new Date().toISOString().slice(0, 10) + '.json';
-  a.click();
-  if ($('bkMsg')) $('bkMsg').innerHTML = '<span class="okc">✓ Backup preuzet (' + MK.length + ' markera, ' + trks.length + ' ruta).</span>';
-}
-$('bkIn').onchange = async e => {
-  const f = e.target.files && e.target.files[0]; e.target.value = '';
-  if (!f) return;
-  try {
-    const data = JSON.parse(await f.text());
-    let addedMk = 0, addedTrk = 0;
-    if (Array.isArray(data.marks)) {
-      const seen = new Set(MK.map(m => m.id));
-      for (const m of data.marks) {
-        if (m && m.id && typeof m.lat === 'number' && typeof m.lng === 'number' && !seen.has(m.id)) {
-          MK.push(m); seen.add(m.id); addedMk++;
-        }
-      }
-      if (addedMk) { await saveMarks(); drawMarks(); }
-    }
-    if (Array.isArray(data.tracks)) {
-      for (const t of data.tracks) {
-        if (t && t.id && Array.isArray(t.pts)) {
-          await dbSet('tracks', t.id, t); searchState.trackCache[t.id] = t; addedTrk++;
-        }
-      }
-    }
-    if ($('bkMsg')) $('bkMsg').innerHTML = '<span class="okc">✓ Uvezeno: ' + addedMk + ' novih markera i ' + addedTrk + ' ruta.</span>';
-    else info.textContent = '✓ Backup uvezen (' + addedMk + ' markera, ' + addedTrk + ' ruta).';
-  } catch (err) {
-    if ($('bkMsg')) $('bkMsg').innerHTML = '<span class="warn">Neispravan backup fajl.</span>';
-  }
-};
+initTrackInputListeners();
+initPowerLifecycle();
 
 /* ---------- Snimanje rute ---------- */
 const recColor = () => REC_COLS[searchState.recColIdx] || REC_COLS[0];
@@ -153,118 +77,6 @@ function recNextColor() {
   try { localStorage.setItem('hike_recCol', String(searchState.recColIdx)); } catch (e) {}
   recUpdateStyle();
 }
-async function syncWakeLock() {
-  const want = HikeMath.shouldHoldWakeLock({
-    keepAwake: searchState.keepAwake,
-    isVisible: document.visibilityState === 'visible',
-    isRecording: !!searchState.rec,
-    isNavigating: typeof navT !== 'undefined' && !!navT,
-    isRouting: mode === 'route' || (typeof rPts !== 'undefined' && rPts.length > 0),
-    isDownloading: typeof globalThis.offIsDownloading === 'function' && globalThis.offIsDownloading()
-  });
-  if (!navigator.wakeLock) return;
-  if (want) {
-    if (searchState.wake) return;
-    try {
-      const s = await navigator.wakeLock.request('screen');
-      searchState.wake = s;
-      s.addEventListener('release', () => {
-        if (searchState.wake === s) searchState.wake = null;
-        if (document.visibilityState === 'visible') setTimeout(syncWakeLock, 300);
-      });
-    } catch (e) {}
-  } else if (searchState.wake) {
-    try { await searchState.wake.release(); } catch (e) {}
-    searchState.wake = null;
-  }
-}
-function toggleKeepAwake() {
-  searchState.keepAwake = !searchState.keepAwake;
-  try { localStorage.setItem('hike_awake', searchState.keepAwake ? '1' : '0'); } catch (e) {}
-  syncWakeLock();
-}
-function playPowerWarn() {
-  try {
-    if (navigator.vibrate) navigator.vibrate([240, 90, 240, 90, 320]);
-    unlockTick(); if (!tickCtx) return;
-    const t0 = tickCtx.currentTime;
-    const tone = (freq, off, dur) => {
-      const o = tickCtx.createOscillator(), g = tickCtx.createGain();
-      o.type = 'sawtooth';
-      o.frequency.setValueAtTime(freq, t0 + off);
-      g.gain.setValueAtTime(0.0001, t0 + off);
-      g.gain.linearRampToValueAtTime(0.20, t0 + off + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.001, t0 + off + dur);
-      o.connect(g); g.connect(tickCtx.destination);
-      o.start(t0 + off); o.stop(t0 + off + dur + 0.015);
-    };
-    tone(980, 0, 0.14);
-    tone(700, 0.16, 0.14);
-    tone(460, 0.32, 0.22);
-  } catch (e) {}
-}
-function showPowerLockWarning() {
-  const isRec = !!(searchState.rec && !searchState.rec.paused);
-  const isNav = typeof navT !== 'undefined' && !!navT;
-  if (!isRec && !isNav) return;
-  if (searchState.oledOn) gOledToggle(false);
-  if (typeof gMenuClose === 'function') gMenuClose();
-  const what = isRec && isNav
-    ? 'snimanje rute i zvučno navođenje'
-    : isRec ? 'GPS snimanje rute (dosadašnji dio je sačuvan)' : 'GPS praćenje rute i zvuk skretanja';
-  const tip = (typeof gTouchMode !== 'undefined' && gTouchMode)
-    ? 'Za nošenje u džepu bez prekida koristi <b>🌙 OLED</b> dugme umjesto power tipke.'
-    : 'Za nošenje u džepu bez prekida <b>drži NAZAD (OLED)</b> umjesto power tipke.';
-  sheet(
-    '<b>⚠ Upozorenje: ekran je ugašen</b>' +
-    '<div class="pwWarnBox">Gašenjem ekrana na power tipku sistem pauzira ' + what + '.<small>' + tip + '</small></div>' +
-    '<div class="row">' +
-    '<button onclick="sheet();gOledToggle(true,true)">🌙 Uključi OLED</button>' +
-    '<button class="gray" onclick="sheet();if(typeof gUpdateCross===\'function\')gUpdateCross();if(typeof gTickHud===\'function\')gTickHud()">U redu, nastavi</button>' +
-    '</div>'
-  );
-}
-function handleAppHiddenWarn() {
-  if (searchState.rec && searchState.rec.pts && searchState.rec.pts.length) {
-    searchState.recLastSaveT = Date.now();
-    try { dbSet('tracks', 'cur', searchState.rec); } catch (e) {}
-  }
-  const shouldWarn = HikeMath.shouldWarnOnBackground({
-    isHidden: document.visibilityState === 'hidden',
-    isRecording: !!searchState.rec,
-    isRecPaused: !!(searchState.rec && searchState.rec.paused),
-    isNavigating: typeof navT !== 'undefined' && !!navT
-  });
-  if (!shouldWarn) return;
-  searchState.bgWarnPending = true;
-  searchState.bgWarnAt = Date.now();
-  playPowerWarn();
-  showPowerLockWarning();
-}
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') {
-    if (typeof gpsWasHidden !== 'undefined') gpsWasHidden = true;
-    handleAppHiddenWarn();
-  } else if (document.visibilityState === 'visible') {
-    searchState.lastActAt = Date.now();
-    syncWakeLock();
-    if (typeof maybeRestartWatch === 'function') maybeRestartWatch('resume');
-    if (searchState.bgWarnPending) {
-      searchState.bgWarnPending = false;
-      showPowerLockWarning();
-      if (Date.now() - searchState.bgWarnAt > 2500) playPowerWarn();
-    }
-  }
-});
-window.addEventListener('pageshow', () => {
-  if (typeof maybeRestartWatch === 'function') maybeRestartWatch('resume');
-});
-['pointerdown', 'keydown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => {
-  searchState.lastActAt = Date.now();
-  if (typeof tickCtx !== 'undefined' && !tickCtx && typeof unlockTick === 'function') unlockTick();
-  if (!searchState.wake) syncWakeLock();
-}, { passive: true }));
-setTimeout(syncWakeLock, 0);
 function recTogglePause() {
   if (!searchState.rec) return;
   if (!searchState.rec.paused) {
@@ -361,30 +173,6 @@ function recDoRecover(yes) {
   if (typeof gTickHud === 'function') gTickHud();
 }
 dbGet('tracks', 'cur').then(c => { if (c && c.pts && c.pts.length > 1) recAskRecover(c); });
-
-function toggleAutoOled() {
-  searchState.autoOled = !searchState.autoOled;
-  try { localStorage.setItem('hike_autoOled', searchState.autoOled ? '1' : '0'); } catch (e) {}
-  searchState.lastActAt = Date.now();
-}
-function gOledToggle(on, manual = false) {
-  const wasOn = searchState.oledOn;
-  searchState.oledOn = on == null ? !searchState.oledOn : !!on;
-  searchState.oledTapT = 0;
-  if (searchState.oledOn && !wasOn) searchState.oledOpenAt = Date.now();
-  const el = $('gOled'); if (el) el.classList.toggle('on', searchState.oledOn);
-  if (!searchState.oledOn && wasOn) searchState.lastActAt = Date.now();
-  if (searchState.oledOn && manual && typeof gBeep === 'function') gBeep(true);
-  if (searchState.oledOn && typeof gTickHud === 'function') gTickHud();
-}
-if ($('gOled')) {
-  $('gOled').addEventListener('click', () => {
-    const now = Date.now();
-    if (now - searchState.oledOpenAt < 350) return;
-    if (searchState.oledTapT && now - searchState.oledTapT < 450) { gOledToggle(false); gBeep(true); return; }
-    searchState.oledTapT = now;
-  });
-}
 
 /* ---------- Public Window Contract (ESM Bridge) ---------- */
 Object.defineProperty(window, 'curTrack', {
