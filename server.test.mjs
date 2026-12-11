@@ -60,6 +60,7 @@ test('Express static server routes', async (t) => {
       'js/bridge/map-events.js', 'js/bridge/map-adapter.js', 'js/maplibre-bridge.js',
       'js/search/state.js', 'js/search/text.js', 'js/search/recent-nav.js', 'js/search/local-index.js', 'js/search/providers.js', 'js/search/results-ui.js', 'js/search/live.js', 'js/search/tracks.js', 'js/search/power.js', 'js/search/recording.js',
       'js/offline/state.js', 'js/offline/storage.js', 'js/offline/fetch.js', 'js/offline/pipeline.js', 'js/offline/hub-cards.js', 'js/offline/hub-ui.js', 'js/offline/downloads.js', 'js/offline/frame-ui.js', 'js/offline/frame-dl.js',
+      'js/nav/state.js', 'js/nav/audio.js', 'js/nav/scale-sun-sos.js', 'js/nav/route-api.js', 'js/nav/nav-core.js',
       'js/horizon/state.js', 'js/horizon/dem.js', 'js/horizon/mvt-peaks.js',
       'js/horizon/targets.js', 'js/horizon/map-sync.js', 'js/horizon/render-terrain.js',
       'js/horizon/render.js', 'js/horizon/drawer.js', 'js/horizon/controls.js',
@@ -109,7 +110,7 @@ test('Express static server routes', async (t) => {
       '/js/bridge/map-events.js', '/js/bridge/map-adapter.js', '/js/maplibre-bridge.js',
       '/js/math/tile-fetch.js', '/js/math/tile-recovery.js',
       '/js/app-core.js', '/js/app-alptopo.js', '/js/search/state.js', '/js/search/text.js', '/js/search/recent-nav.js', '/js/search/local-index.js', '/js/search/providers.js', '/js/search/results-ui.js', '/js/search/live.js', '/js/search/tracks.js', '/js/search/power.js', '/js/search/recording.js', '/js/app-search.js',
-      '/js/offline/state.js', '/js/offline/storage.js', '/js/offline/fetch.js', '/js/offline/pipeline.js', '/js/offline/hub-cards.js', '/js/offline/hub-ui.js', '/js/offline/downloads.js', '/js/offline/frame-ui.js', '/js/offline/frame-dl.js', '/js/app-offline.js', '/js/app-nav.js', '/js/app-ui.js',
+      '/js/offline/state.js', '/js/offline/storage.js', '/js/offline/fetch.js', '/js/offline/pipeline.js', '/js/offline/hub-cards.js', '/js/offline/hub-ui.js', '/js/offline/downloads.js', '/js/offline/frame-ui.js', '/js/offline/frame-dl.js', '/js/app-offline.js', '/js/nav/state.js', '/js/nav/audio.js', '/js/nav/scale-sun-sos.js', '/js/nav/route-api.js', '/js/nav/nav-core.js', '/js/app-nav.js', '/js/app-ui.js',
       '/js/horizon/state.js', '/js/horizon/dem.js', '/js/horizon/mvt-peaks.js',
       '/js/horizon/targets.js', '/js/horizon/map-sync.js', '/js/horizon/render-terrain.js',
       '/js/horizon/render.js', '/js/horizon/drawer.js', '/js/horizon/controls.js',
@@ -119,7 +120,7 @@ test('Express static server routes', async (t) => {
     ]) {
       const r = await fetch(`${baseUrl}${p}`);
       assert.equal(r.status, 200, `Expected 200 for ${p}`);
-      if (p.endsWith('.mjs') || p.startsWith('/js/bridge/') || p.startsWith('/js/search/') || p.startsWith('/js/offline/') || p.startsWith('/js/horizon/') || p.startsWith('/js/terrain3d/')) {
+      if (p.endsWith('.mjs') || p.startsWith('/js/bridge/') || p.startsWith('/js/search/') || p.startsWith('/js/offline/') || p.startsWith('/js/nav/') || p.startsWith('/js/horizon/') || p.startsWith('/js/terrain3d/')) {
         assert.match(r.headers.get('content-type') || '', /javascript/, `Expected JS MIME type for ${p}`);
       }
     }

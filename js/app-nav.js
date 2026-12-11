@@ -1,59 +1,104 @@
 // ViaPeak — Compass (WMM-2025), Route Planner, Scale, Markers, Turn-by-Turn Nav, Sunset & SOS
+import {
+  navState,
+  CAL_HINT,
+  DIAL_STEP,
+  MCAT,
+  wmmDecl,
+  norm180,
+  fmtSign,
+  aimNote,
+  calErr,
+  catOf,
+  mkSvg,
+  mkIc,
+  gIsCarNavActive,
+  getArrowIcon,
+  initNavPersistedState
+} from './nav/state.js';
+import {
+  unlockTick,
+  initNavAudio,
+  calTick,
+  syncNavMuteUi,
+  toggleNavSound,
+  playTurnBeep,
+  turnSvg,
+  laneSvg
+} from './nav/audio.js';
+import {
+  updScale,
+  initScaleBar,
+  sunTimes,
+  hm,
+  sunOpen,
+  sosTick,
+  sosOpen,
+  sosCopy,
+  sosShare,
+  sosSms
+} from './nav/scale-sun-sos.js';
+import { routeSegAlts } from './nav/route-api.js';
+import {
+  navRenderAhead,
+  prepRouteNav,
+  snapToRoute,
+  updateTrailReturnArrow
+} from './nav/nav-core.js';
+
+initNavPersistedState();
+
+// Live window.* state contract (38 shared properties + lazy ARROW + CAL_HINT)
+for (const key of [
+  'pickCb', 'MK', 'mkDraft', 'navT', 'hdg', 'hdgAt', 'meAlt', 'meAcc',
+  'rPts', 'rSegs', 'hdgOff', 'calOn', 'gotOri', 'declOn', 'declDeg',
+  'lastBeta', 'gpsMode', 'walk', 'calTarget', 'calSunSt', 'calSkyAligned',
+  'dragHoldUntil', 'lastCrDeg', 'hdgRaf', 'gCalPillHidePerm', 'tickCtx',
+  'navSoundOn', 'gSkyList', 'gSkyIdx', 'oriOn', 'rtProfVal', 'routeDestName',
+  'routeViaMode', 'gRouteTapBlockUntil', 'gRouteKeepFocus', 'gRetryRoutePt',
+  'gCarNavViewMode', 'gCarNavResumeTimer'
+]) {
+  Object.defineProperty(window, key, {
+    get: () => navState[key],
+    set: v => { navState[key] = v; },
+    configurable: true
+  });
+}
+Object.defineProperty(window, 'ARROW', {
+  get: () => getArrowIcon(),
+  configurable: true
+});
+window.CAL_HINT = CAL_HINT;
+
 /* ---------- Kompas, strelica, ladica ---------- */
-let pickCb = null, routeEstMs = 0, MK = [], mkDraft = null, navT = null, navLine = null, navLineCasing = null, navSnapDot = null, navDot = null, navRot = 0, sunOff = 0, sosOn = false, lastFix = null, lastSave = 0;
-let hdg = 0, hdgAt = 0, lastOri = 0, meAlt = null, meAcc = null, rPts = [], rSegs = [], busy = false;
-const ARROW = L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 18],
-  html: '<svg class="arrow" viewBox="0 0 36 36" width="36" height="36"><path d="M18 3 L29 31 L18 24 L7 31 Z" fill="#d93025" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>' });
-/* --- magnetna deklinacija (WMM-2025), radi offline --- */
-const WMM = { e: 2025, g: [0,-29351.8,-1410.8,-2556.6,2951.1,1649.3,1361,-2404.1,1243.8,453.6,895,799.5,55.7,-281.1,12.1,-233.2,368.9,187.2,-138.7,-142,20.9,64.4,63.8,76.9,-115.7,-40.9,14.9,-60.7,79.5,-77,-8.8,59.3,15.8,2.5,-11.1,14.2,23.2,10.8,-17.5,2,-21.7,16.9,15,-16.8,0.9,4.6,7.8,3,-0.2,-2.5,-13.1,2.4,8.6,-8.7,-12.9,-1.3,-6.4,0.2,2,-1,-0.6,-0.9,1.5,0.9,-2.7,-3.9,2.9,-1.5,-2.5,2.4,-0.6,-0.1,-0.6,-0.1,1.1,-1,-0.2,2.6,-2,-0.2,0.3,1.2,-1.3,0.6,0.6,0.5,-0.1,-0.4,-0.2,-1.3,-0.7], h: [0,0,4545.4,0,-3133.6,-815.1,0,-56.6,237.5,-549.5,0,278.6,-133.9,212,-375.6,0,45.4,220.2,-122.9,43,106.1,0,-18.4,16.8,48.8,-59.8,10.9,72.7,0,-48.9,-14.4,-1,23.4,-7.4,-25.1,-2.3,0,7.1,-12.6,11.4,-9.7,12.7,0.7,-5.2,3.9,0,-24.8,12.2,8.3,-3.3,-5.2,7.2,-0.6,0.8,10,0,3.3,0,2.4,5.3,-9.1,0.4,-4.2,-3.8,0.9,-9.1,0,0,2.9,-0.6,0.2,0.5,-0.3,-1.2,-1.7,-2.9,-1.8,-2.3,0,-1.3,0.7,1,-1.4,0,0.6,-0.1,0.8,0.1,-1,0.1,0.2], sg: [0,12,9.7,-11.6,-5.2,-8,-1.3,-4.2,0.4,-15.6,-1.6,-2.4,-6,5.6,-7,0.6,1.4,0,0.6,2.2,0.9,-0.2,-0.4,0.9,1.2,-0.9,0.3,0.9,0,-0.1,-0.1,0.5,-0.1,-0.8,-0.8,0.8,-0.1,0.2,0,0.5,-0.1,0.3,0.2,0,0.2,0,-0.1,0.1,0.3,-0.3,0,0.3,-0.1,0.1,-0.1,0.1,0,0.1,0.1,0,-0.3,0,-0.1,-0.1,0,0,0,0,0,0,0,-0.1,0,0,-0.1,-0.1,-0.1,-0.1,0,0,0,0,0,0,0.1,0,0,0,-0.1,0,-0.1], sh: [0,0,-21.5,0,-27.7,-12.1,0,4,-0.3,-4.1,0,-1.1,4.1,1.6,-4.4,0,-0.5,2.2,0.4,1.7,1.9,0,0.3,-1.6,-0.4,0.9,0.7,0.9,0,0.6,0.5,-0.8,0,-1,0.6,-0.2,0,-0.2,0.5,-0.4,0.4,-0.5,-0.6,0.3,0.2,0,-0.3,0.3,-0.3,0.3,0.2,-0.1,-0.2,0.4,0.1,0,0,0,-0.2,0.1,-0.1,0.1,0,-0.1,0.2,0,0,0,0.1,0,0.1,0,0,0.1,0,0,0,0,0,0,0,-0.1,0.1,0,0,0,0,0,0,0,-0.1] };
-function wmmDecl(lat, lng, date) {   // magnetna deklinacija (stepeni, istok +) po WMM-2025, radi offline
-  const dt = date || new Date(), y = dt.getUTCFullYear(), dy = y + (dt - Date.UTC(y, 0, 1)) / (365 * 864e5) - WMM.e, N = 12, a = 6378.137, es = 0.00669437999014, re = 6371.2, R = Math.PI / 180;
-  const sl = Math.sin(lat * R), cl = Math.cos(lat * R), rc = a / Math.sqrt(1 - es * sl * sl), xp = rc * cl, zp = rc * (1 - es) * sl, r = Math.hypot(xp, zp), pg = Math.asin(zp / r), x = Math.sin(pg), z = Math.sqrt((1 - x) * (1 + x));
-  const P = [1], dP = [0], q = [1];
-  for (let n = 1; n <= N; n++) for (let m = 0; m <= n; m++) { const i = n * (n + 1) / 2 + m;
-    if (n === m) { const i1 = (n - 1) * n / 2 + m - 1; P[i] = z * P[i1]; dP[i] = z * dP[i1] + x * P[i1]; }
-    else if (n === 1 && m === 0) { P[i] = x * P[0]; dP[i] = x * dP[0] - z * P[0]; }
-    else { const i1 = (n - 2) * (n - 1) / 2 + m, i2 = (n - 1) * n / 2 + m; if (m > n - 2) { P[i] = x * P[i2]; dP[i] = x * dP[i2] - z * P[i2]; } else { const k = ((n - 1) * (n - 1) - m * m) / ((2 * n - 1) * (2 * n - 3)); P[i] = x * P[i2] - k * P[i1]; dP[i] = x * dP[i2] - z * P[i2] - k * dP[i1]; } } }
-  for (let n = 1; n <= N; n++) { let i = n * (n + 1) / 2; q[i] = q[(n - 1) * n / 2] * (2 * n - 1) / n; for (let m = 1; m <= n; m++) { i = n * (n + 1) / 2 + m; q[i] = q[i - 1] * Math.sqrt((n - m + 1) * (m === 1 ? 2 : 1) / (n + m)); } }
-  let bx = 0, by = 0, bz = 0; const lam = lng * R;
-  for (let n = 1; n <= N; n++) { const rp = Math.pow(re / r, n + 2); for (let m = 0; m <= n; m++) { const i = n * (n + 1) / 2 + m, g = WMM.g[i] + dy * WMM.sg[i], h = WMM.h[i] + dy * WMM.sh[i], c = Math.cos(m * lam), s = Math.sin(m * lam), p = P[i] * q[i], d = -dP[i] * q[i];
-    bz -= rp * (g * c + h * s) * (n + 1) * p; by += rp * (g * s - h * c) * m * p; bx -= rp * (g * c + h * s) * d; } }
-  by /= Math.cos(pg); const psi = pg - lat * R, X = bx * Math.cos(psi) - bz * Math.sin(psi); return Math.atan2(by, X) / R; }
-let rot = 0, rawHdg = 0, rawRot = 0, hdgOff = 0, calOn = false, gotOri = false, hasAbs = false;
-let declOn = true, declDeg = wmmDecl(44.2, 17.9), rawBuf = [], lastBeta = 0, gpsMode = false, walk = null, aimSd = null;
-let calDone = false, calSavedOff = null, calTarget = null, calLine = null, calPin = null, calSunSt = null, calSkyAligned = false, calInitOff = 0, driftDeg = null, sensAcc = null, gpsDiff = 0, gpsBadN = 0, dragHoldUntil = 0;
-try { hdgOff = parseFloat(localStorage.getItem('hike_hdgOff')) || 0; declOn = localStorage.getItem('hike_decl') !== '0';
-  if (hdgOff && declOn && localStorage.getItem('hike_declv') !== '1') { hdgOff = Math.round((((hdgOff - declDeg + 540) % 360) - 180) * 10) / 10; localStorage.setItem('hike_hdgOff', String(hdgOff)); }   // stara korekcija je već sadržavala deklinaciju
-  localStorage.setItem('hike_declv', '1'); if (hdgOff) { calDone = true; calSavedOff = hdgOff; } } catch (e) {}
-let lastCrDeg = 0, lastTileRotDeg = 0, hdgTgt = 0, hdgRaf = 0, hdgTs = 0, lastHdgTxt = -1, mapRotAnimUntil = 0;
 function applyMapRot(smooth = false) {
   clearTimeout(rotSnapT);
   if (map && typeof map.isManualRotating === 'function' && map.isManualRotating()) return;
   if (mapRot) {
-    const d = (((-hdg - mapRotDeg) % 360) + 540) % 360 - 180;
+    const d = (((-navState.hdg - mapRotDeg) % 360) + 540) % 360 - 180;
     mapRotDeg += d; mapAng = rad(mapRotDeg);
-    map.setBearing(hdg, smooth);
+    map.setBearing(navState.hdg, smooth);
   } else {
-    mapRotDeg = 0; mapAng = 0; lastCrDeg = 0;
+    mapRotDeg = 0; mapAng = 0; navState.lastCrDeg = 0;
     map.setBearing(0, smooth);
-    if (!locLock || calOn) setRotOrig(0.5);
+    if (!locLock || navState.calOn) setRotOrig(0.5);
   }
 }
 function setMapRot(on) {
   mapRot = !!on; if (mapRot) compassListen();
   updRotLabel();
-  if (mapRot && !calOn) { setRotOrig(0.68); if (me) { locLock = true; centerOnMe(map.getZoom(), false); } }
-  else if (calOn) setRotOrig(0.5);
+  if (mapRot && !navState.calOn) { setRotOrig(0.68); if (me) { locLock = true; centerOnMe(map.getZoom(), false); } }
+  else if (navState.calOn) setRotOrig(0.5);
   applyMapRot(true);
 }
-window.gReleaseCompassBearingLock = function () {
+function gReleaseCompassBearingLock() {
   clearTimeout(rotSnapT);
   if (map && typeof map.clearPendingBearing === 'function') map.clearPendingBearing();
   if (!mapRot) return;
   mapRot = false;
-  mapRotDeg = 0; mapAng = 0; lastCrDeg = 0;
+  mapRotDeg = 0; mapAng = 0; navState.lastCrDeg = 0;
   updRotLabel();
-};
+}
 function gSyncSmartLocBtn() {
   const lb = $('tLocBtn');
   const b = (map && typeof map.getBearing === 'function') ? Number(map.getBearing()) || 0 : 0;
@@ -88,7 +133,7 @@ function gSyncSmartLocBtn() {
   }
 }
 const gSyncNorthBtn = gSyncSmartLocBtn;
-window.gAlignNorth = function () {
+function gAlignNorth() {
   clearTimeout(rotSnapT);
   if (typeof gBeep === 'function') gBeep(true);
   const plan = (typeof HikeMath !== 'undefined' && typeof HikeMath.computeNorthAlignState === 'function')
@@ -97,7 +142,7 @@ window.gAlignNorth = function () {
   if (map && typeof map.clearPendingBearing === 'function') map.clearPendingBearing();
   if (mapRot) {
     mapRot = plan.nextMapRot;
-    mapRotDeg = 0; mapAng = 0; lastCrDeg = 0;
+    mapRotDeg = 0; mapAng = 0; navState.lastCrDeg = 0;
     updRotLabel();
   }
   if (map && typeof map.alignNorth === 'function') {
@@ -107,25 +152,19 @@ window.gAlignNorth = function () {
   }
   gSyncNorthBtn();
   if (typeof gTickHud === 'function') gTickHud();
-};
-const CAL_HINT = 'Strelice ◄► poravnavaju kompas po 1°, OK sprema, NAZAD izlazi.';
-const norm180 = a => ((((a + 180) % 360) + 360) % 360) - 180;
-const fmtSign = n => (n > 0 ? '+' : '') + Math.round(n) + '°';
-let gCalPillHidePerm = false;
-let gCalPillHideSess = false;
-try { gCalPillHidePerm = localStorage.getItem('hike_cal_pill_hide') === '1'; } catch (e) {}
+}
 
 function updCalPill() {
   const pill = $('calPill'), txt = $('calPillT'); if (!pill) return;
   const st = (typeof HikeMath !== 'undefined' && HikeMath.computeCompassPillState)
     ? HikeMath.computeCompassPillState({
         mapRot,
-        calOn,
-        calDone,
-        driftDeg,
-        sensAcc,
-        dismissedPermanently: gCalPillHidePerm,
-        dismissedSession: gCalPillHideSess
+        calOn: navState.calOn,
+        calDone: navState.calDone,
+        driftDeg: navState.driftDeg,
+        sensAcc: navState.sensAcc,
+        dismissedPermanently: navState.gCalPillHidePerm,
+        dismissedSession: navState.gCalPillHideSess
       })
     : { visible: false, warn: false, text: '' };
   if (!st.visible) {
@@ -167,10 +206,10 @@ function gStartSkyCompassCal() {
 
 function gDismissCalPill(permanent = false) {
   if (permanent) {
-    gCalPillHidePerm = true;
+    navState.gCalPillHidePerm = true;
     try { localStorage.setItem('hike_cal_pill_hide', '1'); } catch (e) {}
   } else {
-    gCalPillHideSess = true;
+    navState.gCalPillHideSess = true;
   }
   sheet();
   updCalPill();
@@ -178,9 +217,9 @@ function gDismissCalPill(permanent = false) {
 }
 
 function gToggleCalPillReminder() {
-  gCalPillHidePerm = !gCalPillHidePerm;
-  if (!gCalPillHidePerm) gCalPillHideSess = false;
-  try { localStorage.setItem('hike_cal_pill_hide', gCalPillHidePerm ? '1' : '0'); } catch (e) {}
+  navState.gCalPillHidePerm = !navState.gCalPillHidePerm;
+  if (!navState.gCalPillHidePerm) navState.gCalPillHideSess = false;
+  try { localStorage.setItem('hike_cal_pill_hide', navState.gCalPillHidePerm ? '1' : '0'); } catch (e) {}
   updCalPill();
 }
 
@@ -189,8 +228,8 @@ function gOpenCompassAlignPrompt() {
   const skySub = sky.opts && sky.opts.length
     ? (sky.isDay ? 'Dan · ' : 'Noć · ') + sky.opts.map(o => o.lbl).join(' / ')
     : 'Dostupno kada je vedro nebo';
-  const intro = driftDeg != null
-    ? 'Senzor kompasa odstupa ' + fmtSign(driftDeg) + '. Izaberi način poravnanja:'
+  const intro = navState.driftDeg != null
+    ? 'Senzor kompasa odstupa ' + fmtSign(navState.driftDeg) + '. Izaberi način poravnanja:'
     : 'Izaberi način poravnanja kompasa (radi i po oblačnom ili u gustoj šumi):';
   sheet(
     '<b>Poravnaj kompas</b>' +
@@ -216,44 +255,33 @@ function gOpenCompassAlignPrompt() {
   );
 }
 
-window.gOpenCompassAlignPrompt = gOpenCompassAlignPrompt;
-window.gStartStandardCompassCal = gStartStandardCompassCal;
-window.gStartWalkCompassCal = gStartWalkCompassCal;
-window.gStartSkyCompassCal = gStartSkyCompassCal;
-window.gDismissCalPill = gDismissCalPill;
-window.gToggleCalPillReminder = gToggleCalPillReminder;
-function calErr() {
-  if (calTarget != null) return ((hdg - calTarget + 540) % 360) - 180;
-  if (calSavedOff != null) return ((hdgOff - calSavedOff + 540) % 360) - 180;
-  return null;
-}
 function updCalMeta() {
   const b = $('calBadge'), v = $('calVal'), sg = $('sight');
   const err = calErr();
   if (b && v) {
     let ok = false, txt = '';
-    if (calTarget != null && calSunSt) {
-      const nm = { sun: 'Sunce', shadow: 'Sjena', moon: 'Mjesec', polaris: 'Sjevernjača' }[calSunSt.shadow] || 'Cilj';
+    if (navState.calTarget != null && navState.calSunSt) {
+      const nm = { sun: 'Sunce', shadow: 'Sjena', moon: 'Mjesec', polaris: 'Sjevernjača' }[navState.calSunSt.shadow] || 'Cilj';
       const e = Math.round(err);
-      ok = !!calSkyAligned;
+      ok = !!navState.calSkyAligned;
       if (ok) {
-        txt = '✓ Karta je poravnata (' + nm + ' ' + Math.round(calTarget) + '° · korekcija ' + fmtSign(hdgOff) + ')';
-      } else if (gotOri && !gpsMode) {
-        txt = nm + ' ' + Math.round(calTarget) + '° · kompas ' + Math.round(hdg) + '° (odstupanje ' + fmtSign(e) + ')';
+        txt = '✓ Karta je poravnata (' + nm + ' ' + Math.round(navState.calTarget) + '° · korekcija ' + fmtSign(navState.hdgOff) + ')';
+      } else if (navState.gotOri && !navState.gpsMode) {
+        txt = nm + ' ' + Math.round(navState.calTarget) + '° · kompas ' + Math.round(navState.hdg) + '° (odstupanje ' + fmtSign(e) + ')';
       } else {
-        txt = nm + ' ' + Math.round(calTarget) + '° · usmjeri vrh telefona i klikni Poravnaj';
+        txt = nm + ' ' + Math.round(navState.calTarget) + '° · usmjeri vrh telefona i klikni Poravnaj';
       }
-    } else if (calTarget != null) {
+    } else if (navState.calTarget != null) {
       const e = Math.round(err);
       ok = Math.abs(e) <= 2;
       txt = ok ? 'Karta je poravnata' : 'Cilj je ' + Math.abs(e) + '° ' + (e > 0 ? 'ulijevo' : 'udesno');
-    } else if (calSavedOff != null && calDone) {
+    } else if (navState.calSavedOff != null && navState.calDone) {
       const e = Math.round(err);
       ok = Math.abs(e) <= 2;
       txt = ok ? 'Karta je poravnata' : 'Pomjereno ' + Math.abs(e) + '° ' + (e > 0 ? 'udesno' : 'ulijevo');
     } else {
       ok = false;
-      txt = hdgOff ? 'Zakrenuto ' + Math.abs(hdgOff) + '° ' + (hdgOff > 0 ? 'udesno' : 'ulijevo') : 'Okreni kartu da se poklopi';
+      txt = navState.hdgOff ? 'Zakrenuto ' + Math.abs(navState.hdgOff) + '° ' + (navState.hdgOff > 0 ? 'udesno' : 'ulijevo') : 'Okreni kartu da se poklopi';
     }
     b.classList.toggle('ok', ok);
     v.textContent = txt;
@@ -271,35 +299,34 @@ function updRotLabel() {
   gSyncSmartLocBtn();
   updCalPill(); updCalMeta();
 }
-let lastNavHdg = 0;
 function renderHdg() {
-  const rDeg = Math.round(hdg) % 360;
-  if (rDeg !== lastHdgTxt) {
-    lastHdgTxt = rDeg;
+  const rDeg = Math.round(navState.hdg) % 360;
+  if (rDeg !== navState.lastHdgTxt) {
+    navState.lastHdgTxt = rDeg;
     const ht = $('gHdgTop');
-    if (ht && (gotOri || gpsMode)) ht.textContent = brg(hdg);
+    if (ht && (navState.gotOri || navState.gpsMode)) ht.textContent = brg(navState.hdg);
   }
   if (mapRot) applyMapRot(false);
   const el = meMarker && meMarker.getElement();
   if (el && el.firstChild && !(typeof gIsCarNavActive === 'function' && gIsCarNavActive())) {
     const b = map && typeof map.getBearing === 'function' ? map.getBearing() : 0;
-    const arrowDeg = mapRot ? (hdg - b) : (rot - b);
+    const arrowDeg = mapRot ? (navState.hdg - b) : (navState.rot - b);
     el.firstChild.style.transform = 'rotate(' + arrowDeg.toFixed(2) + 'deg)';
   }
   if (gRadProt) updateProtractorHeading();
-  if (navT) {
-    if (navT.returnPtrOn && typeof updateTrailReturnArrow === 'function') updateTrailReturnArrow();
+  if (navState.navT) {
+    if (navState.navT.returnPtrOn && typeof updateTrailReturnArrow === 'function') updateTrailReturnArrow();
     const now = Date.now();
-    if (now - lastNavHdg > 140) { lastNavHdg = now; navUpdate(); }
+    if (now - navState.lastNavHdg > 140) { navState.lastNavHdg = now; navUpdate(); }
   }
-  if (calOn) updCalMeta();
+  if (navState.calOn) updCalMeta();
 }
 map.on('rotate', () => {
   gSyncSmartLocBtn();
   const el = meMarker && meMarker.getElement();
   if (el && el.firstChild && !(typeof gIsCarNavActive === 'function' && gIsCarNavActive())) {
     const b = map && typeof map.getBearing === 'function' ? map.getBearing() : 0;
-    const arrowDeg = mapRot ? (hdg - b) : (rot - b);
+    const arrowDeg = mapRot ? (navState.hdg - b) : (navState.rot - b);
     el.firstChild.style.transform = 'rotate(' + arrowDeg.toFixed(2) + 'deg)';
   }
 });
@@ -310,179 +337,47 @@ map.on('moveend', () => {
   gSyncSmartLocBtn();
 });
 function hdgStep(ts) {
-  const dt = hdgTs ? Math.min(50, Math.max(4, ts - hdgTs)) : 16;
-  hdgTs = ts;
-  const err = norm180(hdgTgt - hdg), aErr = Math.abs(err);
+  const dt = navState.hdgTs ? Math.min(50, Math.max(4, ts - navState.hdgTs)) : 16;
+  navState.hdgTs = ts;
+  const err = norm180(navState.hdgTgt - navState.hdg), aErr = Math.abs(err);
   if (aErr < 0.06) {
-    rot += err; hdg = ((rot % 360) + 360) % 360;
-    renderHdg(); hdgRaf = 0; hdgTs = 0; return;
+    navState.rot += err; navState.hdg = ((navState.rot % 360) + 360) % 360;
+    renderHdg(); navState.hdgRaf = 0; navState.hdgTs = 0; return;
   }
   const tau = aErr < 3 ? 260 : Math.max(70, 260 - (aErr - 3) * 10.5);
   const k = 1 - Math.exp(-dt / tau);
-  rot += err * k; hdg = ((rot % 360) + 360) % 360;
+  navState.rot += err * k; navState.hdg = ((navState.rot % 360) + 360) % 360;
   renderHdg();
-  hdgRaf = requestAnimationFrame(hdgStep);
+  navState.hdgRaf = requestAnimationFrame(hdgStep);
 }
 function applyHdg(snap = false) {
-  hdgAt = Date.now();
-  hdgTgt = HikeMath.applyCompassHeading({ rawHeadingDeg: rawHdg, hdgOff, declDeg, declOn, gpsMode });
+  navState.hdgAt = Date.now();
+  navState.hdgTgt = HikeMath.applyCompassHeading({ rawHeadingDeg: navState.rawHdg, hdgOff: navState.hdgOff, declDeg: navState.declDeg, declOn: navState.declOn, gpsMode: navState.gpsMode });
   if (snap) {
-    if (hdgRaf) { cancelAnimationFrame(hdgRaf); hdgRaf = 0; hdgTs = 0; }
-    const d = norm180(hdgTgt - hdg);
-    rot += d; hdg = ((rot % 360) + 360) % 360;
+    if (navState.hdgRaf) { cancelAnimationFrame(navState.hdgRaf); navState.hdgRaf = 0; navState.hdgTs = 0; }
+    const d = norm180(navState.hdgTgt - navState.hdg);
+    navState.rot += d; navState.hdg = ((navState.rot % 360) + 360) % 360;
     renderHdg(); return;
   }
-  if (!hdgRaf) { hdgTs = 0; hdgRaf = requestAnimationFrame(hdgStep); }
+  if (!navState.hdgRaf) { navState.hdgTs = 0; navState.hdgRaf = requestAnimationFrame(hdgStep); }
 }
 function checkGpsDrift(gpsH) {
-  const diff = norm180(gpsH - hdg);
-  gpsDiff = gpsBadN || driftDeg != null ? norm180(gpsDiff + norm180(diff - gpsDiff) * 0.35) : diff;
-  if (Math.abs(gpsDiff) >= 18) {
-    if (++gpsBadN >= 4) { driftDeg = Math.round(gpsDiff); updCalPill(); updCalMeta(); }
+  const diff = norm180(gpsH - navState.hdg);
+  navState.gpsDiff = navState.gpsBadN || navState.driftDeg != null ? norm180(navState.gpsDiff + norm180(diff - navState.gpsDiff) * 0.35) : diff;
+  if (Math.abs(navState.gpsDiff) >= 18) {
+    if (++navState.gpsBadN >= 4) { navState.driftDeg = Math.round(navState.gpsDiff); updCalPill(); updCalMeta(); }
   } else {
-    gpsBadN = 0;
-    if (driftDeg != null && Math.abs(gpsDiff) < 10) { driftDeg = null; updCalPill(); updCalMeta(); }
+    navState.gpsBadN = 0;
+    if (navState.driftDeg != null && Math.abs(navState.gpsDiff) < 10) { navState.driftDeg = null; updCalPill(); updCalMeta(); }
   }
 }
 function setHdg(h, snap = false) {
-  if (Date.now() < dragHoldUntil) return;
-  rawHdg = ((h % 360) + 360) % 360;
+  if (Date.now() < navState.dragHoldUntil) return;
+  navState.rawHdg = ((h % 360) + 360) % 360;
   applyHdg(snap);
-  if (typeof gHorizOnHeading === 'function') gHorizOnHeading(hdg);
+  if (typeof gHorizOnHeading === 'function') gHorizOnHeading(navState.hdg);
 }
-const DIAL_STEP = 8;
-let dialSync = false, lastDialDeg = hdgOff, tickCtx = null;
-function unlockTick() {
-  try {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    if (!tickCtx) tickCtx = new AC();
-    if (tickCtx.state === 'suspended') tickCtx.resume().catch(() => {});
-    return tickCtx;
-  } catch (e) { return null; }
-}
-addEventListener('pointerdown', () => { unlockTick(); }, { passive: true, once: true });
-function calTick(major) {
-  try {
-    const ctx = unlockTick(); if (!ctx || ctx.state !== 'running') return;
-    const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = 'triangle';
-    o.frequency.setValueAtTime(major ? 1550 : 1150, t);
-    o.frequency.exponentialRampToValueAtTime(major ? 420 : 320, t + 0.014);
-    g.gain.setValueAtTime(major ? 0.09 : 0.055, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.015);
-    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.016);
-    if (navigator.vibrate) navigator.vibrate(major ? 7 : 3);
-  } catch (e) {}
-}
-let navSoundOn = true;
-try { navSoundOn = localStorage.getItem('hike_navSound') !== '0'; } catch (e) {}
-function syncNavMuteUi() {
-  const b = $('navMuteBtn'); if (!b) return;
-  b.innerHTML = navSoundOn
-    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.5a9 9 0 0 1 0 13"/></svg>'
-    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>';
-  b.classList.toggle('muted', !navSoundOn);
-  b.dataset.sound = navSoundOn ? 'on' : 'off';
-  b.setAttribute('aria-label', navSoundOn ? 'Zvuk skretanja uključen' : 'Zvuk skretanja utišan');
-}
-function toggleNavSound() {
-  navSoundOn = !navSoundOn;
-  try { localStorage.setItem('hike_navSound', navSoundOn ? '1' : '0'); } catch (e) {}
-  syncNavMuteUi();
-  if (navSoundOn) playTurnBeep('pre');
-}
-function playTurnBeep(kind) {
-  const pat = HikeMath.getNavSoundPattern(kind);
-  if (!pat) return;
-  if (navigator.vibrate && pat.vibrate && (navSoundOn || pat.vibrateWhenMuted)) {
-    try { navigator.vibrate(pat.vibrate); } catch (e) {}
-  }
-  if (!navSoundOn) return;
-  try {
-    const ctx = unlockTick(); if (!ctx) return;
-    const fire = () => {
-      try {
-        const t0 = ctx.currentTime + 0.01;
-        for (let i = 0; i < pat.tones.length; i++) {
-          const tn = pat.tones[i];
-          const o = ctx.createOscillator(), g = ctx.createGain();
-          o.type = tn.type || 'triangle';
-          o.frequency.setValueAtTime(tn.freq, t0 + tn.startOff);
-          g.gain.setValueAtTime(0.0001, t0 + tn.startOff);
-          g.gain.linearRampToValueAtTime(tn.gain, t0 + tn.startOff + 0.012);
-          g.gain.exponentialRampToValueAtTime(0.0008, t0 + tn.startOff + tn.dur);
-          o.connect(g); g.connect(ctx.destination);
-          o.start(t0 + tn.startOff); o.stop(t0 + tn.startOff + tn.dur + 0.015);
-        }
-      } catch (e) {}
-    };
-    if (ctx.state === 'suspended') ctx.resume().then(fire).catch(() => {});
-    else fire();
-  } catch (e) {}
-}
-function turnSvg(type, exitNo, exitAngleDeg) {
-  const s = 'fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"';
-  switch (type) {
-    case 'left':
-      return '<svg viewBox="0 0 28 28" ' + s + '><path d="M18 24V12H7"/><path d="M11.5 7.5L6.5 12L11.5 16.5"/></svg>';
-    case 'right':
-      return '<svg viewBox="0 0 28 28" ' + s + '><path d="M10 24V12H21"/><path d="M16.5 7.5L21.5 12L16.5 16.5"/></svg>';
-    case 'slight-left':
-      return '<svg viewBox="0 0 28 28" ' + s + '><path d="M16.5 24V15.5L8.5 7.5"/><path d="M8.5 13.5V7.5H14.5"/></svg>';
-    case 'slight-right':
-      return '<svg viewBox="0 0 28 28" ' + s + '><path d="M11.5 24V15.5L19.5 7.5"/><path d="M13.5 7.5H19.5V13.5"/></svg>';
-    case 'sharp-left':
-      return '<svg viewBox="0 0 28 28" ' + s + '><path d="M18.5 24V8.5L7.5 18"/><path d="M7.5 12.2V18H13.3"/></svg>';
-    case 'sharp-right':
-      return '<svg viewBox="0 0 28 28" ' + s + '><path d="M9.5 24V8.5L20.5 18"/><path d="M14.7 18H20.5V12.2"/></svg>';
-    case 'keep-left':
-      return '<svg viewBox="0 0 28 28" ' + s + '><path d="M14 24V14.5L20.5 8" opacity=".32"/><path d="M14 24V14.5L7.5 8"/><path d="M7.5 13.5V8H13"/></svg>';
-    case 'keep-right':
-      return '<svg viewBox="0 0 28 28" ' + s + '><path d="M14 24V14.5L7.5 8" opacity=".32"/><path d="M14 24V14.5L20.5 8"/><path d="M15 8H20.5V13.5"/></svg>';
-    case 'uturn':
-      return '<svg viewBox="0 0 28 28" ' + s + '><path d="M19 24V11a5 5 0 0 0-10 0v9"/><path d="M5.2 16.2L9 20.5L12.8 16.2"/></svg>';
-    case 'roundabout': {
-      const rb = HikeMath.buildRoundaboutIconSpec(exitNo, exitAngleDeg);
-      return '<svg viewBox="0 0 28 28" ' + s + '>' +
-        '<circle cx="' + rb.cx + '" cy="' + rb.cy + '" r="' + rb.r + '" stroke-width="2.1" opacity=".28"/>' +
-        '<path d="' + rb.entryPath + '" stroke-width="2.4"/>' +
-        '<path d="' + rb.arcPath + '" stroke-width="2.6"/>' +
-        '<path d="' + rb.stemPath + '" stroke-width="2.4"/>' +
-        '<path d="' + rb.headPath + '" stroke-width="2.2"/>' +
-        '<text x="' + rb.cx + '" y="' + (rb.cy + 3.1) + '" text-anchor="middle" fill="currentColor" stroke="none" font-size="9" font-weight="800" font-family="ui-monospace,Menlo,monospace">' + rb.exitNo + '</text>' +
-      '</svg>';
-    }
-    case 'finish':
-      return '<svg viewBox="0 0 28 28" ' + s + '><circle cx="14" cy="14" r="8.5" stroke-width="2.4"/><circle cx="14" cy="14" r="3.4" fill="currentColor" stroke="none"/></svg>';
-    default:
-      return '<svg viewBox="0 0 28 28" ' + s + '><path d="M14 24V6"/><path d="M9 11L14 6L19 11"/></svg>';
-  }
-}
-function laneSvg(lane) {
-  const paths = {
-    straight: '<path d="M12 21V4.5"/><path d="M8.6 8.1L12 4.3L15.4 8.1"/>',
-    left: '<path d="M12 21V11.5H4.8"/><path d="M8.1 8.2L4.6 11.5L8.1 14.8"/>',
-    right: '<path d="M12 21V11.5H19.2"/><path d="M15.9 8.2L19.4 11.5L15.9 14.8"/>',
-    'slight-left': '<path d="M12 21V13.4L6.6 6.6"/><path d="M6.5 11.1L6.4 6.4L10.9 7.5"/>',
-    'slight-right': '<path d="M12 21V13.4L17.4 6.6"/><path d="M13.1 7.5L17.6 6.4L17.5 11.1"/>',
-    'sharp-left': '<path d="M12 21V10.4L5.2 16.5"/><path d="M5.4 12.2L5 16.7L9.5 16.6"/>',
-    'sharp-right': '<path d="M12 21V10.4L18.8 16.5"/><path d="M14.5 16.6L19 16.7L18.6 12.2"/>',
-    uturn: '<path d="M15.5 21V10a3.5 3.5 0 0 0-7 0v6.2"/><path d="M5.7 13.6L8.5 16.8L11.3 13.6"/>'
-  };
-  const inds = Array.isArray(lane && lane.indications) && lane.indications.length ? lane.indications : ['straight'];
-  const validInd = lane && lane.valid ? (lane.validIndication && inds.includes(lane.validIndication) ? lane.validIndication : null) : null;
-  const dim = [], hi = [];
-  for (let i = 0; i < inds.length; i++) {
-    const k = inds[i], p = paths[k] || paths.straight;
-    const isHi = !!(lane && lane.valid && (!validInd || validInd === k));
-    (isHi ? hi : dim).push(p);
-  }
-  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    (dim.length ? '<g stroke-width="2.1" opacity=".28">' + dim.join('') + '</g>' : '') +
-    (hi.length ? '<g stroke-width="2.55" opacity="1">' + hi.join('') + '</g>' : '') +
-  '</svg>';
-}
+initNavAudio();
 function initCalDial() {
   const trkEl = $('calInner'); if (!trkEl || trkEl.childElementCount) return;
   trkEl.style.width = (360 * DIAL_STEP) + 'px';
@@ -501,46 +396,44 @@ function initCalDial() {
 }
 function syncCalDial() {
   const w = $('calWheel'); if (!w) return;
-  dialSync = true; lastDialDeg = Math.round(hdgOff);
-  w.scrollLeft = (hdgOff + 180) * DIAL_STEP;
-  requestAnimationFrame(() => { dialSync = false; });
+  navState.dialSync = true; navState.lastDialDeg = Math.round(navState.hdgOff);
+  w.scrollLeft = (navState.hdgOff + 180) * DIAL_STEP;
+  requestAnimationFrame(() => { navState.dialSync = false; });
 }
 function setHdgOff(v, fromRef = false, fromDial = false, snapHdg = false) {
-  hdgOff = norm180(fromDial ? Math.round(v) : Math.round(v * 10) / 10);
-  if (fromRef) { calDone = true; calSavedOff = hdgOff; driftDeg = null; gpsDiff = 0; gpsBadN = 0; }
-  try { localStorage.setItem('hike_hdgOff', String(hdgOff)); } catch (e) {}
+  navState.hdgOff = norm180(fromDial ? Math.round(v) : Math.round(v * 10) / 10);
+  if (fromRef) { navState.calDone = true; navState.calSavedOff = navState.hdgOff; navState.driftDeg = null; navState.gpsDiff = 0; navState.gpsBadN = 0; }
+  try { localStorage.setItem('hike_hdgOff', String(navState.hdgOff)); } catch (e) {}
   if (!fromDial) syncCalDial();
   updRotLabel(); applyHdg(fromDial || snapHdg);
 }
 function calReset() {
-  calDone = false; calSavedOff = null; calTarget = null; calSkyAligned = false; driftDeg = null; gpsDiff = 0; gpsBadN = 0; walk = null;
-  if (calLine) { map.removeLayer(calLine); calLine = null; } if (calPin) { map.removeLayer(calPin); calPin = null; } calSunSt = null;
+  navState.calDone = false; navState.calSavedOff = null; navState.calTarget = null; navState.calSkyAligned = false; navState.driftDeg = null; navState.gpsDiff = 0; navState.gpsBadN = 0; navState.walk = null;
+  if (navState.calLine) { map.removeLayer(navState.calLine); navState.calLine = null; } if (navState.calPin) { map.removeLayer(navState.calPin); navState.calPin = null; } navState.calSunSt = null;
   syncCalSkyUi();
   setHdgOff(0, false, false, true);
   $('calHint').textContent = 'Vraćeno na početni kompas telefona.';
 }
-const declTerm = () => declOn ? declDeg : 0;
 function cmean(a) { let sn = 0, cs = 0; a.forEach(x => { sn += Math.sin(rad(x)); cs += Math.cos(rad(x)); }); const n = a.length || 1; return { m: (deg(Math.atan2(sn, cs)) + 360) % 360, sd: deg(Math.sqrt(-2 * Math.log(Math.max(Math.hypot(sn, cs) / n, 1e-6)))) }; }
 function rawAim() {   // sirovi smjer telefona = prosjek posljednje ~1 s (ili zadnje očitanje ako je telefon miran)
-  const t = Date.now(), b = rawBuf.filter(x => t - x[0] < 1000); if (b.length < 3) { aimSd = null; return rawHdg; } const r = cmean(b.map(x => x[1])); aimSd = r.sd; return r.m; }
-const aimNote = () => aimSd == null ? '' : ' · stabilnost ±' + aimSd.toFixed(1) + '°' + (aimSd > 4 ? ' (drži telefon mirnije)' : '');
-function updDecl() { const p = me || map.getCenter(), d = wmmDecl(p.lat, p.lng); if (Math.abs(d - declDeg) > 0.02) { declDeg = d; applyHdg(); } updDeclBtn(); }
-function updDeclBtn() { const b = $('bDecl'); if (b) b.textContent = 'Dekl. ' + (declDeg >= 0 ? '+' : '−') + Math.abs(declDeg).toFixed(1).replace('.', ',') + '° ' + (declOn ? '✓' : '✗'); }
-function toggleDecl() { declOn = !declOn; try { localStorage.setItem('hike_decl', declOn ? '1' : '0'); } catch (e) {}
-  if (calDone) { hdgOff = norm180(Math.round((hdgOff + (declOn ? -declDeg : declDeg)) * 10) / 10); calSavedOff = hdgOff; try { localStorage.setItem('hike_hdgOff', String(hdgOff)); } catch (e) {} syncCalDial(); updRotLabel(); }
+  const t = Date.now(), b = navState.rawBuf.filter(x => t - x[0] < 1000); if (b.length < 3) { navState.aimSd = null; return navState.rawHdg; } const r = cmean(b.map(x => x[1])); navState.aimSd = r.sd; return r.m; }
+function updDecl() { const p = me || map.getCenter(), d = wmmDecl(p.lat, p.lng); if (Math.abs(d - navState.declDeg) > 0.02) { navState.declDeg = d; applyHdg(); } updDeclBtn(); }
+function updDeclBtn() { const b = $('bDecl'); if (b) b.textContent = 'Dekl. ' + (navState.declDeg >= 0 ? '+' : '−') + Math.abs(navState.declDeg).toFixed(1).replace('.', ',') + '° ' + (navState.declOn ? '✓' : '✗'); }
+function toggleDecl() { navState.declOn = !navState.declOn; try { localStorage.setItem('hike_decl', navState.declOn ? '1' : '0'); } catch (e) {}
+  if (navState.calDone) { navState.hdgOff = norm180(Math.round((navState.hdgOff + (navState.declOn ? -navState.declDeg : navState.declDeg)) * 10) / 10); navState.calSavedOff = navState.hdgOff; try { localStorage.setItem('hike_hdgOff', String(navState.hdgOff)); } catch (e) {} syncCalDial(); updRotLabel(); }
   updDeclBtn(); applyHdg();
-  $('calHint').textContent = (declOn ? 'Deklinacija uključena (' + fmtSign(declDeg) + ' ovdje).' : 'Deklinacija isključena (sirov smjer telefona).') + (calDone ? ' Postojeće poravnanje je sačuvano.' : ''); }
+  $('calHint').textContent = (navState.declOn ? 'Deklinacija uključena (' + fmtSign(navState.declDeg) + ' ovdje).' : 'Deklinacija isključena (sirov smjer telefona).') + (navState.calDone ? ' Postojeće poravnanje je sačuvano.' : ''); }
 map.on('moveend', () => { if (!me) updDecl(); }); updDeclBtn();
 function calAlignTo(p) {
   if (!me) { $('calHint').textContent = 'Za poravnanje po objektu treba GPS pozicija – izađi na otvoreno.'; return; }
-  if (!gotOri || gpsMode || Date.now() - lastOri > 10000) { $('calHint').textContent = 'Kompas telefona još ne šalje podatke – uključi kompas ili pomjeri telefon u osmicu (∞).'; return; }
-  const d = dist(me, p), tb = bearing(me, p), exp = deg(Math.atan((meAcc || 10) / d));
+  if (!navState.gotOri || navState.gpsMode || Date.now() - navState.lastOri > 10000) { $('calHint').textContent = 'Kompas telefona još ne šalje podatke – uključi kompas ili pomjeri telefon u osmicu (∞).'; return; }
+  const d = dist(me, p), tb = bearing(me, p), exp = deg(Math.atan((navState.meAcc || 10) / d));
   if (d < 150) { $('calHint').textContent = 'Objekat je preblizu (' + fmtD(d) + '). Izaberi nešto dalje od 500 m.'; return; }
-  map.panTo(me, { animate: false }); calTarget = tb;
-  if (calLine) map.removeLayer(calLine);
-  calLine = L.polyline([me, p], { color: '#6b8f4e', weight: 2.5, dashArray: '5 5', opacity: .9 }).addTo(map);
-  const aim = rawAim(); if (aimSd != null && aimSd > 12) { $('calHint').textContent = 'Telefon se pomjera (±' + Math.round(aimSd) + '°) – umiri ruku na 1 sekundu pa dodirni ponovo.'; return; }
-  const off = HikeMath.computeCompassCalibrationOffset({ targetAzDeg: tb, rawHeadingDeg: aim, declDeg, declOn });
+  map.panTo(me, { animate: false }); navState.calTarget = tb;
+  if (navState.calLine) map.removeLayer(navState.calLine);
+  navState.calLine = L.polyline([me, p], { color: '#6b8f4e', weight: 2.5, dashArray: '5 5', opacity: .9 }).addTo(map);
+  const aim = rawAim(); if (navState.aimSd != null && navState.aimSd > 12) { $('calHint').textContent = 'Telefon se pomjera (±' + Math.round(navState.aimSd) + '°) – umiri ruku na 1 sekundu pa dodirni ponovo.'; return; }
+  const off = HikeMath.computeCompassCalibrationOffset({ targetAzDeg: tb, rawHeadingDeg: aim, declDeg: navState.declDeg, declOn: navState.declOn });
   setHdgOff(off, true, false, true);
   $('calHint').textContent = '✓ Poravnano prema mjestu (' + fmtD(d) + ', ' + brg(tb) + '). Očekivana greška ≈ ±' + exp.toFixed(1) + '°' + aimNote() + '. Pritisni „Gotovo“.';
   const f = L.circleMarker(p, { radius: 13, color: '#6b8f4e', weight: 2.5, fill: false }).addTo(map);
@@ -548,26 +441,26 @@ function calAlignTo(p) {
 }
 function calWalk() {
   if (!me) { $('calHint').textContent = 'Za poravnanje po hodanju treba GPS pozicija – izađi na otvoreno.'; return; }
-  walk = { g: [], r: [], t0: Date.now() }; $('calHint').textContent = 'Hodaj ravno naprijed (brže od ~5 km/h), telefon vodoravno s vrhom prema naprijed… (0/8)'; }
+  navState.walk = { g: [], r: [], t0: Date.now() }; $('calHint').textContent = 'Hodaj ravno naprijed (brže od ~5 km/h), telefon vodoravno s vrhom prema naprijed… (0/8)'; }
 function walkSample(c) {
-  if (Date.now() - walk.t0 > 60000) { walk = null; $('calHint').textContent = 'Poravnanje po hodanju je isteklo. Pokušaj na ravnom dijelu puta.'; return; }
-  if (c.heading == null || isNaN(c.heading) || c.speed == null || c.speed < 1.2 || (c.accuracy != null && c.accuracy > 25) || Date.now() - lastOri > 5000) return;
-  walk.g.push(c.heading); walk.r.push(rawAim()); if (walk.g.length > 8) { walk.g.shift(); walk.r.shift(); }
-  if (walk.g.length < 8) { $('calHint').textContent = 'Hodaj ravno naprijed… (' + walk.g.length + '/8)'; return; }
-  const G = cmean(walk.g), Rw = cmean(walk.r);
+  if (Date.now() - navState.walk.t0 > 60000) { navState.walk = null; $('calHint').textContent = 'Poravnanje po hodanju je isteklo. Pokušaj na ravnom dijelu puta.'; return; }
+  if (c.heading == null || isNaN(c.heading) || c.speed == null || c.speed < 1.2 || (c.accuracy != null && c.accuracy > 25) || Date.now() - navState.lastOri > 5000) return;
+  navState.walk.g.push(c.heading); navState.walk.r.push(rawAim()); if (navState.walk.g.length > 8) { navState.walk.g.shift(); navState.walk.r.shift(); }
+  if (navState.walk.g.length < 8) { $('calHint').textContent = 'Hodaj ravno naprijed… (' + navState.walk.g.length + '/8)'; return; }
+  const G = cmean(navState.walk.g), Rw = cmean(navState.walk.r);
   if (G.sd > 8 || Rw.sd > 8) { $('calHint').textContent = 'Hodaj ravnije i drži telefon mirno… (rasipanje ±' + Math.round(Math.max(G.sd, Rw.sd)) + '°)'; return; }
-  calTarget = null;
-  const off = HikeMath.computeCompassCalibrationOffset({ targetAzDeg: G.m, rawHeadingDeg: Rw.m, declDeg, declOn });
-  setHdgOff(off, true, false, true); walk = null;
+  navState.calTarget = null;
+  const off = HikeMath.computeCompassCalibrationOffset({ targetAzDeg: G.m, rawHeadingDeg: Rw.m, declDeg: navState.declDeg, declOn: navState.declOn });
+  setHdgOff(off, true, false, true); navState.walk = null;
   $('calHint').textContent = '✓ Poravnano po hodanju (smjer ' + brg(G.m) + ', ±' + G.sd.toFixed(1) + '°). Pritisni „Gotovo“.'; }
 const sunAzPos = (lat, lng, dt) => HikeMath.calcSunPosition(lat, lng, dt);
 const moonAzPos = (lat, lng, dt) => HikeMath.calcMoonPosition(lat, lng, dt);
 const polarisAzPos = (lat, lng, dt) => HikeMath.calcPolarisPosition(lat, lng, dt);
 function drawSunRay(ref, az, kind) {
-  if (calLine) { map.removeLayer(calLine); calLine = null; }
-  if (calPin) { map.removeLayer(calPin); calPin = null; }
+  if (navState.calLine) { map.removeLayer(navState.calLine); navState.calLine = null; }
+  if (navState.calPin) { map.removeLayer(navState.calPin); navState.calPin = null; }
   const modeK = kind === true ? 'shadow' : kind === false ? 'sun' : kind;
-  calSunSt = { ref, az, shadow: modeK };
+  navState.calSunSt = { ref, az, shadow: modeK };
   const z = map.getZoom(), p0 = map.project(ref, z), ar = rad(az), dx = Math.sin(ar), dy = -Math.cos(ar);
   const pFar = map.unproject(p0.add([dx * 900, dy * 900]), z);
   const pBadge = map.unproject(p0.add([dx * 130, dy * 130]), z);
@@ -577,34 +470,34 @@ function drawSunRay(ref, az, kind) {
     moon: { col: '#00d4ff', dash: null, cls: ' mn', lbl: '☾ MJESEC ' + Math.round(az) + '°' },
     polaris: { col: '#4ade80', dash: null, cls: ' pl', lbl: '★ SJEVERNJAČA 0°' }
   }[modeK] || { col: '#ff9f1c', dash: null, cls: '', lbl: Math.round(az) + '°' };
-  calLine = L.layerGroup([
+  navState.calLine = L.layerGroup([
     L.polyline([ref, pFar], { color: '#101214', weight: 8.5, dashArray: cfg.dash, opacity: .9 }),
     L.polyline([ref, pFar], { color: cfg.col, weight: 4.5, dashArray: cfg.dash, opacity: 1 })
   ]).addTo(map);
-  calPin = L.marker(pBadge, { interactive: false, icon: L.divIcon({ className: '', iconSize: [0, 0], html: '<div class="sunPin' + cfg.cls + '">' + cfg.lbl + '</div>' }) }).addTo(map);
+  navState.calPin = L.marker(pBadge, { interactive: false, icon: L.divIcon({ className: '', iconSize: [0, 0], html: '<div class="sunPin' + cfg.cls + '">' + cfg.lbl + '</div>' }) }).addTo(map);
 }
 function syncCalSkyUi() {
   const act = $('calSkyAct'), btn = $('calAlignSkyBtn'), optsEl = $('calSkyOpts');
   if (act && btn) {
-    if (calOn && calSunSt) {
+    if (navState.calOn && navState.calSunSt) {
       const labels = {
         sun: '☀ Poravnaj prema Suncu',
         shadow: '◐ Poravnaj po sjeni',
         moon: '☾ Poravnaj prema Mjesecu',
         polaris: '★ Poravnaj prema Sjevernjači'
       };
-      btn.textContent = calSkyAligned ? '✓ Poravnano — klikni opet za novo' : (labels[calSunSt.shadow] || 'Poravnaj prema cilju');
-      btn.classList.toggle('done', !!calSkyAligned);
+      btn.textContent = navState.calSkyAligned ? '✓ Poravnano — klikni opet za novo' : (labels[navState.calSunSt.shadow] || 'Poravnaj prema cilju');
+      btn.classList.toggle('done', !!navState.calSkyAligned);
       act.style.display = 'flex';
     } else {
       act.style.display = 'none';
     }
   }
   if (optsEl) {
-    if (calOn && calSunSt && gSkyList.length > 1) {
+    if (navState.calOn && navState.calSunSt && navState.gSkyList.length > 1) {
       optsEl.style.display = 'flex';
-      optsEl.innerHTML = gSkyList.map((o, i) =>
-        '<button type="button" class="' + (i === gSkyIdx ? 'on' : '') + '" onclick="calSky(' + i + ')">' + esc(o.lbl) + '</button>'
+      optsEl.innerHTML = navState.gSkyList.map((o, i) =>
+        '<button type="button" class="' + (i === navState.gSkyIdx ? 'on' : '') + '" onclick="calSky(' + i + ')">' + esc(o.lbl) + '</button>'
       ).join('');
     } else {
       optsEl.style.display = 'none';
@@ -613,48 +506,48 @@ function syncCalSkyUi() {
   }
 }
 async function calAlignSky() {
-  if (!calSunSt || calTarget == null) return;
-  if (!oriOn) await compassListen();
-  if (!calOn || !calSunSt || calTarget == null) return;
-  if (!gotOri || gpsMode || Date.now() - lastOri > 10000) {
+  if (!navState.calSunSt || navState.calTarget == null) return;
+  if (!navState.oriOn) await compassListen();
+  if (!navState.calOn || !navState.calSunSt || navState.calTarget == null) return;
+  if (!navState.gotOri || navState.gpsMode || Date.now() - navState.lastOri > 10000) {
     $('calHint').textContent = 'Kompas telefona još ne šalje podatke — pomjeri telefon u osmicu (∞) ili uključi dozvolu senzora pa pokušaj opet.';
     return;
   }
-  const ref = me || calSunSt.ref || map.getCenter();
+  const ref = me || navState.calSunSt.ref || map.getCenter();
   const now = new Date();
-  let az = calTarget;
-  if (calSunSt.shadow === 'sun') az = sunAzPos(ref.lat, ref.lng, now).az;
-  else if (calSunSt.shadow === 'shadow') az = HikeMath.normAngle360(sunAzPos(ref.lat, ref.lng, now).az + 180);
-  else if (calSunSt.shadow === 'moon') az = moonAzPos(ref.lat, ref.lng, now).az;
-  else if (calSunSt.shadow === 'polaris') az = polarisAzPos(ref.lat, ref.lng, now).az;
-  calTarget = az;
+  let az = navState.calTarget;
+  if (navState.calSunSt.shadow === 'sun') az = sunAzPos(ref.lat, ref.lng, now).az;
+  else if (navState.calSunSt.shadow === 'shadow') az = HikeMath.normAngle360(sunAzPos(ref.lat, ref.lng, now).az + 180);
+  else if (navState.calSunSt.shadow === 'moon') az = moonAzPos(ref.lat, ref.lng, now).az;
+  else if (navState.calSunSt.shadow === 'polaris') az = polarisAzPos(ref.lat, ref.lng, now).az;
+  navState.calTarget = az;
   const aim = rawAim();
-  if (aimSd != null && aimSd > 22) {
-    $('calHint').textContent = 'Telefon se pomjera (±' + Math.round(aimSd) + '°) — umiri vrh telefona prema cilju na 1 sekundu pa klikni Poravnaj opet.';
+  if (navState.aimSd != null && navState.aimSd > 22) {
+    $('calHint').textContent = 'Telefon se pomjera (±' + Math.round(navState.aimSd) + '°) — umiri vrh telefona prema cilju na 1 sekundu pa klikni Poravnaj opet.';
     return;
   }
-  const off = HikeMath.computeCompassCalibrationOffset({ targetAzDeg: az, rawHeadingDeg: aim, declDeg, declOn });
-  calSkyAligned = true;
+  const off = HikeMath.computeCompassCalibrationOffset({ targetAzDeg: az, rawHeadingDeg: aim, declDeg: navState.declDeg, declOn: navState.declOn });
+  navState.calSkyAligned = true;
   map.panTo(ref, { animate: false });
-  drawSunRay(ref, az, calSunSt.shadow);
+  drawSunRay(ref, az, navState.calSunSt.shadow);
   setHdgOff(off, true, false, true);
   if (typeof calTick === 'function') calTick(true);
-  const nm = { sun: 'Suncu', shadow: 'sjeni', moon: 'Mjesecu', polaris: 'Sjevernjači' }[calSunSt.shadow] || 'cilju';
+  const nm = { sun: 'Suncu', shadow: 'sjeni', moon: 'Mjesecu', polaris: 'Sjevernjači' }[navState.calSunSt.shadow] || 'cilju';
   $('calHint').textContent = '✓ Karta je poravnata prema ' + nm + ' (' + Math.round(az) + '°, korekcija ' + fmtSign(off) + ')' + aimNote() + '. Klikni „Gotovo“.';
   syncCalSkyUi();
   updCalMeta();
 }
 function syncSkyListFor(kind) {
   const { opts } = gSkyOpts();
-  gSkyList = opts;
+  navState.gSkyList = opts;
   const idx = opts.findIndex(o => o.k === kind);
-  if (idx >= 0) gSkyIdx = idx;
+  if (idx >= 0) navState.gSkyIdx = idx;
 }
 function calMoon() {
   const ref = me || map.getCenter(), m = moonAzPos(ref.lat, ref.lng, new Date());
   if (m.alt < -1) { $('calHint').textContent = 'Mjesec je trenutno ispod horizonta (' + Math.round(m.alt) + '°) — koristi Sjevernjaču ili objekat na mapi.'; return; }
   if (m.alt > 68) { $('calHint').textContent = 'Mjesec je previsoko (' + Math.round(m.alt) + '°) za tačno nišanjenje — koristi Sjevernjaču.'; return; }
-  const az = m.az; calTarget = az; calSkyAligned = false;
+  const az = m.az; navState.calTarget = az; navState.calSkyAligned = false;
   syncSkyListFor('moon');
   map.panTo(ref, { animate: false });
   drawSunRay(ref, az, 'moon');
@@ -665,7 +558,7 @@ function calMoon() {
 function calPolaris() {
   const ref = me || map.getCenter();
   if (ref.lat < 5) { $('calHint').textContent = 'Sjevernjača nije vidljiva južno od ekvatora.'; return; }
-  const p = polarisAzPos(ref.lat, ref.lng, new Date()), az = p.az; calTarget = az; calSkyAligned = false;
+  const p = polarisAzPos(ref.lat, ref.lng, new Date()), az = p.az; navState.calTarget = az; navState.calSkyAligned = false;
   syncSkyListFor('polaris');
   map.panTo(ref, { animate: false });
   drawSunRay(ref, az, 'polaris');
@@ -673,17 +566,16 @@ function calPolaris() {
   updCalMeta();
   $('calHint').textContent = '1. Usmjeri vrh telefona pravo prema Sjevernjači (0°, visina ' + Math.round(p.alt) + '°). 2. Klikni „Poravnaj prema Sjevernjači“ — karta će se sama okrenuti.';
 }
-let gSkyList = [], gSkyIdx = 0;
 function gSkyOpts() {
   const ref = me || map.getCenter();
   return HikeMath.getSkyCalibrationOptions(ref.lat, ref.lng, new Date());
 }
 function calSky(idx = 0) {
   const { opts } = gSkyOpts();
-  gSkyList = opts;
+  navState.gSkyList = opts;
   if (!opts.length) { $('calHint').textContent = 'Trenutno nijedno nebesko tijelo nije pogodno – koristi objekat na mapi ili ◄►.'; syncCalSkyUi(); return; }
-  gSkyIdx = ((idx % opts.length) + opts.length) % opts.length;
-  const cur = opts[gSkyIdx];
+  navState.gSkyIdx = ((idx % opts.length) + opts.length) % opts.length;
+  const cur = opts[navState.gSkyIdx];
   if (cur.k === 'sun') calSun(false);
   else if (cur.k === 'shadow') calSun(true);
   else if (cur.k === 'moon') calMoon();
@@ -694,7 +586,7 @@ function calSun(shadow) {
   if (shadow ? s.alt < 2 : s.alt < -1) { $('calHint').textContent = (shadow ? 'Sunce je prenisko (' + Math.round(s.alt) + '°) da baci jasnu sjenu' : 'Sunce je trenutno ispod horizonta') + ' — poravnaj po objektu na mapi ili strelicama ◄►.'; return; }
   if (shadow && s.alt > 78) { $('calHint').textContent = 'Sunce je skoro u zenitu (' + Math.round(s.alt) + '°) pa je sjena prekratka – poravnaj po objektu.'; return; }
   if (!shadow && s.alt > 68) { $('calHint').textContent = 'Sunce je previsoko (' + Math.round(s.alt) + '°) za direktno nišanjenje – izaberi „Sjena“.'; return; }
-  const az = HikeMath.normAngle360(s.az + (shadow ? 180 : 0)); calTarget = az; calSkyAligned = false;
+  const az = HikeMath.normAngle360(s.az + (shadow ? 180 : 0)); navState.calTarget = az; navState.calSkyAligned = false;
   syncSkyListFor(shadow ? 'shadow' : 'sun');
   map.panTo(ref, { animate: false });
   drawSunRay(ref, az, shadow);
@@ -705,13 +597,13 @@ function calSun(shadow) {
     : '1. Usmjeri vrh telefona pravo prema Suncu (' + Math.round(az) + '°, visina ' + Math.round(s.alt) + '°). 2. Klikni „Poravnaj prema Suncu“ — karta će se sama okrenuti.';
 }
 function calToggle(on) {
-  calOn = on == null ? !calOn : !!on;
-  if (calOn) {
+  navState.calOn = on == null ? !navState.calOn : !!on;
+  if (navState.calOn) {
     if (typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive() && typeof gTerrain3dExit === 'function') {
       gTerrain3dExit(true, true);
     }
-    calInitOff = hdgOff;
-    calSkyAligned = false;
+    navState.calInitOff = navState.hdgOff;
+    navState.calSkyAligned = false;
     sheet(); closeSearch(); $('ip').style.display = 'none'; $('nav').style.display = 'none';
     setRotOrig(0.5); compassListen(); if (!mapRot) setMapRot(true);
     if (me) map.setView(me, map.getZoom(), { animate: false, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
@@ -721,29 +613,29 @@ function calToggle(on) {
     if (me && locLock) { setRotOrig(0.68); centerOnMe(map.getZoom(), false); }
     else if (mapRot) { setRotOrig(0.68); }
     if (info.textContent.trim()) $('ip').style.display = 'block';
-    if (navT) $('nav').style.display = 'flex';
-    const wasAligned = calSkyAligned || Math.abs(hdgOff - calInitOff) >= 0.5 || (calTarget != null && !calSunSt && Math.abs(calErr()) <= 4);
-    if (calLine) { map.removeLayer(calLine); calLine = null; } if (calPin) { map.removeLayer(calPin); calPin = null; } calSunSt = null;
-    walk = null;
-    calTarget = null;
-    calSkyAligned = false;
-    if (wasAligned) { calDone = true; calSavedOff = hdgOff; driftDeg = null; }
+    if (navState.navT) $('nav').style.display = 'flex';
+    const wasAligned = navState.calSkyAligned || Math.abs(navState.hdgOff - navState.calInitOff) >= 0.5 || (navState.calTarget != null && !navState.calSunSt && Math.abs(calErr()) <= 4);
+    if (navState.calLine) { map.removeLayer(navState.calLine); navState.calLine = null; } if (navState.calPin) { map.removeLayer(navState.calPin); navState.calPin = null; } navState.calSunSt = null;
+    navState.walk = null;
+    navState.calTarget = null;
+    navState.calSkyAligned = false;
+    if (wasAligned) { navState.calDone = true; navState.calSavedOff = navState.hdgOff; navState.driftDeg = null; }
   }
-  $('sight').style.display = calOn ? 'block' : 'none';
-  $('calBar').style.display = calOn ? 'block' : 'none';
+  $('sight').style.display = navState.calOn ? 'block' : 'none';
+  $('calBar').style.display = navState.calOn ? 'block' : 'none';
   syncCalSkyUi();
-  if (calOn) { initCalDial(); requestAnimationFrame(() => syncCalDial()); }
+  if (navState.calOn) { initCalDial(); requestAnimationFrame(() => syncCalDial()); }
   updRotLabel();
   if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
 }
 (() => {
   const w = $('calWheel');
   w.addEventListener('scroll', () => {
-    if (dialSync || !calOn) return;
+    if (navState.dialSync || !navState.calOn) return;
     const v = Math.max(-180, Math.min(180, Math.round(w.scrollLeft / DIAL_STEP) - 180));
-    if (v !== lastDialDeg) {
-      lastDialDeg = v; dragHoldUntil = Date.now() + 1200;
-      if (!calSunSt) calTarget = null;
+    if (v !== navState.lastDialDeg) {
+      navState.lastDialDeg = v; navState.dragHoldUntil = Date.now() + 1200;
+      if (!navState.calSunSt) navState.calTarget = null;
       calTick(v % 5 === 0);
       setHdgOff(v, false, true);
     }
@@ -755,33 +647,32 @@ function calToggle(on) {
   w.addEventListener('pointermove', e => { if (!md) return; w.scrollLeft = sl - (e.clientX - sx); });
   w.addEventListener('pointerup', () => { md = false; }); w.addEventListener('pointercancel', () => { md = false; });
 })();
-updRotLabel(); if (hdgOff) applyHdg(true);
-let oriOn = false, oriListenAt = 0, hasWebkitOri = false, usingRelOri = false;
+updRotLabel(); if (navState.hdgOff) applyHdg(true);
 function oriEvt(e) { let h = null;
-  if (e.webkitCompassHeading != null && !isNaN(e.webkitCompassHeading)) hasWebkitOri = true;
+  if (e.webkitCompassHeading != null && !isNaN(e.webkitCompassHeading)) navState.hasWebkitOri = true;
   if (e.type === 'deviceorientationabsolute' && e.alpha != null) {
-    if (!hasAbs && usingRelOri) { rawBuf = []; usingRelOri = false; }
-    hasAbs = true;
-  } else if (hasAbs && e.webkitCompassHeading == null) return;
-  if (e.webkitCompassAccuracy != null) { sensAcc = e.webkitCompassAccuracy; updCalPill(); if (e.webkitCompassAccuracy < 0) return; }
+    if (!navState.hasAbs && navState.usingRelOri) { navState.rawBuf = []; navState.usingRelOri = false; }
+    navState.hasAbs = true;
+  } else if (navState.hasAbs && e.webkitCompassHeading == null) return;
+  if (e.webkitCompassAccuracy != null) { navState.sensAcc = e.webkitCompassAccuracy; updCalPill(); if (e.webkitCompassAccuracy < 0) return; }
   const scrAng = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
   if (e.webkitCompassHeading != null && !isNaN(e.webkitCompassHeading)) {
     h = HikeMath.normAngle360(e.webkitCompassHeading + scrAng);
   } else if ((e.absolute || e.type === 'deviceorientationabsolute') && e.alpha != null) {
-    if (usingRelOri) { rawBuf = []; usingRelOri = false; }
+    if (navState.usingRelOri) { navState.rawBuf = []; navState.usingRelOri = false; }
     h = HikeMath.calcDeviceOrientationHeading({ alpha: e.alpha, beta: e.beta, gamma: e.gamma, screenAngle: scrAng });
-  } else if (!hasAbs && !hasWebkitOri && e.alpha != null && oriListenAt > 0 && (Date.now() - oriListenAt) > 900) {
-    usingRelOri = true;
+  } else if (!navState.hasAbs && !navState.hasWebkitOri && e.alpha != null && navState.oriListenAt > 0 && (Date.now() - navState.oriListenAt) > 900) {
+    navState.usingRelOri = true;
     h = HikeMath.calcDeviceOrientationHeading({ alpha: e.alpha, beta: e.beta, gamma: e.gamma, screenAngle: scrAng });
   }
   if (h == null) return;
-  rawBuf.push([Date.now(), h]); if (rawBuf.length > 60) rawBuf.shift(); if (e.beta != null) lastBeta = e.beta;
-  if (navT && navT.rt && navT.prof === 'car') return;
-  gpsMode = false; const first = !gotOri; gotOri = true; lastOri = Date.now(); setHdg(h, first); }
+  navState.rawBuf.push([Date.now(), h]); if (navState.rawBuf.length > 60) navState.rawBuf.shift(); if (e.beta != null) navState.lastBeta = e.beta;
+  if (navState.navT && navState.navT.rt && navState.navT.prof === 'car') return;
+  navState.gpsMode = false; const first = !navState.gotOri; navState.gotOri = true; navState.lastOri = Date.now(); setHdg(h, first); }
 async function compassListen() {
-  if (oriOn) return;
+  if (navState.oriOn) return;
   try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission && (await DeviceOrientationEvent.requestPermission()) !== 'granted') return; } catch (e) { return; }
-  oriOn = true; oriListenAt = Date.now(); addEventListener('deviceorientationabsolute', oriEvt, true); addEventListener('deviceorientation', oriEvt, true); }
+  navState.oriOn = true; navState.oriListenAt = Date.now(); addEventListener('deviceorientationabsolute', oriEvt, true); addEventListener('deviceorientation', oriEvt, true); }
 if (!(window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission)) compassListen();
 const dr = () => {};
 new MutationObserver(() => {
@@ -800,171 +691,32 @@ new MutationObserver(() => {
 }).observe(info, { childList: true, subtree: true, characterData: true });
 
 /* ---------- Planiraj rutu (2 tačke = do 3 opcije staza; 3+ tačaka = vlastita ruta + GPX) ---------- */
-let rtProfVal = 'trail', routeDestName = '', routeViaMode = false, gRouteTapBlockUntil = 0;
-try { const sp = localStorage.getItem('hike_rtProf'); if (['trail', 'foot', 'car'].includes(sp)) rtProfVal = sp; } catch (e) {}
 function rtProfNext(recalc = false) {
   const list = HikeMath.ROUTE_PROFILES;
-  const idx = list.findIndex(p => p.id === rtProfVal);
-  rtProfVal = list[(idx + 1) % list.length].id;
-  try { localStorage.setItem('hike_rtProf', rtProfVal); } catch (e) {}
-  if (recalc && rPts.length >= 2) routeRecalcAll();
+  const idx = list.findIndex(p => p.id === navState.rtProfVal);
+  navState.rtProfVal = list[(idx + 1) % list.length].id;
+  try { localStorage.setItem('hike_rtProf', navState.rtProfVal); } catch (e) {}
+  if (recalc && navState.rPts.length >= 2) routeRecalcAll();
 }
 async function routeRecalcAll() {
-  if (busy || rPts.length < 2) return;
-  busy = true; rSegs = [];
+  if (navState.busy || navState.rPts.length < 2) return;
+  navState.busy = true; navState.rSegs = [];
   if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null;
   if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false;
-  const pf = rtProfVal, pi = HikeMath.getRouteProfile(pf);
-  const wantAlts = HikeMath.shouldOfferRouteAlternatives(rPts.length);
+  const pf = navState.rtProfVal, pi = HikeMath.getRouteProfile(pf);
+  const wantAlts = HikeMath.shouldOfferRouteAlternatives(navState.rPts.length);
   info.innerHTML = '<i>Preračunavam rutu (' + pi.icon + ' ' + pi.short + ')…</i>';
-  for (let i = 1; i < rPts.length; i++) {
-    const alts = await routeSegAlts(rPts[i - 1], rPts[i], pf, wantAlts);
-    if (!alts || !alts.length) { busy = false; info.textContent = 'Ruta za profil „' + pi.short + '“ nije nađena.'; return; }
-    rSegs.push({ pts: alts[0].pts, d: alts[0].d, durSec: alts[0].durSec, ms: alts[0].ms, prof: pf, direct: !!alts[0].direct, turns: alts[0].turns || [], via: alts[0].via || '', alts: wantAlts && alts.length > 1 ? alts : null, altIdx: 0 });
+  for (let i = 1; i < navState.rPts.length; i++) {
+    const alts = await routeSegAlts(navState.rPts[i - 1], navState.rPts[i], pf, wantAlts);
+    if (!alts || !alts.length) { navState.busy = false; info.textContent = 'Ruta za profil „' + pi.short + '“ nije nađena.'; return; }
+    navState.rSegs.push({ pts: alts[0].pts, d: alts[0].d, durSec: alts[0].durSec, ms: alts[0].ms, prof: pf, direct: !!alts[0].direct, turns: alts[0].turns || [], via: alts[0].via || '', alts: wantAlts && alts.length > 1 ? alts : null, altIdx: 0 });
   }
-  busy = false; routeDraw(); routeInfo(); setTimeout(routeFitMap, 60);
+  navState.busy = false; routeDraw(); routeInfo(); setTimeout(routeFitMap, 60);
 }
-async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null) {
-  const directFallback = () => [HikeMath.buildDirectSegment(a, b, pf)];
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return directFallback();
-
-  const fetchWithTimeout = (url, init, ms) => {
-    const c = new AbortController(), tm = setTimeout(() => c.abort(), ms || 8500);
-    return fetch(url, Object.assign({}, init || {}, { signal: c.signal })).finally(() => clearTimeout(tm));
-  };
-
-  const valhalla = async (targetPf) => {
-    const queryValhalla = async (relaxedFilter) => {
-      const body = HikeMath.buildValhallaRequest(a, b, targetPf, { wantAlts, headingDeg, relaxedFilter });
-      return fetchWithTimeout('https://valhalla1.openstreetmap.de/route', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      }, 9000);
-    };
-    let r = await queryValhalla(false);
-    if (!r.ok && targetPf === 'car') {
-      // Fallback without motorway/tunnel arrival filter if pin is directly on a highway/rest stop
-      r = await queryValhalla(true);
-    }
-    if (!r.ok) throw 0;
-    const j = await r.json();
-    let parsed = [];
-    if (j && Array.isArray(j.routes) && j.routes.length) {
-      // Valhalla OSRM-formatted response (car profile: includes real OSM turn-lane guidance!)
-      parsed = j.routes
-        .filter(rt => rt && rt.geometry && Array.isArray(rt.legs) && rt.legs.length)
-        .map(rt => {
-          const pts = HikeMath.decodePolyline6(rt.geometry);
-          const d = Math.round(Number(rt.distance) || 0) || stats(pts).d;
-          const durSec = Number.isFinite(Number(rt.duration)) ? Number(rt.duration) : null;
-          const ms = HikeMath.calcRouteEtaMs({ distanceM: d, profile: targetPf, routerDurationSec: targetPf === 'car' ? durSec : null });
-          const turns = HikeMath.parseOsrmTurns(rt.legs, pts);
-          const steps = rt.legs.flatMap(lg => (lg && Array.isArray(lg.steps) ? lg.steps : []));
-          const roadNames = steps.flatMap(st => [st && st.ref, st && st.name].filter(v => typeof v === 'string' && v.trim()));
-          const unnamedTurns = steps.filter(st => {
-            const m = st && st.maneuver;
-            if (!m) return false;
-            const mt = String(m.type || '').toLowerCase();
-            const md = String(m.modifier || '').toLowerCase();
-            if (mt !== 'turn' && mt !== 'end of road') return false;
-            if (md === 'straight' || !md) return false;
-            return !(st.name && st.name.trim()) && !(st.ref && st.ref.trim());
-          }).length;
-          const via = targetPf === 'car' ? HikeMath.extractRouteCorridorLabel(roadNames) : '';
-          const hasHighway = steps.some(st => /\b(A\d|M-\d|E\s?\d)/i.test((st && st.ref) || ''));
-          return { pts, d, up: 0, dn: 0, durSec: targetPf === 'car' ? durSec : null, ms, prof: targetPf, turns, unnamedTurns, via, hasHighway, engine: 'valhalla' };
-        });
-    } else {
-      const trips = [j && j.trip, ...((j && j.alternates) || []).map(x => x && x.trip)].filter(t => t && t.legs && t.legs[0] && t.legs[0].shape);
-      parsed = trips.map(t => {
-        const leg = t.legs[0];
-        const pts = HikeMath.decodePolyline6(leg.shape);
-        const d = Math.round(((t.summary && Number(t.summary.length)) || 0) * 1000) || stats(pts).d;
-        const durSec = t.summary && Number.isFinite(Number(t.summary.time)) ? Number(t.summary.time) : null;
-        const ms = HikeMath.calcRouteEtaMs({ distanceM: d, profile: targetPf, routerDurationSec: targetPf === 'car' ? durSec : null });
-        const turns = HikeMath.parseValhallaTurns(t.legs, pts);
-        const man = Array.isArray(leg.maneuvers) ? leg.maneuvers : [];
-        const roadNames = man.flatMap(m => (m && Array.isArray(m.street_names) ? m.street_names : []));
-        const unnamedTurns = man.filter(m => m && [9, 10, 11, 14, 15, 16].includes(Number(m.type)) && (!Array.isArray(m.street_names) || !m.street_names.length)).length;
-        const via = targetPf === 'car' ? HikeMath.extractRouteCorridorLabel(roadNames) : '';
-        const hasHighway = !!(t.summary && t.summary.has_highway);
-        return { pts, d, up: 0, dn: 0, durSec: targetPf === 'car' ? durSec : null, ms, prof: targetPf, turns, unnamedTurns, via, hasHighway, engine: 'valhalla' };
-      });
-    }
-    if (!parsed.length) throw 0;
-    const ranked = HikeMath.rankRouteAlternatives(parsed, targetPf);
-    if (!ranked.length) throw 0;
-    return ranked;
-  };
-
-  const brouterProfile = async (bProf, targetPf, idx) => {
-    const r = await fetchWithTimeout(
-      'https://brouter.de/brouter?lonlats=' + a.lng + ',' + a.lat + '|' + b.lng + ',' + b.lat + '&profile=' + bProf + '&alternativeidx=' + idx + '&format=geojson&turnInstructionMode=3',
-      null, 8500
-    );
-    if (!r.ok) throw 0;
-    const f = (await r.json()).features[0];
-    const pts = f.geometry.coordinates.map(x => ({ lat: x[1], lng: x[0], alt: x[2] }));
-    const d = +f.properties['track-length'] || stats(pts).d;
-    const [up, dn] = asc(pts.map(p => p.alt));
-    const durSec = targetPf === 'car' && f.properties['total-time'] ? Number(f.properties['total-time']) : null;
-    const ms = HikeMath.calcRouteEtaMs({ distanceM: d, ascentM: up, profile: targetPf, routerDurationSec: durSec });
-    const turns = HikeMath.parseBrouterTurns(f.properties && f.properties.voicehints, pts);
-    return { pts, d, up, dn, durSec, ms, prof: targetPf, turns, via: '', engine: 'brouter' };
-  };
-
-  const osm = (k, targetPf) => async () => {
-    const r = await fetchWithTimeout(
-      'https://routing.openstreetmap.de/routed-' + k + '/route/v1/driving/' + a.lng + ',' + a.lat + ';' + b.lng + ',' + b.lat + '?overview=full&geometries=geojson&steps=true&alternatives=' + (wantAlts ? 'true' : 'false'),
-      null, 8500
-    );
-    if (!r.ok) throw 0;
-    const j = await r.json();
-    const routes = (j.routes || []).slice(0, wantAlts ? 3 : 1);
-    if (!routes.length) throw 0;
-    const parsed = routes.map(o => {
-      const pts = o.geometry.coordinates.map(x => ({ lat: x[1], lng: x[0], alt: null }));
-      const ms = HikeMath.calcRouteEtaMs({ distanceM: o.distance, profile: targetPf, routerDurationSec: targetPf === 'car' ? o.duration : null });
-      const turns = HikeMath.parseOsrmTurns(o.legs, pts);
-      const roadNames = (o.legs || []).flatMap(l => (l.steps || []).flatMap(s => [s.ref, s.name].filter(Boolean)));
-      const via = targetPf === 'car' ? HikeMath.extractRouteCorridorLabel(roadNames) : '';
-      return { pts, d: o.distance, up: 0, dn: 0, durSec: targetPf === 'car' ? o.duration : null, ms, prof: targetPf, turns, via, engine: 'osrm' };
-    });
-    const ranked = HikeMath.rankRouteAlternatives(parsed, targetPf);
-    if (!ranked.length) throw 0;
-    return ranked;
-  };
-
-  if (pf === 'trail') {
-    const idxs = wantAlts ? [0, 1, 2] : [0];
-    const res = await Promise.allSettled(idxs.map(idx => brouterProfile('hiking-mountain', 'trail', idx)));
-    const raw = res.filter(x => x.status === 'fulfilled' && x.value && x.value.pts.length > 1).map(x => x.value);
-    const ranked = HikeMath.rankRouteAlternatives(raw, 'trail');
-    if (ranked.length) return ranked;
-    try { return await valhalla('trail'); } catch (e) {}
-    try { return await osm('foot', 'foot')(); } catch (e) { return directFallback(); }
-  }
-
-  if (pf === 'car') {
-    try { return await valhalla('car'); } catch (e) {}
-    try { return await osm('car', 'car')(); } catch (e) {}
-    try {
-      const bCar = await brouterProfile('car-fast', 'car', 0);
-      if (bCar && bCar.pts && bCar.pts.length > 1) return [bCar];
-    } catch (e) {}
-    return directFallback();
-  }
-
-  // pf === 'foot'
-  try { return await valhalla('foot'); } catch (e) {}
-  try { return await osm('foot', 'foot')(); } catch (e) { return directFallback(); }
-}
-let gRouteKeepFocus = null;
 function routeFitMap() {
   const ll = [];
-  rPts.forEach(p => ll.push([p.lat, p.lng]));
-  rSegs.forEach(s => {
+  navState.rPts.forEach(p => ll.push([p.lat, p.lng]));
+  navState.rSegs.forEach(s => {
     (s.alts && s.alts.length ? s.alts : [s]).forEach(al => {
       const step = Math.max(1, Math.floor(al.pts.length / 40));
       for (let i = 0; i < al.pts.length; i += step) ll.push([al.pts[i].lat, al.pts[i].lng]);
@@ -977,22 +729,22 @@ function routeFitMap() {
   map.fitBounds(L.latLngBounds(ll), { paddingTopLeft: [24, 24], paddingBottomRight: [24, dockH + (gTouchMode ? 62 : 14)], animate: true });
 }
 function routePickAlt(idx, fromMap = false) {
-  const seg = rSegs[rSegs.length - 1];
+  const seg = navState.rSegs[navState.rSegs.length - 1];
   if (!seg || !seg.alts || !seg.alts[idx]) return;
   const al = seg.alts[idx];
   seg.altIdx = idx; seg.pts = al.pts; seg.d = al.d; seg.durSec = al.durSec; seg.ms = al.ms; seg.direct = !!al.direct; seg.turns = al.turns || []; seg.via = al.via || '';
   if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null;
   if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false;
   if (typeof gSnapCool !== 'undefined') gSnapCool = Date.now() + 550;
-  if (fromMap) { gRouteTapBlockUntil = Date.now() + 350; if (typeof gBeep === 'function') gBeep(true); }
-  gRouteKeepFocus = idx;
+  if (fromMap) { navState.gRouteTapBlockUntil = Date.now() + 350; if (typeof gBeep === 'function') gBeep(true); }
+  navState.gRouteKeepFocus = idx;
   routeDraw(); routeInfo();
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();
 }
 function routeDraw() { tools.clearLayers();
-  const multiSeg = rSegs.length > 1;
-  rSegs.forEach((s, segI) => {
+  const multiSeg = navState.rSegs.length > 1;
+  navState.rSegs.forEach((s, segI) => {
     const showAlts = !multiSeg && s.alts && s.alts.length > 1;
     if (showAlts) {
       s.alts.forEach((al, idx) => {
@@ -1029,22 +781,22 @@ function routeDraw() { tools.clearLayers();
     L.polyline(selPts, { color: '#000', weight: 22, opacity: 0.001, interactive: true }).addTo(tools)
       .on('click', e => {
         if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
-        if (routeViaMode) return;
+        if (navState.routeViaMode) return;
         L.DomEvent.stopPropagation(e);
-        gRouteTapBlockUntil = Date.now() + 350;
+        navState.gRouteTapBlockUntil = Date.now() + 350;
         const dockOpen = $('ip').style.display === 'block' && $('ip').classList.contains('route-dock');
         if (!dockOpen) { if (typeof gBeep === 'function') gBeep(true); routeInfo(); }
       });
     const m = s.direct ? L.latLng((s.pts[0].lat + s.pts[s.pts.length - 1].lat) / 2, (s.pts[0].lng + s.pts[s.pts.length - 1].lng) / 2) : s.pts[s.pts.length >> 1];
     if (m) label([m.lat, m.lng], (s.direct ? 'Zračno · ' : showAlts ? '#' + ((s.altIdx || 0) + 1) + ' · ' : '') + fmtD(s.d));
   });
-  rPts.forEach((p, i) => {
+  navState.rPts.forEach((p, i) => {
     const isPtSnap = typeof gSnapRtIdx !== 'undefined' && gSnapRtIdx === i;
     const lbl = String.fromCharCode(65 + (i % 26));
     const onPtTap = e => {
       if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
       L.DomEvent.stopPropagation(e);
-      gRouteTapBlockUntil = Date.now() + 350;
+      navState.gRouteTapBlockUntil = Date.now() + 350;
       if (typeof gBeep === 'function') gBeep(true);
       routePtDelAsk(i);
     };
@@ -1061,34 +813,34 @@ function routeDraw() { tools.clearLayers();
   });
 }
 async function routeAdd(p) {
-  if (busy) return;
-  routeViaMode = false;
-  rPts.push(p);
-  if (rPts.length > 2) routeDestName = '';
+  if (navState.busy) return;
+  navState.routeViaMode = false;
+  navState.rPts.push(p);
+  if (navState.rPts.length > 2) navState.routeDestName = '';
   if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null;
   if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null;
   if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false;
   if (typeof gSnapCool !== 'undefined') gSnapCool = Date.now() + 650;
-  const wantAlts = HikeMath.shouldOfferRouteAlternatives(rPts.length);
-  if (!wantAlts && rSegs.length > 0) rSegs.forEach(s => { s.alts = null; s.altIdx = 0; });
+  const wantAlts = HikeMath.shouldOfferRouteAlternatives(navState.rPts.length);
+  if (!wantAlts && navState.rSegs.length > 0) navState.rSegs.forEach(s => { s.alts = null; s.altIdx = 0; });
   routeDraw();
-  if (rPts.length < 2) { info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); syncWakeLock(); return; }
-  const pf = rtProfVal, pi = HikeMath.getRouteProfile(pf);
-  const liveDriveHdg = pf === 'car' && rPts.length === 2 && me && dist(me, rPts[0]) < 35 && meCourse != null && (Date.now() - meCourseAt < 15000) ? meCourse : null;
-  busy = true; const myTok = ++token; info.innerHTML = '<i>Tražim rute (' + pi.icon + ' ' + pi.short + ')…</i>';
-  const alts = await routeSegAlts(rPts[rPts.length - 2], p, pf, wantAlts, liveDriveHdg); busy = false;
-  if (myTok !== token || mode !== 'route' || rPts.length < 2) return;
-  if (!alts || !alts.length) { rPts.pop(); routeDraw(); info.textContent = 'Ruta nije nađena.'; return; }
-  rSegs.push({ pts: alts[0].pts, d: alts[0].d, durSec: alts[0].durSec, ms: alts[0].ms, prof: pf, direct: !!alts[0].direct, turns: alts[0].turns || [], via: alts[0].via || '', alts: wantAlts && alts.length > 1 ? alts : null, altIdx: 0 });
+  if (navState.rPts.length < 2) { info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); syncWakeLock(); return; }
+  const pf = navState.rtProfVal, pi = HikeMath.getRouteProfile(pf);
+  const liveDriveHdg = pf === 'car' && navState.rPts.length === 2 && me && dist(me, navState.rPts[0]) < 35 && meCourse != null && (Date.now() - meCourseAt < 15000) ? meCourse : null;
+  navState.busy = true; const myTok = ++token; info.innerHTML = '<i>Tražim rute (' + pi.icon + ' ' + pi.short + ')…</i>';
+  const alts = await routeSegAlts(navState.rPts[navState.rPts.length - 2], p, pf, wantAlts, liveDriveHdg); navState.busy = false;
+  if (myTok !== token || mode !== 'route' || navState.rPts.length < 2) return;
+  if (!alts || !alts.length) { navState.rPts.pop(); routeDraw(); info.textContent = 'Ruta nije nađena.'; return; }
+  navState.rSegs.push({ pts: alts[0].pts, d: alts[0].d, durSec: alts[0].durSec, ms: alts[0].ms, prof: pf, direct: !!alts[0].direct, turns: alts[0].turns || [], via: alts[0].via || '', alts: wantAlts && alts.length > 1 ? alts : null, altIdx: 0 });
   routeDraw(); routeInfo(); syncWakeLock();
   setTimeout(routeFitMap, 60);
 }
 function routeStartVia() {
-  if (busy || rPts.length < 2) return;
+  if (navState.busy || navState.rPts.length < 2) return;
   token++;
   mode = 'route';
   locLock = false;
-  routeViaMode = true;
+  navState.routeViaMode = true;
   const hadSnap = gSnapRtIdx !== null || gSnapAltIdx !== null || gSnapRouteOpen;
   if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null;
   if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null;
@@ -1101,41 +853,41 @@ function routeStartVia() {
   gUpdateCross(); gTickHud();
 }
 async function routeInsertVia(p) {
-  if (busy) return;
-  if (rPts.length < 2) { routeViaMode = false; return routeAdd(p); }
-  const insRes = HikeMath.insertRouteWaypoint(rPts, p, true);
-  const prevPts = rPts.slice(), prevSegs = rSegs.slice();
+  if (navState.busy) return;
+  if (navState.rPts.length < 2) { navState.routeViaMode = false; return routeAdd(p); }
+  const insRes = HikeMath.insertRouteWaypoint(navState.rPts, p, true);
+  const prevPts = navState.rPts.slice(), prevSegs = navState.rSegs.slice();
   const ins = insRes.insertedIdx, segIdx = insRes.replaceSegIdx;
-  routeViaMode = false;
-  rPts = insRes.pts;
+  navState.routeViaMode = false;
+  navState.rPts = insRes.pts;
   if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null;
   if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null;
   if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false;
   if (typeof gSnapCool !== 'undefined') gSnapCool = Date.now() + 650;
-  rSegs.forEach(s => { s.alts = null; s.altIdx = 0; });
+  navState.rSegs.forEach(s => { s.alts = null; s.altIdx = 0; });
   routeDraw();
-  const pf = rtProfVal, pi = HikeMath.getRouteProfile(pf);
-  busy = true; const myTok = ++token; info.innerHTML = '<i>Ubacujem međutačku (' + pi.icon + ' ' + pi.short + ')…</i>';
+  const pf = navState.rtProfVal, pi = HikeMath.getRouteProfile(pf);
+  navState.busy = true; const myTok = ++token; info.innerHTML = '<i>Ubacujem međutačku (' + pi.icon + ' ' + pi.short + ')…</i>';
   const [alts1, alts2] = await Promise.all([
-    routeSegAlts(rPts[ins - 1], p, pf, false),
-    routeSegAlts(p, rPts[ins + 1], pf, false)
+    routeSegAlts(navState.rPts[ins - 1], p, pf, false),
+    routeSegAlts(p, navState.rPts[ins + 1], pf, false)
   ]);
-  busy = false;
-  if (myTok !== token || mode !== 'route' || rPts.length < 2) return;
+  navState.busy = false;
+  if (myTok !== token || mode !== 'route' || navState.rPts.length < 2) return;
   if (!alts1 || !alts1.length || !alts2 || !alts2.length) {
-    rPts = prevPts; rSegs = prevSegs; routeDraw(); routeInfo();
+    navState.rPts = prevPts; navState.rSegs = prevSegs; routeDraw(); routeInfo();
     const fm = $('rtFootMsg'); if (fm) fm.textContent = 'Međutačka nije mogla biti povezana';
     return;
   }
   const mkSeg = al => ({ pts: al.pts, d: al.d, durSec: al.durSec, ms: al.ms, prof: pf, direct: !!al.direct, turns: al.turns || [], via: al.via || '', alts: null, altIdx: 0 });
-  rSegs.splice(segIdx, 1, mkSeg(alts1[0]), mkSeg(alts2[0]));
+  navState.rSegs.splice(segIdx, 1, mkSeg(alts1[0]), mkSeg(alts2[0]));
   routeDraw(); routeInfo(); syncWakeLock();
   setTimeout(routeFitMap, 60);
 }
 function routePtDelAsk(idx) {
-  if (!rPts[idx]) return;
+  if (!navState.rPts[idx]) return;
   const lbl = String.fromCharCode(65 + (idx % 26));
-  sheet('<b>Obrisati tačku ' + lbl + '?</b><div class="kv">Želite li obrisati tačku <b>' + lbl + '</b> (' + fmtLL(rPts[idx]) + ') iz planirane rute?</div>' +
+  sheet('<b>Obrisati tačku ' + lbl + '?</b><div class="kv">Želite li obrisati tačku <b>' + lbl + '</b> (' + fmtLL(navState.rPts[idx]) + ') iz planirane rute?</div>' +
     '<div class="row"><button class="red" onclick="routePtDelYes(' + idx + ')">Da, obriši</button>' +
     '<button class="gray" onclick="sheet();gUpdateCross();gTickHud()">Ne, odustani</button></div>');
 }
@@ -1145,50 +897,50 @@ async function routePtDelYes(idx) {
   if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null;
   if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false;
   if (typeof gSnapCool !== 'undefined') gSnapCool = Date.now() + 550;
-  if (idx < 0 || idx >= rPts.length) { gUpdateCross(); gTickHud(); return; }
-  if (rPts.length === 1) {
-    rPts = []; rSegs = []; routeDraw(); info.innerHTML = ''; prof.style.display = 'none';
+  if (idx < 0 || idx >= navState.rPts.length) { gUpdateCross(); gTickHud(); return; }
+  if (navState.rPts.length === 1) {
+    navState.rPts = []; navState.rSegs = []; routeDraw(); info.innerHTML = ''; prof.style.display = 'none';
     $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
     gUpdateCross(); gTickHud(); return;
   }
-  if (idx === rPts.length - 1) {
-    rPts.pop(); rSegs.pop(); routeDraw();
-    if (rSegs.length) routeInfo(); else { info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock'); }
+  if (idx === navState.rPts.length - 1) {
+    navState.rPts.pop(); navState.rSegs.pop(); routeDraw();
+    if (navState.rSegs.length) routeInfo(); else { info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock'); }
     gUpdateCross(); gTickHud(); return;
   }
   if (idx === 0) {
-    rPts.shift(); rSegs.shift(); routeDraw();
-    if (rSegs.length) routeInfo(); else { info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock'); }
+    navState.rPts.shift(); navState.rSegs.shift(); routeDraw();
+    if (navState.rSegs.length) routeInfo(); else { info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock'); }
     gUpdateCross(); gTickHud(); return;
   }
-  rPts.splice(idx, 1); rSegs.splice(idx - 1, 2);
+  navState.rPts.splice(idx, 1); navState.rSegs.splice(idx - 1, 2);
   routeDraw();
-  const pf = rtProfVal;
-  const wantAlts = HikeMath.shouldOfferRouteAlternatives(rPts.length);
-  busy = true; const myTok = ++token; info.innerHTML = '<i>Preračunavam dionicu…</i>';
-  const alts = await routeSegAlts(rPts[idx - 1], rPts[idx], pf, wantAlts); busy = false;
-  if (myTok !== token || mode !== 'route' || rPts.length < 2) return;
+  const pf = navState.rtProfVal;
+  const wantAlts = HikeMath.shouldOfferRouteAlternatives(navState.rPts.length);
+  navState.busy = true; const myTok = ++token; info.innerHTML = '<i>Preračunavam dionicu…</i>';
+  const alts = await routeSegAlts(navState.rPts[idx - 1], navState.rPts[idx], pf, wantAlts); navState.busy = false;
+  if (myTok !== token || mode !== 'route' || navState.rPts.length < 2) return;
   if (alts && alts.length) {
-    rSegs.splice(idx - 1, 0, { pts: alts[0].pts, d: alts[0].d, durSec: alts[0].durSec, ms: alts[0].ms, prof: pf, direct: !!alts[0].direct, turns: alts[0].turns || [], via: alts[0].via || '', alts: wantAlts && alts.length > 1 ? alts : null, altIdx: 0 });
+    navState.rSegs.splice(idx - 1, 0, { pts: alts[0].pts, d: alts[0].d, durSec: alts[0].durSec, ms: alts[0].ms, prof: pf, direct: !!alts[0].direct, turns: alts[0].turns || [], via: alts[0].via || '', alts: wantAlts && alts.length > 1 ? alts : null, altIdx: 0 });
     routeDraw(); routeInfo(); setTimeout(routeFitMap, 60);
   } else {
-    rPts = rPts.slice(0, idx); rSegs = rSegs.slice(0, Math.max(0, idx - 1));
+    navState.rPts = navState.rPts.slice(0, idx); navState.rSegs = navState.rSegs.slice(0, Math.max(0, idx - 1));
     routeDraw();
-    if (rSegs.length) routeInfo(); else { info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock'); }
+    if (navState.rSegs.length) routeInfo(); else { info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock'); }
   }
   gUpdateCross(); gTickHud();
 }
 async function routeInfo() {
-  if (rPts.length < 2 || !rSegs.length) return;
-  routeViaMode = false;
+  if (navState.rPts.length < 2 || !navState.rSegs.length) return;
+  navState.routeViaMode = false;
   if (typeof gSnapRtIdx !== 'undefined' && gSnapRtIdx !== null) { gSnapRtIdx = null; routeDraw(); }
   if (typeof gSnapAltIdx !== 'undefined' && gSnapAltIdx !== null) { gSnapAltIdx = null; routeDraw(); }
   if (typeof gSnapRouteOpen !== 'undefined' && gSnapRouteOpen) { gSnapRouteOpen = false; routeDraw(); }
-  const all = rSegs.flatMap(s => s.pts), d = rSegs.reduce((a, s) => a + s.d, 0), a = rPts[0], b = rPts[rPts.length - 1];
-  const lastSeg = rSegs[rSegs.length - 1], selIdx = lastSeg ? (lastSeg.altIdx || 0) : 0;
-  const pf = (lastSeg && lastSeg.prof) || rtProfVal, pi = HikeMath.getRouteProfile(pf);
-  const alts = rSegs.length === 1 && lastSeg && lastSeg.alts && lastSeg.alts.length > 1 ? lastSeg.alts : null;
-  const totalDurSec = rSegs.every(s => s.durSec != null) ? rSegs.reduce((acc, s) => acc + s.durSec, 0) : null;
+  const all = navState.rSegs.flatMap(s => s.pts), d = navState.rSegs.reduce((a, s) => a + s.d, 0), a = navState.rPts[0], b = navState.rPts[navState.rPts.length - 1];
+  const lastSeg = navState.rSegs[navState.rSegs.length - 1], selIdx = lastSeg ? (lastSeg.altIdx || 0) : 0;
+  const pf = (lastSeg && lastSeg.prof) || navState.rtProfVal, pi = HikeMath.getRouteProfile(pf);
+  const alts = navState.rSegs.length === 1 && lastSeg && lastSeg.alts && lastSeg.alts.length > 1 ? lastSeg.alts : null;
+  const totalDurSec = navState.rSegs.every(s => s.durSec != null) ? navState.rSegs.reduce((acc, s) => acc + s.durSec, 0) : null;
   const altBtns = alts
     ? '<div class="rtAlts' + (alts.length === 2 ? ' c2' : '') + '">' + alts.map((al, i) => {
         const lbl = pf === 'car' ? (al.via ? esc(al.via) : 'Put ' + (i + 1)) : 'Staza ' + (i + 1);
@@ -1196,19 +948,19 @@ async function routeInfo() {
       }).join('') + '</div>' : '';
   const actBtns = '<div class="rtActPrimary"><button class="rtGo" onclick="navFollowRoute()">▶ Prati</button><button class="rtVia" onclick="routeStartVia()">＋ Međutačka</button></div>' +
     '<div class="rtAct"><button class="gray" id="bRtSave" onclick="routeSave()">Spremi</button><button class="gray" onclick="routeExportGpx()">GPX</button><button class="gray" onclick="rtProfNext(true)">' + pi.icon + ' ' + pi.short + ' ↻</button></div>';
-  const hasDirect = rSegs.some(s => s.direct);
-  const nextPtLbl = String.fromCharCode(65 + (rPts.length % 26));
-  const foot = '<div class="rtFoot"><span>' + (gTouchMode ? (alts ? 'Dodirni stazu · ili NAZAD → ' + nextPtLbl : 'NAZAD mapa → dodaj ' + nextPtLbl + ', ' + String.fromCharCode(65 + ((rPts.length + 1) % 26)) + '…') : '◀▶ Izbor · OK Potvrdi') + '</span><span id="rtFootMsg">' + (rPts.length > 2 ? rPts.length + ' tačaka · NAZAD → ' + nextPtLbl : 'NAZAD → ' + nextPtLbl) + '</span></div>';
-  const lastPtLbl = String.fromCharCode(65 + ((rPts.length - 1) % 26));
-  const destTag = routeDestName ? (rPts.length > 2 ? 'A→' + lastPtLbl + ' · ' : '') + '→ ' + esc(routeDestName) + ' · ' : (rPts.length > 2 ? 'A→' + lastPtLbl + ' · ' : '');
+  const hasDirect = navState.rSegs.some(s => s.direct);
+  const nextPtLbl = String.fromCharCode(65 + (navState.rPts.length % 26));
+  const foot = '<div class="rtFoot"><span>' + (gTouchMode ? (alts ? 'Dodirni stazu · ili NAZAD → ' + nextPtLbl : 'NAZAD mapa → dodaj ' + nextPtLbl + ', ' + String.fromCharCode(65 + ((navState.rPts.length + 1) % 26)) + '…') : '◀▶ Izbor · OK Potvrdi') + '</span><span id="rtFootMsg">' + (navState.rPts.length > 2 ? navState.rPts.length + ' tačaka · NAZAD → ' + nextPtLbl : 'NAZAD → ' + nextPtLbl) + '</span></div>';
+  const lastPtLbl = String.fromCharCode(65 + ((navState.rPts.length - 1) % 26));
+  const destTag = navState.routeDestName ? (navState.rPts.length > 2 ? 'A→' + lastPtLbl + ' · ' : '') + '→ ' + esc(navState.routeDestName) + ' · ' : (navState.rPts.length > 2 ? 'A→' + lastPtLbl + ' · ' : '');
   const renderDock = (statsHtml) => '<div class="rtDock">' +
-    '<div class="rtHd"><span class="rtDist">' + pi.icon + ' ' + fmtD(d) + '</span><span class="rtMeta">' + destTag + (hasDirect ? 'OFFLINE · ' : alts ? (selIdx + 1) + '/' + alts.length + ' · ' : '') + brg(bearing(a, b)) + '</span><button class="rtUndo" onclick="routePtDelAsk(' + (rPts.length - 1) + ')" title="Obriši tačku ' + lastPtLbl + '">↩ ' + lastPtLbl + '</button></div>' +
+    '<div class="rtHd"><span class="rtDist">' + pi.icon + ' ' + fmtD(d) + '</span><span class="rtMeta">' + destTag + (hasDirect ? 'OFFLINE · ' : alts ? (selIdx + 1) + '/' + alts.length + ' · ' : '') + brg(bearing(a, b)) + '</span><button class="rtUndo" onclick="routePtDelAsk(' + (navState.rPts.length - 1) + ')" title="Obriši tačku ' + lastPtLbl + '">↩ ' + lastPtLbl + '</button></div>' +
     '<div class="rtStats">' + statsHtml + '</div>' +
     altBtns + actBtns + foot + '</div>';
   const my = ++token;
   if (pf === 'car' || hasDirect) {
     const h = HikeMath.calcRouteEtaMs({ distanceM: d, profile: pf, routerDurationSec: pf === 'car' ? totalDurSec : null });
-    routeEstMs = h;
+    navState.routeEstMs = h;
     info.innerHTML = renderDock('<span>' + (pf === 'car' ? '🚗' : '⏱') + ' <b>≈ ' + HikeMath.fmtDurationShort(h) + '</b></span><span>' + (hasDirect ? 'Offline zračna linija' : 'Zračno: <b>' + fmtD(dist(a, b)) + '</b>') + '</span>');
     prof.style.display = 'none';
     return;
@@ -1219,33 +971,33 @@ async function routeInfo() {
     info.innerHTML = renderDock('<span>⏱ <b>≈ ' + HikeMath.fmtDurationShort(quickH) + '</b></span><span><i>Računam visine…</i></span>');
     const n = Math.min(100, all.length), S = []; for (let i = 0; i < n; i++) S.push(all[Math.round(i * (all.length - 1) / Math.max(1, n - 1))]);
     el = await safeElev(S);
-    if (my !== token || rPts.length < 2 || !rSegs.length) return;
+    if (my !== token || navState.rPts.length < 2 || !navState.rSegs.length) return;
   }
   if (!el) {
-    const h = HikeMath.calcRouteEtaMs({ distanceM: d, profile: pf }); routeEstMs = h;
+    const h = HikeMath.calcRouteEtaMs({ distanceM: d, profile: pf }); navState.routeEstMs = h;
     info.innerHTML = renderDock('<span>⏱ <b>≈ ' + HikeMath.fmtDurationShort(h) + '</b></span><span>Zračno: <b>' + fmtD(dist(a, b)) + '</b></span>');
     return;
   }
-  const [up, dn] = asc(el), h = HikeMath.calcRouteEtaMs({ distanceM: d, ascentM: up, profile: pf }); routeEstMs = h;
+  const [up, dn] = asc(el), h = HikeMath.calcRouteEtaMs({ distanceM: d, ascentM: up, profile: pf }); navState.routeEstMs = h;
   info.innerHTML = renderDock('<span>▲ <b>+' + Math.round(up) + ' m</b></span><span>▼ <b>−' + Math.round(dn) + ' m</b></span><span>⏱ <b>≈ ' + HikeMath.fmtDurationShort(h) + '</b></span>');
   drawProfile(el, d);
 }
 async function routeSave() {
-  const pf = (rSegs[0] && rSegs[0].prof) || rtProfVal, pi = HikeMath.getRouteProfile(pf);
-  const nm = routeDestName
-    ? pi.short + ' → ' + routeDestName
+  const pf = (navState.rSegs[0] && navState.rSegs[0].prof) || navState.rtProfVal, pi = HikeMath.getRouteProfile(pf);
+  const nm = navState.routeDestName
+    ? pi.short + ' → ' + navState.routeDestName
     : pi.short + ' ' + new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const t = { id: 'trk' + Date.now(), name: nm, pts: rSegs.flatMap(s => s.pts), turns: HikeMath.mergeSegmentTurns(rSegs), date: Date.now(), prof: pf, estMs: routeEstMs || null };
+  const t = { id: 'trk' + Date.now(), name: nm, pts: navState.rSegs.flatMap(s => s.pts), turns: HikeMath.mergeSegmentTurns(navState.rSegs), date: Date.now(), prof: pf, estMs: navState.routeEstMs || null };
   await dbSet('tracks', t.id, t); trackCache[t.id] = t;
   const fm = $('rtFootMsg');
   if (fm) { fm.textContent = '✓ Spremljeno u Rute'; fm.classList.add('rtSaved'); }
   else info.innerHTML += '<br>✓ Spremljeno u Rute.';
 }
 function routeExportGpx() {
-  if (!rSegs.length) return;
-  const pf = (rSegs[0] && rSegs[0].prof) || rtProfVal, pi = HikeMath.getRouteProfile(pf);
-  const nm = routeDestName ? pi.short + ' - ' + routeDestName : 'Planirana ruta (' + pi.short + ')';
-  const pts = rSegs.flatMap(s => s.pts);
+  if (!navState.rSegs.length) return;
+  const pf = (navState.rSegs[0] && navState.rSegs[0].prof) || navState.rtProfVal, pi = HikeMath.getRouteProfile(pf);
+  const nm = navState.routeDestName ? pi.short + ' - ' + navState.routeDestName : 'Planirana ruta (' + pi.short + ')';
+  const pts = navState.rSegs.flatMap(s => s.pts);
   const xml = HikeMath.buildRouteGpxXml(nm, pts, pi.label);
   const slug = nm.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'planirana-ruta';
   const a = document.createElement('a');
@@ -1257,71 +1009,28 @@ function routeExportGpx() {
   if (fm) { fm.textContent = '✓ GPX izvezen'; fm.classList.add('rtSaved'); }
 }
 
-/* ---------- Mjerilo karte (vidljiva metarska skala + 1:N) ---------- */
-const MPP0 = 156543.03392, CSSPX = 0.0254 / 96;
-const gScalePresets = [10000, 25000, 50000, 100000];
-let gScalePreIdx = 1;
-const fmtS = S => Number(S).toLocaleString('en').replace(/,/g, ' ');
-function updScale() {
-  const sc = HikeMath.calcScaleBar(map.getCenter().lat, map.getZoom(), 90);
-  if ($('gScaleTxt')) $('gScaleTxt').textContent = sc.label;
-  if ($('gScaleLine')) $('gScaleLine').style.width = sc.widthPx + 'px';
-}
-function setScale(S) { if (!(S > 0)) return; map.setZoom(Math.log2(MPP0 * Math.cos(rad(map.getCenter().lat)) / (S * CSSPX))); }
-function cycleScalePreset() {
-  gScalePreIdx = (gScalePreIdx + 1) % gScalePresets.length;
-  setScale(gScalePresets[gScalePreIdx]);
-}
-map.on('zoom move', updScale); updScale();
-document.addEventListener('gesturestart', e => e.preventDefault());
+initScaleBar();
 
 /* ---------- Teren: markeri, vrati me do, zalazak sunca, hitna pozicija ---------- */
-const mkLayer = L.layerGroup().addTo(map), nfd = (x, n) => x.toFixed(n).replace('.', ',');
-const MI = {
-  parking: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 16V8h3a2.5 2.5 0 0 1 0 5h-3"/>',
-  water: '<path d="M12 3.5C9 8 6.5 10.8 6.5 14a5.5 5.5 0 0 0 11 0c0-3.2-2.5-6-5.5-10.5z"/>',
-  shelter: '<path d="M3.5 11L12 4l8.5 7"/><path d="M6 10v9.5h12V10"/><path d="M10 19.5v-5h4v5"/>',
-  view: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
-  peak: '<path d="M3 19.5l6-11 4 7 2.5-3.5 5.5 7.5z"/>',
-  camp: '<path d="M3 19.5L12 5l9 14.5z"/><path d="M10 19.5l2-5 2 5"/>',
-  food: '<path d="M6 3.5v6M8.5 3.5v6M11 3.5v6M6 9.5a2.5 2.5 0 0 0 5 0M8.5 12v8.5"/><path d="M17 20.5V3.5c-2 1.5-3 4-3 7h3"/>',
-  bed: '<path d="M3.5 18.5v-10M3.5 15h17v3.5M20.5 15v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="11.5" r="1.8"/>',
-  danger: '<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.4v.1"/>',
-  aid: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',
-  wc: '<rect x="7" y="3.5" width="10" height="5" rx="1.5"/><path d="M5.5 10.5h13c0 4.5-2.5 7-6.5 7s-6.5-2.5-6.5-7zM9 20.5h6M12 17.5v3"/>',
-  bridge: '<path d="M3 9.5h18M5.5 9.5v9M18.5 9.5v9M3 18.5h18"/><path d="M5.5 18.5C7 13 9.5 11 12 11s5 2 6.5 7.5"/>',
-  fork: '<path d="M12 21v-9M12 12L6 5.5M12 12l6-6.5"/><path d="M6 9V5.5h3.5M18 9V5.5h-3.5"/>',
-  photo: '<path d="M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
-  flag: '<path d="M6 21V4M6 4h11l-2.5 4 2.5 4H6"/>',
-  star: '<path d="M12 3.5l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.8l6-.8z"/>',
-  bus: '<rect x="5" y="4" width="14" height="13" rx="2.5"/><path d="M5 11h14M8 20.5V17M16 20.5V17"/><circle cx="8.5" cy="14" r=".6"/><circle cx="15.5" cy="14" r=".6"/>',
-  cave: '<path d="M3 19.5c0-8 3.5-14 9-14s9 6 9 14z"/><path d="M8.5 19.5c0-4 1.5-7 3.5-7s3.5 3 3.5 7"/>',
-  other: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>' };
-const MCAT = [{ k: 'parking', n: 'Parking', c: '#378ADD' }, { k: 'water', n: 'Voda / izvor', c: '#1D9E75' }, { k: 'shelter', n: 'Sklonište / dom', c: '#BA7517' }, { k: 'view', n: 'Vidikovac', c: '#7F77DD' }, { k: 'peak', n: 'Vrh', c: '#6D5E4B' },
-  { k: 'camp', n: 'Kamp / šator', c: '#2F7D4F' }, { k: 'food', n: 'Hrana / piće', c: '#D9702A' }, { k: 'bed', n: 'Smještaj', c: '#5B6FB5' }, { k: 'danger', n: 'Opasnost', c: '#E24B4A' }, { k: 'aid', n: 'Prva pomoć', c: '#D4375B' },
-  { k: 'wc', n: 'WC', c: '#4A8FA8' }, { k: 'bridge', n: 'Most / prijelaz', c: '#8A7A3B' }, { k: 'fork', n: 'Raskrsnica', c: '#A0522D' }, { k: 'photo', n: 'Fotografija', c: '#9E5BB5' }, { k: 'flag', n: 'Cilj / zastava', c: '#C2462B' },
-  { k: 'star', n: 'Omiljeno', c: '#D9A21B' }, { k: 'bus', n: 'Prijevoz', c: '#3F6FD1' }, { k: 'cave', n: 'Pećina', c: '#7A6F66' }, { k: 'other', n: 'Ostalo', c: '#888780' }];
-const catOf = k => MCAT.find(c => c.k === k) || MCAT[MCAT.length - 1];
-const mkSvg = (k, sz) => '<svg viewBox="0 0 24 24" width="' + sz + '" height="' + sz + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (MI[k] || MI.other) + '</svg>';
-const mkIc = k => '<span class="mki" style="background:' + catOf(k).c + '">' + mkSvg(k, 13) + '</span>';
-const saveMarks = () => dbSet('meta', 'marks', MK);
-function drawMarks() { mkLayer.clearLayers(); const perm = map.getZoom() >= 13;
-  MK.forEach(m => { const c = catOf(m.cat), isSnap = typeof gSnapMk !== 'undefined' && gSnapMk && gSnapMk.id === m.id;
-    const mk = L.marker([m.lat, m.lng], { zIndexOffset: isSnap ? 520 : 0, icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15], html: '<div class="mkp' + (isSnap ? ' mk-snap' : '') + '" style="background:' + c.c + '">' + mkSvg(m.cat, 17) + '</div>' }) }).addTo(mkLayer);
+navState.mkLayer = L.layerGroup().addTo(map);
+const saveMarks = () => dbSet('meta', 'marks', navState.MK);
+function drawMarks() { navState.mkLayer.clearLayers(); const perm = map.getZoom() >= 13;
+  navState.MK.forEach(m => { const c = catOf(m.cat), isSnap = typeof gSnapMk !== 'undefined' && gSnapMk && gSnapMk.id === m.id;
+    const mk = L.marker([m.lat, m.lng], { zIndexOffset: isSnap ? 520 : 0, icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15], html: '<div class="mkp' + (isSnap ? ' mk-snap' : '') + '" style="background:' + c.c + '">' + mkSvg(m.cat, 17) + '</div>' }) }).addTo(navState.mkLayer);
     mk.bindTooltip('<span class="cr">' + esc(m.name) + '</span>', { permanent: perm, direction: 'top', className: 'lbl', offset: [0, -16] });
     mk.on('click', e => {
       if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
       if (typeof gAimActive === 'function' && gAimActive()) return;
       L.DomEvent.stopPropagation(e);
-      gRouteTapBlockUntil = Date.now() + 350;
+      navState.gRouteTapBlockUntil = Date.now() + 350;
       if (typeof gBeep === 'function') gBeep(true);
       markInfo(m.id);
     });
   }); }
-map.on('zoomend', () => { drawMarks(); if (calOn && calSunSt) drawSunRay(calSunSt.ref, calSunSt.az, calSunSt.shadow); });
-function markHere() { const p = me || map.getCenter(); markForm({ lat: p.lat, lng: p.lng, alt: me ? meAlt : null }); }
-function markPick() { gMarkMode = true; gMarkDraftPaused = false; sheet(); mode = null; gObjPick = false; gSnapMk = null; info.innerHTML = ''; prof.style.display = 'none'; pickCb = p => { const nm = gLastPlace && dist(p, gLastPlace.ll) < 250 ? gLastPlace.name : ''; markForm({ lat: p.lat, lng: p.lng, name: nm }); }; gUpdateCross(); gTickHud(); }
-function markForm(d) { gMarkMode = true; gMarkDraftPaused = false; mkDraft = d; gMkKbdOn = false; gMkKr = 0; gMkKc = 0;
+map.on('zoomend', () => { drawMarks(); if (navState.calOn && navState.calSunSt) drawSunRay(navState.calSunSt.ref, navState.calSunSt.az, navState.calSunSt.shadow); });
+function markHere() { const p = me || map.getCenter(); markForm({ lat: p.lat, lng: p.lng, alt: me ? navState.meAlt : null }); }
+function markPick() { gMarkMode = true; gMarkDraftPaused = false; sheet(); mode = null; gObjPick = false; gSnapMk = null; info.innerHTML = ''; prof.style.display = 'none'; navState.pickCb = p => { const nm = gLastPlace && dist(p, gLastPlace.ll) < 250 ? gLastPlace.name : ''; markForm({ lat: p.lat, lng: p.lng, name: nm }); }; gUpdateCross(); gTickHud(); }
+function markForm(d) { gMarkMode = true; gMarkDraftPaused = false; navState.mkDraft = d; gMkKbdOn = false; gMkKr = 0; gMkKc = 0;
   sheet('<b>' + (d.id ? 'Uredi marker' : 'Novi marker') + '</b><div class="kv" style="margin:2px 0 4px"><small>' + fmtLL(d) + (d.alt != null ? ' · ' + Math.round(d.alt) + ' m' : '') + '</small></div>' +
     '<div class="row" style="margin:4px 0"><input id="mkN" ' + (gTouchMode ? '' : 'readonly inputmode="none"') + ' placeholder="Naziv (prazno = ime simbola)" value="' + esc(d.name || '') + '" style="flex:1;min-width:0;padding:6px 8px;font:700 12.5px ui-monospace,Menlo,monospace"></div>' +
     '<div id="gMkKbd" aria-label="Tastatura za naziv"></div>' +
@@ -1330,11 +1039,11 @@ function markForm(d) { gMarkMode = true; gMarkDraftPaused = false; mkDraft = d; 
     '<div style="font:500 9.5px ui-monospace,Menlo,monospace;color:#87918b;margin:3px 0 2px">' + (gTouchMode ? 'Dodirni polje za tastaturu · MENU opcije markera' : '◄► Simbol · ▲▼ Dugme · OK Potvrdi') + '</div>' +
     '<div class="row mkFormAct"><button class="gray" id="bMkName" onclick="gMkKbdToggle(true)">' + (gTouchMode ? '⌨ Tastatura' : 'Upiši naziv') + '</button><button id="bMkSave" onclick="markSave()">Spremi</button></div>'); }
 const mkPick = k => { $('mkC').value = k; document.querySelectorAll('.icb').forEach(b => b.classList.toggle('sel', b.dataset.k === k)); };
-async function markSave() { const d = mkDraft, c = $('mkC').value, m = { id: d.id || 'mk' + Date.now(), name: $('mkN').value.trim() || catOf(c).n, cat: c, note: $('mkT').value.trim(), lat: d.lat, lng: d.lng, alt: d.alt != null ? d.alt : null, t: d.t || Date.now() };
-  gMarkMode = false; gMarkDraftPaused = false; mkDraft = null;
-  const i = MK.findIndex(x => x.id === m.id); if (i >= 0) MK[i] = m; else MK.push(m); drawMarks(); sheet(); gUpdateCross(); gTickHud(); info.innerHTML = '✓ Marker „' + esc(m.name) + '“ spremljen.'; saveMarks();
+async function markSave() { const d = navState.mkDraft, c = $('mkC').value, m = { id: d.id || 'mk' + Date.now(), name: $('mkN').value.trim() || catOf(c).n, cat: c, note: $('mkT').value.trim(), lat: d.lat, lng: d.lng, alt: d.alt != null ? d.alt : null, t: d.t || Date.now() };
+  gMarkMode = false; gMarkDraftPaused = false; navState.mkDraft = null;
+  const i = navState.MK.findIndex(x => x.id === m.id); if (i >= 0) navState.MK[i] = m; else navState.MK.push(m); drawMarks(); sheet(); gUpdateCross(); gTickHud(); info.innerHTML = '✓ Marker „' + esc(m.name) + '“ spremljen.'; saveMarks();
   if (m.alt == null) safeElev([m]).then(el => { if (el) { m.alt = Math.round(el[0]); saveMarks(); } }); }
-function markInfo(id) { const m = MK.find(x => x.id === id); if (!m) return; const r = me || map.getCenter();
+function markInfo(id) { const m = navState.MK.find(x => x.id === id); if (!m) return; const r = me || map.getCenter();
   info.innerHTML = '<b class="big">' + mkIc(m.cat) + esc(m.name) + '</b><br>' + catOf(m.cat).n + (m.alt != null ? ' · ' + Math.round(m.alt) + ' m' : '') + '<br>' + fmtLL(m) + (m.note ? '<br>' + esc(m.note) : '') +
     '<br>' + (me ? 'Od tebe' : 'Od centra mape') + ': ' + fmtD(dist(r, m)) + ' · ' + brg(bearing(r, m)) +
     '<div class="mkCardAct">' +
@@ -1345,17 +1054,16 @@ function markInfo(id) { const m = MK.find(x => x.id === id); if (!m) return; con
       '<button class="red" onclick="markDel(\'' + id + '\')">Obriši</button>' +
     '</div>'; }
 function wxForMark(id) {
-  const m = MK.find(x => x.id === id); if (!m) return;
+  const m = navState.MK.find(x => x.id === id); if (!m) return;
   gReturnMenu = null;
   gOpenWeather(L.latLng(m.lat, m.lng), m.name || '');
 }
-let gRetryRoutePt = null;
 async function routeToPoint(pt, name = '', retryMarkId = '') {
-  if (!pt || busy) return;
+  if (!pt || navState.busy) return;
   const destLbl = name || 'Tačka s karte';
   const origRes = HikeMath.resolveRouteOrigin(me, map.getCenter(), pt, 30);
   if (!origRes.origin) {
-    gRetryRoutePt = { lat: pt.lat, lng: pt.lng, name: name || '' };
+    navState.gRetryRoutePt = { lat: pt.lat, lng: pt.lng, name: name || '' };
     startWatch();
     sheet(); closeSearch();
     if (typeof gMenuClose === 'function') gMenuClose();
@@ -1371,23 +1079,23 @@ async function routeToPoint(pt, name = '', retryMarkId = '') {
   sheet(); closeSearch();
   if (typeof gMenuClose === 'function') gMenuClose();
   setMode('route', true);
-  routeDestName = name || '';
+  navState.routeDestName = name || '';
   locLock = false; gSnapMk = null; gSnapTrk = null;
   await routeAdd(L.latLng(origRes.origin.lat, origRes.origin.lng));
   await routeAdd(L.latLng(pt.lat, pt.lng));
 }
 async function routeToMark(id) {
-  const m = MK.find(x => x.id === id); if (!m || busy) return;
+  const m = navState.MK.find(x => x.id === id); if (!m || navState.busy) return;
   return routeToPoint(m, m.name, id);
 }
-const markEdit = id => markForm({ ...MK.find(x => x.id === id) });
+const markEdit = id => markForm({ ...navState.MK.find(x => x.id === id) });
 function markDel(id, fromList = false) {
-  const m = MK.find(x => x.id === id); if (!m) return;
+  const m = navState.MK.find(x => x.id === id); if (!m) return;
   sheet('<b>Obrisati marker?</b><div class="kv">Želite li obrisati marker <b>„' + esc(m.name) + '“</b>?</div>' +
     '<div class="row actRow"><button class="red" onclick="markDelYes(\'' + id + '\',' + (fromList ? 'true' : 'false') + ')">Da, obriši</button><button class="gray" onclick="' + (fromList ? 'markList()' : 'sheet()') + '">Odustani</button></div>');
 }
 async function markDelYes(id, fromList = false) {
-  MK = MK.filter(x => x.id !== id);
+  navState.MK = navState.MK.filter(x => x.id !== id);
   await saveMarks();
   drawMarks();
   gSnapMk = null;
@@ -1397,8 +1105,8 @@ async function markDelYes(id, fromList = false) {
   if (fromList) markList();
   else sheet();
 }
-function markList() { const r = refPt(), a = MK.map(m => ({ m, d: dist(r, m) })).sort((x, y) => x.d - y.d);
-  sheet('<b>MARKERI (' + MK.length + ')</b>' + (a.length ? a.map(({ m, d }) =>
+function markList() { const r = refPt(), a = navState.MK.map(m => ({ m, d: dist(r, m) })).sort((x, y) => x.d - y.d);
+  sheet('<b>MARKERI (' + navState.MK.length + ')</b>' + (a.length ? a.map(({ m, d }) =>
     '<div class="mkRow"><div class="mkTop"><span class="mkName">' + mkIc(m.cat) + esc(m.name) + '</span><span class="mkMeta">' + fmtD(d) + '</span></div>' +
     '<div class="mkMeta">' + catOf(m.cat).n + (m.alt != null ? ' · ' + Math.round(m.alt) + ' m' : '') + ' · ' + brg(bearing(r, m)) + '</div>' +
     '<div class="mkAct"><button onclick="gReturnMenu=null;sheet();locLock=false;gViewAtCross(L.latLng(' + m.lat + ',' + m.lng + '),Math.max(map.getZoom(),15));markInfo(\'' + m.id + '\')">Idi</button>' +
@@ -1408,92 +1116,25 @@ function markList() { const r = refPt(), a = MK.map(m => ({ m, d: dist(r, m) }))
     '<div class="row actRow" style="margin-top:10px"><button class="gray" onclick="exportMarks()">Izvezi GPX</button></div>' : '<p class="sheetEmpty">Nema spremljenih markera.</p>')); }
 const markListRefresh = () => { if ($('sheet').style.display === 'block' && $('sheet').textContent.includes('MARKERI (')) markList(); };
 function exportMarks() { const x = '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="ViaPeak" xmlns="http://www.topografix.com/GPX/1/1">' +
-    MK.map(m => '<wpt lat="' + m.lat + '" lon="' + m.lng + '">' + (m.alt != null ? '<ele>' + m.alt + '</ele>' : '') + '<time>' + new Date(m.t).toISOString() + '</time><name>' + esc(m.name) + '</name><desc>' + esc(m.note || catOf(m.cat).n) + '</desc></wpt>').join('') + '</gpx>';
+    navState.MK.map(m => '<wpt lat="' + m.lat + '" lon="' + m.lng + '">' + (m.alt != null ? '<ele>' + m.alt + '</ele>' : '') + '<time>' + new Date(m.t).toISOString() + '</time><name>' + esc(m.name) + '</name><desc>' + esc(m.note || catOf(m.cat).n) + '</desc></wpt>').join('') + '</gpx>';
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([x], { type: 'application/gpx+xml' })); a.download = 'markeri.gpx'; a.click(); }
-dbGet('meta', 'marks').then(v => { MK = v || []; drawMarks(); });
+dbGet('meta', 'marks').then(v => { navState.MK = v || []; drawMarks(); });
 
 /* --- Vrati me do… (strelica, udaljenost, bearing uživo) --- */
-function navOpen() { const r = refPt(), a = MK.map(m => ({ m, d: dist(r, m) })).sort((x, y) => x.d - y.d);
-  sheet('<b>Vrati me do…</b>' + (navT ? '<div class="row"><button class="red" onclick="navAskStop()">Prekini navigaciju prema „' + esc(navT.name) + '“</button></div>' : '') +
+function navOpen() { const r = refPt(), a = navState.MK.map(m => ({ m, d: dist(r, m) })).sort((x, y) => x.d - y.d);
+  sheet('<b>Vrati me do…</b>' + (navState.navT ? '<div class="row"><button class="red" onclick="navAskStop()">Prekini navigaciju prema „' + esc(navState.navT.name) + '“</button></div>' : '') +
     '<div class="item"><span>Tačka na mapi</span><button onclick="navPick()">Odaberi</button></div>' +
     (rec && rec.pts.length ? '<div class="item"><span>Početak snimane rute</span><button onclick="navTo(L.latLng(' + rec.pts[0].lat + ',' + rec.pts[0].lng + '),\'Početak rute\')">Idi</button></div>' : '') +
     a.map(({ m, d }) => '<div class="item"><span><b>' + mkIc(m.cat) + esc(m.name) + '</b><br><small>' + catOf(m.cat).n + ' · ' + fmtD(d) + '</small></span><button onclick="navMark(\'' + m.id + '\')">Idi</button></div>').join('') +
     (a.length ? '' : '<p><small>Tip: označi parking ili početak ture markerom, pa ga ovdje izaberi za povratak.</small></p>')); }
-const navMark = id => { const m = MK.find(x => x.id === id); if (m) navTo(L.latLng(m.lat, m.lng), m.name); };
-function navPick() { sheet(); locLock = false; info.innerHTML = ''; prof.style.display = 'none'; pickCb = p => navTo(p, 'Tačka na mapi'); gUpdateCross(); gTickHud(); }
-let navTrk = null, navTrkCasing = null, navTrkSegs = null;
-function navRenderAhead(rt, snap, pf) {
-  if (!navTrkCasing || !navTrkSegs || !rt || !rt.pts || rt.pts.length < 2) return;
-  const aheadLL = HikeMath.sliceRemainingRoute(rt.pts, snap);
-  navTrkCasing.setLatLngs(aheadLL);
-  navTrkSegs.clearLayers();
-  if (pf === 'car' || !rt.hasAlt) {
-    L.polyline(aheadLL, { color: '#00e5ff', weight: 4.5, opacity: .98, interactive: false }).addTo(navTrkSegs);
-    return;
-  }
-  const runs = HikeMath.buildSlopeColoredSegments(rt.pts, rt.cumD, snap);
-  for (let i = 0; i < runs.length; i++) {
-    L.polyline(runs[i].latlngs, {
-      color: runs[i].color, weight: 4.8, opacity: .98, lineCap: 'round', lineJoin: 'round', interactive: false
-    }).addTo(navTrkSegs);
-  }
-}
-function prepRouteNav(t) {
-  const pts = t.pts.map(p => ({ lat: p.lat, lng: p.lng, alt: p.alt != null ? +p.alt : null }));
-  const n = pts.length, cumD = new Float64Array(n), remUp = new Float64Array(n), remDn = new Float64Array(n);
-  for (let i = 1; i < n; i++) cumD[i] = cumD[i - 1] + dist(pts[i - 1], pts[i]);
-  let up = 0, dn = 0, ref = null;
-  for (let i = n - 1; i >= 0; i--) {
-    const e = pts[i].alt;
-    if (e != null) {
-      if (ref == null) ref = e;
-      else if (Math.abs(e - ref) >= 3) { e < ref ? up += ref - e : dn += e - ref; ref = e; }
-    }
-    remUp[i] = up; remDn[i] = dn;
-  }
-  const turns = HikeMath.resolveNavTurns(t.turns, pts, cumD);
-  return { pts, cumD, remUp, remDn, totalD: cumD[n - 1], hasAlt: pts.some(p => p.alt != null), turns };
-}
-function snapToRoute(pos, rt, hintIdx) {
-  const pts = rt.pts, n = pts.length, ky = 111320, kx = Math.cos(rad(pos.lat)) * 111320;
-  const scan = (i0, i1) => {
-    let best = { idx: 0, t: 0, d: Infinity, pt: pts[0] };
-    for (let i = i0; i < i1; i++) {
-      const a = pts[i], b = pts[i + 1], dx = (b.lng - a.lng) * kx, dy = (b.lat - a.lat) * ky, l2 = dx * dx + dy * dy;
-      const px = (pos.lng - a.lng) * kx, py = (pos.lat - a.lat) * ky;
-      const u = l2 > 0 ? Math.max(0, Math.min(1, (px * dx + py * dy) / l2)) : 0;
-      const qx = px - u * dx, qy = py - u * dy, d = Math.hypot(qx, qy);
-      if (d < best.d) best = { idx: i, t: u, d, pt: { lat: a.lat + u * (b.lat - a.lat), lng: a.lng + u * (b.lng - a.lng) } };
-    }
-    return best;
-  };
-  let res = hintIdx != null ? scan(Math.max(0, hintIdx - 4), Math.min(n - 2, hintIdx + 35)) : null;
-  if (!res || res.d > 110) {
-    const endCap = (hintIdx == null || hintIdx < n * 0.55) && dist(pts[0], pts[n - 1]) < 250 ? Math.max(1, Math.floor(n * 0.85)) : n - 1;
-    const full = scan(0, endCap);
-    if (!res || full.d + 25 < res.d) res = full;
-  }
-  const segLen = res.idx < n - 1 ? rt.cumD[res.idx + 1] - rt.cumD[res.idx] : 0;
-  const doneD = rt.cumD[res.idx] + res.t * segLen, remD = Math.max(0, rt.totalD - doneD);
-  const aA = pts[res.idx].alt, bA = res.idx + 1 < n ? pts[res.idx + 1].alt : aA;
-  const routeAlt = aA != null && bA != null ? aA + res.t * (bA - aA) : (aA != null ? aA : bA);
-  const rUp = res.idx + 1 < n ? rt.remUp[res.idx] + res.t * (rt.remUp[res.idx + 1] - rt.remUp[res.idx]) : 0;
-  const rDn = res.idx + 1 < n ? rt.remDn[res.idx] + res.t * (rt.remDn[res.idx + 1] - rt.remDn[res.idx]) : 0;
-  let aim = pts[n - 1], targetD = doneD + 40;
-  for (let i = res.idx + 1; i < n; i++) { if (rt.cumD[i] >= targetD) { aim = pts[i]; break; } }
-  return { ...res, doneD, remD, routeAlt, rUp: Math.max(0, rUp), rDn: Math.max(0, rDn), aim };
-}
-let gCarNavViewMode = '3d', gCarNavResumeTimer = null;
-let gCarNavEngine = null, gCarNavRafId = 0, gCarNavLastSnap = null, gCarNavFrameCount = 0;
-function gIsCarNavActive() {
-  return !!(navT && navT.rt && navT.prof === 'car');
-}
+const navMark = id => { const m = navState.MK.find(x => x.id === id); if (m) navTo(L.latLng(m.lat, m.lng), m.name); };
+function navPick() { sheet(); locLock = false; info.innerHTML = ''; prof.style.display = 'none'; navState.pickCb = p => navTo(p, 'Tačka na mapi'); gUpdateCross(); gTickHud(); }
 function gSyncCarViewBtn() {
   const btn = $('tCarViewBtn'), lbl = $('tCarViewLbl');
   if (!btn) return;
   const cfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
-    ? HikeMath.resolveCarNavViewModeConfig(gCarNavViewMode)
-    : { mode: gCarNavViewMode === '2d' ? '2d' : '3d', label: gCarNavViewMode === '2d' ? '2D' : '3D', title: 'Režim auto navigacije' };
+    ? HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode)
+    : { mode: navState.gCarNavViewMode === '2d' ? '2d' : '3d', label: navState.gCarNavViewMode === '2d' ? '2D' : '3D', title: 'Režim auto navigacije' };
   if (btn.dataset.mode !== cfg.mode) btn.dataset.mode = cfg.mode;
   if (lbl) lbl.textContent = cfg.label;
   if (btn.getAttribute('aria-label') !== cfg.title) {
@@ -1502,18 +1143,18 @@ function gSyncCarViewBtn() {
   }
 }
 function gCancelCarNavResume() {
-  if (gCarNavResumeTimer) {
-    clearTimeout(gCarNavResumeTimer);
-    gCarNavResumeTimer = null;
+  if (navState.gCarNavResumeTimer) {
+    clearTimeout(navState.gCarNavResumeTimer);
+    navState.gCarNavResumeTimer = null;
   }
 }
 function gStopCarNavLoop() {
-  if (gCarNavRafId) {
-    cancelAnimationFrame(gCarNavRafId);
-    gCarNavRafId = 0;
+  if (navState.gCarNavRafId) {
+    cancelAnimationFrame(navState.gCarNavRafId);
+    navState.gCarNavRafId = 0;
   }
-  gCarNavEngine = null;
-  gCarNavLastSnap = null;
+  navState.gCarNavEngine = null;
+  navState.gCarNavLastSnap = null;
   if (map) {
     map._carNavCameraLockUntil = 0;
     map._inCarNavJump = false;
@@ -1546,7 +1187,7 @@ function gGetCarNavBottomUiHeight() {
   return Math.round(maxBottomH);
 }
 function gGetCarNavPadding(mode) {
-  const m = mode || gCarNavViewMode || '3d';
+  const m = mode || navState.gCarNavViewMode || '3d';
   const vh = window.innerHeight || (map && map.getSize && map.getSize().y) || 800;
   const bottomUiHeightPx = gGetCarNavBottomUiHeight();
   if (typeof HikeMath !== 'undefined' && HikeMath.computeCarNavPadding) {
@@ -1588,33 +1229,33 @@ function gCarNavSyncArrowRotation(carBearingDeg) {
   }
 }
 function gCarNavTick() {
-  if (!gIsCarNavActive() || !gCarNavEngine) {
+  if (!gIsCarNavActive() || !navState.gCarNavEngine) {
     gStopCarNavLoop();
     return;
   }
-  const desiredPad = gGetCarNavPadding(gCarNavViewMode);
-  if (gCarNavEngine.targetPaddingTop !== desiredPad.top) {
-    gCarNavEngine.targetPaddingTop = desiredPad.top;
-    gCarNavEngine._wasSettled = false;
+  const desiredPad = gGetCarNavPadding(navState.gCarNavViewMode);
+  if (navState.gCarNavEngine.targetPaddingTop !== desiredPad.top) {
+    navState.gCarNavEngine.targetPaddingTop = desiredPad.top;
+    navState.gCarNavEngine._wasSettled = false;
   }
   const now = performance && typeof performance.now === 'function' ? performance.now() : Date.now();
-  const prevSettled = !!gCarNavEngine._wasSettled;
-  const frame = HikeMath.stepCarNavInterpolator(gCarNavEngine, now);
+  const prevSettled = !!navState.gCarNavEngine._wasSettled;
+  const frame = HikeMath.stepCarNavInterpolator(navState.gCarNavEngine, now);
   if (!frame) {
     gStopCarNavLoop();
     return;
   }
-  gCarNavFrameCount++;
-  gCarNavEngine._wasSettled = !!frame.settled;
+  navState.gCarNavFrameCount++;
+  navState.gCarNavEngine._wasSettled = !!frame.settled;
 
   // Keep heading globals cleanly aligned to interpolated car bearing without spawning legacy hdgRaf
-  hdg = frame.bearing;
-  rot = frame.bearing;
-  rawHdg = frame.bearing;
-  hdgTgt = frame.bearing;
-  hdgAt = Date.now();
+  navState.hdg = frame.bearing;
+  navState.rot = frame.bearing;
+  navState.rawHdg = frame.bearing;
+  navState.hdgTgt = frame.bearing;
+  navState.hdgAt = Date.now();
 
-  const canDriveCam = !!(locLock && !calOn && map && typeof map.jumpCarNavFrame === 'function');
+  const canDriveCam = !!(locLock && !navState.calOn && map && typeof map.jumpCarNavFrame === 'function');
   const padTop = frame.paddingTop != null ? Math.round(frame.paddingTop) : desiredPad.top;
   const curPadTop = map && map._ml && typeof map._ml.getPadding === 'function' ? Math.round(map._ml.getPadding().top || 0) : 0;
   const needUpdate = !frame.settled || !prevSettled || (canDriveCam && Math.abs(curPadTop - padTop) > 2);
@@ -1630,8 +1271,8 @@ function gCarNavTick() {
       const manualZoomPaused = Date.now() < gAutoZoomPauseUntil;
       const liveZoom = map.getZoom();
       if (manualZoomPaused && Number.isFinite(liveZoom)) {
-        gCarNavEngine.zoom = liveZoom;
-        gCarNavEngine.targetZoom = liveZoom;
+        navState.gCarNavEngine.zoom = liveZoom;
+        navState.gCarNavEngine.targetZoom = liveZoom;
       }
       const desiredZoom = manualZoomPaused ? liveZoom : frame.zoom;
       map.jumpCarNavFrame({
@@ -1640,49 +1281,49 @@ function gCarNavTick() {
         zoom: desiredZoom,
         pitch: frame.pitch,
         padding: { top: padTop, bottom: 0, left: 0, right: 0 },
-        terrainWanted: gCarNavViewMode === '3d'
+        terrainWanted: navState.gCarNavViewMode === '3d'
       });
     }
 
     gCarNavSyncArrowRotation(frame.bearing);
     gSyncSmartLocBtn();
   }
-  gCarNavRafId = requestAnimationFrame(gCarNavTick);
+  navState.gCarNavRafId = requestAnimationFrame(gCarNavTick);
 }
 function gStartCarNavLoop() {
-  if (gCarNavRafId) cancelAnimationFrame(gCarNavRafId);
-  gCarNavFrameCount = 0;
-  gCarNavRafId = requestAnimationFrame(gCarNavTick);
+  if (navState.gCarNavRafId) cancelAnimationFrame(navState.gCarNavRafId);
+  navState.gCarNavFrameCount = 0;
+  navState.gCarNavRafId = requestAnimationFrame(gCarNavTick);
 }
 function gCarNavOnGps(pos, autoZoomTarget) {
   if (!gIsCarNavActive() || !pos || !pos.coords) return;
   const c = pos.coords;
-  const rt = navT.rt;
+  const rt = navState.navT.rt;
   const nowPerf = performance && typeof performance.now === 'function' ? performance.now() : Date.now();
-  const prevLocked = gCarNavEngine ? gCarNavEngine.lockedBearing : hdg;
+  const prevLocked = navState.gCarNavEngine ? navState.gCarNavEngine.lockedBearing : navState.hdg;
   const snap = HikeMath.snapCarToRoute({
     pos: { lat: c.latitude, lng: c.longitude },
     routePts: rt.pts,
     cumD: rt.cumD,
-    hintIdx: navT.idx,
-    prevSnapped: gCarNavEngine ? gCarNavEngine.snapped : false,
+    hintIdx: navState.navT.idx,
+    prevSnapped: navState.gCarNavEngine ? navState.gCarNavEngine.snapped : false,
     headingDeg: (c.heading != null && !isNaN(c.heading) && c.heading >= 0) ? c.heading : null,
     speedMps: (c.speed != null && !isNaN(c.speed) && c.speed >= 0) ? c.speed : null,
     lastLockedBearingDeg: prevLocked
   });
-  gCarNavLastSnap = snap;
-  navT.idx = snap.idx;
+  navState.gCarNavLastSnap = snap;
+  navState.navT.idx = snap.idx;
 
   // Update accuracy circle on 1 Hz GPS ticks only (avoids 60 FPS GeoJSON source rebuilds)
   if (meCircle && snap.displayPos) {
     meCircle.setLatLng(snap.displayPos).setRadius(snap.snapped ? Math.min(c.accuracy || 15, 18) : (c.accuracy || 15));
   }
 
-  if (!gCarNavEngine) {
-    const cfg = HikeMath.resolveCarNavViewModeConfig(gCarNavViewMode);
-    const pad = gGetCarNavPadding(gCarNavViewMode);
+  if (!navState.gCarNavEngine) {
+    const cfg = HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode);
+    const pad = gGetCarNavPadding(navState.gCarNavViewMode);
     const curPadTop = map && map._ml && typeof map._ml.getPadding === 'function' ? Math.round(map._ml.getPadding().top || 0) : pad.top;
-    gCarNavEngine = HikeMath.createCarNavInterpolator({
+    navState.gCarNavEngine = HikeMath.createCarNavInterpolator({
       lat: snap.displayPos.lat,
       lng: snap.displayPos.lng,
       bearing: snap.displayBearing,
@@ -1696,8 +1337,8 @@ function gCarNavOnGps(pos, autoZoomTarget) {
     gSyncCarNavArrowMode(true);
     gStartCarNavLoop();
   } else {
-    gCarNavEngine._wasSettled = false;
-    HikeMath.pushCarNavGpsTarget(gCarNavEngine, {
+    navState.gCarNavEngine._wasSettled = false;
+    HikeMath.pushCarNavGpsTarget(navState.gCarNavEngine, {
       lat: snap.displayPos.lat,
       lng: snap.displayPos.lng,
       bearing: snap.displayBearing,
@@ -1710,22 +1351,22 @@ function gCarNavOnGps(pos, autoZoomTarget) {
   }
 }
 function gCarNavResumeCamera() {
-  if (!gIsCarNavActive() || !gCarNavEngine) return;
+  if (!gIsCarNavActive() || !navState.gCarNavEngine) return;
   gCancelCarNavResume();
   gAutoZoomPauseUntil = 0;
-  const cfg = HikeMath.resolveCarNavViewModeConfig(gCarNavViewMode);
-  const pad = gGetCarNavPadding(gCarNavViewMode);
+  const cfg = HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode);
+  const pad = gGetCarNavPadding(navState.gCarNavViewMode);
   const nowPerf = performance && typeof performance.now === 'function' ? performance.now() : Date.now();
   const c = map && typeof map.getCenter === 'function' ? map.getCenter() : null;
   const curPadTop = map && map._ml && typeof map._ml.getPadding === 'function' ? Math.round(map._ml.getPadding().top || 0) : pad.top;
-  const targetPt = gCarNavLastSnap && gCarNavLastSnap.displayPos
-    ? gCarNavLastSnap.displayPos
-    : (me || (navT && navT.rt && navT.rt.pts && navT.rt.pts[0]));
+  const targetPt = navState.gCarNavLastSnap && navState.gCarNavLastSnap.displayPos
+    ? navState.gCarNavLastSnap.displayPos
+    : (me || (navState.navT && navState.navT.rt && navState.navT.rt.pts && navState.navT.rt.pts[0]));
   mapRot = true;
   locLock = true;
-  setRotOrig(gCarNavViewMode === '2d' ? 0.76 : 0.79);
-  gCarNavEngine._wasSettled = false;
-  HikeMath.setCarNavInterpolatorTargets(gCarNavEngine, {
+  setRotOrig(navState.gCarNavViewMode === '2d' ? 0.76 : 0.79);
+  navState.gCarNavEngine._wasSettled = false;
+  HikeMath.setCarNavInterpolatorTargets(navState.gCarNavEngine, {
     syncCamera: c ? {
       lat: c.lat,
       lng: c.lng,
@@ -1734,9 +1375,9 @@ function gCarNavResumeCamera() {
       pitch: map._ml && map._ml.getPitch ? map._ml.getPitch() : cfg.pitch,
       paddingTop: curPadTop
     } : null,
-    targetLat: targetPt ? targetPt.lat : gCarNavEngine.targetLat,
-    targetLng: targetPt ? targetPt.lng : gCarNavEngine.targetLng,
-    targetBearing: gCarNavEngine.lockedBearing,
+    targetLat: targetPt ? targetPt.lat : navState.gCarNavEngine.targetLat,
+    targetLng: targetPt ? targetPt.lng : navState.gCarNavEngine.targetLng,
+    targetBearing: navState.gCarNavEngine.lockedBearing,
     targetPitch: cfg.pitch,
     targetPaddingTop: pad.top,
     durationMs: 420,
@@ -1752,8 +1393,8 @@ function gScheduleCarNavResume() {
   gAutoZoomUntil = 0;
   gAutoZoomPauseUntil = Date.now() + pauseMs;
   gCancelCarNavResume();
-  gCarNavResumeTimer = setTimeout(() => {
-    gCarNavResumeTimer = null;
+  navState.gCarNavResumeTimer = setTimeout(() => {
+    navState.gCarNavResumeTimer = null;
     if (!gIsCarNavActive()) return;
     if (typeof gOverlayBlocksStatus === 'function' && gOverlayBlocksStatus()) return;
     gCarNavResumeCamera();
@@ -1763,32 +1404,32 @@ function gToggleCarNavViewMode() {
   if (!gIsCarNavActive()) return;
   if (typeof gBeep === 'function') gBeep(true);
   const curCfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
-    ? HikeMath.resolveCarNavViewModeConfig(gCarNavViewMode)
-    : { nextMode: gCarNavViewMode === '2d' ? '3d' : '2d' };
-  gCarNavViewMode = curCfg.nextMode;
+    ? HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode)
+    : { nextMode: navState.gCarNavViewMode === '2d' ? '3d' : '2d' };
+  navState.gCarNavViewMode = curCfg.nextMode;
   const cfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
-    ? HikeMath.resolveCarNavViewModeConfig(gCarNavViewMode)
-    : { mode: gCarNavViewMode, pitch: gCarNavViewMode === '2d' ? 0 : 62, terrainEnabled: gCarNavViewMode !== '2d', headingUp: true, startupZoom: gCarNavViewMode === '2d' ? 17.4 : 17.9 };
-  const pad = gGetCarNavPadding(gCarNavViewMode);
+    ? HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode)
+    : { mode: navState.gCarNavViewMode, pitch: navState.gCarNavViewMode === '2d' ? 0 : 62, terrainEnabled: navState.gCarNavViewMode !== '2d', headingUp: true, startupZoom: navState.gCarNavViewMode === '2d' ? 17.4 : 17.9 };
+  const pad = gGetCarNavPadding(navState.gCarNavViewMode);
   mapRot = true;
-  setRotOrig(gCarNavViewMode === '2d' ? 0.76 : 0.79);
+  setRotOrig(navState.gCarNavViewMode === '2d' ? 0.76 : 0.79);
   gAutoZoomState = null;
   const nowPerf = performance && typeof performance.now === 'function' ? performance.now() : Date.now();
   const manualZoomPaused = Date.now() < gAutoZoomPauseUntil;
   let nextZoom = null;
   if (!manualZoomPaused && typeof HikeMath !== 'undefined' && HikeMath.calcCarSpeedZoomTarget) {
     const hasSpd = typeof lastGpsSpeedMps !== 'undefined' && lastGpsSpeedMps != null && Number.isFinite(lastGpsSpeedMps) && lastGpsSpeedMps >= 0.8;
-    const nt = navT && navT.lastTurn && navT.lastTurn.idx >= 0 ? navT.lastTurn : null;
+    const nt = navState.navT && navState.navT.lastTurn && navState.navT.lastTurn.idx >= 0 ? navState.navT.lastTurn : null;
     nextZoom = hasSpd
-      ? HikeMath.calcCarSpeedZoomTarget(lastGpsSpeedMps * 3.6, nt ? nt.distM : null, nt ? nt.type : null, gCarNavViewMode)
-      : (cfg.startupZoom || (gCarNavViewMode === '2d' ? 17.4 : 17.9));
+      ? HikeMath.calcCarSpeedZoomTarget(lastGpsSpeedMps * 3.6, nt ? nt.distM : null, nt ? nt.type : null, navState.gCarNavViewMode)
+      : (cfg.startupZoom || (navState.gCarNavViewMode === '2d' ? 17.4 : 17.9));
   }
-  if (gCarNavEngine) {
+  if (navState.gCarNavEngine) {
     if (!locLock) {
       gCarNavResumeCamera();
     }
-    gCarNavEngine._wasSettled = false;
-    HikeMath.setCarNavInterpolatorTargets(gCarNavEngine, {
+    navState.gCarNavEngine._wasSettled = false;
+    HikeMath.setCarNavInterpolatorTargets(navState.gCarNavEngine, {
       targetPitch: cfg.pitch,
       targetPaddingTop: pad.top,
       targetZoom: nextZoom != null ? nextZoom : undefined,
@@ -1797,7 +1438,7 @@ function gToggleCarNavViewMode() {
   } else if (map && typeof map.setCarNavCamera === 'function') {
     map.setCarNavCamera({
       center: locLock && me ? me : undefined,
-      bearing: hdg,
+      bearing: navState.hdg,
       zoom: nextZoom != null ? nextZoom : undefined,
       pitch: cfg.pitch,
       terrainEnabled: cfg.terrainEnabled,
@@ -1810,13 +1451,7 @@ function gToggleCarNavViewMode() {
   updRotLabel();
   if (typeof gTickHud === 'function') gTickHud();
 }
-window.gToggleCarNavViewMode = gToggleCarNavViewMode;
-window.gSyncCarViewBtn = gSyncCarViewBtn;
-window.gScheduleCarNavResume = gScheduleCarNavResume;
-window.gCancelCarNavResume = gCancelCarNavResume;
-window.gCarNavOnGps = gCarNavOnGps;
-window.gCarNavResumeCamera = gCarNavResumeCamera;
-window.gGetCarNavState = () => {
+function gGetCarNavState() {
   const align = meMarker && typeof meMarker.getAlignment === 'function' ? meMarker.getAlignment() : { pitchAlignment: 'viewport', rotationAlignment: 'viewport', rotation: 0 };
   const mkEl = meMarker && typeof meMarker.getElement === 'function' ? meMarker.getElement() : null;
   const rect = mkEl ? mkEl.getBoundingClientRect() : null;
@@ -1824,11 +1459,11 @@ window.gGetCarNavState = () => {
   const markerYRatio = rect && rect.height > 0 ? +((rect.top + rect.height / 2) / vh).toFixed(3) : null;
   return {
     active: gIsCarNavActive(),
-    rafRunning: !!gCarNavRafId,
-    frameCount: gCarNavFrameCount,
-    snapped: !!(gCarNavEngine && gCarNavEngine.snapped),
-    lockedBearing: gCarNavEngine ? +Number(gCarNavEngine.lockedBearing || 0).toFixed(1) : 0,
-    viewMode: gCarNavViewMode,
+    rafRunning: !!navState.gCarNavRafId,
+    frameCount: navState.gCarNavFrameCount,
+    snapped: !!(navState.gCarNavEngine && navState.gCarNavEngine.snapped),
+    lockedBearing: navState.gCarNavEngine ? +Number(navState.gCarNavEngine.lockedBearing || 0).toFixed(1) : 0,
+    viewMode: navState.gCarNavViewMode,
     headingUp: !!mapRot,
     bearingDeg: map && typeof map.getBearing === 'function' ? +Number(map.getBearing()).toFixed(1) : 0,
     pitchDeg: map && map._ml && typeof map._ml.getPitch === 'function' ? +Number(map._ml.getPitch()).toFixed(1) : 0,
@@ -1843,9 +1478,9 @@ window.gGetCarNavState = () => {
     markerChildTransform: mkEl && mkEl.firstChild ? (mkEl.firstChild.style.transform || '') : '',
     markerCarClass: !!(mkEl && mkEl.classList.contains('car-nav-marker')),
     markerYRatio,
-    settled: !!(gCarNavEngine && gCarNavEngine._wasSettled)
+    settled: !!(navState.gCarNavEngine && navState.gCarNavEngine._wasSettled)
   };
-};
+}
 
 function navFollow(t) {
   if (!t || !t.pts || t.pts.length < 2) return;
@@ -1858,28 +1493,28 @@ function navFollow(t) {
   gSnapMk = null; gSnapTrk = null;
   const rt = prepRouteNav(t);
   const pf = t.prof || 'trail';
-  navT = { name: t.name || 'Ruta', rt, prof: pf, estMs: t.estMs || null, idx: null, startT: null, startDone: null, startRemUp: null, lastSnap: null, lastMeKey: '', lastTxtT: 0, lastOffAlert: 0, offSince: 0, wasOff: false, rerouting: false, lastRerouteT: 0, lastReroutePos: null, rerouteSeq: 0, beepPreIdx: -1, beepNowIdx: -1, wokeTurnIdx: -1, wokeOff: false, lastTurn: null, returnPtrOn: false, retRot: 0, done: false };
+  navState.navT = { name: t.name || 'Ruta', rt, prof: pf, estMs: t.estMs || null, idx: null, startT: null, startDone: null, startRemUp: null, lastSnap: null, lastMeKey: '', lastTxtT: 0, lastOffAlert: 0, offSince: 0, wasOff: false, rerouting: false, lastRerouteT: 0, lastReroutePos: null, rerouteSeq: 0, beepPreIdx: -1, beepNowIdx: -1, wokeTurnIdx: -1, wokeOff: false, lastTurn: null, returnPtrOn: false, retRot: 0, done: false };
   const ll = rt.pts.map(p => [p.lat, p.lng]);
-  navTrkCasing = L.polyline(ll, { color: '#0b1116', weight: 7.8, opacity: .88, interactive: false });
-  navTrkSegs = L.layerGroup();
-  navTrk = L.layerGroup([navTrkCasing, navTrkSegs]).addTo(map);
+  navState.navTrkCasing = L.polyline(ll, { color: '#0b1116', weight: 7.8, opacity: .88, interactive: false });
+  navState.navTrkSegs = L.layerGroup();
+  navState.navTrk = L.layerGroup([navState.navTrkCasing, navState.navTrkSegs]).addTo(map);
   navRenderAhead(rt, null, pf);
-  navLineCasing = L.polyline([], { color: '#0f1316', weight: 6, opacity: .78, dashArray: '9 8', lineCap: 'round', interactive: false }).addTo(map);
-  navLine = L.polyline([], { color: '#ef4444', weight: 3.4, opacity: .98, dashArray: '9 8', lineCap: 'round', interactive: false }).addTo(map);
-  navSnapDot = L.circleMarker([0, 0], { radius: 5, color: '#fff', weight: 2, fillColor: '#ef4444', fillOpacity: 1, interactive: false });
-  navDot = L.circleMarker(rt.pts[rt.pts.length - 1], { radius: 8, color: '#fff', weight: 2.5, fillColor: '#d93025', fillOpacity: 1 }).addTo(map);
+  navState.navLineCasing = L.polyline([], { color: '#0f1316', weight: 6, opacity: .78, dashArray: '9 8', lineCap: 'round', interactive: false }).addTo(map);
+  navState.navLine = L.polyline([], { color: '#ef4444', weight: 3.4, opacity: .98, dashArray: '9 8', lineCap: 'round', interactive: false }).addTo(map);
+  navState.navSnapDot = L.circleMarker([0, 0], { radius: 5, color: '#fff', weight: 2, fillColor: '#ef4444', fillOpacity: 1, interactive: false });
+  navState.navDot = L.circleMarker(rt.pts[rt.pts.length - 1], { radius: 8, color: '#fff', weight: 2.5, fillColor: '#d93025', fillOpacity: 1 }).addTo(map);
   $('nav').style.display = 'flex'; document.body.classList.add('nav-on'); document.body.classList.toggle('nav-car', pf === 'car'); gResetTravelPlace();
   if ($('navA')) $('navA').classList.add('hide');
   if ($('navTurn')) $('navTurn').classList.remove('hide');
   if ($('navMuteBtn')) $('navMuteBtn').classList.remove('hide');
   if ($('navOledBtn')) $('navOledBtn').classList.remove('hide');
   syncNavMuteUi();
-  $('navN').textContent = '→ ' + navT.name;
+  $('navN').textContent = '→ ' + navState.navT.name;
   navUpdate();
   if (pf === 'car') {
     gCancelCarNavResume();
     gStopCarNavLoop();
-    gCarNavViewMode = '3d';
+    navState.gCarNavViewMode = '3d';
     gAutoZoomPauseUntil = 0;
     gAutoZoomState = null;
     const initHdg = (typeof HikeMath !== 'undefined' && HikeMath.computeInitialCarNavHeading)
@@ -1903,21 +1538,21 @@ function navFollow(t) {
           lastLockedBearingDeg: initHdg.headingDeg
         })
       : null;
-    gCarNavLastSnap = initSnap;
-    if (initSnap) navT.idx = initSnap.idx;
+    navState.gCarNavLastSnap = initSnap;
+    if (initSnap) navState.navT.idx = initSnap.idx;
     const startPt = initSnap ? initSnap.displayPos : rt.pts[0];
     const startBearing = initSnap ? initSnap.displayBearing : initHdg.headingDeg;
     const cfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
       ? HikeMath.resolveCarNavViewModeConfig('3d')
       : { pitch: 62, terrainEnabled: true, startupZoom: 17.9 };
     const initPad = gGetCarNavPadding('3d');
-    if (hdgRaf) { cancelAnimationFrame(hdgRaf); hdgRaf = 0; hdgTs = 0; }
-    gpsMode = true;
-    rawHdg = startBearing;
-    hdg = startBearing;
-    hdgTgt = startBearing;
-    rot = startBearing;
-    hdgAt = Date.now();
+    if (navState.hdgRaf) { cancelAnimationFrame(navState.hdgRaf); navState.hdgRaf = 0; navState.hdgTs = 0; }
+    navState.gpsMode = true;
+    navState.rawHdg = startBearing;
+    navState.hdg = startBearing;
+    navState.hdgTgt = startBearing;
+    navState.rot = startBearing;
+    navState.hdgAt = Date.now();
     mapRot = true;
     mapRotDeg = -startBearing;
     mapAng = rad(mapRotDeg);
@@ -1933,7 +1568,7 @@ function navFollow(t) {
     const curPitch = map && map._ml && typeof map._ml.getPitch === 'function' ? map._ml.getPitch() : 0;
     const curPadTop = map && map._ml && typeof map._ml.getPadding === 'function' ? Math.round(map._ml.getPadding().top || 0) : 0;
     const nowPerf = performance && typeof performance.now === 'function' ? performance.now() : Date.now();
-    gCarNavEngine = HikeMath.createCarNavInterpolator({
+    navState.gCarNavEngine = HikeMath.createCarNavInterpolator({
       lat: startPt.lat,
       lng: startPt.lng,
       bearing: curBearing,
@@ -1970,26 +1605,26 @@ function navFollow(t) {
     const n = Math.min(100, rt.pts.length), S = [], idxs = [];
     for (let i = 0; i < n; i++) { const k = Math.round(i * (rt.pts.length - 1) / Math.max(1, n - 1)); idxs.push(k); S.push(rt.pts[k]); }
     safeElev(S).then(el => {
-      if (!el || !navT || navT.rt !== rt) return;
+      if (!el || !navState.navT || navState.navT.rt !== rt) return;
       idxs.forEach((k, i) => { rt.pts[k].alt = el[i]; });
       for (let i = 0; i < idxs.length - 1; i++) {
         const a = idxs[i], b = idxs[i + 1];
         for (let k = a + 1; k < b; k++) rt.pts[k].alt = el[i] + ((k - a) / (b - a)) * (el[i + 1] - el[i]);
       }
       const up = prepRouteNav({ pts: rt.pts, turns: rt.turns });
-      rt.remUp = up.remUp; rt.remDn = up.remDn; rt.hasAlt = true; navT.lastSnap = null; navT.lastTxtT = 0;
+      rt.remUp = up.remUp; rt.remDn = up.remDn; rt.hasAlt = true; navState.navT.lastSnap = null; navState.navT.lastTxtT = 0;
       navRenderAhead(rt, null, pf);
       navUpdate();
     });
   }
 }
 function navFollowRoute() {
-  if (!rSegs.length) return;
-  const pts = rSegs.flatMap(s => s.pts);
-  const turns = HikeMath.mergeSegmentTurns(rSegs);
-  const pf = (rSegs[0] && rSegs[0].prof) || rtProfVal;
-  const estMs = routeEstMs || null;
-  const name = routeDestName || 'Planirana ruta';
+  if (!navState.rSegs.length) return;
+  const pts = navState.rSegs.flatMap(s => s.pts);
+  const turns = HikeMath.mergeSegmentTurns(navState.rSegs);
+  const pf = (navState.rSegs[0] && navState.rSegs[0].prof) || navState.rtProfVal;
+  const estMs = navState.routeEstMs || null;
+  const name = navState.routeDestName || 'Planirana ruta';
   resetTools();
   mode = null;
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').classList.remove('route-dock');
@@ -2005,9 +1640,9 @@ function navTo(ll, name) {
   info.innerHTML = ''; prof.style.display = 'none';
   $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   gSnapMk = null; gSnapTrk = null;
-  navT = { ll, name, done: false };
-  navLine = L.polyline([], { color: '#E24B4A', weight: 3, dashArray: '6 7' }).addTo(map);
-  navDot = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 2.5, fillColor: '#E24B4A', fillOpacity: 1 }).addTo(map);
+  navState.navT = { ll, name, done: false };
+  navState.navLine = L.polyline([], { color: '#E24B4A', weight: 3, dashArray: '6 7' }).addTo(map);
+  navState.navDot = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 2.5, fillColor: '#E24B4A', fillOpacity: 1 }).addTo(map);
   $('nav').style.display = 'flex'; document.body.classList.add('nav-on'); document.body.classList.remove('nav-car'); gResetTravelPlace();
   if ($('navA')) $('navA').classList.remove('hide');
   if ($('navTurn')) $('navTurn').classList.add('hide');
@@ -2033,9 +1668,9 @@ async function navTryReroute(curNav, pos, snap) {
   $('navN').textContent = tgt.mode === 'rejoin' ? '↻ Preračunavam rutu nazad na stazu…' : '↻ Preračunavam novu rutu…';
   try {
     const freshCourse = meCourse != null && (Date.now() - meCourseAt < 15000) ? meCourse : null;
-    const curHdg = curNav.prof === 'car' ? (freshCourse != null ? freshCourse : ((gpsMode || gotOri) && typeof hdg === 'number' && isFinite(hdg) ? hdg : null)) : null;
+    const curHdg = curNav.prof === 'car' ? (freshCourse != null ? freshCourse : ((navState.gpsMode || navState.gotOri) && typeof navState.hdg === 'number' && isFinite(navState.hdg) ? navState.hdg : null)) : null;
     const alts = await routeSegAlts(pos, tgt.target, curNav.prof, false, curHdg);
-    if (navT !== curNav || curNav.rerouteSeq !== seq) return;
+    if (navState.navT !== curNav || curNav.rerouteSeq !== seq) return;
     const seg = alts && alts[0];
     if (!seg || seg.direct || !seg.pts || seg.pts.length < 2) return;
     const oldTotalD = curNav.rt.totalD || 0;
@@ -2051,7 +1686,7 @@ async function navTryReroute(curNav, pos, snap) {
       }
     }
     curNav.idx = 0; curNav.lastSnap = null; curNav.lastMeKey = ''; curNav.lastTxtT = 0;
-    if (curNav.prof === 'car') { gCarNavLastSnap = null; if (gCarNavEngine) gCarNavEngine.snapped = false; }
+    if (curNav.prof === 'car') { navState.gCarNavLastSnap = null; if (navState.gCarNavEngine) navState.gCarNavEngine.snapped = false; }
     curNav.offSince = 0; curNav.wokeOff = false;
     curNav.beepPreIdx = -1; curNav.beepNowIdx = -1; curNav.wokeTurnIdx = -1;
     navRenderAhead(newRt, null, curNav.prof);
@@ -2059,7 +1694,7 @@ async function navTryReroute(curNav, pos, snap) {
       const n = Math.min(100, newRt.pts.length), S = [], idxs = [];
       for (let i = 0; i < n; i++) { const k = Math.round(i * (newRt.pts.length - 1) / Math.max(1, n - 1)); idxs.push(k); S.push(newRt.pts[k]); }
       safeElev(S).then(el => {
-        if (!el || navT !== curNav || curNav.rt !== newRt) return;
+        if (!el || navState.navT !== curNav || curNav.rt !== newRt) return;
         idxs.forEach((k, i) => { newRt.pts[k].alt = el[i]; });
         for (let i = 0; i < idxs.length - 1; i++) {
           const a = idxs[i], b = idxs[i + 1];
@@ -2071,9 +1706,9 @@ async function navTryReroute(curNav, pos, snap) {
         navUpdate();
       });
     }
-    if (navSoundOn) calTick(true);
+    if (navState.navSoundOn) calTick(true);
   } catch (e) {} finally {
-    if (navT === curNav && curNav.rerouteSeq === seq) {
+    if (navState.navT === curNav && curNav.rerouteSeq === seq) {
       curNav.rerouting = false;
       $('nav').classList.remove('rerouting');
       navUpdate();
@@ -2082,11 +1717,11 @@ async function navTryReroute(curNav, pos, snap) {
   }
 }
 function navAskStop() {
-  if (!navT) return;
-  const rem = navT.rt
-    ? (navT.lastSnap ? fmtD(navT.lastSnap.remD) : fmtD(navT.rt.totalD))
-    : (me && navT.ll ? fmtD(dist(me, navT.ll)) : '');
-  const nm = navT.name || 'Aktivna ruta';
+  if (!navState.navT) return;
+  const rem = navState.navT.rt
+    ? (navState.navT.lastSnap ? fmtD(navState.navT.lastSnap.remD) : fmtD(navState.navT.rt.totalD))
+    : (me && navState.navT.ll ? fmtD(dist(me, navState.navT.ll)) : '');
+  const nm = navState.navT.name || 'Aktivna ruta';
   sheet('<b>Izaći iz navigacije?</b><div class="kv">Želite li prekinuti navigaciju do <b>' + esc(nm) + '</b>' + (rem ? ' (preostalo <b>' + rem + '</b>)' : '') + '?</div>' +
     '<div class="row actRow"><button class="red" onclick="navConfirmStop()">Da, izađi</button>' +
     '<button class="gray" onclick="navCancelStop()">Nastavi</button></div>');
@@ -2103,31 +1738,14 @@ function navCancelStop() {
     $('gMenu').classList.add('on'); gMenuRender(); gUpdateCross();
   } else { gUpdateCross(); gTickHud(); }
 }
-function updateTrailReturnArrow() {
-  if (!navT || !navT.rt || !navT.returnPtrOn || !me || !navT.lastSnap || !navT.lastSnap.pt) return;
-  const ptr = HikeMath.getTrailReturnPointer({
-    navProfile: navT.prof || 'trail',
-    atEnd: false,
-    offDistM: navT.lastSnap.d,
-    redLineThresholdM: 15,
-    bearingToTrailDeg: bearing(me, navT.lastSnap.pt),
-    headingDeg: hdg,
-    headingFresh: Date.now() - hdgAt < 8000,
-    prevRotDeg: navT.retRot || 0
-  });
-  if (!ptr.active) return;
-  navT.retRot = ptr.rotDeg;
-  const g = $('navTurnIco') && $('navTurnIco').querySelector('.retPtrArrow');
-  if (g) g.setAttribute('transform', 'rotate(' + ptr.rotDeg.toFixed(1) + ')');
-}
 function navStop() {
   const wasCar = document.body.classList.contains('nav-car');
-  if (navLineCasing) map.removeLayer(navLineCasing);
-  if (navLine) map.removeLayer(navLine);
-  if (navSnapDot && map.hasLayer(navSnapDot)) map.removeLayer(navSnapDot);
-  if (navDot) map.removeLayer(navDot);
-  if (navTrk) map.removeLayer(navTrk);
-  navT = navLine = navLineCasing = navSnapDot = navDot = navTrk = navTrkCasing = navTrkSegs = null;
+  if (navState.navLineCasing) map.removeLayer(navState.navLineCasing);
+  if (navState.navLine) map.removeLayer(navState.navLine);
+  if (navState.navSnapDot && map.hasLayer(navState.navSnapDot)) map.removeLayer(navState.navSnapDot);
+  if (navState.navDot) map.removeLayer(navState.navDot);
+  if (navState.navTrk) map.removeLayer(navState.navTrk);
+  navState.navT = navState.navLine = navState.navLineCasing = navState.navSnapDot = navState.navDot = navState.navTrk = navState.navTrkCasing = navState.navTrkSegs = null;
   if (typeof gNavRulerMode !== 'undefined') gNavRulerMode = false;
   $('nav').style.display = 'none';
   $('nav').classList.remove('off-trail', 'rerouting', 'nav-approach', 'nav-imminent');
@@ -2142,14 +1760,14 @@ function navStop() {
   if (wasCar) {
     gCancelCarNavResume();
     gStopCarNavLoop();
-    gCarNavViewMode = '3d';
+    navState.gCarNavViewMode = '3d';
     gAutoZoomState = null;
     gAutoZoomPauseUntil = 0;
-    mapRot = false; mapRotDeg = 0; mapAng = 0; lastCrDeg = 0;
+    mapRot = false; mapRotDeg = 0; mapAng = 0; navState.lastCrDeg = 0;
     setRotOrig(0.5);
     gSyncCarNavArrowMode(false);
     if (meMarker && me) meMarker.setLatLng(me);
-    if (meCircle && me) meCircle.setLatLng(me).setRadius(meAcc || 15);
+    if (meCircle && me) meCircle.setLatLng(me).setRadius(navState.meAcc || 15);
     if (map && typeof map.invalidateSize === 'function') map.invalidateSize();
     if (map && typeof map.setCarNavCamera === 'function') {
       map.setCarNavCamera({
@@ -2172,7 +1790,7 @@ function navStop() {
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (wasCar && typeof updScale === 'function') updScale();
 }
-function navUpdate() { if (!navT) return;
+function navUpdate() { if (!navState.navT) return;
   const setSlope = (sl) => {
     const el = $('navSlope'); if (!el) return;
     el.className = 'navSlope';
@@ -2188,7 +1806,7 @@ function navUpdate() { if (!navT) return;
     if (lBox) { lBox.className = 'navLanes hide'; lBox.innerHTML = ''; }
     const navCard = $('nav');
     if (navCard) navCard.classList.remove('nav-approach', 'nav-imminent');
-    if (!navT.returnPtrOn || !ico.querySelector('.retPtrArrow')) {
+    if (!navState.navT.returnPtrOn || !ico.querySelector('.retPtrArrow')) {
       ico.innerHTML =
         '<svg class="retPtrSvg" viewBox="-30 -30 60 60" aria-hidden="true">' +
           '<circle r="26" fill="none" stroke="rgba(255,255,255,.34)" stroke-width="2.2" stroke-dasharray="4 4"/>' +
@@ -2196,7 +1814,7 @@ function navUpdate() { if (!navT) return;
             '<path d="M0-21L13.5 15L0 8.5L-13.5 15Z" fill="#ffffff"/>' +
           '</g>' +
         '</svg>';
-      navT.returnPtrOn = true;
+      navState.navT.returnPtrOn = true;
     } else {
       const g = ico.querySelector('.retPtrArrow');
       if (g) g.setAttribute('transform', 'rotate(' + ptr.rotDeg.toFixed(1) + ')');
@@ -2206,14 +1824,14 @@ function navUpdate() { if (!navT) return;
   const renderTurn = (nt, atEnd, doneD = 0) => {
     const box = $('navTurn'), ico = $('navTurnIco'), dst = $('navTurnDist'), lBox = $('navLanes');
     if (!box || !ico || !dst) return;
-    if (navT) navT.returnPtrOn = false;
+    if (navState.navT) navState.navT.returnPtrOn = false;
     box.className = 'navTurn';
     const lg = HikeMath.selectActiveLaneGuidance({
-      navProfile: navT ? navT.prof : '',
+      navProfile: navState.navT ? navState.navT.prof : '',
       atEnd,
       nextTurn: nt,
-      turns: navT && navT.rt ? navT.rt.turns : null,
-      cumD: navT && navT.rt ? navT.rt.cumD : null,
+      turns: navState.navT && navState.navT.rt ? navState.navT.rt.turns : null,
+      cumD: navState.navT && navState.navT.rt ? navState.navT.rt.cumD : null,
       doneD
     });
     if (lBox) {
@@ -2261,20 +1879,20 @@ function navUpdate() { if (!navT) return;
     const ico = (sunDisp.tone === 'danger' || sunDisp.tone === 'warn') ? '⚠ ' : '☾ ';
     return etaPart + '<span class="navSun tone-' + sunDisp.tone + '">' + ico + sunDisp.text + '</span>';
   };
-  if (navT.rt) {
-    const rt = navT.rt, pf = navT.prof || 'trail', pi = HikeMath.getRouteProfile(pf);
-    const estTotalMs = pf === 'car' && navT.estMs ? navT.estMs : HikeMath.calcRouteEtaMs({ distanceM: rt.totalD, ascentM: rt.remUp[0] || 0, profile: pf });
+  if (navState.navT.rt) {
+    const rt = navState.navT.rt, pf = navState.navT.prof || 'trail', pi = HikeMath.getRouteProfile(pf);
+    const estTotalMs = pf === 'car' && navState.navT.estMs ? navState.navT.estMs : HikeMath.calcRouteEtaMs({ distanceM: rt.totalD, ascentM: rt.remUp[0] || 0, profile: pf });
     if (!me) {
       $('nav').classList.remove('off-trail');
       const nt0 = HikeMath.getNextTurn(rt.turns, rt.cumD, 0, rt.totalD, pf);
-      navT.lastTurn = nt0;
+      navState.navT.lastTurn = nt0;
       renderTurn(nt0, false, 0);
       const isFin0 = !nt0 || nt0.type === 'finish';
       const dest0 = HikeMath.buildNavDestinationTexts({
         atEnd: false,
         isFinishTurn: isFin0,
         hasFix: false,
-        routeName: navT.name,
+        routeName: navState.navT.name,
         turnLabel: nt0 && nt0.idx >= 0 ? nt0.label : '',
         turnName: nt0 && nt0.idx >= 0 ? nt0.name : '',
         turnDistText: nt0 ? HikeMath.fmtTurnDist(nt0.distM) : '',
@@ -2305,12 +1923,12 @@ function navUpdate() { if (!navT) return;
       $('navProg').firstChild.style.width = '0%';
       return;
     }
-    const meKey = me.lat.toFixed(6) + ',' + me.lng.toFixed(6) + '|' + (meAlt != null ? Math.round(meAlt) : '');
-    const nowMs = Date.now(), meMoved = !navT.lastSnap || meKey !== navT.lastMeKey;
-    let s = navT.lastSnap;
+    const meKey = me.lat.toFixed(6) + ',' + me.lng.toFixed(6) + '|' + (navState.meAlt != null ? Math.round(navState.meAlt) : '');
+    const nowMs = Date.now(), meMoved = !navState.navT.lastSnap || meKey !== navState.navT.lastMeKey;
+    let s = navState.navT.lastSnap;
     if (meMoved) {
-      if (pf === 'car' && gCarNavLastSnap) {
-        const cs = gCarNavLastSnap;
+      if (pf === 'car' && navState.gCarNavLastSnap) {
+        const cs = navState.gCarNavLastSnap;
         const pts = rt.pts, n = pts.length;
         const aA = pts[cs.idx] ? pts[cs.idx].alt : null;
         const bA = cs.idx + 1 < n && pts[cs.idx + 1] ? pts[cs.idx + 1].alt : aA;
@@ -2321,42 +1939,42 @@ function navUpdate() { if (!navT) return;
         for (let i = cs.idx + 1; i < n; i++) { if (rt.cumD[i] >= targetD) { aim = pts[i]; break; } }
         s = { ...cs, routeAlt, rUp: Math.max(0, rUp), rDn: Math.max(0, rDn), aim };
       } else {
-        s = snapToRoute(me, rt, navT.idx);
+        s = snapToRoute(me, rt, navState.navT.idx);
       }
-      navT.idx = s.idx; navT.lastSnap = s; navT.lastMeKey = meKey;
+      navState.navT.idx = s.idx; navState.navT.lastSnap = s; navState.navT.lastMeKey = meKey;
       const showOffLine = pf === 'car' ? (s.offRoute || s.d > 40) : (s.d > 15);
       const offPts = showOffLine ? [me, s.pt] : [];
-      if (navLineCasing) navLineCasing.setLatLngs(offPts);
-      navLine.setLatLngs(offPts);
-      if (navSnapDot) {
+      if (navState.navLineCasing) navState.navLineCasing.setLatLngs(offPts);
+      navState.navLine.setLatLngs(offPts);
+      if (navState.navSnapDot) {
         if (offPts.length) {
-          navSnapDot.setLatLng(s.pt);
-          if (!map.hasLayer(navSnapDot)) navSnapDot.addTo(map);
-        } else if (map.hasLayer(navSnapDot)) {
-          map.removeLayer(navSnapDot);
+          navState.navSnapDot.setLatLng(s.pt);
+          if (!map.hasLayer(navState.navSnapDot)) navState.navSnapDot.addTo(map);
+        } else if (map.hasLayer(navState.navSnapDot)) {
+          map.removeLayer(navState.navSnapDot);
         }
       }
       navRenderAhead(rt, s, pf);
     }
     const pct = rt.totalD > 0 ? Math.min(100, Math.round(s.doneD / rt.totalD * 100)) : 0;
-    if (!meMoved && nowMs - navT.lastTxtT < 900 && navT.startT != null) return;
-    navT.lastTxtT = nowMs;
+    if (!meMoved && nowMs - navState.navT.lastTxtT < 900 && navState.navT.startT != null) return;
+    navState.navT.lastTxtT = nowMs;
     $('navProg').firstChild.style.width = pct + '%';
     const atEnd = s.remD < 30 && pct >= 85;
     const nt = HikeMath.getNextTurn(rt.turns, rt.cumD, s.doneD, rt.totalD, pf);
-    navT.lastTurn = nt;
+    navState.navT.lastTurn = nt;
     const retPtr = HikeMath.getTrailReturnPointer({
       navProfile: pf,
       atEnd,
       offDistM: s.d,
       redLineThresholdM: 15,
       bearingToTrailDeg: bearing(me, s.pt),
-      headingDeg: hdg,
-      headingFresh: Date.now() - hdgAt < 8000,
-      prevRotDeg: navT.retRot || 0
+      headingDeg: navState.hdg,
+      headingFresh: Date.now() - navState.hdgAt < 8000,
+      prevRotDeg: navState.navT.retRot || 0
     });
     if (retPtr.active) {
-      navT.retRot = retPtr.rotDeg;
+      navState.navT.retRot = retPtr.rotDeg;
       renderReturnPointer(retPtr);
     } else {
       renderTurn(nt, atEnd, s.doneD);
@@ -2366,7 +1984,7 @@ function navUpdate() { if (!navT) return;
       atEnd,
       isFinishTurn: isFin,
       hasFix: true,
-      routeName: navT.name,
+      routeName: navState.navT.name,
       turnLabel: nt && nt.idx >= 0 ? nt.label : '',
       turnName: nt && nt.idx >= 0 ? nt.name : '',
       turnDistText: nt ? HikeMath.fmtTurnDist(nt.distM) : '',
@@ -2374,12 +1992,12 @@ function navUpdate() { if (!navT) return;
     });
     $('navD').textContent = destTxt.distMain;
     if ($('navDLbl')) $('navDLbl').textContent = destTxt.distLbl;
-    if (navT.startT == null) { navT.startT = nowMs; navT.startDone = s.doneD; navT.startRemUp = s.rUp; }
+    if (navState.navT.startT == null) { navState.navT.startT = nowMs; navState.navT.startDone = s.doneD; navState.navT.startRemUp = s.rUp; }
     let ms = pf === 'car'
-      ? (navT.estMs && rt.totalD > 0 ? navT.estMs * (s.remD / rt.totalD) : HikeMath.calcRouteEtaMs({ distanceM: s.remD, profile: 'car' }))
+      ? (navState.navT.estMs && rt.totalD > 0 ? navState.navT.estMs * (s.remD / rt.totalD) : HikeMath.calcRouteEtaMs({ distanceM: s.remD, profile: 'car' }))
       : HikeMath.calcRouteEtaMs({ distanceM: s.remD, ascentM: s.rUp, profile: pf });
     if (pf !== 'car') {
-      const elT = nowMs - navT.startT, walked = s.doneD - navT.startDone, walkedUp = Math.max(0, (navT.startRemUp || 0) - s.rUp);
+      const elT = nowMs - navState.navT.startT, walked = s.doneD - navState.navT.startDone, walkedUp = Math.max(0, (navState.navT.startRemUp || 0) - s.rUp);
       if (elT > 180000 && walked > 200) {
         const exp = HikeMath.calcRouteEtaMs({ distanceM: walked, ascentM: walkedUp, profile: pf });
         const paceF = Math.max(0.65, Math.min(1.75, elT / Math.max(1, exp)));
@@ -2404,7 +2022,7 @@ function navUpdate() { if (!navT) return;
     }
     const slope = pf !== 'car' && rt.hasAlt && !atEnd ? HikeMath.calcRouteSlopePct(rt.pts, rt.cumD, s.doneD, 80) : null;
     setSlope(slope);
-    const curEl = meAlt != null ? Math.round(meAlt) : (s.routeAlt != null ? Math.round(s.routeAlt) : null);
+    const curEl = navState.meAlt != null ? Math.round(navState.meAlt) : (s.routeAlt != null ? Math.round(s.routeAlt) : null);
     if (pf === 'car') {
       const elevParts = [];
       if (curEl != null) elevParts.push(curEl + ' m');
@@ -2424,58 +2042,58 @@ function navUpdate() { if (!navT) return;
     const offLim = 40;
     const isOff = s.d > offLim;
     if (!isOff) {
-      if (navT.wasOff) {
-        navT.wasOff = false;
-        navT.lastOffAlert = 0;
+      if (navState.navT.wasOff) {
+        navState.navT.wasOff = false;
+        navState.navT.lastOffAlert = 0;
         playTurnBeep('back');
       }
-      navT.wokeOff = false;
-      navT.offSince = 0;
+      navState.navT.wokeOff = false;
+      navState.navT.offSince = 0;
     } else {
-      navT.wasOff = true;
-      if (!navT.offSince) navT.offSince = nowMs;
+      navState.navT.wasOff = true;
+      if (!navState.navT.offSince) navState.navT.offSince = nowMs;
     }
     const wakeChk = HikeMath.shouldWakeOledForNav({
       oledOn: gOledOn,
       isOffTrail: isOff,
       turnUrgency: nt.urgency,
       turnIdx: nt.idx,
-      lastWokeTurnIdx: navT.wokeTurnIdx,
-      lastWokeOffTrail: navT.wokeOff
+      lastWokeTurnIdx: navState.navT.wokeTurnIdx,
+      lastWokeOffTrail: navState.navT.wokeOff
     });
     if (wakeChk.wake) {
-      if (wakeChk.reason === 'off-trail') navT.wokeOff = true;
-      else if (wakeChk.reason === 'turn') navT.wokeTurnIdx = nt.idx;
+      if (wakeChk.reason === 'off-trail') navState.navT.wokeOff = true;
+      else if (wakeChk.reason === 'turn') navState.navT.wokeTurnIdx = nt.idx;
       gOledToggle(false);
     }
     if (isOff) {
       $('nav').classList.add('off-trail');
-      const movedSinceRe = navT.lastReroutePos ? dist(me, navT.lastReroutePos) : Infinity;
+      const movedSinceRe = navState.navT.lastReroutePos ? dist(me, navState.navT.lastReroutePos) : Infinity;
       if (HikeMath.shouldTriggerReroute({
         isRouteNav: true,
         isOnline: typeof navigator === 'undefined' || navigator.onLine !== false,
-        inFlight: navT.rerouting,
+        inFlight: navState.navT.rerouting,
         atEnd,
         offTrailDistM: s.d,
-        offTrailSinceMs: navT.offSince,
+        offTrailSinceMs: navState.navT.offSince,
         nowMs,
-        lastRerouteMs: navT.lastRerouteT,
+        lastRerouteMs: navState.navT.lastRerouteT,
         lastRerouteDistFromPosM: movedSinceRe,
-        accuracyM: meAcc,
+        accuracyM: navState.meAcc,
         inRoundabout: !!(nt && nt.type === 'roundabout' && nt.distM <= 35),
         profile: pf
       })) {
-        navTryReroute(navT, me, s);
+        navTryReroute(navState.navT, me, s);
       }
-      if (navT.rerouting) {
+      if (navState.navT.rerouting) {
         $('nav').classList.add('rerouting');
         $('navN').textContent = '↻ Preračunavam novu rutu…';
       } else {
         $('nav').classList.remove('rerouting');
         $('navN').textContent = '⚠ VAN RUTE · ' + fmtD(s.d) + ' · Pravac ' + brg(bearing(me, s.pt));
       }
-      if (nowMs - (navT.lastOffAlert || 0) > 25000) {
-        navT.lastOffAlert = nowMs;
+      if (nowMs - (navState.navT.lastOffAlert || 0) > 25000) {
+        navState.navT.lastOffAlert = nowMs;
         playTurnBeep('off');
       }
     } else {
@@ -2486,19 +2104,19 @@ function navUpdate() { if (!navT) return;
         $('navN').textContent = '↩ Vrati se na stazu · ' + fmtD(s.d) + ' · ' + brg(retPtr.bearingDeg);
       } else if (nt.idx >= 0 && !isFin) {
         $('navN').textContent = destTxt.footText;
-        if (nt.urgency === 'imminent' && navT.beepNowIdx < nt.idx) {
-          navT.beepNowIdx = nt.idx;
-          navT.beepPreIdx = Math.max(navT.beepPreIdx, nt.idx);
+        if (nt.urgency === 'imminent' && navState.navT.beepNowIdx < nt.idx) {
+          navState.navT.beepNowIdx = nt.idx;
+          navState.navT.beepPreIdx = Math.max(navState.navT.beepPreIdx, nt.idx);
           playTurnBeep('now');
-        } else if (nt.urgency === 'approach' && navT.beepPreIdx < nt.idx) {
-          navT.beepPreIdx = nt.idx;
+        } else if (nt.urgency === 'approach' && navState.navT.beepPreIdx < nt.idx) {
+          navState.navT.beepPreIdx = nt.idx;
           playTurnBeep('pre');
         }
       } else {
         $('navN').textContent = destTxt.footText;
       }
     }
-    if (atEnd && !navT.done) { navT.done = true; playTurnBeep('done'); }
+    if (atEnd && !navState.navT.done) { navState.navT.done = true; playTurnBeep('done'); }
     return;
   }
   $('nav').classList.remove('off-trail');
@@ -2508,13 +2126,13 @@ function navUpdate() { if (!navT) return;
     $('navD').textContent = '…';
     if ($('navDLbl')) $('navDLbl').textContent = 'ZRAČNO';
     $('navB').textContent = 'GPS…';
-    const sunWait = navT.ll ? sunTimes(new Date(), navT.ll.lat, navT.ll.lng) : null;
+    const sunWait = navState.navT.ll ? sunTimes(new Date(), navState.navT.ll.lat, navState.navT.ll.lng) : null;
     if ($('navEta')) $('navEta').innerHTML = renderTrailEtaHtml(null, sunWait, false);
     $('navE').textContent = '';
     return;
   }
-  const t = navT.ll, d = dist(me, t), b = bearing(me, t), okH = Date.now() - hdgAt < 8000, rel = okH ? b - hdg : b;
-  navRot += (((rel - navRot) % 360) + 540) % 360 - 180; $('navA').style.transform = 'rotate(' + navRot + 'deg)'; navLine.setLatLngs([me, t]);
+  const t = navState.navT.ll, d = dist(me, t), b = bearing(me, t), okH = Date.now() - navState.hdgAt < 8000, rel = okH ? b - navState.hdg : b;
+  navState.navRot += (((rel - navState.navRot) % 360) + 540) % 360 - 180; $('navA').style.transform = 'rotate(' + navState.navRot + 'deg)'; navState.navLine.setLatLngs([me, t]);
   const msDir = (d / 1.1) * 1000, etaDir = new Date(Date.now() + msDir), sunDir = sunTimes(new Date(), me.lat, me.lng);
   const atDirEnd = d < 25;
   $('navD').textContent = atDirEnd ? 'Stigao si!' : fmtD(d);
@@ -2522,85 +2140,99 @@ function navUpdate() { if (!navT) return;
   $('navB').textContent = atDirEnd ? '✓ Gotovo' : '⏱ ' + HikeMath.fmtDurationShort(msDir);
   if ($('navEta')) $('navEta').innerHTML = atDirEnd ? '' : renderTrailEtaHtml(etaDir, sunDir, true);
   $('navE').textContent = 'Azimut ' + brg(b) + (okH ? '' : ' · sjever gore');
-  if (atDirEnd && !navT.done) { navT.done = true; playTurnBeep('done'); } }
+  if (atDirEnd && !navState.navT.done) { navState.navT.done = true; playTurnBeep('done'); } }
 
-/* --- Zalazak sunca (računa se na uređaju, radi offline) --- */
-function sunTimes(date, lat, lng) {
-  const R = Math.PI / 180, dm = 864e5, J1970 = 2440588, J2000 = 2451545, J0 = 0.0009, ob = R * 23.4397, toJ = d => d.valueOf() / dm - 0.5 + J1970, fromJ = j => new Date((j + 0.5 - J1970) * dm);
-  const lw = R * -lng, phi = R * lat, dd = toJ(date) - J2000, n = Math.round(dd - J0 - lw / (2 * Math.PI)), ds = J0 + lw / (2 * Math.PI) + n, M = R * (357.5291 + 0.98560028 * ds),
-    C = R * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M)), Lg = M + C + R * 102.9372 + Math.PI, dec = Math.asin(Math.sin(ob) * Math.sin(Lg)), Jn = J2000 + ds + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * Lg);
-  const at = h => { const c = (Math.sin(h * R) - Math.sin(phi) * Math.sin(dec)) / (Math.cos(phi) * Math.cos(dec)); if (c > 1 || c < -1) return [null, null];
-    const w = Math.acos(c), a = J0 + (w + lw) / (2 * Math.PI) + n, Js = J2000 + a + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * Lg); return [fromJ(Jn - (Js - Jn)), fromJ(Js)]; };
-  const [sr, ss] = at(-0.833), [dawn, dusk] = at(-6); return { sr, ss, dawn, dusk, noon: fromJ(Jn) }; }
-const hm = x => x ? x.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : '—', hmin = ms => Math.floor(ms / 36e5) + ' h ' + String(Math.round(ms % 36e5 / 6e4)).padStart(2, '0') + ' min';
-function sunOpen(off = 0) {
-  sunOff = Number.isFinite(off) ? off : 0;
-  const r = refPt() || map.getCenter();
-  const d = new Date();
-  d.setDate(d.getDate() + sunOff);
-  const t = sunTimes(d, r.lat, r.lng), now = new Date();
-  let h = '<b>Dnevno svjetlo</b> <small>(' + d.toLocaleDateString() + ' · ' + (r === me ? 'tvoja lokacija' : 'centar mape') + ')</small>';
-  if (!t.ss) h += '<p>Na ovoj lokaciji danas nema izlaska ili zalaska sunca.</p>';
-  else {
-    if (!sunOff) {
-      h += '<div class="kv"><span class="' + (now > t.dusk || now < t.dawn ? 'warn' : now > t.ss ? 'warn' : 'okc') + '" style="font-size:18px">' +
-        (now < t.sr ? 'Sunce još nije izašlo' : now < t.ss ? 'Još ' + hmin(t.ss - now) + ' dnevnog svjetla' : now < t.dusk ? 'Sunce je zašlo · sumrak još ' + hmin(t.dusk - now) : 'Noć') +
-        '</span></div>';
-    }
-    h += '<div class="kv">Izlazak <b>' + hm(t.sr) + '</b> · Zalazak <b>' + hm(t.ss) + '</b><small>Svjetlo (civilni zora/sumrak): ' + hm(t.dawn) + ' – ' + hm(t.dusk) + ' · dan traje ' + hmin(t.ss - t.sr) + '</small></div>';
-    if (routeEstMs) {
-      const baseMs = Math.max(now.getTime(), new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime());
-      const arr = new Date(baseMs + (sunOff ? 0 : routeEstMs));
-      const lastGo = new Date(t.ss.getTime() - routeEstMs);
-      h += '<div class="kv"><b>Zadnja planirana ruta</b> (≈ ' + HikeMath.fmtDurationShort(routeEstMs) + ')' +
-        (sunOff ? '' : '<br>Ako kreneš sad, stižeš oko <b class="' + (arr > t.ss ? 'warn' : 'okc') + '">' + hm(arr) + '</b>' + (arr > t.ss ? ' – nakon zalaska' : ' – ' + hmin(t.ss - arr) + ' prije zalaska')) +
-        '<br>Kreni najkasnije u <b>' + hm(lastGo) + '</b> da stigneš prije zalaska</div>';
-    }
-  }
-  sheet(h + '<div class="row actRow"><button class="gray" onclick="sunOpen(' + (sunOff - 1) + ')">‹ Dan prije</button><button onclick="sunOpen(0)">Danas</button><button class="gray" onclick="sunOpen(' + (sunOff + 1) + ')">Dan poslije ›</button></div>');
-}
-
-/* --- Hitno: moja pozicija --- */
-function utm(lat, lng) { const a = 6378137, k0 = 0.9996, e2 = 0.00669438, ep2 = e2 / (1 - e2), zone = Math.floor((lng + 180) / 6) + 1, ph = rad(lat), la = rad(lng) - rad((zone - 1) * 6 - 180 + 3), N = a / Math.sqrt(1 - e2 * Math.sin(ph) ** 2),
-    T = Math.tan(ph) ** 2, C = ep2 * Math.cos(ph) ** 2, A = Math.cos(ph) * la, M = a * ((1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 ** 3 / 256) * ph - (3 * e2 / 8 + 3 * e2 * e2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * ph) + (15 * e2 * e2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * ph) - 35 * e2 ** 3 / 3072 * Math.sin(6 * ph));
-  const E = k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * A ** 5 / 120) + 5e5;
-  let Nn = k0 * (M + N * Math.tan(ph) * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * A ** 6 / 720)); if (lat < 0) Nn += 1e7;
-  return zone + 'CDEFGHJKLMNPQRSTUVWX'[Math.max(0, Math.min(19, Math.floor((lat + 80) / 8)))] + ' ' + Math.round(E) + ' ' + Math.round(Nn); }
-const dms = (v, p, n) => { const a = Math.abs(v), d = Math.floor(a), m = Math.floor((a - d) * 60), s = ((a - d) * 60 - m) * 60; return d + '°' + String(m).padStart(2, '0') + '′' + nfd(s, 1).padStart(4, '0') + '″ ' + (v >= 0 ? p : n); };
-function sosTick(pos) { const c = pos.coords; lastFix = { lat: c.latitude, lng: c.longitude, alt: c.altitude, acc: c.accuracy, t: pos.timestamp };
-  if (Date.now() - lastSave > 20000) { lastSave = Date.now(); dbSet('meta', 'last', lastFix); } if (sosOn) sosDraw(); }
-const sosText = f => HikeMath.formatSosText(f, utm);
-function sosMsg(txt, warn = false) {
-  const el = $('sMsg');
-  if (!el) return;
-  el.style.display = txt ? 'block' : 'none';
-  el.innerHTML = txt ? '<span class="' + (warn ? 'warn' : 'okc') + '">' + esc(txt) + '</span>' : '';
-}
-async function sosOpen() { sosOn = true; startWatch(); if (!lastFix) lastFix = await dbGet('meta', 'last');
-  sheet('<b class="warn">Hitno: moja pozicija</b><div id="sSt" class="kv"></div><div id="sMsg" class="kv" style="display:none"></div><div class="kv"><small>Koordinate (WGS84)</small><div class="mono" id="sDD">—</div><span id="sDMS"></span></div><div class="kv"><small>UTM</small><b id="sUTM">—</b></div><div class="kv" id="sMeta"></div><div class="kv" id="sNear"></div>' +
-    '<div class="row actRow"><button onclick="sosCopy()">Kopiraj</button><button class="gray" onclick="sosShare()">Podijeli</button><button class="gray" onclick="sosSms()">SMS</button><button class="red" onclick="location.href=\'tel:112\'">Pozovi 112</button></div><small>Ako nemaš signal, izađi na otvoren prostor i pokušaj SMS – on često prođe i kad poziv ne može.</small>'); sosDraw(); }
-function sosDraw() { if (!$('sDD')) { sosOn = false; return; } const f = lastFix; if (!f) { $('sSt').innerHTML = '<span class="warn">Nema GPS pozicije.</span> Izađi na otvoreno i sačekaj.'; $('sDD').textContent = '—'; $('sDMS').textContent = ''; $('sUTM').textContent = '—'; $('sMeta').textContent = ''; $('sNear').innerHTML = '<small>Preuzmi offline regiju (Podešavanja → Offline mape) da se ovdje ispisuje najbliže mjesto i bez interneta.</small>'; return; }
-  const age = (Date.now() - f.t) / 6e4; $('sSt').innerHTML = age > 2 ? '<span class="warn">Zadnja poznata pozicija – prije ' + Math.round(age) + ' min</span>' : '<span class="okc">Pozicija uživo</span>';
-  $('sDD').textContent = f.lat.toFixed(5) + ', ' + f.lng.toFixed(5); $('sDMS').textContent = dms(f.lat, 'N', 'S') + '  ' + dms(f.lng, 'E', 'W'); $('sUTM').textContent = utm(f.lat, f.lng);
-  $('sMeta').innerHTML = 'Visina (GPS): <b>' + (f.alt != null ? Math.round(f.alt) + ' m' : '—') + '</b> · Tačnost: <b>±' + Math.round(f.acc) + ' m</b>';
-  const k = Math.cos(rad(f.lat)) * 111.3, best = []; (PL || []).forEach(p => { const dy = (p.a - f.lat) * 111.3, dx = (p.o - f.lng) * k, q = dx * dx + dy * dy; if (best.length < 3 || q < best[best.length - 1].q) { best.push({ p, q }); best.sort((x, y) => x.q - y.q); if (best.length > 3) best.pop(); } });
-  $('sNear').innerHTML = best.length ? '<small>Najbliže poznato</small>' + best.map(({ p }) => esc(p.n) + ' <small style="display:inline">(' + (KIND[p.k] || p.k) + ') · ' + fmtD(dist(f, { lat: p.a, lng: p.o })) + ' ' + CARD[Math.round(bearing(f, { lat: p.a, lng: p.o }) / 22.5) % 16] + '</small>').join('<br>') : '<small>Preuzmi offline regiju (Podešavanja → Offline mape) da se ovdje ispisuje najbliže mjesto i bez interneta.</small>'; }
-const sosCopy = () => {
-  const t = sosText(lastFix);
-  if (!t) { sosMsg('Nema GPS signala – izađi na otvoreno i sačekaj lokaciju.', true); gBeep(false); return; }
-  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(
-    () => sosMsg('✓ Pozicija kopirana u međuspremnik.'),
-    () => sosMsg('Kopiranje nije podržano – pročitaj koordinate iznad.', true)
-  );
-};
-const sosShare = () => {
-  const t = sosText(lastFix);
-  if (!t) { sosMsg('Nema GPS signala – izađi na otvoreno i sačekaj lokaciju.', true); gBeep(false); return; }
-  if (navigator.share) navigator.share({ text: t }).catch(() => {}); else sosCopy();
-};
-const sosSms = () => {
-  const t = sosText(lastFix);
-  if (!t) { sosMsg('Nema GPS signala – izađi na otvoreno i sačekaj lokaciju.', true); gBeep(false); return; }
-  location.href = 'sms:?&body=' + encodeURIComponent(t);
-};
-
+// Public window.* function contract (84 functions, registered after all declarations — zero TDZ)
+Object.assign(window, {
+  // Compass, rotation & calibration (28)
+  setMapRot,
+  gReleaseCompassBearingLock,
+  gSyncSmartLocBtn,
+  gAlignNorth,
+  gOpenCompassAlignPrompt,
+  gStartStandardCompassCal,
+  gStartWalkCompassCal,
+  gStartSkyCompassCal,
+  gDismissCalPill,
+  gToggleCalPillReminder,
+  updRotLabel,
+  applyHdg,
+  checkGpsDrift,
+  setHdg,
+  norm180,
+  fmtSign,
+  setHdgOff,
+  calReset,
+  updDecl,
+  toggleDecl,
+  calAlignTo,
+  calWalk,
+  walkSample,
+  calAlignSky,
+  gSkyOpts,
+  calSky,
+  calToggle,
+  compassListen,
+  // Audio & turn icons (4)
+  unlockTick,
+  calTick,
+  toggleNavSound,
+  turnSvg,
+  // Route planner (11)
+  rtProfNext,
+  routePickAlt,
+  routeDraw,
+  routeAdd,
+  routeStartVia,
+  routeInsertVia,
+  routePtDelAsk,
+  routePtDelYes,
+  routeInfo,
+  routeSave,
+  routeExportGpx,
+  // Markers & route-to-point (17)
+  catOf,
+  saveMarks,
+  drawMarks,
+  markHere,
+  markPick,
+  markForm,
+  mkPick,
+  markSave,
+  markInfo,
+  wxForMark,
+  routeToPoint,
+  routeToMark,
+  markEdit,
+  markDel,
+  markDelYes,
+  markList,
+  exportMarks,
+  // Car navigation camera (7)
+  gSyncCarViewBtn,
+  gCancelCarNavResume,
+  gCarNavOnGps,
+  gCarNavResumeCamera,
+  gScheduleCarNavResume,
+  gToggleCarNavViewMode,
+  gGetCarNavState,
+  // Turn-by-turn & direct navigation (10)
+  navOpen,
+  navMark,
+  navPick,
+  navFollow,
+  navFollowRoute,
+  navTo,
+  navAskStop,
+  navConfirmStop,
+  navCancelStop,
+  navUpdate,
+  // Scale, sun & SOS (7)
+  updScale,
+  sunOpen,
+  sosTick,
+  sosOpen,
+  sosCopy,
+  sosShare,
+  sosSms
+});
