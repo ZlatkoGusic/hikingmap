@@ -2,7 +2,6 @@
 import {
   uiState,
   gLayers,
-  gRadRows,
   gKbdRows,
   gKbdCols,
   gDispNames,
@@ -22,7 +21,46 @@ import {
 import { HikePlatform, initPlatform, gOpenInstallApp } from './ui/platform.js';
 import { gSelectLayerById, initUiLayers } from './ui/layers.js';
 import { gSyncTouchBar, gUpdateCross, initSheetObservers } from './ui/hud-bar.js';
-import { gCheckSnap } from './ui/snap.js';
+import {
+  gTickHud,
+  gPanDir,
+  gPickCenter,
+  gMenuClose,
+  initHudMapListeners
+} from './ui/hud.js';
+import {
+  gOpenRadius,
+  gRadTap,
+  gRadRender,
+  gRadPress,
+  trkCard,
+  trkHideMap,
+  trkDelAsk,
+  trkDelYes
+} from './ui/radius-tracks.js';
+import {
+  gMkKbdRender,
+  gMkKbdToggle,
+  gMkKbdTap,
+  gMkKbdPress,
+  gRenKbdRender,
+  gRenKbdToggle,
+  gRenKbdTap,
+  gRenKbdPress,
+  gSearchRenderFocus,
+  gKbdTap,
+  gKbdRender,
+  gOpenSearch,
+  gCloseSearch,
+  gKbdPress,
+  initKeyboardObservers
+} from './ui/keyboards.js';
+import {
+  bindTouchModeHandlers,
+  gSetTouchMode,
+  gLocCycle,
+  initTouchMode
+} from './ui/touch-mode.js';
 import { wxRenderChart, wxResetNow, wxSetModel, wxHandleKey } from './ui/weather-chart.js';
 import { gOpenWeather } from './ui/weather-open.js';
 import {
@@ -54,275 +92,6 @@ for (const key of UI_WINDOW_STATE_KEYS) {
 window.gLayers = gLayers;
 
 /* === HANDHELD BUTTON-DECK + FULLSCREEN TOUCH MODE CONTROLLER === */
-if (!uiState.gTouchMode) {
-  ['dragging','touchZoom','doubleClickZoom','scrollWheelZoom','boxZoom','tapHold'].forEach(h => map[h] && map[h].disable());
-  $('q').setAttribute('readonly', 'readonly'); $('q').setAttribute('inputmode', 'none');
-}
-function gSetTouchMode(on, silent = false) {
-  uiState.gTouchMode = !!on;
-  try { localStorage.setItem('hike_touch', uiState.gTouchMode ? '1' : '0'); } catch (e) {}
-  document.body.classList.toggle('g-touch', uiState.gTouchMode);
-  document.body.classList.toggle('g-glove', !uiState.gTouchMode);
-  const deck = $('gDeck');
-  if (deck) deck.hidden = uiState.gTouchMode;
-  if (!uiState.gTouchMode && uiState.gStack.length && uiState.gStack[uiState.gStack.length - 1].id === 'layers') {
-    uiState.gStack.pop();
-    if (!uiState.gStack.length) gMenuClose();
-  }
-  ['dragging','touchZoom','doubleClickZoom','scrollWheelZoom','boxZoom'].forEach(h => {
-    if (!map[h]) return;
-    if (uiState.gTouchMode) map[h].enable(); else map[h].disable();
-  });
-  if (uiState.gTouchMode) { $('q').removeAttribute('readonly'); $('q').removeAttribute('inputmode'); }
-  else { $('q').setAttribute('readonly', 'readonly'); $('q').setAttribute('inputmode', 'none'); }
-  if (uiState.gSnapAltIdx !== null || uiState.gSnapRouteOpen) {
-    uiState.gSnapAltIdx = null; uiState.gSnapRouteOpen = false;
-    if (rSegs.length) routeDraw();
-  }
-  if (!silent) gBeep(true);
-  if ($('gMenu').classList.contains('on')) gMenuRender();
-  if ($('ip').style.display === 'block' && $('ip').classList.contains('route-dock') && rSegs.length) routeInfo();
-  gUpdateCross(); gTickHud();
-  setTimeout(gRefit, 80);
-}
-map.on('dragstart', () => {
-  if (!uiState.gTouchMode) return;
-  locLock = false;
-  if (typeof follow !== 'undefined') follow = false;
-  if (typeof mapRot !== 'undefined' && mapRot) {
-    if (typeof window.gReleaseCompassBearingLock === 'function') window.gReleaseCompassBearingLock();
-    else { mapRot = false; mapRotDeg = 0; mapAng = 0; lastCrDeg = 0; }
-  }
-  const hadRt = uiState.gSnapRtIdx !== null || uiState.gSnapAltIdx !== null || uiState.gSnapRouteOpen;
-  const hadMk = !!uiState.gSnapMk;
-  if (hadRt || hadMk || uiState.gSnapTrk) {
-    uiState.gSnapMk = null; uiState.gSnapTrk = null; uiState.gSnapRtIdx = null; uiState.gSnapAltIdx = null; uiState.gSnapRouteOpen = false;
-    if (hadRt && rPts.length) routeDraw();
-    if (hadMk) drawMarks();
-  }
-  if (typeof navT !== 'undefined' && navT && navT.rt && navT.prof === 'car' && typeof gScheduleCarNavResume === 'function') {
-    gScheduleCarNavResume();
-  }
-  if (typeof updRotLabel === 'function') updRotLabel();
-  gTickHud();
-});
-map.on('moveend', () => {
-  if (!uiState.gTouchMode) return;
-  if ($('sheet').style.display === 'block' || $('gMenu').classList.contains('on')) return;
-  if ($('ip').style.display === 'block' && $('ip').classList.contains('route-dock')) return;
-  const canSnapRoute = mode === 'route' && rPts.length > 0;
-  const canSnapMapObj = !locLock && !gAimActive() && (MK.length > 0 || (curTrack && trk.getLayers().length > 0));
-  if (!canSnapRoute && !canSnapMapObj) return;
-  gCheckSnap(); gUpdateCross(); gTickHud();
-});
-
-function gOpenRadius(centerPt = null) {
-  if (calOn) calToggle(false);
-  mode = null; pickCb = null; uiState.gObjPick = false;
-  uiState.gRadOn = false; uiState.gRadCenter = null; uiState.gReturnMenu = null;
-  sheet();
-  const r = HikeMath.resolveInitialRadiusMeters(uiState.gRadStr, (typeof gRadProt !== 'undefined' && gRadProt) ? gRadProt.radiusM : null);
-  uiState.gRadStr = String(r);
-  const hadCustomCenter = !!centerPt;
-  const c = hadCustomCenter
-    ? L.latLng(centerPt.lat, centerPt.lng)
-    : ((typeof gRadProt !== 'undefined' && gRadProt && !gRadProt.followMe) ? gRadProt.center : (me || gCrossLatLng()));
-  const followMe = hadCustomCenter
-    ? false
-    : ((typeof gRadProt !== 'undefined' && gRadProt) ? !!gRadProt.followMe : !!me);
-  drawRadius(c, r, null, { followMe });
-  gUpdateCross(); gTickHud();
-}
-function gRadTap(r, c) { uiState.gRadR = r; uiState.gRadC = c; gBeep(true); gRadPress(); }
-function gRadRender() {
-  const v = $('gNumVal'), el = $('gNumKbd'); if (!v || !el) return;
-  const num = parseInt(uiState.gRadStr, 10) || 0;
-  v.textContent = (uiState.gRadStr || '0') + ' m' + (num >= 1000 ? ' (' + (num / 1000).toFixed(2) + ' km)' : '');
-  let out = '';
-  for (let r = 0; r < 4; r++) {
-    for (let c = 0; c < 3; c++) {
-      const ch = gRadRows[r][c], isAct = ch === 'CLR' || ch === '⌫';
-      const sel = r === uiState.gRadR && c === uiState.gRadC;
-      out += '<i class="' + (isAct ? 'act ' : '') + (sel ? 'kSel' : '') + '" onclick="gRadTap(' + r + ',' + c + ')">' + ch + '</i>';
-    }
-  }
-  out += '<i class="go ' + (uiState.gRadR === 4 ? 'kSel' : '') + '" onclick="gRadTap(4,0)">NACRTAJ KRUG</i>';
-  el.innerHTML = out;
-}
-function gRadPress() {
-  if (uiState.gRadR === 4) {
-    const r = parseInt(uiState.gRadStr, 10);
-    if (!r || r < 1) { gBeep(false); return; }
-    const hadCustomCenter = !!uiState.gRadCenter;
-    const c = uiState.gRadCenter || me || gCrossLatLng();
-    uiState.gRadCenter = null; uiState.gRadOn = false; uiState.gReturnMenu = null; sheet();
-    drawRadius(c, r, null, { followMe: !hadCustomCenter && !!me });
-    gUpdateCross(); gTickHud();
-    return;
-  }
-  const ch = gRadRows[uiState.gRadR][uiState.gRadC];
-  if (ch === 'CLR') uiState.gRadStr = '';
-  else if (ch === '⌫') uiState.gRadStr = uiState.gRadStr.slice(0, -1);
-  else if (uiState.gRadStr.length < 6) uiState.gRadStr = (uiState.gRadStr === '0' ? '' : uiState.gRadStr) + ch;
-  gRadRender();
-}
-
-function gMkKbdTap(r, c) { uiState.gMkKr = r; uiState.gMkKc = c; gBeep(true); gMkKbdPress(); gMkKbdRender(); }
-function gMkKbdRender() {
-  const el = $('gMkKbd'); if (!el) return;
-  el.classList.toggle('on', uiState.gMkKbdOn);
-  if (!uiState.gMkKbdOn) return;
-  let out = '';
-  for (let r = 0; r < gKbdRows.length; r++) {
-    for (let c = 0; c < gKbdCols; c++) {
-      let ch = gKbdRows[r][c];
-      const lbl = ch === 'GO' ? 'OK✓' : ch;
-      const isAct = ch.length > 1 || ch === '␣' || ch === '⌫';
-      const sel = r === uiState.gMkKr && c === uiState.gMkKc;
-      out += '<i class="' + (isAct ? 'act ' : '') + (sel ? 'kSel' : '') + '" onclick="gMkKbdTap(' + r + ',' + c + ')">' + lbl + '</i>';
-    }
-  }
-  el.innerHTML = out;
-}
-function gMkKbdToggle(on) {
-  if (uiState.gTouchMode) { const inp = $('mkN'); if (inp) { inp.removeAttribute('readonly'); inp.removeAttribute('inputmode'); inp.focus(); } return; }
-  uiState.gMkKbdOn = on == null ? !uiState.gMkKbdOn : !!on;
-  if (uiState.gMkKbdOn) { uiState.gMkKr = 0; uiState.gMkKc = 0; document.querySelectorAll('.gFocus').forEach(el => el.classList.remove('gFocus')); }
-  gMkKbdRender();
-  if (!uiState.gMkKbdOn) gSheetHighlight(0);
-}
-function gMkKbdPress() {
-  const ch = gKbdRows[uiState.gMkKr][uiState.gMkKc], inp = $('mkN'); if (!inp) return;
-  if (ch === '⌫') inp.value = inp.value.slice(0, -1);
-  else if (ch === 'CLR') inp.value = '';
-  else if (ch === '␣') inp.value += ' ';
-  else if (ch === 'GO') { gMkKbdToggle(false); return; }
-  else inp.value += ch;
-}
-function gRenKbdTap(r, c) { gRenKr = r; gRenKc = c; gBeep(true); gRenKbdPress(); gRenKbdRender(); }
-function gRenKbdRender() {
-  const el = $('gRenKbd'); if (!el) return;
-  el.classList.toggle('on', gRenKbdOn);
-  if (!gRenKbdOn) return;
-  let out = '';
-  for (let r = 0; r < gKbdRows.length; r++) {
-    for (let c = 0; c < gKbdCols; c++) {
-      let ch = gKbdRows[r][c];
-      const lbl = ch === 'GO' ? 'OK✓' : ch;
-      const isAct = ch.length > 1 || ch === '␣' || ch === '⌫';
-      const sel = r === gRenKr && c === gRenKc;
-      out += '<i class="' + (isAct ? 'act ' : '') + (sel ? 'kSel' : '') + '" onclick="gRenKbdTap(' + r + ',' + c + ')">' + lbl + '</i>';
-    }
-  }
-  el.innerHTML = out;
-}
-function gRenKbdToggle(on) {
-  if (uiState.gTouchMode) { const inp = $('renN'); if (inp) { inp.removeAttribute('readonly'); inp.removeAttribute('inputmode'); inp.focus(); } return; }
-  gRenKbdOn = on == null ? !gRenKbdOn : !!on;
-  if (gRenKbdOn) { gRenKr = 0; gRenKc = 0; document.querySelectorAll('.gFocus').forEach(el => el.classList.remove('gFocus')); }
-  gRenKbdRender();
-  if (!gRenKbdOn) gSheetHighlight(0);
-}
-function gRenKbdPress() {
-  const ch = gKbdRows[gRenKr][gRenKc], inp = $('renN'); if (!inp) return;
-  if (ch === '⌫') inp.value = inp.value.slice(0, -1);
-  else if (ch === 'CLR') inp.value = '';
-  else if (ch === '␣') inp.value += ' ';
-  else if (ch === 'GO') { gRenKbdToggle(false); return; }
-  else inp.value += ch;
-}
-function gSearchRenderFocus() {
-  const btns = gQuickCatBtns();
-  const qc = $('gQuickCats');
-  if (qc) qc.classList.toggle('dim', !uiState.gTouchMode && uiState.gSearchZone !== 'cats');
-  btns.forEach((b, i) => {
-    const sel = !uiState.gTouchMode && uiState.gSearchZone === 'cats' && i === uiState.gCatIdx;
-    b.classList.toggle('gCatSel', sel);
-    b.classList.toggle('catOn', !!uiState.gActiveQuickCat && b.dataset.term === uiState.gActiveQuickCat);
-    if (sel && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' });
-  });
-  uiState.gKbdOn = !uiState.gTouchMode && uiState.gSearchZone === 'kbd';
-  $('sb').classList.toggle('kbd-active', uiState.gKbdOn);
-  const kbd = $('gKbd');
-  if (kbd) kbd.classList.toggle('folded', !uiState.gTouchMode && uiState.gSearchZone === 'sr');
-  gKbdRender();
-  const hint = $('gSbHint');
-  if (hint && !uiState.gTouchMode) {
-    if (uiState.gSearchZone === 'kbd') hint.innerHTML = '<span>Upiši mjesto · OK Slovo</span><span>▼ Kategorije</span>';
-    else if (uiState.gSearchZone === 'cats') hint.innerHTML = '<span>D-pad Kategorija · OK Traži</span><span>▲ Tast. · ▼ Rez.</span>';
-    else hint.innerHTML = '<span>▲▼ Izaberi · OK Idi</span><span>NAZAD Nazad</span>';
-  }
-  if (!uiState.gTouchMode && uiState.gSearchZone === 'sr') {
-    gSheetHighlight(0);
-  } else {
-    $('sr').querySelectorAll('.gFocus').forEach(el => el.classList.remove('gFocus'));
-  }
-}
-function gEnterSr(fromZone) {
-  const res = gSrItems(); if (!res.length) return false;
-  $('sr').scrollTop = 0;
-  uiState.gSearchPrevZone = fromZone === 'cats' ? 'cats' : 'kbd';
-  uiState.gSearchZone = 'sr'; uiState.gSheetIdx = 0;
-  gSearchRenderFocus();
-  return true;
-}
-function gKbdTap(r, c) { uiState.gSearchZone = 'kbd'; uiState.gKr = r; uiState.gKc = c; gBeep(true); gKbdPress(); gSearchRenderFocus(); }
-function gKbdRender() {
-  const el = $('gKbd'); if (!el) return;
-  el.classList.toggle('dim', !uiState.gKbdOn);
-  const hasRes = gSrItems().length > 0;
-  let out = '';
-  for (let r = 0; r < gKbdRows.length; r++) {
-    for (let c = 0; c < gKbdCols; c++) {
-      let ch = gKbdRows[r][c];
-      const lbl = (ch === 'GO' && hasRes) ? '↓REZ' : ch;
-      const isAct = ch.length > 1 || ch === '␣' || ch === '⌫';
-      const sel = uiState.gKbdOn && r === uiState.gKr && c === uiState.gKc;
-      out += '<i class="' + (isAct ? 'act ' : '') + (sel ? 'kSel' : '') + '" onclick="gKbdTap(' + r + ',' + c + ')">' + lbl + '</i>';
-    }
-  }
-  el.innerHTML = out;
-}
-function gOpenSearch() {
-  if (calOn) calToggle(false);
-  if ($('gMenu') && $('gMenu').classList.contains('on')) gMenuClose();
-  sheet();
-  info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
-  const sb = $('sb');
-  sb.style.display = 'flex'; sb.classList.add('g-open');
-  uiState.gSearchZone = uiState.gTouchMode ? 'sr' : 'kbd';
-  uiState.gSearchPrevZone = 'kbd';
-  uiState.gCatIdx = 0; uiState.gKr = 0; uiState.gKc = 0; uiState.gSheetIdx = 0; uiState.gActiveQuickCat = '';
-  if ($('q').value.trim().length < 2) renderQuickSuggest();
-  syncSearchClearBtn();
-  gSearchRenderFocus();
-  if (uiState.gTouchMode) {
-    setTimeout(() => { try { $('q').focus(); } catch (e) {} }, 40);
-  }
-  gUpdateCross();
-}
-function gCloseSearch() {
-  $('sb').classList.remove('g-open');
-  uiState.gActiveQuickCat = '';
-  closeSearch();
-  if (map && typeof map.invalidateSize === 'function') map.invalidateSize();
-  gUpdateCross();
-}
-function gKbdPress() {
-  const ch = gKbdRows[uiState.gKr][uiState.gKc], q = $('q');
-  if (ch === '⌫') { q.value = q.value.slice(0, -1); uiState.gActiveQuickCat = ''; syncSearchClearBtn(); }
-  else if (ch === 'CLR') { q.value = ''; uiState.gActiveQuickCat = ''; syncSearchClearBtn(); renderQuickSuggest(); gSearchRenderFocus(); return; }
-  else if (ch === '␣') { q.value += ' '; uiState.gActiveQuickCat = ''; syncSearchClearBtn(); }
-  else if (ch === 'GO') {
-    if (gEnterSr('kbd')) return;
-    clearTimeout(tPh);
-    runSearch(q.value, true);
-    setTimeout(() => gEnterSr('kbd'), 400);
-    return;
-  } else { q.value += ch; uiState.gActiveQuickCat = ''; }
-  clearTimeout(tPh);
-  tPh = setTimeout(() => runSearch(q.value, false), 220);
-}
 function gApplyTheme(_id, save = true) {
   // Temporarily lock standard daylight theme across all loads (Night Mode disabled for now)
   const th = HikeMath.resolveAppTheme('day');
@@ -343,103 +112,6 @@ function gApplyTheme(_id, save = true) {
   if ($('gMenu') && $('gMenu').classList.contains('on')) gMenuRender();
 }
 try { localStorage.setItem('hike_theme', 'day'); } catch (e) {}
-function trkCard(t) {
-  if (!t) return;
-  const s = stats(t.pts), pf = t.prof || 'trail';
-  const h = pf === 'car' && t.estMs ? t.estMs : HikeMath.calcRouteEtaMs({ distanceM: s.d, ascentM: s.up, profile: pf });
-  sheet('<b>' + esc(t.name) + '</b><div class="kv">Dužina: <b>' + fmtD(s.d) + '</b>' +
-    (s.el.length ? '<br>Uspon <b>+' + Math.round(s.up) + ' m</b> · Spust <b>−' + Math.round(s.dn) + ' m</b>' : '') +
-    '<br>Procjena (' + HikeMath.getRouteProfile(pf).short + '): ≈ <b>' + HikeMath.fmtDurationShort(h) + '</b></div>' +
-    '<div class="row"><button onclick="gReturnMenu=null;sheet();navFollow(curTrack)">▶ Prati</button>' +
-    (t.id ? '<button class="gray" onclick="trkRenameOpen(\'' + t.id + '\')">Naziv</button>' : '') +
-    '<button class="gray" onclick="trkHideMap()">Sakrij</button>' +
-    (t.id ? '<button class="red" onclick="trkDelAsk(\'' + t.id + '\',false)">Obriši</button>' : '') + '</div>');
-}
-function trkHideMap() { trk.clearLayers(); curTrack = null; uiState.gSnapTrk = null; uiState.gTrkClearUntil = 0; sheet(); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); }
-function trkDelAsk(id, backToList = false) {
-  const t = trackCache[id] || curTrack; if (!t) return;
-  sheet('<b>Obrisati stazu?</b><div class="kv">Želite li trajno obrisati stazu <b>„' + esc(t.name) + '“</b>?</div>' +
-    '<div class="row"><button class="red" onclick="trkDelYes(\'' + id + '\',' + (backToList ? 'true' : 'false') + ')">Da, obriši</button>' +
-    '<button class="gray" onclick="' + (backToList ? 'tracksOpen()' : 'sheet()') + '">Ne, odustani</button></div>');
-}
-async function trkDelYes(id, backToList = false) {
-  await dbDel('tracks', id); delete trackCache[id];
-  if (curTrack && curTrack.id === id) { trk.clearLayers(); curTrack = null; }
-  uiState.gSnapTrk = null;
-  if (backToList) { tracksOpen(); }
-  else { sheet(); info.innerHTML = ''; prof.style.display = 'none'; }
-  gUpdateCross(); gTickHud();
-}
-function gLocCycle() {
-  const b = (map && typeof map.getBearing === 'function') ? Number(map.getBearing()) || 0 : 0;
-  const plan = (typeof HikeMath !== 'undefined' && typeof HikeMath.computeSmartNavButtonAction === 'function')
-    ? HikeMath.computeSmartNavButtonAction({
-        locLock: !!locLock,
-        follow: !!(typeof follow !== 'undefined' && follow),
-        mapRot: !!mapRot,
-        bearing: b,
-        duration: 300
-      })
-    : {
-        action: !locLock ? (Math.abs(b) > 2 ? 'align-north-only' : 'enable-follow-north') : (!mapRot ? 'enable-heading-up' : 'disable-heading-up-keep-follow'),
-        easeToOpts: { bearing: 0, duration: 300 }
-      };
-
-  // State A (free-rot): ONLY rotate current view to North, strictly preserving center, zoom & 3D pitch
-  if (plan.action === 'align-north-only') {
-    if (typeof window.gAlignNorth === 'function') {
-      window.gAlignNorth();
-    } else {
-      gBeep(true);
-      if (map && typeof map.alignNorth === 'function') map.alignNorth(300);
-      else if (map && map._ml && typeof map._ml.easeTo === 'function') map._ml.easeTo({ bearing: 0, duration: 300 });
-      if (typeof updRotLabel === 'function') updRotLabel();
-      gTickHud();
-    }
-    return;
-  }
-
-  gBeep(true);
-
-  // State B (free-north): enable GPS follow (North-Up), center in lower third preserving 3D pitch
-  if (plan.action === 'enable-follow-north') {
-    if (typeof mapRot !== 'undefined' && mapRot) {
-      if (typeof window.gReleaseCompassBearingLock === 'function') window.gReleaseCompassBearingLock();
-      else { mapRot = false; mapRotDeg = 0; mapAng = 0; lastCrDeg = 0; }
-    }
-    if (Math.abs(b) > 0.1 && map && map._ml && typeof map._ml.setBearing === 'function') {
-      map._ml.setBearing(0);
-    }
-    locGo();
-    if (typeof updRotLabel === 'function') updRotLabel();
-    gUpdateCross();
-    gTickHud();
-    return;
-  }
-
-  // State C (follow-north): enable Compass / Heading-Up while keeping GPS in lower third
-  if (plan.action === 'enable-heading-up') {
-    compassListen();
-    setMapRot(true);
-    uiState.gRotHintUntil = Date.now() + 2200;
-    gTickHud();
-    return;
-  }
-
-  // State D (follow-heading): disable Heading-Up and ease bearing to 0, KEEPING GPS follow active
-  if (typeof rotSnapT !== 'undefined') clearTimeout(rotSnapT);
-  mapRot = false;
-  mapRotDeg = 0; mapAng = 0; lastCrDeg = 0;
-  if (map && typeof map.clearPendingBearing === 'function') map.clearPendingBearing();
-  if (map && typeof map.alignNorth === 'function') {
-    map.alignNorth(plan.easeToOpts ? plan.easeToOpts.duration : 300);
-  } else if (map && map._ml && typeof map._ml.easeTo === 'function') {
-    map._ml.easeTo(plan.easeToOpts || { bearing: 0, duration: 300 });
-  }
-  if (typeof updRotLabel === 'function') updRotLabel();
-  uiState.gRotHintUntil = Date.now() + 2200;
-  gTickHud();
-}
 function gOpenFolderMenu() {
   gBeep(true);
   const el = $('gMenu');
@@ -505,13 +177,6 @@ function gToggleCrossMenu() {
   gBeep(true);
   gOpenCrossMenu();
 }
-new MutationObserver(() => {
-  if ($('sb').classList.contains('g-open')) {
-    gKbdRender();
-    if (!uiState.gTouchMode && uiState.gSearchZone === 'sr') gSheetHighlight(0);
-  }
-}).observe($('sr'), { childList: true });
-
 function gRecMenuItems() {
   if (!rec) return [];
   const dTxt = fmtD(stats(rec.pts).d), tTxt = fmtT(recElapsed()), col = recColor();
@@ -849,75 +514,10 @@ function gMenuToggle(force) {
   gUpdateCross();
   gTickHud();
 }
-function gMenuClose(keepReturn = false) {
-  uiState.gReturnMenu = keepReturn && uiState.gStack.length ? { stack: uiState.gStack.map(x => ({ ...x })), idx: uiState.gIdx } : null;
-  $('gMenu').classList.remove('on'); $('gMenu').classList.remove('cross-menu'); uiState.gStack = []; uiState.gLastMenuKey = ''; gClearMenuPin(); gUpdateCross(); gTickHud();
-}
 function gMenuActivate() {
   const it = gCurMenu().items[uiState.gIdx]; if (!it) return;
   if (it.sub) { uiState.gStack.push({ id: it.sub, title: it.sub === 'theme' ? 'TEMA IZGLEDA' : it.t, prevIdx: uiState.gIdx }); uiState.gIdx = 0; gMenuRender(true); }
   else if (it.fn) it.fn();
-}
-function gPanDir(sx, sy, fast = false) {
-  locLock = false;
-  const hadRouteSnap = uiState.gSnapRtIdx !== null || uiState.gSnapAltIdx !== null || uiState.gSnapRouteOpen;
-  const hadMkSnap = !!uiState.gSnapMk;
-  if (hadMkSnap || uiState.gSnapTrk || hadRouteSnap) {
-    uiState.gSnapMk = null; uiState.gSnapTrk = null; uiState.gSnapRtIdx = null; uiState.gSnapAltIdx = null; uiState.gSnapRouteOpen = false;
-    uiState.gSnapCool = Date.now() + 450;
-    if (hadRouteSnap && rPts.length) routeDraw();
-    if (hadMkSnap) drawMarks();
-  }
-  const z = map.getZoom();
-  let step = gAimActive() ? (z >= 16 ? 14 : z >= 13 ? 22 : 32) : (z >= 16 ? 20 : z >= 13 ? 32 : 52);
-  if (fast) step = Math.round(step * 2.6);
-  map.panBy([sx * step, sy * step], { animate: !fast, duration: 0.12 });
-  if (!fast) setTimeout(() => { gCheckSnap(); gUpdateCross(); gTickHud(); }, 150);
-  else { gUpdateCross(); gTickHud(); }
-}
-async function gPickCenter() {
-  if (!routeViaMode) {
-    if (uiState.gSnapRtIdx !== null && rPts[uiState.gSnapRtIdx]) {
-      routePtDelAsk(uiState.gSnapRtIdx);
-      return;
-    }
-    if (uiState.gSnapAltIdx !== null) {
-      routePickAlt(uiState.gSnapAltIdx);
-      return;
-    }
-    if (uiState.gSnapRouteOpen && rSegs.length > 0) {
-      uiState.gSnapRouteOpen = false;
-      routeDraw(); routeInfo();
-      return;
-    }
-  }
-  const p = gCrossLatLng();
-  if (uiState.gObjPick) {
-    uiState.gObjPick = false;
-    calAlignTo(p);
-    gUpdateCross(); gTickHud();
-    return;
-  }
-  if (pickCb) { const f = pickCb; pickCb = null; info.innerHTML = ''; f(p); gUpdateCross(); gTickHud(); return; }
-  if (mode === 'measure') { measureAdd(p); gUpdateCross(); gTickHud(); }
-  else if (mode === 'bearing') { await bearingTo(p); gUpdateCross(); gTickHud(); }
-  else if (mode === 'elev') { await elevAt(p); gUpdateCross(); gTickHud(); }
-  else if (mode === 'radius') { radiusClick(p); gUpdateCross(); gTickHud(); }
-  else if (mode === 'route') {
-    let targetPt = p;
-    if (MK.length > 0) {
-      const freeMks = MK.filter(m => !rPts.some(rp => dist(rp, m) < 15));
-      if (freeMks.length > 0) {
-        const cp = map.latLngToContainerPoint(p);
-        const mkPts = freeMks.map(m => map.latLngToContainerPoint(L.latLng(m.lat, m.lng)));
-        const hitMk = HikeMath.findNearestPointIdx(cp, mkPts, 24);
-        if (hitMk >= 0) targetPt = L.latLng(freeMks[hitMk].lat, freeMks[hitMk].lng);
-      }
-    }
-    if (routeViaMode) await routeInsertVia(targetPt);
-    else await routeAdd(targetPt);
-    gUpdateCross(); gTickHud();
-  }
 }
 function gKey(k, fast = false) {
   unlockTick();
@@ -1470,162 +1070,6 @@ addEventListener('keydown', e => {
   const mapKey = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', Escape: 'back', '+': 'zin', '=': 'zin', '-': 'zout', m: 'menu', M: 'menu' };
   if (mapKey[e.key]) { e.preventDefault(); gKey(mapKey[e.key]); }
 });
-map.on('move', () => { if (!locLock || gAimActive()) gTickHud(); });
-function gTickHud() {
-  const now = new Date();
-  const clk = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-  if ($('gClk')) $('gClk').textContent = clk;
-  $('gAlt').textContent = '▲ ' + (meAlt != null ? Math.round(meAlt) + ' m' : '— m');
-  $('gHdgTop').textContent = gotOri || gpsMode ? brg(hdg) : '—°';
-  const bars = me ? (meAcc <= 8 ? 4 : meAcc <= 18 ? 3 : meAcc <= 40 ? 2 : 1) : 0;
-  $('gSig').querySelectorAll('i').forEach((el, i) => el.classList.toggle('on', i < bars));
-  $('gGpsTxt').textContent = me ? 'GPS ±' + Math.round(meAcc) + 'm' : 'GPS —';
-  if (navT && navT.rt && navT.offSince && !navT.rerouting) navUpdate();
-  const overlayOpen = $('gMenu').classList.contains('on') || $('sheet').style.display === 'block' || $('sb').classList.contains('g-open') || calOn;
-  if (!gOledOn && HikeMath.shouldAutoOled({
-    enabled: gAutoOled,
-    isVisible: document.visibilityState === 'visible',
-    oledOn: gOledOn,
-    overlayOpen,
-    isRecording: !!rec,
-    isRecPaused: !!(rec && rec.paused),
-    isRouteNav: !!(navT && navT.rt),
-    profile: navT ? navT.prof : 'trail',
-    isOffTrail: !!(navT && navT.lastSnap && navT.lastSnap.d > 45),
-    turnUrgency: navT && navT.lastTurn ? navT.lastTurn.urgency : 'far',
-    idleMs: Date.now() - gLastActAt,
-    timeoutMs: 45000
-  })) {
-    gOledToggle(true, false);
-  }
-  if (gOledOn) {
-    if ($('gOledClk')) $('gOledClk').textContent = clk;
-    const oIco = $('gOledIco');
-    if (navT && navT.rt) {
-      const off = navT.lastSnap && navT.lastSnap.d > 45;
-      const nt = navT.lastTurn;
-      const remTxt = navT.lastSnap ? fmtD(navT.lastSnap.remD) : fmtD(navT.rt.totalD);
-      if (oIco) {
-        oIco.innerHTML = nt ? turnSvg(nt.type, nt.exitNo, nt.exitAngleDeg) : turnSvg('finish', 0);
-        oIco.classList.add('show');
-      }
-      if ($('gOledTag')) $('gOledTag').textContent = off ? '⚠ VAN STAZE · ' + Math.round(navT.lastSnap.d) + ' m' : '🧭 NAVIGACIJA AKTIVNA';
-      if ($('gOledStat')) $('gOledStat').textContent = nt && nt.idx >= 0
-        ? nt.label + ' · ' + HikeMath.fmtTurnDist(nt.distM) + ' · Cilj ' + remTxt
-        : 'Do cilja ' + remTxt;
-    } else if (navT && navT.ll) {
-      if (oIco) { oIco.innerHTML = turnSvg('finish', 0); oIco.classList.add('show'); }
-      if ($('gOledTag')) $('gOledTag').textContent = '🎯 NAVIGACIJA DO TAČKE';
-      if ($('gOledStat')) $('gOledStat').textContent = (me ? fmtD(dist(me, navT.ll)) + ' · ' : '') + (navT.name || 'Cilj');
-    } else {
-      if (oIco) { oIco.innerHTML = ''; oIco.classList.remove('show'); }
-      if ($('gOledTag')) $('gOledTag').textContent = rec ? (rec.paused ? '⏸ SNIMANJE PAUZIRANO' : '● SNIMANJE AKTIVNO') : 'OLED ŠTEDNJA';
-      if ($('gOledStat')) $('gOledStat').textContent = rec ? fmtD(stats(rec.pts).d) + ' · ' + fmtT(recElapsed()) : (meAlt != null ? 'Visina ' + Math.round(meAlt) + ' m' : '—');
-    }
-  }
-  const st = $('gStatus'), tag = $('gStatTag'), txt = $('gStatTxt');
-  if (st) st.classList.toggle('has-oled', !!(uiState.gTouchMode && rec && !navT));
-  const transientToast = Date.now() < uiState.gSosHintUntil || Date.now() < uiState.gRotHintUntil;
-  if (!transientToast && gOverlayBlocksStatus()) {
-    st.style.display = 'none';
-    gUpdateCross();
-    return;
-  }
-  st.style.display = 'flex';
-  if (Date.now() < uiState.gSosHintUntil) {
-    st.classList.add('rec'); tag.textContent = 'SOS ZAŠTITA';
-    txt.textContent = 'Drži SOS 1 sekundu za aktivaciju';
-  } else if (Date.now() < uiState.gRotHintUntil) {
-    st.classList.remove('rec'); tag.textContent = 'KOMPAS';
-    txt.textContent = mapRot ? 'Po smjeru · karta se rotira' : 'Po sjeveru · sjever fiksno gore';
-  } else if (Date.now() < uiState.gNavExitUntil && navT) {
-    st.classList.add('rec'); tag.textContent = 'IZLAZ?';
-    txt.textContent = 'Pritisni NAZAD opet za prekid';
-  } else if (Date.now() < uiState.gTrkClearUntil && trk.getLayers().length) {
-    st.classList.add('rec'); tag.textContent = 'UKLONI?';
-    txt.textContent = 'Pritisni NAZAD opet za uklanjanje rute';
-  } else if (uiState.gSnapRtIdx !== null && rPts[uiState.gSnapRtIdx]) {
-    const lbl = String.fromCharCode(65 + (uiState.gSnapRtIdx % 26));
-    st.classList.add('rec'); tag.textContent = 'TAČKA ' + lbl;
-    txt.textContent = uiState.gTouchMode ? 'Dodirni ovdje · obriši tačku' : fmtLL(rPts[uiState.gSnapRtIdx]) + ' · OK obriši tačku';
-  } else if (uiState.gSnapAltIdx !== null && rSegs.length === 1 && rSegs[0].alts && rSegs[0].alts[uiState.gSnapAltIdx]) {
-    const al = rSegs[0].alts[uiState.gSnapAltIdx];
-    const pf = rSegs[0].prof || rtProfVal;
-    st.classList.remove('rec'); tag.textContent = (pf === 'car' ? 'PUT ' : 'STAZA ') + (uiState.gSnapAltIdx + 1);
-    txt.textContent = fmtD(al.d) + (al.up ? ' · +' + Math.round(al.up) + 'm' : '') + ' · OK izaberi';
-  } else if (uiState.gSnapRouteOpen && rSegs.length > 0) {
-    const totD = rSegs.reduce((a, s) => a + s.d, 0);
-    st.classList.remove('rec'); tag.textContent = 'RUTA';
-    txt.textContent = fmtD(totD) + ' · OK opcije (Prati / GPX)';
-  } else if (uiState.gNavRulerMode && !gAimActive()) {
-    st.classList.remove('rec'); tag.textContent = 'LENIJAR';
-    txt.textContent = 'Pomjeri krstić · Dodirni lenijar za alate';
-  } else if (gAimActive()) {
-    const c = gCrossLatLng();
-    const nextLbl = String.fromCharCode(65 + (rPts.length % 26));
-    const nextRt = routeViaMode ? 'MEĐUTAČKA' : 'RUTA → ' + nextLbl;
-    const tName = uiState.gObjPick ? 'OBJEKAT' : pickCb ? (uiState.gMarkMode ? 'MARKER' : 'TAČKA') : ({ measure: 'MJERI', bearing: (!me && bStart ? 'AZIMUT → B' : 'AZIMUT'), elev: 'VISINA', radius: rCenter ? 'RADIUS → RUB' : 'RADIUS → CENTAR', route: nextRt }[mode] || 'KRSTIĆ');
-    st.classList.remove('rec'); tag.textContent = tName;
-    if (mode === 'route' && routeViaMode) {
-      txt.textContent = uiState.gTouchMode
-        ? 'Dodirni kartu ili ＋ (prije cilja)'
-        : 'Pomjeri krstić + OK (prije cilja) · NAZAD';
-    } else if (mode === 'route' && rSegs.length > 0) {
-      const hasAlts = rSegs.length === 1 && rSegs[0].alts && rSegs[0].alts.length > 1;
-      txt.textContent = uiState.gTouchMode
-        ? (hasAlts ? 'Dodirni kartu ili ＋ za ' + nextLbl + ' · staza Opcije' : 'Dodirni kartu ili ＋ za ' + nextLbl + ' · staza Opcije')
-        : (hasAlts ? 'Krstić na stazu · OK tačka ' + nextLbl : 'OK tačka ' + nextLbl + ' · Krstić na rutu');
-    } else if (mode === 'bearing' && !me && bStart) {
-      txt.textContent = uiState.gTouchMode ? 'Pomjeri krstić + ✓ ili dodirni tačku B' : 'Pomjeri krstić na tačku B + OK';
-    } else {
-      const addHint = (mode === 'measure' || mode === 'route' || mode === 'radius' || uiState.gMarkMode) ? ' · Dodirni kartu ili ＋' : ' · Dodirni kartu ili ✓';
-      txt.textContent = (me ? fmtD(dist(me, c)) + ' · ' + brg(bearing(me, c)) : c.lat.toFixed(4) + ', ' + c.lng.toFixed(4)) + (uiState.gTouchMode ? addHint : ' · OK / NAZAD');
-    }
-  } else if (!locLock && !gAimActive() && uiState.gSnapMk) {
-    st.classList.remove('rec'); tag.textContent = 'MARKER';
-    txt.textContent = uiState.gSnapMk.name + (uiState.gTouchMode ? ' · Dodirni ovdje' : ' · OK otvori / obriši');
-  } else if (!locLock && !gAimActive() && uiState.gSnapTrk) {
-    st.classList.remove('rec'); tag.textContent = 'STAZA';
-    txt.textContent = uiState.gSnapTrk.name + (uiState.gTouchMode ? ' · Dodirni ovdje' : ' · OK prati / obriši');
-  } else if (!locLock && !uiState.gTouchMode) {
-    if (rec) {
-      st.classList.add('rec'); tag.textContent = rec.paused ? 'PAUZA' : 'SNIMA';
-      txt.textContent = fmtD(stats(rec.pts).d) + ' · ' + fmtT(recElapsed()) + ' · MENU opcije';
-    } else {
-      const c = gCrossLatLng();
-      st.classList.remove('rec'); tag.textContent = 'KRSTIĆ';
-      txt.textContent = (me ? fmtD(dist(me, c)) + ' · ' + brg(bearing(me, c)) : c.lat.toFixed(4) + ', ' + c.lng.toFixed(4)) + ' · Drži OK lokacija';
-    }
-  } else if (rec) {
-    st.classList.add('rec'); tag.textContent = rec.paused ? 'PAUZA' : 'SNIMA';
-    txt.textContent = fmtD(stats(rec.pts).d) + ' · ' + fmtT(recElapsed()) + ' · MENU opcije';
-  } else if (navT) {
-    if (HikeMath.shouldHideCarNavStatusStrip({
-      navActive: true,
-      navProfile: navT.rt ? (navT.prof || 'trail') : 'marker',
-      hasTransientToast: false,
-      hasActiveTool: false,
-      isRecording: false,
-      hasSnap: false
-    })) {
-      st.style.display = 'none';
-    } else {
-      st.classList.remove('rec'); tag.textContent = navT.rt ? 'RUTA' : 'MARKER';
-      const navMainTxt = $('navD').textContent || '—';
-      const navSubNm = navT.name && navT.name.trim().toLowerCase() !== 'cilj' ? navT.name.trim() : '';
-      txt.textContent = navMainTxt + (navSubNm ? ' · ' + navSubNm : '') + (uiState.gTouchMode ? '' : ' · NAZAD izlaz');
-    }
-  } else if (typeof gRadProt !== 'undefined' && gRadProt && !info.querySelector('.radPanel')) {
-    st.style.display = 'flex'; st.classList.remove('rec'); tag.textContent = 'RADIJUS';
-    txt.textContent = fmtD(gRadProt.radiusM) + ' · Dodirni za podešavanje';
-  } else if (!oriOn && window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) {
-    st.style.display = 'flex'; st.classList.remove('rec'); tag.textContent = 'KOMPAS';
-    txt.textContent = uiState.gTouchMode ? 'Dodirni ovdje za uključivanje kompasa' : 'Pritisni OK za uključivanje kompasa';
-  } else {
-    st.style.display = 'none';
-  }
-  gUpdateCross();
-}
 function gStatusTap() {
   if (!oriOn && window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission && $('gStatTag') && $('gStatTag').textContent === 'KOMPAS') {
     gBeep(true); compassListen(); gTickHud(); return;
@@ -1696,6 +1140,10 @@ Object.assign(window, {
   wxResetNow
 });
 
+bindTouchModeHandlers({ onMenuRender: () => gMenuRender() });
 initPlatform({ onMenuRender: () => gMenuRender() });
 initUiLayers();
 initSheetObservers();
+initKeyboardObservers();
+initHudMapListeners();
+initTouchMode();
