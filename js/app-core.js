@@ -1,6 +1,44 @@
 // ViaPeak — Core: IndexedDB, Map, Offline Vector MVT Engine, Geo, GPS & Tools
-const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+import {
+  coreState,
+  LAY,
+  CARD,
+  initCorePersistedState,
+  $,
+  esc,
+  rad,
+  deg,
+  dist,
+  bearing,
+  brg,
+  fmtD,
+  fmtLL,
+  fmtT,
+  asc,
+  stats,
+  setRotOrig,
+  markAutoZoom,
+  toggleAutoZoom
+} from './core/state.js';
+
+initCorePersistedState();
+
+// Live window.* state contract (24 externally mutable properties — zero TDZ)
+for (const key of [
+  'trailsOn', 'mapRot', 'mapAng', 'mapRotDeg', 'rotSnapT', 'locLock',
+  'lastProfData', 'me', 'meMarker', 'meCircle', 'follow', 'mode',
+  'meCourse', 'meCourseAt', 'lastGpsSpeedMps', 'gpsWasHidden',
+  'gAutoZoom', 'gAutoZoomState', 'gAutoZoomUntil', 'gAutoZoomPauseUntil',
+  'rCenter', 'bStart', 'token', 'gRadProt'
+]) {
+  Object.defineProperty(window, key, {
+    get: () => coreState[key],
+    set: v => { coreState[key] = v; },
+    configurable: true,
+    enumerable: true
+  });
+}
+
 const G_ICO_PATHS = {
   locate: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>',
@@ -73,11 +111,9 @@ const dbSet = (s, k, v) => idb(s, 'readwrite', o => o.put(v, k)).catch(() => nul
 const dbDel = (s, k) => idb(s, 'readwrite', o => o.delete(k)).catch(() => null);
 
 /* ---------- Mapa + GPU / offline slojevi (MapLibre GL JS) ---------- */
-const LAY = { topo: { url: 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png', max: 17, att: '© OpenStreetMap, SRTM | © OpenTopoMap' },
-              street: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, att: '© OpenStreetMap' } };
-const topo = L.baseLayer('topo', { id: 'topo', maxZoom: 19, maxNativeZoom: 17, attribution: LAY.topo.att });
-const street = L.baseLayer('street', { id: 'street', maxZoom: 19, attribution: LAY.street.att });
-const sat = L.baseLayer('sat', { id: 'sat', maxZoom: 19, attribution: 'Tiles © Esri' });
+coreState.topo = L.baseLayer('topo', { id: 'topo', maxZoom: 19, maxNativeZoom: 17, attribution: LAY.topo.att });
+coreState.street = L.baseLayer('street', { id: 'street', maxZoom: 19, attribution: LAY.street.att });
+coreState.sat = L.baseLayer('sat', { id: 'sat', maxZoom: 19, attribution: 'Tiles © Esri' });
 /* ---------- Zero-dependency Canvas 2D Offline Vector Map Layer (OpenFreeMap MVT) ---------- */
 const gVecDecodedCache = new Map();
 const gMvtSuffixUrlMap = new Map();
@@ -636,57 +672,42 @@ async function gVecFetchDecodedTile(z, x, y, cacheOnly = false, timeoutMs = 5500
   }
 }
 
-const alptopo = L.baseLayer('alptopo', {
+coreState.alptopo = L.baseLayer('alptopo', {
   id: 'alptopo',
   maxZoom: 19,
   attribution: '© OpenFreeMap · © OpenStreetMap · © Mapzen Terrain'
 });
-const vec = L.baseLayer('vec', { id: 'vec', maxZoom: 19, attribution: '© OpenFreeMap · © OpenStreetMap' });
-const trails = L.baseLayer('trails', { id: 'trails', maxZoom: 19, maxNativeZoom: 18, opacity: 0.85, attribution: '© Waymarked Trails' });
-let trailsOn = false;
-try { localStorage.removeItem('hike_trails'); } catch (e) {}
-const map = L.map('map', { layers: [alptopo] }).setView([44.2, 17.9], 8);
-let mapRot = false, mapAng = 0, mapRotDeg = 0, rotSnapT = 0, rotOrigY = 0.5, locLock = false;
-function setRotOrig(y) { rotOrigY = y; }
-map.on('dragstart', () => { locLock = false; });
-map.on('dragend', () => { if (!locLock && map.clearFollowPadding) map.clearFollowPadding(); });
-const tools = L.layerGroup().addTo(map), trk = L.layerGroup().addTo(map), info = $('info'), prof = $('prof');
+coreState.vec = L.baseLayer('vec', { id: 'vec', maxZoom: 19, attribution: '© OpenFreeMap · © OpenStreetMap' });
+coreState.trails = L.baseLayer('trails', { id: 'trails', maxZoom: 19, maxNativeZoom: 18, opacity: 0.85, attribution: '© Waymarked Trails' });
+coreState.map = L.map('map', { layers: [coreState.alptopo] }).setView([44.2, 17.9], 8);
+coreState.map.on('dragstart', () => { coreState.locLock = false; });
+coreState.map.on('dragend', () => { if (!coreState.locLock && coreState.map.clearFollowPadding) coreState.map.clearFollowPadding(); });
+coreState.tools = L.layerGroup().addTo(coreState.map);
+coreState.trk = L.layerGroup().addTo(coreState.map);
+coreState.info = $('info');
+coreState.prof = $('prof');
 
-/* ---------- Geo pomoćne ---------- */
-const R = 6371008.8, rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
-function dist(a, b) { const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
-function bearing(a, b) { const y = Math.sin(rad(b.lng - a.lng)) * Math.cos(rad(b.lat)), x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lng - a.lng)); return (deg(Math.atan2(y, x)) + 360) % 360; }
-const CARD = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
-const brg = b => Math.round(b) % 360 + '° ' + CARD[Math.round(b / 22.5) % 16];
-const fmtD = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(2) + ' km';
-const fmtLL = p => p.lat.toFixed(5) + ', ' + p.lng.toFixed(5);
-const fmtT = ms => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 3600) + ':' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
-function asc(el) { let up = 0, dn = 0, ref = null; for (const e of el) { if (e == null) continue; if (ref == null) ref = e; if (Math.abs(e - ref) >= 3) { e > ref ? up += e - ref : dn += ref - e; ref = e; } } return [up, dn]; }
-function stats(pts) { let d = 0; for (let i = 1; i < pts.length; i++) d += dist(pts[i-1], pts[i]);
-  const el = pts.map(p => p.alt).filter(v => v != null), [up, dn] = asc(el), a = pts[0], b = pts[pts.length - 1];
-  return { d, up, dn, el, ms: a && b && a.t && b.t ? b.t - a.t : null }; }
-
+/* ---------- Elevacija & profil ---------- */
 async function getElev(pts) { const out = [];
   for (let i = 0; i < pts.length; i += 100) { const c = pts.slice(i, i + 100);
     const r = await fetch('https://api.open-meteo.com/v1/elevation?latitude=' + c.map(p => p.lat.toFixed(5)).join(',') + '&longitude=' + c.map(p => p.lng.toFixed(5)).join(','));
     if (!r.ok) throw 0; out.push(...(await r.json()).elevation); } return out; }
 const safeElev = p => getElev(p).catch(() => null);
 
-let lastProfData = null;
 function drawProfile(el, totalDistM = null) {
   const model = HikeMath.computeElevationProfile(el);
-  if (!model) { lastProfData = null; prof.style.display = 'none'; return; }
-  lastProfData = { el: model.values, totalDistM: totalDistM != null && isFinite(totalDistM) && totalDistM > 0 ? totalDistM : null };
+  if (!model) { coreState.lastProfData = null; coreState.prof.style.display = 'none'; return; }
+  coreState.lastProfData = { el: model.values, totalDistM: totalDistM != null && isFinite(totalDistM) && totalDistM > 0 ? totalDistM : null };
   $('ip').style.display = 'block';
-  $('ip').classList.toggle('route-dock', !!info.querySelector('.rtDock'));
-  prof.style.display = 'block';
-  const rect = prof.getBoundingClientRect();
+  $('ip').classList.toggle('route-dock', !!coreState.info.querySelector('.rtDock'));
+  coreState.prof.style.display = 'block';
+  const rect = coreState.prof.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
-  const w = Math.max(160, Math.round(rect.width || prof.clientWidth || 240));
-  const h = Math.max(72, Math.round(rect.height || prof.clientHeight || 82));
-  prof.width = Math.round(w * dpr);
-  prof.height = Math.round(h * dpr);
-  const g = prof.getContext('2d');
+  const w = Math.max(160, Math.round(rect.width || coreState.prof.clientWidth || 240));
+  const h = Math.max(72, Math.round(rect.height || coreState.prof.clientHeight || 82));
+  coreState.prof.width = Math.round(w * dpr);
+  coreState.prof.height = Math.round(h * dpr);
+  const g = coreState.prof.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const isDay = (document.body.dataset.theme || 'day') === 'day';
@@ -697,7 +718,7 @@ function drawProfile(el, totalDistM = null) {
   g.fillRect(0, 0, w, h);
 
   // Dedicated left Y-axis gutter so elevation numbers NEVER overlap the curve
-  const hasDist = lastProfData.totalDistM != null;
+  const hasDist = coreState.lastProfData.totalDistM != null;
   const padL = 48, padR = 8, padT = 10, padB = hasDist ? 18 : 10;
   const pw = Math.max(40, w - padL - padR);
   const ph = Math.max(24, h - padT - padB);
@@ -765,12 +786,12 @@ function drawProfile(el, totalDistM = null) {
     g.textAlign = 'left';
     g.fillText('0', padL, h - 2);
     g.textAlign = 'right';
-    g.fillText(fmtD(lastProfData.totalDistM), padL + pw, h - 2);
+    g.fillText(fmtD(coreState.lastProfData.totalDistM), padL + pw, h - 2);
   }
 }
 
-const dot = (ll, col, g) => L.circleMarker(ll, { radius: 6, color: '#fff', weight: 2, fillColor: col || '#e8710a', fillOpacity: 1 }).addTo(g || tools);
-const label = (ll, html) => L.tooltip({ permanent: true, direction: 'center', className: 'lbl', opacity: 1 }).setLatLng(ll).setContent('<span class="cr">' + html + '</span>').addTo(tools);
+const dot = (ll, col, g) => L.circleMarker(ll, { radius: 6, color: '#fff', weight: 2, fillColor: col || '#e8710a', fillOpacity: 1 }).addTo(g || coreState.tools);
+const label = (ll, html) => L.tooltip({ permanent: true, direction: 'center', className: 'lbl', opacity: 1 }).setLatLng(ll).setContent('<span class="cr">' + html + '</span>').addTo(coreState.tools);
 const sheet = h => {
   if (typeof gWxOn !== 'undefined') gWxOn = false;
   if (typeof gWxUnbindWin === 'function') { gWxUnbindWin(); gWxUnbindWin = null; }
@@ -782,27 +803,19 @@ const sheet = h => {
 };
 
 /* ---------- Lokacija ---------- */
-let me = null, meMarker = null, meCircle = null, watchId = null, follow = false, firstFix = true, mode = null, meCourse = null, meCourseAt = 0, lastGpsSpeedMps = null;
-let gpsLastPosAt = 0, gpsLastStartAt = 0, gpsLastRestartAt = 0, gpsPermDenied = false, gpsWasHidden = false, gpsWatchdogTimer = null;
-let gAutoZoom = true, gAutoZoomState = null, gAutoZoomUntil = 0, gAutoZoomPauseUntil = 0;
-function markAutoZoom(ms = 650) { gAutoZoomUntil = Math.max(gAutoZoomUntil, Date.now() + ms); }
-try { gAutoZoom = localStorage.getItem('hike_autoZoom') !== '0'; } catch (e) {}
-function toggleAutoZoom() {
-  gAutoZoom = !gAutoZoom;
-  try { localStorage.setItem('hike_autoZoom', gAutoZoom ? '1' : '0'); } catch (e) {}
-  gAutoZoomPauseUntil = 0;
-}
+let watchId = null, firstFix = true;
+let gpsLastPosAt = 0, gpsLastStartAt = 0, gpsLastRestartAt = 0, gpsPermDenied = false, gpsWatchdogTimer = null;
 function computeCarAutoZoom(pos) {
-  const curZ = map.getZoom();
-  if (!gAutoZoom || typeof HikeMath === 'undefined' || !HikeMath.stepCarAutoZoom) return curZ;
+  const curZ = coreState.map.getZoom();
+  if (!coreState.gAutoZoom || typeof HikeMath === 'undefined' || !HikeMath.stepCarAutoZoom) return curZ;
   const c = pos && pos.coords ? pos.coords : {};
   const isNav = typeof navT !== 'undefined' && !!navT;
   const nt = isNav && navT.lastTurn && navT.lastTurn.idx >= 0 ? navT.lastTurn : null;
-  const res = HikeMath.stepCarAutoZoom(gAutoZoomState, {
-    enabled: gAutoZoom,
-    locLock: !!(locLock || follow),
+  const res = HikeMath.stepCarAutoZoom(coreState.gAutoZoomState, {
+    enabled: coreState.gAutoZoom,
+    locLock: !!(coreState.locLock || coreState.follow),
     calOn: typeof calOn !== 'undefined' && !!calOn,
-    toolActive: !!mode,
+    toolActive: !!coreState.mode,
     navActive: isNav,
     navProfile: isNav ? (navT.prof || 'trail') : '',
     recActive: typeof rec !== 'undefined' && !!rec,
@@ -814,27 +827,27 @@ function computeCarAutoZoom(pos) {
     currentZoom: curZ,
     nextTurnDistM: nt ? nt.distM : null,
     nextTurnType: nt ? nt.type : null,
-    manualPauseUntil: gAutoZoomPauseUntil,
+    manualPauseUntil: coreState.gAutoZoomPauseUntil,
     nowMs: Date.now()
   });
-  gAutoZoomState = res.nextState;
+  coreState.gAutoZoomState = res.nextState;
   return res.zoom != null ? res.zoom : curZ;
 }
 function centerOnMe(z, anim = false, opts = {}) {
-  if (!me) return;
-  if (anim && map.isTerrainTransitioning && map.isTerrainTransitioning()) return;
-  const tz = z != null ? z : map.getZoom();
-  const curPad = map._ml && typeof map._ml.getPadding === 'function' ? map._ml.getPadding() : null;
+  if (!coreState.me) return;
+  if (anim && coreState.map.isTerrainTransitioning && coreState.map.isTerrainTransitioning()) return;
+  const tz = z != null ? z : coreState.map.getZoom();
+  const curPad = coreState.map._ml && typeof coreState.map._ml.getPadding === 'function' ? coreState.map._ml.getPadding() : null;
   const plan = (typeof HikeMath !== 'undefined' && typeof HikeMath.computeGpsFollowCameraAction === 'function')
     ? HikeMath.computeGpsFollowCameraAction({
-        viewportHeight: window.innerHeight || (map.getSize && map.getSize().y) || 800,
+        viewportHeight: window.innerHeight || (coreState.map.getSize && coreState.map.getSize().y) || 800,
         calOn: !!calOn,
         isGpsTick: !!(opts && opts.isGpsTick),
         animateRequested: !!anim,
         movedM: opts && opts.movedM != null ? opts.movedM : 0,
         navActive: !!(typeof navT !== 'undefined' && navT),
-        headingUp: !!(typeof mapRot !== 'undefined' && mapRot),
-        currentPaddingTop: curPad ? Number(curPad.top) || 0 : (map._followPaddingTop || 0)
+        headingUp: !!coreState.mapRot,
+        currentPaddingTop: curPad ? Number(curPad.top) || 0 : (coreState.map._followPaddingTop || 0)
       })
     : {
         padding: calOn ? { top: 0, bottom: 0, left: 0, right: 0 } : { top: Math.round((window.innerHeight || 800) * 0.35), bottom: 0, left: 0, right: 0 },
@@ -850,43 +863,43 @@ function centerOnMe(z, anim = false, opts = {}) {
   };
   if (smoothAutoZoom) {
     viewOpts.duration = 550;
-    if (typeof mapRot !== 'undefined' && mapRot && typeof hdg === 'number' && isFinite(hdg)) {
+    if (coreState.mapRot && typeof hdg === 'number' && isFinite(hdg)) {
       viewOpts.bearing = hdg;
     }
   }
-  map.setView(me, tz, viewOpts);
+  coreState.map.setView(coreState.me, tz, viewOpts);
 }
 function onPos(pos) {
   const c = pos.coords;
-  const prevMe = me;
-  me = L.latLng(c.latitude, c.longitude); meAlt = c.altitude; meAcc = c.accuracy;
-  lastGpsSpeedMps = (c.speed != null && !isNaN(c.speed) && c.speed >= 0) ? c.speed : null;
-  const movedM = prevMe ? dist(prevMe, me) : 9999;
-  gpsLastPosAt = Date.now(); gpsPermDenied = false; gpsWasHidden = false;
-  if (info.textContent === 'Tražim lokaciju…') info.textContent = '';
+  const prevMe = coreState.me;
+  coreState.me = L.latLng(c.latitude, c.longitude); meAlt = c.altitude; meAcc = c.accuracy;
+  coreState.lastGpsSpeedMps = (c.speed != null && !isNaN(c.speed) && c.speed >= 0) ? c.speed : null;
+  const movedM = prevMe ? dist(prevMe, coreState.me) : 9999;
+  gpsLastPosAt = Date.now(); gpsPermDenied = false; coreState.gpsWasHidden = false;
+  if (coreState.info.textContent === 'Tražim lokaciju…') coreState.info.textContent = '';
   updDecl();
   const isCarNavNow = typeof navT !== 'undefined' && !!navT && !!navT.rt && navT.prof === 'car';
   if (c.heading != null && !isNaN(c.heading) && c.heading >= 0 && c.speed != null && c.speed >= 1.5 && (c.accuracy == null || c.accuracy <= 25)) {
-    meCourse = c.heading; meCourseAt = Date.now();
+    coreState.meCourse = c.heading; coreState.meCourseAt = Date.now();
     if (!isCarNavNow) {
       if (!gotOri) { gpsMode = true; setHdg(c.heading); }
       else if (Math.abs(lastBeta) < 70) checkGpsDrift(c.heading);
     }
   }
   if (walk) walkSample(c);
-  if (!meMarker) { meCircle = L.circle(me, { radius: c.accuracy, weight: 1, color: '#d93025' }).addTo(map); meMarker = L.marker(me, { icon: ARROW, zIndexOffset: 1000, isUserLocation: true }).addTo(map); applyHdg(true); }
-  else if (!isCarNavNow) { meMarker.setLatLng(me); meCircle.setLatLng(me).setRadius(c.accuracy); }
-  if (gRadProt && gRadProt.followMe && me) updateRadiusCenter(me);
+  if (!coreState.meMarker) { coreState.meCircle = L.circle(coreState.me, { radius: c.accuracy, weight: 1, color: '#d93025' }).addTo(coreState.map); coreState.meMarker = L.marker(coreState.me, { icon: ARROW, zIndexOffset: 1000, isUserLocation: true }).addTo(coreState.map); applyHdg(true); }
+  else if (!isCarNavNow) { coreState.meMarker.setLatLng(coreState.me); coreState.meCircle.setLatLng(coreState.me).setRadius(c.accuracy); }
+  if (coreState.gRadProt && coreState.gRadProt.followMe && coreState.me) updateRadiusCenter(coreState.me);
   if (isCarNavNow && typeof gCarNavOnGps === 'function') {
-    if (firstFix) { locLock = true; firstFix = false; }
-    const curZ = map.getZoom(), tz = computeCarAutoZoom(pos);
+    if (firstFix) { coreState.locLock = true; firstFix = false; }
+    const curZ = coreState.map.getZoom(), tz = computeCarAutoZoom(pos);
     gCarNavOnGps(pos, Math.abs(tz - curZ) > 0.01 ? tz : null);
-  } else if (firstFix) { locLock = true; markAutoZoom(650); centerOnMe(15, false); firstFix = false; }
-  else if (locLock || follow) {
-    const busyZoom = map.isZoomAnimating && map.isZoomAnimating();
-    const busy3d = map.isTerrainTransitioning && map.isTerrainTransitioning();
+  } else if (firstFix) { coreState.locLock = true; markAutoZoom(650); centerOnMe(15, false); firstFix = false; }
+  else if (coreState.locLock || coreState.follow) {
+    const busyZoom = coreState.map.isZoomAnimating && coreState.map.isZoomAnimating();
+    const busy3d = coreState.map.isTerrainTransitioning && coreState.map.isTerrainTransitioning();
     if (!busyZoom && !busy3d) {
-      const curZ = map.getZoom(), tz = computeCarAutoZoom(pos);
+      const curZ = coreState.map.getZoom(), tz = computeCarAutoZoom(pos);
       if (Math.abs(tz - curZ) > 0.001) markAutoZoom(650);
       centerOnMe(tz, true, { isGpsTick: true, movedM });
     }
@@ -994,8 +1007,8 @@ function onErr(e) {
   if (e && e.code === 1) gpsPermDenied = true;
   else if (e && (e.code === 2 || e.code === 3)) maybeRestartWatch('timeout');
   if ($('gMenu') && $('gMenu').classList.contains('on')) return;
-  info.textContent = ({1:'Pristup lokaciji odbijen.',2:'Lokacija nedostupna – uključi GPS.',3:'Isteklo vrijeme.'})[e.code] || e.message;
-  if (!isSecureContext) info.textContent += ' (Potreban je HTTPS.)';
+  coreState.info.textContent = ({1:'Pristup lokaciji odbijen.',2:'Lokacija nedostupna – uključi GPS.',3:'Isteklo vrijeme.'})[e.code] || e.message;
+  if (!isSecureContext) coreState.info.textContent += ' (Potreban je HTTPS.)';
 }
 function restartWatch(kickSingle = true) {
   if (!navigator.geolocation) return;
@@ -1019,7 +1032,7 @@ function maybeRestartWatch(reason = 'watchdog') {
     watchActive: watchId !== null,
     permissionDenied: gpsPermDenied,
     isVisible: typeof document === 'undefined' || document.visibilityState !== 'hidden',
-    wasHidden: gpsWasHidden,
+    wasHidden: coreState.gpsWasHidden,
     reason,
     lastPosAt: gpsLastPosAt,
     lastStartAt: gpsLastStartAt,
@@ -1027,7 +1040,7 @@ function maybeRestartWatch(reason = 'watchdog') {
     nowMs: Date.now()
   });
   if (!should) return false;
-  gpsWasHidden = false;
+  coreState.gpsWasHidden = false;
   restartWatch(reason === 'resume');
   return true;
 }
@@ -1038,55 +1051,55 @@ function ensureGpsWatchdog() {
   }, 5000);
 }
 function startWatch() {
-  if (!navigator.geolocation) { info.textContent = 'Geolokacija nije podržana.'; return; }
+  if (!navigator.geolocation) { coreState.info.textContent = 'Geolokacija nije podržana.'; return; }
   gpsPermDenied = false;
   ensureGpsWatchdog();
   if (watchId !== null) {
     maybeRestartWatch('resume');
-    if (me) centerOnMe(Math.max(map.getZoom(), 15), true);
+    if (coreState.me) centerOnMe(Math.max(coreState.map.getZoom(), 15), true);
     return;
   }
   gpsLastStartAt = Date.now();
-  info.textContent = 'Tražim lokaciju…';
+  coreState.info.textContent = 'Tražim lokaciju…';
   watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
 }
 function locGo() {
   const hadWatch = watchId !== null;
-  locLock = true; markAutoZoom(650); startWatch(); gAutoZoomPauseUntil = 0;
+  coreState.locLock = true; markAutoZoom(650); startWatch(); coreState.gAutoZoomPauseUntil = 0;
   if (typeof gCancelCarNavResume === 'function') gCancelCarNavResume();
   if (typeof navT !== 'undefined' && navT && navT.rt && navT.prof === 'car' && typeof gCarNavResumeCamera === 'function') {
     gCarNavResumeCamera();
-  } else if (me && !hadWatch) centerOnMe(Math.max(map.getZoom(), 15), true);
-  if (me) info.innerHTML = '<b>Ti si ovdje:</b> ' + fmtLL(me) + ' (±' + Math.round(meAcc) + ' m)' + (meAlt != null ? '<br>GPS visina: <b>' + Math.round(meAlt) + ' m</b>' : '') + '<br>Smjer: ' + brg(hdg);
+  } else if (coreState.me && !hadWatch) centerOnMe(Math.max(coreState.map.getZoom(), 15), true);
+  if (coreState.me) coreState.info.innerHTML = '<b>Ti si ovdje:</b> ' + fmtLL(coreState.me) + ' (±' + Math.round(meAcc) + ' m)' + (meAlt != null ? '<br>GPS visina: <b>' + Math.round(meAlt) + ' m</b>' : '') + '<br>Smjer: ' + brg(hdg);
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();
 }
 
 /* ---------- Alati: mjerenje, bearing, radius, visina ---------- */
-let mPts = [], mLine = null, rCenter = null, bStart = null, token = 0;
+let mPts = [], mLine = null;
 function setMode(m, force = false) {
-  mode = (!force && mode === m) ? null : m;
+  coreState.mode = (!force && coreState.mode === m) ? null : m;
   resetTools();
-  if (mode === 'route' && typeof mapRot !== 'undefined' && mapRot) setMapRot(false);
+  if (coreState.mode === 'route' && coreState.mapRot) setMapRot(false);
   if (typeof syncWakeLock === 'function') syncWakeLock();
-  info.textContent = mode ? ({ measure: 'Označi tačke za mjerenje putanje.', bearing: me ? 'Označi tačku – azimut od tvoje lokacije.' : 'Označi početnu tačku, pa odredište.', radius: 'Označi centar, pa drugu tačku.', elev: 'Označi tačku za nadmorsku visinu (treba internet).', route: 'Planiraj rutu: označi A, pa B (' + HikeMath.getRouteProfile(rtProfVal).label + ').' })[mode] : 'Alat isključen.';
+  coreState.info.textContent = coreState.mode ? ({ measure: 'Označi tačke za mjerenje putanje.', bearing: coreState.me ? 'Označi tačku – azimut od tvoje lokacije.' : 'Označi početnu tačku, pa odredište.', radius: 'Označi centar, pa drugu tačku.', elev: 'Označi tačku za nadmorsku visinu (treba internet).', route: 'Planiraj rutu: označi A, pa B (' + HikeMath.getRouteProfile(rtProfVal).label + ').' })[coreState.mode] : 'Alat isključen.';
 }
-function resetTools() { tools.clearLayers(); if (typeof clearRadius === 'function') clearRadius(true); rPts = []; rSegs = []; mPts = []; mLine = rCenter = bStart = null; routeDestName = ''; routeViaMode = false; if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null; if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null; if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false; prof.style.display = 'none'; token++; }
-function clearDrawings() { resetTools(); trk.clearLayers(); curTrack = null; if (typeof gSnapTrk !== 'undefined') gSnapTrk = null; info.textContent = 'Obrisano.'; }
-map.on('click', async e => {
+function resetTools() { coreState.tools.clearLayers(); if (typeof clearRadius === 'function') clearRadius(true); rPts = []; rSegs = []; mPts = []; mLine = coreState.rCenter = coreState.bStart = null; routeDestName = ''; routeViaMode = false; if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null; if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null; if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false; coreState.prof.style.display = 'none'; coreState.token++; }
+function clearDrawings() { resetTools(); coreState.trk.clearLayers(); curTrack = null; if (typeof gSnapTrk !== 'undefined') gSnapTrk = null; coreState.info.textContent = 'Obrisano.'; }
+coreState.map.on('click', async e => {
   if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
   if (typeof gRouteTapBlockUntil !== 'undefined' && Date.now() < gRouteTapBlockUntil) return;
   const p = e.latlng;
-  if (pickCb) { const f = pickCb; pickCb = null; info.innerHTML = ''; f(p); gUpdateCross(); gTickHud(); return; }
+  if (pickCb) { const f = pickCb; pickCb = null; coreState.info.innerHTML = ''; f(p); gUpdateCross(); gTickHud(); return; }
   sheet();
   if (calOn) { if (!calSunSt) calAlignTo(p); return; }
-  if (mode === 'measure') { measureAdd(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
-  else if (mode === 'bearing') { await bearingTo(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
-  else if (mode === 'radius') { radiusClick(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
-  else if (mode === 'elev') { await elevAt(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
-  else if (mode === 'route') {
+  if (coreState.mode === 'measure') { measureAdd(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
+  else if (coreState.mode === 'bearing') { await bearingTo(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
+  else if (coreState.mode === 'radius') { radiusClick(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
+  else if (coreState.mode === 'elev') { await elevAt(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
+  else if (coreState.mode === 'route') {
     if (rPts.length > 0 && e.containerPoint) {
-      const screenPts = rPts.map(pt => map.latLngToContainerPoint(L.latLng(pt.lat, pt.lng)));
+      const screenPts = rPts.map(pt => coreState.map.latLngToContainerPoint(L.latLng(pt.lat, pt.lng)));
       const hitIdx = HikeMath.findNearestPointIdx(e.containerPoint, screenPts, 28);
       if (hitIdx >= 0) {
         if (typeof gBeep === 'function') gBeep(true);
@@ -1098,7 +1111,7 @@ map.on('click', async e => {
     if (MK.length > 0 && e.containerPoint) {
       const freeMks = MK.filter(m => !rPts.some(rp => dist(rp, m) < 15));
       if (freeMks.length > 0) {
-        const mkPts = freeMks.map(m => map.latLngToContainerPoint(L.latLng(m.lat, m.lng)));
+        const mkPts = freeMks.map(m => coreState.map.latLngToContainerPoint(L.latLng(m.lat, m.lng)));
         const hitMk = HikeMath.findNearestPointIdx(e.containerPoint, mkPts, 26);
         if (hitMk >= 0) {
           targetPt = L.latLng(freeMks[hitMk].lat, freeMks[hitMk].lng);
@@ -1108,8 +1121,8 @@ map.on('click', async e => {
     }
     if (routeViaMode) await routeInsertVia(targetPt);
     else await routeAdd(targetPt);
-  } else if (!mode && MK.length > 0 && e.containerPoint) {
-    const mkPts = MK.map(m => map.latLngToContainerPoint(L.latLng(m.lat, m.lng)));
+  } else if (!coreState.mode && MK.length > 0 && e.containerPoint) {
+    const mkPts = MK.map(m => coreState.map.latLngToContainerPoint(L.latLng(m.lat, m.lng)));
     const hitMk = HikeMath.findNearestPointIdx(e.containerPoint, mkPts, 26);
     if (hitMk >= 0) {
       if (typeof gBeep === 'function') gBeep(true);
@@ -1119,30 +1132,29 @@ map.on('click', async e => {
 });
 
 function measureAdd(p) {
-  mPts.push(p); dot(p); if (mLine) mLine.setLatLngs(mPts); else mLine = L.polyline(mPts, { color: '#e8710a', weight: 4 }).addTo(tools);
+  mPts.push(p); dot(p); if (mLine) mLine.setLatLngs(mPts); else mLine = L.polyline(mPts, { color: '#e8710a', weight: 4 }).addTo(coreState.tools);
   const total = stats(mPts).d; let html = '<b class="big">Ukupno: ' + fmtD(total) + '</b>';
-  if (mPts.length < 2) { info.innerHTML = html + '<br>Dodaj još tačaka.'; return; }
+  if (mPts.length < 2) { coreState.info.innerHTML = html + '<br>Dodaj još tačaka.'; return; }
   const a = mPts[mPts.length - 2], d = dist(a, p), b = bearing(a, p);
   label(L.latLng((a.lat + p.lat) / 2, (a.lng + p.lng) / 2), fmtD(d) + ' · ' + brg(b));
   html += '<br>Zadnji dio: ' + fmtD(d) + ' · bearing <b>' + brg(b) + '</b><br>Start→kraj: ' + fmtD(dist(mPts[0], p)) + ' · ' + brg(bearing(mPts[0], p));
-  info.innerHTML = html + '<br><i>Računam visine…</i>'; profile(total, html); }
+  coreState.info.innerHTML = html + '<br><i>Računam visine…</i>'; profile(total, html); }
 async function profile(total, html) {
-  const my = ++token, n = Math.min(100, Math.max(2, Math.ceil(total / 50) + 1)), step = total / (n - 1), S = [];
+  const my = ++coreState.token, n = Math.min(100, Math.max(2, Math.ceil(total / 50) + 1)), step = total / (n - 1), S = [];
   let seg = 0, s0 = 0, sl = dist(mPts[0], mPts[1]);
   for (let i = 0; i < n; i++) { const t = i * step; while (seg < mPts.length - 2 && t > s0 + sl) { s0 += sl; seg++; sl = dist(mPts[seg], mPts[seg + 1]); }
     const f = sl ? Math.min(1, (t - s0) / sl) : 0, a = mPts[seg], b = mPts[seg + 1]; S.push({ lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f }); }
-  const el = await safeElev(S); if (my !== token) return;
-  if (!el) { info.innerHTML = html + '<br>Visine nedostupne (treba internet).'; return; }
+  const el = await safeElev(S); if (my !== coreState.token) return;
+  if (!el) { coreState.info.innerHTML = html + '<br>Visine nedostupne (treba internet).'; return; }
   const [up, dn] = asc(el), profM = HikeMath.computeElevationProfile(el);
-  info.innerHTML = html + '<br>Uspon: <b>+' + Math.round(up) + ' m</b> · Spust: <b>−' + Math.round(dn) + ' m</b>' + (profM ? '<br>Min/Max: ' + Math.round(profM.min) + ' / ' + Math.round(profM.max) + ' m' : '');
+  coreState.info.innerHTML = html + '<br>Uspon: <b>+' + Math.round(up) + ' m</b> · Spust: <b>−' + Math.round(dn) + ' m</b>' + (profM ? '<br>Min/Max: ' + Math.round(profM.min) + ' / ' + Math.round(profM.max) + ' m' : '');
   drawProfile(el, total); }
 async function bearingTo(p) {
-  let from = me; if (!from) { if (!bStart) { bStart = p; tools.clearLayers(); dot(p, '#2e7d32'); label(p, 'A'); info.innerHTML = ''; return; } from = bStart; bStart = null; }
-  tools.clearLayers(); dot(from, '#2e7d32'); dot(p, '#f0622b'); L.polyline([from, p], { color: '#f0622b', weight: 3.5, dashArray: '8 6' }).addTo(tools);
+  let from = coreState.me; if (!from) { if (!coreState.bStart) { coreState.bStart = p; coreState.tools.clearLayers(); dot(p, '#2e7d32'); label(p, 'A'); coreState.info.innerHTML = ''; return; } from = coreState.bStart; coreState.bStart = null; }
+  coreState.tools.clearLayers(); dot(from, '#2e7d32'); dot(p, '#f0622b'); L.polyline([from, p], { color: '#f0622b', weight: 3.5, dashArray: '8 6' }).addTo(coreState.tools);
   const d = dist(from, p), b = bearing(from, p);
   label(L.latLng((from.lat + p.lat) / 2, (from.lng + p.lng) / 2), 'Azimut ' + brg(b) + ' · ' + fmtD(d));
-  info.innerHTML = ''; prof.style.display = 'none'; }
-let gRadProt = null;
+  coreState.info.innerHTML = ''; coreState.prof.style.display = 'none'; }
 function buildProtractorSvgHtml(spec, radiusLabel, halfLabel) {
   const { cx, cy, size, pxRadius, showHalfRing, halfRadius, showAxes, northTri, ticks, labels, edgeSpoke } = spec;
   let s = '<svg class="radProtSvg" width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '" aria-hidden="true">';
@@ -1216,22 +1228,22 @@ function buildProtractorSvgHtml(spec, radiusLabel, halfLabel) {
   return s;
 }
 function getProtractorEl() {
-  if (!gRadProt || !gRadProt.marker) return null;
-  return typeof gRadProt.marker.getElement === 'function' ? gRadProt.marker.getElement() : gRadProt.marker._icon;
+  if (!coreState.gRadProt || !coreState.gRadProt.marker) return null;
+  return typeof coreState.gRadProt.marker.getElement === 'function' ? coreState.gRadProt.marker.getElement() : coreState.gRadProt.marker._icon;
 }
 function syncProtractorBearing() {
   const iconEl = getProtractorEl();
   if (!iconEl) return;
   const svg = iconEl.querySelector('.radProtSvg');
   if (!svg) return;
-  const b = (map && typeof map.getBearing === 'function') ? (Number(map.getBearing()) || 0) : 0;
+  const b = (coreState.map && typeof coreState.map.getBearing === 'function') ? (Number(coreState.map.getBearing()) || 0) : 0;
   svg.style.transformOrigin = '50% 50%';
   svg.style.transform = Math.abs(b) > 0.05 ? 'rotate(' + (-b).toFixed(2) + 'deg)' : '';
   svg.style.setProperty('--cr', b.toFixed(2) + 'deg');
   svg.style.setProperty('--crt', '0s');
 }
 function updateProtractorHeading() {
-  if (!gRadProt || !gRadProt.spec || !gRadProt.marker || !tools.hasLayer(gRadProt.marker)) return;
+  if (!coreState.gRadProt || !coreState.gRadProt.spec || !coreState.gRadProt.marker || !coreState.tools.hasLayer(coreState.gRadProt.marker)) return;
   const iconEl = getProtractorEl();
   if (!iconEl) return;
   const grp = iconEl.querySelector('#radHdgGrp');
@@ -1241,7 +1253,7 @@ function updateProtractorHeading() {
     grp.style.display = 'none';
     return;
   }
-  const { cx, cy, pxRadius } = gRadProt.spec;
+  const { cx, cy, pxRadius } = coreState.gRadProt.spec;
   const geom = HikeMath.calcHeadingRayGeometry(cx, cy, pxRadius, hdg);
   if (!geom) return;
   grp.style.display = '';
@@ -1255,28 +1267,28 @@ function updateProtractorHeading() {
   }
 }
 function removeProtractorMarker() {
-  if (gRadProt && gRadProt.marker) {
-    if (tools.hasLayer(gRadProt.marker)) tools.removeLayer(gRadProt.marker);
-    gRadProt.marker = null;
-    gRadProt.spec = null;
+  if (coreState.gRadProt && coreState.gRadProt.marker) {
+    if (coreState.tools.hasLayer(coreState.gRadProt.marker)) coreState.tools.removeLayer(coreState.gRadProt.marker);
+    coreState.gRadProt.marker = null;
+    coreState.gRadProt.spec = null;
   }
 }
 function redrawRadiusProtractor() {
-  if (!gRadProt) return;
+  if (!coreState.gRadProt) return;
   removeProtractorMarker();
-  const pitch = (map && map._ml && typeof map._ml.getPitch === 'function') ? (Number(map._ml.getPitch()) || 0) : 0;
+  const pitch = (coreState.map && coreState.map._ml && typeof coreState.map._ml.getPitch === 'function') ? (Number(coreState.map._ml.getPitch()) || 0) : 0;
   // In 3D tilted view, hide flat screen-space SVG protractor so native 3D-draped GeoJSON circle stays accurate
   if (pitch > 5) return;
-  const c = gRadProt.center;
-  const r = gRadProt.radiusM;
+  const c = coreState.gRadProt.center;
+  const r = coreState.gRadProt.radiusM;
   const east = HikeMath.destinationPoint(c.lat, c.lng, r, 90);
-  const pC = map.latLngToLayerPoint(c);
-  const pE = map.latLngToLayerPoint(L.latLng(east.lat, east.lng));
+  const pC = coreState.map.latLngToLayerPoint(c);
+  const pE = coreState.map.latLngToLayerPoint(L.latLng(east.lat, east.lng));
   const pxR = Math.hypot(pE.x - pC.x, pE.y - pC.y);
-  const edgeBrg = gRadProt.edge ? bearing(c, gRadProt.edge) : null;
+  const edgeBrg = coreState.gRadProt.edge ? bearing(c, coreState.gRadProt.edge) : null;
   const spec = HikeMath.buildProtractorSpec(pxR, { edgeBearingDeg: edgeBrg });
   if (!spec) return;
-  gRadProt.spec = spec;
+  coreState.gRadProt.spec = spec;
   const html = buildProtractorSvgHtml(spec, fmtD(r), fmtD(r / 2));
   const icon = L.divIcon({
     className: 'radProtIcon',
@@ -1284,20 +1296,20 @@ function redrawRadiusProtractor() {
     iconSize: [spec.size, spec.size],
     iconAnchor: [spec.cx, spec.cy]
   });
-  gRadProt.marker = L.marker(c, { icon, interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(tools);
+  coreState.gRadProt.marker = L.marker(c, { icon, interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(coreState.tools);
   syncProtractorBearing();
   updateProtractorHeading();
 }
 function syncRadiusGeoJson() {
-  if (!gRadProt) {
-    if (map && typeof map.clearRadiusGeoJson === 'function') map.clearRadiusGeoJson();
+  if (!coreState.gRadProt) {
+    if (coreState.map && typeof coreState.map.clearRadiusGeoJson === 'function') coreState.map.clearRadiusGeoJson();
     return;
   }
-  const fc = HikeMath.buildRadiusGeoJson(gRadProt.center, gRadProt.radiusM, {
-    edge: gRadProt.edge,
+  const fc = HikeMath.buildRadiusGeoJson(coreState.gRadProt.center, coreState.gRadProt.radiusM, {
+    edge: coreState.gRadProt.edge,
     steps: 64
   });
-  if (map && typeof map.setRadiusGeoJson === 'function') map.setRadiusGeoJson(fc);
+  if (coreState.map && typeof coreState.map.setRadiusGeoJson === 'function') coreState.map.setRadiusGeoJson(fc);
 }
 let gRadPanelOpen = false;
 let gRadPanelOpenedAt = 0;
@@ -1305,7 +1317,7 @@ let gRadHistoryPushed = false;
 let gRadIgnorePopstateCount = 0;
 function isRadiusPanelOpen() {
   const ipEl = $('ip');
-  return !!(gRadPanelOpen && ipEl && ipEl.style.display !== 'none' && info.querySelector('.radPanel'));
+  return !!(gRadPanelOpen && ipEl && ipEl.style.display !== 'none' && coreState.info.querySelector('.radPanel'));
 }
 function pushRadiusPanelHistory() {
   if (gRadHistoryPushed) return;
@@ -1320,8 +1332,8 @@ function closeRadiusPanel(opts = {}) {
   const act = HikeMath.resolveRadiusPanelDismissAction({ trigger });
   const wasOpen = isRadiusPanelOpen() || gRadPanelOpen;
   gRadPanelOpen = false;
-  if (info.querySelector('.radPanel')) {
-    info.innerHTML = '';
+  if (coreState.info.querySelector('.radPanel')) {
+    coreState.info.innerHTML = '';
     $('ip').classList.remove('rad-panel');
   }
   if (act.popHistory && gRadHistoryPushed) {
@@ -1341,8 +1353,8 @@ function closeRadiusPanel(opts = {}) {
   }
 }
 function renderRadiusInfoCard() {
-  if (!gRadProt) return;
-  const r = Math.round(gRadProt.radiusM);
+  if (!coreState.gRadProt) return;
+  const r = Math.round(coreState.gRadProt.radiusM);
   const presets = [
     { m: 250, l: '250m' },
     { m: 500, l: '500m' },
@@ -1353,10 +1365,10 @@ function renderRadiusInfoCard() {
   let h = '<div class="radPanel">' +
     '<b class="big">Radius: ' + fmtD(r) + '</b>' +
     '<div class="radStats">Promjer: ' + fmtD(2 * r) + ' · Površina: ' + (Math.PI * r * r / 1e6).toFixed(3) + ' km²</div>';
-  if (gRadProt.edge) {
-    h += '<div class="radStats">Azimut centar→rub: <b>' + brg(bearing(gRadProt.center, gRadProt.edge)) + '</b></div>';
+  if (coreState.gRadProt.edge) {
+    h += '<div class="radStats">Azimut centar→rub: <b>' + brg(bearing(coreState.gRadProt.center, coreState.gRadProt.edge)) + '</b></div>';
   }
-  h += '<span class="radFollowNote' + (gRadProt.followMe ? '' : ' fixed') + '">' + (gRadProt.followMe ? '● Prati moju GPS lokaciju' : '○ Fiksna tačka') + '</span>';
+  h += '<span class="radFollowNote' + (coreState.gRadProt.followMe ? '' : ' fixed') + '">' + (coreState.gRadProt.followMe ? '● Prati moju GPS lokaciju' : '○ Fiksna tačka') + '</span>';
   h += '<div class="radQuickRow">';
   for (let i = 0; i < presets.length; i++) {
     const p = presets[i];
@@ -1371,11 +1383,11 @@ function renderRadiusInfoCard() {
       '<button type="button" class="gray radStep" onclick="stepRadiusSize(1)" aria-label="Povećaj radijus">+</button>' +
     '</div>' +
     '<div class="radActRow">' +
-      '<button type="button" class="' + (gRadProt.followMe ? 'on' : 'gray') + '" onclick="toggleRadiusFollow()">' + (gRadProt.followMe ? 'GPS: DA' : 'Prati GPS') + '</button>' +
+      '<button type="button" class="' + (coreState.gRadProt.followMe ? 'on' : 'gray') + '" onclick="toggleRadiusFollow()">' + (coreState.gRadProt.followMe ? 'GPS: DA' : 'Prati GPS') + '</button>' +
       '<button type="button" class="red off" onclick="clearRadius()">✕ Ugasi</button>' +
     '</div></div>';
   const wasOpen = gRadPanelOpen;
-  info.innerHTML = h;
+  coreState.info.innerHTML = h;
   gRadPanelOpen = true;
   if (!wasOpen) {
     gRadPanelOpenedAt = Date.now();
@@ -1383,34 +1395,34 @@ function renderRadiusInfoCard() {
   }
 }
 function updateRadiusCenter(ll) {
-  if (!gRadProt || !ll) return;
-  gRadProt.center = L.latLng(ll.lat, ll.lng);
-  gRadProt.edge = null;
+  if (!coreState.gRadProt || !ll) return;
+  coreState.gRadProt.center = L.latLng(ll.lat, ll.lng);
+  coreState.gRadProt.edge = null;
   syncRadiusGeoJson();
-  const pitch = (map && map._ml && typeof map._ml.getPitch === 'function') ? (Number(map._ml.getPitch()) || 0) : 0;
+  const pitch = (coreState.map && coreState.map._ml && typeof coreState.map._ml.getPitch === 'function') ? (Number(coreState.map._ml.getPitch()) || 0) : 0;
   if (pitch <= 5) {
-    if (gRadProt.marker && tools.hasLayer(gRadProt.marker)) {
-      gRadProt.marker.setLatLng(gRadProt.center);
+    if (coreState.gRadProt.marker && coreState.tools.hasLayer(coreState.gRadProt.marker)) {
+      coreState.gRadProt.marker.setLatLng(coreState.gRadProt.center);
       syncProtractorBearing();
       updateProtractorHeading();
     } else {
       redrawRadiusProtractor();
     }
-  } else if (gRadProt.marker) {
+  } else if (coreState.gRadProt.marker) {
     removeProtractorMarker();
   }
 }
 function setRadiusSize(meters, opts = {}) {
   const r = Math.min(500000, Math.max(10, Math.round(Number(meters) || 0)));
   if (!r) return;
-  const center = (gRadProt && gRadProt.followMe && me)
-    ? me
-    : (gRadProt ? gRadProt.center : (me || map.getCenter()));
-  const followMe = gRadProt ? !!gRadProt.followMe : !!me;
+  const center = (coreState.gRadProt && coreState.gRadProt.followMe && coreState.me)
+    ? coreState.me
+    : (coreState.gRadProt ? coreState.gRadProt.center : (coreState.me || coreState.map.getCenter()));
+  const followMe = coreState.gRadProt ? !!coreState.gRadProt.followMe : !!coreState.me;
   drawRadius(center, r, null, { followMe, fit: true, renderCard: opts.renderCard !== false });
 }
 function stepRadiusSize(dir) {
-  const cur = gRadProt ? gRadProt.radiusM : 500;
+  const cur = coreState.gRadProt ? coreState.gRadProt.radiusM : 500;
   setRadiusSize(HikeMath.stepRadiusMeters(cur, dir));
 }
 function confirmRadiusPanel() {
@@ -1418,7 +1430,7 @@ function confirmRadiusPanel() {
   const act = HikeMath.resolveRadiusPanelDismissAction({
     trigger: 'confirm',
     inputVal: el ? el.value : null,
-    currentRadiusM: gRadProt ? gRadProt.radiusM : 500
+    currentRadiusM: coreState.gRadProt ? coreState.gRadProt.radiusM : 500
   });
   if (el && typeof el.blur === 'function') el.blur();
   if (act.applyRadiusM != null) {
@@ -1430,32 +1442,32 @@ function applyRadiusInput() {
   confirmRadiusPanel();
 }
 function toggleRadiusFollow() {
-  if (!gRadProt) return;
-  if (!gRadProt.followMe) {
-    if (!me) {
+  if (!coreState.gRadProt) return;
+  if (!coreState.gRadProt.followMe) {
+    if (!coreState.me) {
       startWatch();
-      gRadProt.followMe = true;
+      coreState.gRadProt.followMe = true;
     } else {
-      gRadProt.followMe = true;
-      gRadProt.center = L.latLng(me.lat, me.lng);
-      gRadProt.edge = null;
+      coreState.gRadProt.followMe = true;
+      coreState.gRadProt.center = L.latLng(coreState.me.lat, coreState.me.lng);
+      coreState.gRadProt.edge = null;
       syncRadiusGeoJson();
       redrawRadiusProtractor();
     }
   } else {
-    gRadProt.followMe = false;
+    coreState.gRadProt.followMe = false;
   }
   renderRadiusInfoCard();
   if (typeof gTickHud === 'function') gTickHud();
 }
 function clearRadius(silent = false) {
   removeProtractorMarker();
-  gRadProt = null;
-  rCenter = null;
-  if (map && typeof map.clearRadiusGeoJson === 'function') map.clearRadiusGeoJson();
+  coreState.gRadProt = null;
+  coreState.rCenter = null;
+  if (coreState.map && typeof coreState.map.clearRadiusGeoJson === 'function') coreState.map.clearRadiusGeoJson();
   if (!silent) {
     closeRadiusPanel({ trigger: 'off' });
-    info.innerHTML = '';
+    coreState.info.innerHTML = '';
     if (typeof gUpdateCross === 'function') gUpdateCross();
     if (typeof gTickHud === 'function') gTickHud();
   }
@@ -1478,70 +1490,134 @@ window.addEventListener('popstate', () => {
     gRadHistoryPushed = false;
   }
 });
-window.isRadiusPanelOpen = isRadiusPanelOpen;
-window.closeRadiusPanel = closeRadiusPanel;
-window.confirmRadiusPanel = confirmRadiusPanel;
-window.setRadiusSize = setRadiusSize;
-window.stepRadiusSize = stepRadiusSize;
-window.applyRadiusInput = applyRadiusInput;
-window.toggleRadiusFollow = toggleRadiusFollow;
-window.clearRadius = clearRadius;
-window.updateRadiusCenter = updateRadiusCenter;
 
-map.getContainer().addEventListener('touchstart', e => {
+coreState.map.getContainer().addEventListener('touchstart', e => {
   if (e.touches && e.touches.length >= 2) {
     const isCarNavNow = typeof navT !== 'undefined' && !!navT && !!navT.rt && navT.prof === 'car';
     const pauseMs = isCarNavNow && typeof HikeMath !== 'undefined' && HikeMath.CAR_AUTO_ZOOM_PAUSE_MS ? HikeMath.CAR_AUTO_ZOOM_PAUSE_MS : 18000;
-    gAutoZoomUntil = 0; gAutoZoomPauseUntil = Date.now() + pauseMs;
+    coreState.gAutoZoomUntil = 0; coreState.gAutoZoomPauseUntil = Date.now() + pauseMs;
   }
 }, { passive: true });
-map.on('zoomstart', () => {
-  if (!(map && map._inCarNavJump) && Date.now() > gAutoZoomUntil) {
+coreState.map.on('zoomstart', () => {
+  if (!(coreState.map && coreState.map._inCarNavJump) && Date.now() > coreState.gAutoZoomUntil) {
     const isCarNavNow = typeof navT !== 'undefined' && !!navT && !!navT.rt && navT.prof === 'car';
     const pauseMs = isCarNavNow && typeof HikeMath !== 'undefined' && HikeMath.CAR_AUTO_ZOOM_PAUSE_MS ? HikeMath.CAR_AUTO_ZOOM_PAUSE_MS : 18000;
-    gAutoZoomPauseUntil = Date.now() + pauseMs;
+    coreState.gAutoZoomPauseUntil = Date.now() + pauseMs;
   }
   const iconEl = getProtractorEl();
   if (iconEl) iconEl.style.opacity = '0';
 });
-map.on('zoomend viewreset', redrawRadiusProtractor);
-map.on('rotate', () => {
-  if (gRadProt && gRadProt.marker) syncProtractorBearing();
+coreState.map.on('zoomend viewreset', redrawRadiusProtractor);
+coreState.map.on('rotate', () => {
+  if (coreState.gRadProt && coreState.gRadProt.marker) syncProtractorBearing();
 });
-map.on('pitch pitchend', () => {
-  if (!gRadProt) return;
-  const pitch = (map && map._ml && typeof map._ml.getPitch === 'function') ? (Number(map._ml.getPitch()) || 0) : 0;
+coreState.map.on('pitch pitchend', () => {
+  if (!coreState.gRadProt) return;
+  const pitch = (coreState.map && coreState.map._ml && typeof coreState.map._ml.getPitch === 'function') ? (Number(coreState.map._ml.getPitch()) || 0) : 0;
   if (pitch > 5) {
-    if (gRadProt.marker) removeProtractorMarker();
-  } else if (!gRadProt.marker) {
+    if (coreState.gRadProt.marker) removeProtractorMarker();
+  } else if (!coreState.gRadProt.marker) {
     redrawRadiusProtractor();
   }
 });
 
-function radiusClick(p) { if (!rCenter) { tools.clearLayers(); clearRadius(true); rCenter = p; dot(p, '#2e7d32'); label(p, 'C'); info.innerHTML = ''; gTickHud(); return; } drawRadius(rCenter, dist(rCenter, p), p, { followMe: false }); rCenter = null; }
+function radiusClick(p) { if (!coreState.rCenter) { coreState.tools.clearLayers(); clearRadius(true); coreState.rCenter = p; dot(p, '#2e7d32'); label(p, 'C'); coreState.info.innerHTML = ''; gTickHud(); return; } drawRadius(coreState.rCenter, dist(coreState.rCenter, p), p, { followMe: false }); coreState.rCenter = null; }
 function drawRadius(c, r, edge, opts = {}) {
   compassListen();
-  tools.clearLayers();
+  coreState.tools.clearLayers();
   clearRadius(true);
   const center = L.latLng(c.lat, c.lng);
   const radiusM = Math.max(1, Number(r) || 0);
   if (typeof gRadStr !== 'undefined') gRadStr = String(Math.round(radiusM));
   const edgePt = edge ? L.latLng(edge.lat, edge.lng) : null;
   const followMe = !edgePt && Boolean(opts && opts.followMe);
-  gRadProt = { center, radiusM, edge: edgePt, followMe, marker: null, spec: null };
+  coreState.gRadProt = { center, radiusM, edge: edgePt, followMe, marker: null, spec: null };
   syncRadiusGeoJson();
   if (opts.renderCard !== false) renderRadiusInfoCard();
   if (!opts || opts.fit !== false) {
     const ring = HikeMath.buildGeodeticCircleRing(center, radiusM, 64);
     if (ring && ring.length >= 4) {
       const b = L.latLngBounds(ring.map(pt => L.latLng(pt[1], pt[0])));
-      map.fitBounds(b, { paddingTopLeft: [50, 186], paddingBottomRight: [50, 112] });
+      coreState.map.fitBounds(b, { paddingTopLeft: [50, 186], paddingBottomRight: [50, 112] });
     }
   }
   redrawRadiusProtractor();
 }
-async function elevAt(p) { tools.clearLayers(); dot(p); info.innerHTML = '<b>' + fmtLL(p) + '</b><br><i>Računam visinu…</i>';
-  const my = ++token, el = await safeElev([p]); if (my !== token) return;
-  info.innerHTML = '<b>' + fmtLL(p) + '</b><br>' + (el ? 'Nadmorska visina: <b class="big">' + Math.round(el[0]) + ' m</b>' : 'Visina nedostupna (treba internet).') + (me ? '<br>Od tebe: ' + fmtD(dist(me, p)) + ' · ' + brg(bearing(me, p)) : '');
-  }
+async function elevAt(p) { coreState.tools.clearLayers(); dot(p); coreState.info.innerHTML = '<b>' + fmtLL(p) + '</b><br><i>Računam visinu…</i>';
+  const my = ++coreState.token, el = await safeElev([p]); if (my !== coreState.token) return;
+  coreState.info.innerHTML = '<b>' + fmtLL(p) + '</b><br>' + (el ? 'Nadmorska visina: <b class="big">' + Math.round(el[0]) + ' m</b>' : 'Visina nedostupna (treba internet).') + (coreState.me ? '<br>Od tebe: ' + fmtD(dist(coreState.me, p)) + ' · ' + brg(bearing(coreState.me, p)) : '');
+}
+
+// Locked public window.* contract: 13 stable references + 54 functions (zero TDZ)
+Object.assign(window, {
+  // 13 stable references
+  LAY,
+  CARD,
+  gVecDecodedCache,
+  alptopo: coreState.alptopo,
+  vec: coreState.vec,
+  street: coreState.street,
+  sat: coreState.sat,
+  trails: coreState.trails,
+  map: coreState.map,
+  tools: coreState.tools,
+  trk: coreState.trk,
+  info: coreState.info,
+  prof: coreState.prof,
+  // 54 functions
+  $,
+  esc,
+  gIco,
+  idb,
+  dbGet,
+  dbSet,
+  dbDel,
+  gMvtTrackPut,
+  gMvtTrackDelete,
+  gMvtMatchCached,
+  setRotOrig,
+  dot,
+  label,
+  sheet,
+  rad,
+  deg,
+  dist,
+  bearing,
+  brg,
+  fmtD,
+  fmtLL,
+  fmtT,
+  asc,
+  stats,
+  safeElev,
+  drawProfile,
+  markAutoZoom,
+  toggleAutoZoom,
+  centerOnMe,
+  gHideTravelPlace,
+  gResetTravelPlace,
+  gPositionPlaceSign,
+  maybeRestartWatch,
+  startWatch,
+  locGo,
+  setMode,
+  resetTools,
+  clearDrawings,
+  measureAdd,
+  bearingTo,
+  elevAt,
+  updateProtractorHeading,
+  isRadiusPanelOpen,
+  closeRadiusPanel,
+  renderRadiusInfoCard,
+  updateRadiusCenter,
+  setRadiusSize,
+  stepRadiusSize,
+  confirmRadiusPanel,
+  applyRadiusInput,
+  toggleRadiusFollow,
+  clearRadius,
+  radiusClick,
+  drawRadius
+});
 
