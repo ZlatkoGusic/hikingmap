@@ -26,6 +26,8 @@ import {
 } from './ui/state.js';
 import { HikePlatform, initPlatform, gOpenInstallApp } from './ui/platform.js';
 import { gSelectLayerById, initUiLayers } from './ui/layers.js';
+import { gSyncTouchBar, gUpdateCross, initSheetObservers } from './ui/hud-bar.js';
+import { gCheckSnap } from './ui/snap.js';
 
 initUiPersistedState();
 
@@ -1379,117 +1381,6 @@ function gApplyTheme(_id, save = true) {
   if ($('gMenu') && $('gMenu').classList.contains('on')) gMenuRender();
 }
 try { localStorage.setItem('hike_theme', 'day'); } catch (e) {}
-function gCheckSnap() {
-  const prevRt = uiState.gSnapRtIdx, prevAlt = uiState.gSnapAltIdx, prevOpen = uiState.gSnapRouteOpen, prevMk = uiState.gSnapMk;
-  if (calOn || Date.now() < uiState.gSnapCool) {
-    uiState.gSnapMk = null; uiState.gSnapTrk = null; uiState.gSnapRtIdx = null; uiState.gSnapAltIdx = null; uiState.gSnapRouteOpen = false;
-    if (prevRt !== null || prevAlt !== null || prevOpen) routeDraw();
-    if (prevMk) drawMarks();
-    return;
-  }
-  const c = gCrossLatLng(), cp = map.latLngToContainerPoint(c);
-  if (!routeViaMode && rPts.length > 0 && (mode === 'route' || (!locLock && !gAimActive()))) {
-    let bestIdx = -1, bestRD = 26;
-    for (let i = 0; i < rPts.length; i++) {
-      const rp = map.latLngToContainerPoint(L.latLng(rPts[i].lat, rPts[i].lng));
-      const d = cp.distanceTo(rp);
-      if (d < bestRD) { bestRD = d; bestIdx = i; }
-    }
-    if (bestIdx >= 0) {
-      uiState.gSnapMk = null; uiState.gSnapTrk = null; uiState.gSnapAltIdx = null; uiState.gSnapRouteOpen = false;
-      const changed = bestIdx !== prevRt || prevAlt !== null || prevOpen;
-      if (bestIdx !== uiState.gSnapRtIdx) {
-        uiState.gSnapRtIdx = bestIdx;
-        gViewAtCross(L.latLng(rPts[bestIdx].lat, rPts[bestIdx].lng), map.getZoom(), true);
-        gHaptic('tap');
-      }
-      if (changed) routeDraw();
-      if (prevMk) drawMarks();
-      return;
-    }
-  }
-  uiState.gSnapRtIdx = null;
-  if (prevRt !== null) routeDraw();
-  const dockOpen = $('ip').style.display === 'block' && $('ip').classList.contains('route-dock');
-  if (mode === 'route' && !routeViaMode && rSegs.length > 0 && !dockOpen) {
-    const projPts = pts => {
-      const step = Math.max(1, Math.floor(pts.length / 90)), out = [];
-      for (let i = 0; i < pts.length; i += step) {
-        const pt = map.latLngToContainerPoint(L.latLng(pts[i].lat, pts[i].lng));
-        out.push({ x: pt.x, y: pt.y, lat: pts[i].lat, lng: pts[i].lng });
-      }
-      if (pts.length > 1) {
-        const last = pts[pts.length - 1], pt = map.latLngToContainerPoint(L.latLng(last.lat, last.lng));
-        out.push({ x: pt.x, y: pt.y, lat: last.lat, lng: last.lng });
-      }
-      return out;
-    };
-    const cands = [];
-    const lastSeg = rSegs[rSegs.length - 1];
-    if (rSegs.length === 1 && lastSeg && lastSeg.alts && lastSeg.alts.length > 1) {
-      lastSeg.alts.forEach((al, idx) => {
-        if (idx === (lastSeg.altIdx || 0)) return;
-        cands.push({ kind: 'alt', altIdx: idx, points: projPts(al.pts) });
-      });
-    }
-    const selAll = rSegs.flatMap(s => s.pts);
-    if (selAll.length > 1) cands.push({ kind: 'selected', altIdx: null, points: projPts(selAll) });
-    const hit = HikeMath.findBestRouteSnap({ x: cp.x, y: cp.y }, cands, 24);
-    if (hit && hit.kind === 'alt') {
-      uiState.gSnapMk = null; uiState.gSnapTrk = null; uiState.gSnapAltIdx = hit.altIdx; uiState.gSnapRouteOpen = false;
-      if (prevAlt !== uiState.gSnapAltIdx || prevOpen) {
-        gViewAtCross(L.latLng(hit.point.lat, hit.point.lng), map.getZoom(), true);
-        gHaptic('tap');
-        routeDraw();
-      }
-      return;
-    }
-    if (hit && hit.kind === 'selected') {
-      uiState.gSnapMk = null; uiState.gSnapTrk = null; uiState.gSnapAltIdx = null; uiState.gSnapRouteOpen = true;
-      if (!prevOpen || prevAlt !== null) {
-        gViewAtCross(L.latLng(hit.point.lat, hit.point.lng), map.getZoom(), true);
-        gHaptic('tap');
-        routeDraw();
-      }
-      return;
-    }
-  }
-  uiState.gSnapAltIdx = null; uiState.gSnapRouteOpen = false;
-  if (prevAlt !== null || prevOpen) routeDraw();
-  if (locLock || gAimActive()) { uiState.gSnapMk = null; uiState.gSnapTrk = null; if (prevMk) drawMarks(); return; }
-  let best = null, bestD = 26;
-  for (const m of MK) {
-    const mp = map.latLngToContainerPoint(L.latLng(m.lat, m.lng));
-    const d = cp.distanceTo(mp);
-    if (d < bestD) { bestD = d; best = m; }
-  }
-  if (best) {
-    uiState.gSnapTrk = null;
-    if (best !== uiState.gSnapMk) {
-      uiState.gSnapMk = best;
-      if (!uiState.gTouchMode) gViewAtCross(L.latLng(best.lat, best.lng), map.getZoom(), true);
-      gHaptic('tap');
-      drawMarks();
-    }
-    return;
-  }
-  uiState.gSnapMk = null;
-  if (prevMk) drawMarks();
-  if (curTrack && curTrack.pts && curTrack.pts.length > 1 && trk.getLayers().length && !navT) {
-    const pts = curTrack.pts, step = Math.max(1, Math.floor(pts.length / 220));
-    let bestP = null, bestTD = 24;
-    for (let i = 0; i < pts.length; i += step) {
-      const pp = map.latLngToContainerPoint(L.latLng(pts[i].lat, pts[i].lng));
-      const d = cp.distanceTo(pp);
-      if (d < bestTD) { bestTD = d; bestP = pts[i]; }
-    }
-    if (bestP) {
-      if (!uiState.gSnapTrk) { uiState.gSnapTrk = curTrack; if (!uiState.gTouchMode) gViewAtCross(L.latLng(bestP.lat, bestP.lng), map.getZoom(), true); gHaptic('tap'); }
-      return;
-    }
-  }
-  uiState.gSnapTrk = null;
-}
 function trkCard(t) {
   if (!t) return;
   const s = stats(t.pts), pf = t.prof || 'trail';
@@ -1652,130 +1543,6 @@ function gToggleCrossMenu() {
   gBeep(true);
   gOpenCrossMenu();
 }
-function gSyncTouchBar() {
-  const tb = $('gTouchBar');
-  const menuOpen = $('gMenu').classList.contains('on');
-  const shOpen = $('sheet').style.display === 'block';
-  const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
-  const ipOpen = $('ip').style.display === 'block';
-  const dockOpen = ipOpen && $('ip').classList.contains('route-dock');
-  const offOpenNow = (typeof gOffHubOn !== 'undefined' && gOffHubOn) || (typeof gOffFrameOn !== 'undefined' && gOffFrameOn);
-  const horizOpenNow = typeof gHorizOn !== 'undefined' && gHorizOn;
-  const hasInfo = !!info.textContent.trim();
-  const hasTool = !!(mode || pickCb || uiState.gMarkMode || uiState.gObjPick || calOn);
-  const hasDrawings = !!(tools.getLayers().length || trk.getLayers().length);
-  const menuCanPop = menuOpen && HikeMath.resolveMenuBackAction(uiState.gStack) === 'pop' && !(uiState.gStack.length === 1 && uiState.gStack[0].root);
-  const actSt = (typeof HikeMath !== 'undefined' && HikeMath.getTouchActionButtonState)
-    ? HikeMath.getTouchActionButtonState({
-        isMenuOpen: menuOpen,
-        menuCanPop,
-        isSheetOpen: shOpen,
-        isSearchOpen: sbOpen,
-        isCalOn: calOn,
-        isObjPick: uiState.gObjPick,
-        isOffOpen: offOpenNow,
-        isHorizOpen: horizOpenNow,
-        hasInfo,
-        hasTool,
-        hasNav: !!navT,
-        hasDrawings
-      })
-    : { kind: menuOpen ? 'back' : 'hidden', label: 'Nazad / Zatvori' };
-  const backBtn = $('tBackBtn');
-  if (backBtn) {
-    if (backBtn.dataset.state !== actSt.kind) backBtn.dataset.state = actSt.kind;
-    if (actSt.label && backBtn.getAttribute('aria-label') !== actSt.label) {
-      backBtn.setAttribute('aria-label', actSt.label);
-      backBtn.title = actSt.label;
-    }
-  }
-  if (tb) tb.classList.toggle('has-back', actSt.kind !== 'hidden');
-  if (typeof updRotLabel === 'function') updRotLabel();
-  const curMenuId = menuOpen && uiState.gStack.length ? uiState.gStack[0].id : '';
-  const okBtn = $('tOkBtn');
-  if (okBtn) {
-    const snapped = uiState.gSnapRtIdx !== null || uiState.gSnapAltIdx !== null || uiState.gSnapRouteOpen || (!gAimActive() && !!(uiState.gSnapMk || uiState.gSnapTrk));
-    const toolSt = (typeof HikeMath !== 'undefined' && HikeMath.getTouchToolButtonState)
-      ? HikeMath.getTouchToolButtonState({
-          isMenuOpen: menuOpen,
-          isSheetOpen: shOpen,
-          isSearchOpen: sbOpen,
-          isDockOpen: dockOpen,
-          isOffOpen: offOpenNow,
-          isHorizOpen: horizOpenNow,
-          isCalOn: calOn,
-          isObjPick: uiState.gObjPick,
-          mode,
-          hasPickCb: !!pickCb,
-          isMarkMode: uiState.gMarkMode,
-          snapped
-        })
-      : { kind: 'ruler', action: 'menu', label: 'Alati za tačku pod krstićem' };
-    if (okBtn.dataset.kind !== toolSt.kind) okBtn.dataset.kind = toolSt.kind;
-    if (okBtn.dataset.action !== toolSt.action) okBtn.dataset.action = toolSt.action;
-    if (okBtn.getAttribute('aria-label') !== toolSt.label) {
-      okBtn.setAttribute('aria-label', toolSt.label);
-      okBtn.title = toolSt.label;
-    }
-    okBtn.classList.toggle('active', toolSt.action === 'menu' && ((menuOpen && curMenuId === 'cross') || uiState.gNavRulerMode));
-  }
-  const menuBtn = $('tMenuBtn');
-  if (menuBtn) menuBtn.classList.toggle('active', menuOpen && curMenuId !== 'cross' && curMenuId !== 'folder' && curMenuId !== 'layers');
-  const searchBtn = $('tSearchBtn');
-  if (searchBtn) searchBtn.classList.toggle('active', sbOpen);
-  const folderBtn = $('tFolderBtn');
-  if (folderBtn) folderBtn.classList.toggle('active', (menuOpen && curMenuId === 'folder') || offOpenNow);
-  const layersBtn = $('tLayersBtn');
-  if (layersBtn) {
-    const showLayers = uiState.gTouchMode && !menuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow;
-    layersBtn.classList.toggle('show', uiState.gTouchMode && (showLayers || (menuOpen && curMenuId === 'layers')));
-    layersBtn.classList.toggle('active', uiState.gTouchMode && menuOpen && curMenuId === 'layers');
-  }
-  const st = $('gStatus');
-  if (st) {
-    // Never duplicate #gStatExit red button in Touch Mode — #tBackBtn handles Back/Exit cleanly
-    st.classList.remove('has-exit');
-    if (gOverlayBlocksStatus() && Date.now() >= uiState.gSosHintUntil && Date.now() >= uiState.gRotHintUntil) st.style.display = 'none';
-  }
-  const sc = $('gScaleBar');
-  if (sc) sc.style.display = (menuOpen || (!uiState.gTouchMode && sbOpen)) ? 'none' : 'flex';
-  const tZoom = $('tZoomStack');
-  if (tZoom) tZoom.classList.toggle('show', uiState.gTouchMode && !menuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow);
-  const carViewBtn = $('tCarViewBtn');
-  if (carViewBtn) {
-    const showCarView = !!(typeof navT !== 'undefined' && navT && navT.rt && navT.prof === 'car') && !menuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow;
-    carViewBtn.classList.toggle('show', showCarView);
-    if (showCarView && typeof gSyncCarViewBtn === 'function') gSyncCarViewBtn();
-  }
-}
-function gUpdateCross() {
-  const cr = $('gCross'), menuOpen = $('gMenu').classList.contains('on'), shOpen = $('sheet').style.display === 'block';
-  const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
-  const dockOpen = $('ip').style.display === 'block' && $('ip').classList.contains('route-dock');
-  const hasNav = typeof navT !== 'undefined' && !!navT;
-  if (!hasNav && uiState.gNavRulerMode) uiState.gNavRulerMode = false;
-  const navRulerActive = hasNav && navT.prof !== 'car' && (uiState.gNavRulerMode || gAimActive());
-  document.body.classList.toggle('nav-ruler-aim', navRulerActive);
-  const navHidesCross = !!(hasNav && !gAimActive() && !uiState.gNavRulerMode);
-  const horizOpen = typeof gHorizOn !== 'undefined' && gHorizOn;
-  const show = !menuOpen && !shOpen && !sbOpen && !dockOpen && !navHidesCross && !horizOpen && (!calOn || uiState.gObjPick);
-  const snapped = uiState.gSnapRtIdx !== null || uiState.gSnapAltIdx !== null || uiState.gSnapRouteOpen || (!gAimActive() && !!(uiState.gSnapMk || uiState.gSnapTrk));
-  cr.classList.toggle('on', show);
-  cr.classList.toggle('aim', (gAimActive() || uiState.gNavRulerMode) && !snapped);
-  cr.classList.toggle('snap', snapped);
-  cr.classList.toggle('mini', !gAimActive() && !uiState.gNavRulerMode && !snapped);
-  gSyncTouchBar();
-}
-new MutationObserver(() => {
-  uiState.gSheetIdx = $('mkC') ? 1 : 0; setTimeout(() => { gSheetHighlight(0); gUpdateCross(); }, 25);
-}).observe($('sheet'), { childList: true, attributes: true, attributeFilter: ['style'] });
-new MutationObserver(() => {
-  if ($('sheet').style.display !== 'block' && $('sb').style.display !== 'block') {
-    const keep = gRouteKeepFocus;
-    uiState.gSheetIdx = keep != null ? keep : 0;
-    setTimeout(() => { gSheetHighlight(0); if (gRouteKeepFocus === keep) gRouteKeepFocus = null; }, 25);
-  }
-}).observe(info, { childList: true, subtree: true });
 new MutationObserver(() => {
   if ($('sb').classList.contains('g-open')) {
     gKbdRender();
@@ -2969,3 +2736,4 @@ Object.assign(window, {
 
 initPlatform({ onMenuRender: () => gMenuRender() });
 initUiLayers();
+initSheetObservers();
