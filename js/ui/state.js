@@ -1,0 +1,215 @@
+// ViaPeak — Shared UI State, Constants & Level 0 Helpers (No internal imports)
+
+export const gRadRows = [
+  ['1', '2', '3'],
+  ['4', '5', '6'],
+  ['7', '8', '9'],
+  ['CLR', '0', '⌫'],
+  ['NACRTAJ', 'NACRTAJ', 'NACRTAJ']
+];
+
+export const WX_MODELS_UI = [
+  { id: 'prosjek', label: 'Prosjek' },
+  { id: 'icon_seamless', label: 'ICON' },
+  { id: 'ecmwf_ifs025', label: 'ECMWF' },
+  { id: 'chmi_aladin_seamless', label: 'ALADIN' }
+];
+
+export const WX_DAYS_FULL = ['Nedjelja', 'Ponedjeljak', 'Utorak', 'Srijeda', 'Četvrtak', 'Petak', 'Subota'];
+export const WX_DAYS_SHORT = ['Ned', 'Pon', 'Uto', 'Sri', 'Čet', 'Pet', 'Sub'];
+
+export const WX_TEMP_STOPS = [
+  { t: -15, c: [30, 58, 138] },
+  { t: 0, c: [59, 130, 246] },
+  { t: 10, c: [34, 197, 94] },
+  { t: 20, c: [234, 179, 8] },
+  { t: 28, c: [249, 115, 22] },
+  { t: 35, c: [239, 68, 68] },
+  { t: 42, c: [127, 29, 29] }
+];
+
+export const gWxPlaceCache = {};
+
+export const gKbdRows = [
+  ['A', 'B', 'C', 'Č', 'Ć', 'D', 'Đ', 'E'],
+  ['F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'],
+  ['N', 'O', 'P', 'Q', 'R', 'S', 'Š', 'T'],
+  ['U', 'V', 'W', 'X', 'Y', 'Z', 'Ž', '-'],
+  ['0', '1', '2', '3', '4', '5', '6', '7'],
+  ['8', '9', '.', ',', '␣', '⌫', 'CLR', 'GO']
+];
+export const gKbdCols = gKbdRows[0].length;
+
+export const gDispNames = ['Standard', 'Sunce (kontrast)'];
+
+// Populated in-place at runtime (no top-level references to defer layer globals)
+export const gLayers = [];
+
+// 64 mutable UI state properties (gRenKbdOn/gRenKr/gRenKc belong to app-search.js)
+export const uiState = {
+  gTouchMode: true,
+  gStack: [],
+  gIdx: 0,
+  gLayIdx: 0,
+  gSheetIdx: 0,
+  gObjPick: false,
+  gDispMode: 0,
+  gSosHintUntil: 0,
+  gNavExitUntil: 0,
+  gTrkClearUntil: 0,
+  gRotHintUntil: 0,
+  gSnapMk: null,
+  gSnapTrk: null,
+  gSnapRtIdx: null,
+  gSnapAltIdx: null,
+  gSnapRouteOpen: false,
+  gSnapCool: 0,
+  gReturnMenu: null,
+  gKbdOn: true,
+  gSearchZone: 'kbd',
+  gSearchPrevZone: 'kbd',
+  gCatIdx: 0,
+  gActiveQuickCat: '',
+  gKr: 0,
+  gKc: 0,
+  gMkKbdOn: false,
+  gMkKr: 0,
+  gMkKc: 0,
+  gRadOn: false,
+  gRadStr: '500',
+  gRadR: 4,
+  gRadC: 0,
+  gRadCenter: null,
+  gWxOn: false,
+  gWxModel: 'prosjek',
+  gWxZone: 'chart',
+  gWxModelFocus: 0,
+  gWxUnbindWin: null,
+  gWxRaw: null,
+  gWxData: [],
+  gWxSunMap: {},
+  gWxIdx: 0,
+  gWxNowIdx: 0,
+  gWxReqId: 0,
+  gWxPlaceReqId: 0,
+  gWxActiveLine: false,
+  gWxHideTimer: null,
+  gWxIconUid: 0,
+  gWxLastLL: null,
+  gWxLastFetchMs: 0,
+  gWxSearchTimer: null,
+  gWxSearchSeq: 0,
+  gWxSearchItems: [],
+  gThemeId: 'day',
+  gMarkMode: false,
+  gMarkDraftPaused: false,
+  gMenuSlideBlockUntil: 0,
+  gOkSlideBlockUntil: 0,
+  gNavRulerMode: false,
+  gMenuCrossPt: null,
+  gMenuPinMk: null,
+  gLastOkDownPt: null,
+  gLastMenuKey: '',
+  gSlideHoverIdx: -1
+};
+
+let persistedInitDone = false;
+
+export function initUiPersistedState() {
+  if (persistedInitDone) return;
+  persistedInitDone = true;
+  uiState.gThemeId = 'day';
+  try {
+    const savedTouch = localStorage.getItem('hike_touch');
+    const hm = globalThis.HikeMath;
+    uiState.gTouchMode = (hm && typeof hm.resolveInitialGloveMode === 'function')
+      ? !hm.resolveInitialGloveMode(savedTouch)
+      : savedTouch !== '0';
+  } catch (e) {}
+}
+
+export function gHaptic(mode = 'tap') {
+  try {
+    if (navigator.vibrate) {
+      navigator.vibrate(mode === 'sos' ? [30, 35, 30] : mode === 'ok' ? 18 : 12);
+    } else if ($('gHapL')) {
+      $('gHapL').click();
+    }
+  } catch (e) {}
+}
+
+export function gBeep(strong = false) {
+  gHaptic(strong ? 'ok' : 'tap');
+  calTick(strong);
+}
+
+export function gAimActive() {
+  return !!(pickCb || mode || uiState.gObjPick);
+}
+
+export function gCrossLatLng() {
+  const sz = map.getSize();
+  return map.containerPointToLatLng(L.point(sz.x / 2, sz.y / 2));
+}
+
+export function gViewAtCross(ll, z, anim = false, extraOpts = null) {
+  const curZ = map && typeof map.getZoom === 'function' ? Number(map.getZoom()) : 14;
+  const rawZ = z != null ? Number(z) : curZ;
+  const tz = Number.isFinite(rawZ) ? rawZ : (Number.isFinite(curZ) ? curZ : 14);
+  const opts = extraOpts ? Object.assign({ animate: anim }, extraOpts) : { animate: anim };
+  map.setView(ll, tz, opts);
+}
+
+export function gOverlayBlocksStatus() {
+  const ip = $('ip');
+  return $('gMenu').classList.contains('on')
+    || (typeof gHorizOn !== 'undefined' && gHorizOn)
+    || $('sheet').style.display === 'block'
+    || $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block'
+    || calOn
+    || (ip.style.display === 'block' && ip.classList.contains('route-dock'));
+}
+
+export function gClearMenuPin() {
+  uiState.gMenuCrossPt = null;
+  if (uiState.gMenuPinMk) {
+    try { map.removeLayer(uiState.gMenuPinMk); } catch (e) {}
+    uiState.gMenuPinMk = null;
+  }
+}
+
+export function gSrItems() {
+  return [...$('sr').querySelectorAll('.item')].filter(el => el.offsetParent !== null);
+}
+
+export function gQuickCatBtns() {
+  return [...$('gQuickCats').querySelectorAll('button')];
+}
+
+export function gSheetItems() {
+  if ($('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block') return gSrItems();
+  if ($('sheet').style.display === 'block') return [...$('sheet').querySelectorAll($('mkC') ? 'button:not(.icb)' : 'button')].filter(el => el.offsetParent !== null);
+  if ($('ip').style.display === 'block') {
+    const btns = [...$('info').querySelectorAll('button')].filter(el => el.offsetParent !== null);
+    return [...btns.filter(b => !b.classList.contains('rtUndo')), ...btns.filter(b => b.classList.contains('rtUndo'))];
+  }
+  return [];
+}
+
+export function gSheetHighlight(delta = 0) {
+  const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
+  document.querySelectorAll('.gFocus').forEach(el => el.classList.remove('gFocus'));
+  if (uiState.gTouchMode) return;
+  if (sbOpen && uiState.gSearchZone !== 'sr') return;
+  const items = gSheetItems();
+  if (!items.length) { uiState.gSheetIdx = 0; return; }
+  uiState.gSheetIdx = (uiState.gSheetIdx + delta + items.length) % items.length;
+  const el = items[uiState.gSheetIdx];
+  el.classList.add('gFocus');
+  const box = el.closest('#sheet, #sr, #ip');
+  if (box) {
+    const br = box.getBoundingClientRect(), er = el.getBoundingClientRect();
+    if (er.top < br.top) box.scrollTop -= (br.top - er.top) + 6;
+    else if (er.bottom > br.bottom) box.scrollTop += (er.bottom - br.bottom) + 6;
+  }
+}

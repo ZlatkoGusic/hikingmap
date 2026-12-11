@@ -1,35 +1,76 @@
 // ViaPeak — Handheld/Touch UI, Main Menu, 5-Day Weather Ensemble & PWA/Native Platform Bridge
+import {
+  uiState,
+  gLayers,
+  gRadRows,
+  WX_MODELS_UI,
+  WX_DAYS_FULL,
+  WX_DAYS_SHORT,
+  WX_TEMP_STOPS,
+  gWxPlaceCache,
+  gKbdRows,
+  gKbdCols,
+  gDispNames,
+  initUiPersistedState,
+  gHaptic,
+  gBeep,
+  gAimActive,
+  gCrossLatLng,
+  gViewAtCross,
+  gOverlayBlocksStatus,
+  gClearMenuPin,
+  gSrItems,
+  gQuickCatBtns,
+  gSheetItems,
+  gSheetHighlight
+} from './ui/state.js';
+import { HikePlatform, initPlatform, gOpenInstallApp } from './ui/platform.js';
+import { gSelectLayerById, initUiLayers } from './ui/layers.js';
+
+initUiPersistedState();
+
+const UI_WINDOW_STATE_KEYS = [
+  'gTouchMode', 'gStack', 'gIdx', 'gLayIdx', 'gSheetIdx', 'gObjPick',
+  'gNavExitUntil', 'gTrkClearUntil',
+  'gSnapMk', 'gSnapTrk', 'gSnapRtIdx', 'gSnapAltIdx', 'gSnapRouteOpen', 'gSnapCool',
+  'gReturnMenu', 'gSearchZone', 'gSearchPrevZone', 'gActiveQuickCat',
+  'gMkKbdOn', 'gMkKr', 'gMkKc', 'gRadStr',
+  'gWxOn', 'gWxUnbindWin', 'gWxSearchTimer',
+  'gThemeId', 'gMarkMode', 'gMarkDraftPaused', 'gNavRulerMode'
+];
+for (const key of UI_WINDOW_STATE_KEYS) {
+  Object.defineProperty(window, key, {
+    get: () => uiState[key],
+    set: (v) => { uiState[key] = v; },
+    configurable: true
+  });
+}
+window.gLayers = gLayers;
+
 /* === HANDHELD BUTTON-DECK + FULLSCREEN TOUCH MODE CONTROLLER === */
-let gTouchMode = true;
-try {
-  const savedTouch = localStorage.getItem('hike_touch');
-  gTouchMode = (typeof HikeMath !== 'undefined' && HikeMath.resolveInitialGloveMode)
-    ? !HikeMath.resolveInitialGloveMode(savedTouch)
-    : savedTouch !== '0';
-} catch (e) {}
-if (!gTouchMode) {
+if (!uiState.gTouchMode) {
   ['dragging','touchZoom','doubleClickZoom','scrollWheelZoom','boxZoom','tapHold'].forEach(h => map[h] && map[h].disable());
   $('q').setAttribute('readonly', 'readonly'); $('q').setAttribute('inputmode', 'none');
 }
 function gSetTouchMode(on, silent = false) {
-  gTouchMode = !!on;
-  try { localStorage.setItem('hike_touch', gTouchMode ? '1' : '0'); } catch (e) {}
-  document.body.classList.toggle('g-touch', gTouchMode);
-  document.body.classList.toggle('g-glove', !gTouchMode);
+  uiState.gTouchMode = !!on;
+  try { localStorage.setItem('hike_touch', uiState.gTouchMode ? '1' : '0'); } catch (e) {}
+  document.body.classList.toggle('g-touch', uiState.gTouchMode);
+  document.body.classList.toggle('g-glove', !uiState.gTouchMode);
   const deck = $('gDeck');
-  if (deck) deck.hidden = gTouchMode;
-  if (!gTouchMode && gStack.length && gStack[gStack.length - 1].id === 'layers') {
-    gStack.pop();
-    if (!gStack.length) gMenuClose();
+  if (deck) deck.hidden = uiState.gTouchMode;
+  if (!uiState.gTouchMode && uiState.gStack.length && uiState.gStack[uiState.gStack.length - 1].id === 'layers') {
+    uiState.gStack.pop();
+    if (!uiState.gStack.length) gMenuClose();
   }
   ['dragging','touchZoom','doubleClickZoom','scrollWheelZoom','boxZoom'].forEach(h => {
     if (!map[h]) return;
-    if (gTouchMode) map[h].enable(); else map[h].disable();
+    if (uiState.gTouchMode) map[h].enable(); else map[h].disable();
   });
-  if (gTouchMode) { $('q').removeAttribute('readonly'); $('q').removeAttribute('inputmode'); }
+  if (uiState.gTouchMode) { $('q').removeAttribute('readonly'); $('q').removeAttribute('inputmode'); }
   else { $('q').setAttribute('readonly', 'readonly'); $('q').setAttribute('inputmode', 'none'); }
-  if (typeof gSnapAltIdx !== 'undefined' && (gSnapAltIdx !== null || gSnapRouteOpen)) {
-    gSnapAltIdx = null; gSnapRouteOpen = false;
+  if (uiState.gSnapAltIdx !== null || uiState.gSnapRouteOpen) {
+    uiState.gSnapAltIdx = null; uiState.gSnapRouteOpen = false;
     if (rSegs.length) routeDraw();
   }
   if (!silent) gBeep(true);
@@ -39,17 +80,17 @@ function gSetTouchMode(on, silent = false) {
   setTimeout(gRefit, 80);
 }
 map.on('dragstart', () => {
-  if (!gTouchMode) return;
+  if (!uiState.gTouchMode) return;
   locLock = false;
   if (typeof follow !== 'undefined') follow = false;
   if (typeof mapRot !== 'undefined' && mapRot) {
     if (typeof window.gReleaseCompassBearingLock === 'function') window.gReleaseCompassBearingLock();
     else { mapRot = false; mapRotDeg = 0; mapAng = 0; lastCrDeg = 0; }
   }
-  const hadRt = gSnapRtIdx !== null || gSnapAltIdx !== null || gSnapRouteOpen;
-  const hadMk = !!gSnapMk;
-  if (hadRt || hadMk || gSnapTrk) {
-    gSnapMk = null; gSnapTrk = null; gSnapRtIdx = null; gSnapAltIdx = null; gSnapRouteOpen = false;
+  const hadRt = uiState.gSnapRtIdx !== null || uiState.gSnapAltIdx !== null || uiState.gSnapRouteOpen;
+  const hadMk = !!uiState.gSnapMk;
+  if (hadRt || hadMk || uiState.gSnapTrk) {
+    uiState.gSnapMk = null; uiState.gSnapTrk = null; uiState.gSnapRtIdx = null; uiState.gSnapAltIdx = null; uiState.gSnapRouteOpen = false;
     if (hadRt && rPts.length) routeDraw();
     if (hadMk) drawMarks();
   }
@@ -60,7 +101,7 @@ map.on('dragstart', () => {
   gTickHud();
 });
 map.on('moveend', () => {
-  if (!gTouchMode) return;
+  if (!uiState.gTouchMode) return;
   if ($('sheet').style.display === 'block' || $('gMenu').classList.contains('on')) return;
   if ($('ip').style.display === 'block' && $('ip').classList.contains('route-dock')) return;
   const canSnapRoute = mode === 'route' && rPts.length > 0;
@@ -69,23 +110,13 @@ map.on('moveend', () => {
   gCheckSnap(); gUpdateCross(); gTickHud();
 });
 
-let gStack = [], gIdx = 0, gLayIdx = 0, gSheetIdx = 0, gObjPick = false, gDispMode = 0, gSosHintUntil = 0, gNavExitUntil = 0, gTrkClearUntil = 0, gRotHintUntil = 0, gSnapMk = null, gSnapTrk = null, gSnapRtIdx = null, gSnapAltIdx = null, gSnapRouteOpen = false, gSnapCool = 0, gReturnMenu = null;
-let gKbdOn = true, gSearchZone = 'kbd', gSearchPrevZone = 'kbd', gCatIdx = 0, gActiveQuickCat = '', gKr = 0, gKc = 0, gMkKbdOn = false, gMkKr = 0, gMkKc = 0;
-let gRadOn = false, gRadStr = '500', gRadR = 4, gRadC = 0, gRadCenter = null;
-const gRadRows = [
-  ['1','2','3'],
-  ['4','5','6'],
-  ['7','8','9'],
-  ['CLR','0','⌫'],
-  ['NACRTAJ','NACRTAJ','NACRTAJ']
-];
 function gOpenRadius(centerPt = null) {
   if (calOn) calToggle(false);
-  mode = null; pickCb = null; gObjPick = false;
-  gRadOn = false; gRadCenter = null; gReturnMenu = null;
+  mode = null; pickCb = null; uiState.gObjPick = false;
+  uiState.gRadOn = false; uiState.gRadCenter = null; uiState.gReturnMenu = null;
   sheet();
-  const r = HikeMath.resolveInitialRadiusMeters(gRadStr, (typeof gRadProt !== 'undefined' && gRadProt) ? gRadProt.radiusM : null);
-  gRadStr = String(r);
+  const r = HikeMath.resolveInitialRadiusMeters(uiState.gRadStr, (typeof gRadProt !== 'undefined' && gRadProt) ? gRadProt.radiusM : null);
+  uiState.gRadStr = String(r);
   const hadCustomCenter = !!centerPt;
   const c = hadCustomCenter
     ? L.latLng(centerPt.lat, centerPt.lng)
@@ -96,62 +127,41 @@ function gOpenRadius(centerPt = null) {
   drawRadius(c, r, null, { followMe });
   gUpdateCross(); gTickHud();
 }
-function gRadTap(r, c) { gRadR = r; gRadC = c; gBeep(true); gRadPress(); }
+function gRadTap(r, c) { uiState.gRadR = r; uiState.gRadC = c; gBeep(true); gRadPress(); }
 function gRadRender() {
   const v = $('gNumVal'), el = $('gNumKbd'); if (!v || !el) return;
-  const num = parseInt(gRadStr, 10) || 0;
-  v.textContent = (gRadStr || '0') + ' m' + (num >= 1000 ? ' (' + (num / 1000).toFixed(2) + ' km)' : '');
+  const num = parseInt(uiState.gRadStr, 10) || 0;
+  v.textContent = (uiState.gRadStr || '0') + ' m' + (num >= 1000 ? ' (' + (num / 1000).toFixed(2) + ' km)' : '');
   let out = '';
   for (let r = 0; r < 4; r++) {
     for (let c = 0; c < 3; c++) {
       const ch = gRadRows[r][c], isAct = ch === 'CLR' || ch === '⌫';
-      const sel = r === gRadR && c === gRadC;
+      const sel = r === uiState.gRadR && c === uiState.gRadC;
       out += '<i class="' + (isAct ? 'act ' : '') + (sel ? 'kSel' : '') + '" onclick="gRadTap(' + r + ',' + c + ')">' + ch + '</i>';
     }
   }
-  out += '<i class="go ' + (gRadR === 4 ? 'kSel' : '') + '" onclick="gRadTap(4,0)">NACRTAJ KRUG</i>';
+  out += '<i class="go ' + (uiState.gRadR === 4 ? 'kSel' : '') + '" onclick="gRadTap(4,0)">NACRTAJ KRUG</i>';
   el.innerHTML = out;
 }
 function gRadPress() {
-  if (gRadR === 4) {
-    const r = parseInt(gRadStr, 10);
+  if (uiState.gRadR === 4) {
+    const r = parseInt(uiState.gRadStr, 10);
     if (!r || r < 1) { gBeep(false); return; }
-    const hadCustomCenter = !!gRadCenter;
-    const c = gRadCenter || me || gCrossLatLng();
-    gRadCenter = null; gRadOn = false; gReturnMenu = null; sheet();
+    const hadCustomCenter = !!uiState.gRadCenter;
+    const c = uiState.gRadCenter || me || gCrossLatLng();
+    uiState.gRadCenter = null; uiState.gRadOn = false; uiState.gReturnMenu = null; sheet();
     drawRadius(c, r, null, { followMe: !hadCustomCenter && !!me });
     gUpdateCross(); gTickHud();
     return;
   }
-  const ch = gRadRows[gRadR][gRadC];
-  if (ch === 'CLR') gRadStr = '';
-  else if (ch === '⌫') gRadStr = gRadStr.slice(0, -1);
-  else if (gRadStr.length < 6) gRadStr = (gRadStr === '0' ? '' : gRadStr) + ch;
+  const ch = gRadRows[uiState.gRadR][uiState.gRadC];
+  if (ch === 'CLR') uiState.gRadStr = '';
+  else if (ch === '⌫') uiState.gRadStr = uiState.gRadStr.slice(0, -1);
+  else if (uiState.gRadStr.length < 6) uiState.gRadStr = (uiState.gRadStr === '0' ? '' : uiState.gRadStr) + ch;
   gRadRender();
 }
 
 /* ---------- 5-Dnevna Vremenska Prognoza (Prosjek / ICON / ECMWF / ALADIN) ---------- */
-const WX_MODELS_UI = [
-  { id: 'prosjek', label: 'Prosjek' },
-  { id: 'icon_seamless', label: 'ICON' },
-  { id: 'ecmwf_ifs025', label: 'ECMWF' },
-  { id: 'chmi_aladin_seamless', label: 'ALADIN' }
-];
-const WX_DAYS_FULL = ['Nedjelja', 'Ponedjeljak', 'Utorak', 'Srijeda', 'Četvrtak', 'Petak', 'Subota'];
-const WX_DAYS_SHORT = ['Ned', 'Pon', 'Uto', 'Sri', 'Čet', 'Pet', 'Sub'];
-const WX_TEMP_STOPS = [
-  { t: -15, c: [30, 58, 138] },
-  { t: 0, c: [59, 130, 246] },
-  { t: 10, c: [34, 197, 94] },
-  { t: 20, c: [234, 179, 8] },
-  { t: 28, c: [249, 115, 22] },
-  { t: 35, c: [239, 68, 68] },
-  { t: 42, c: [127, 29, 29] }
-];
-let gWxOn = false, gWxModel = 'prosjek', gWxZone = 'chart', gWxModelFocus = 0, gWxUnbindWin = null;
-let gWxRaw = null, gWxData = [], gWxSunMap = {}, gWxIdx = 0, gWxNowIdx = 0, gWxReqId = 0, gWxPlaceReqId = 0;
-let gWxActiveLine = false, gWxHideTimer = null, gWxIconUid = 0, gWxLastLL = null, gWxLastFetchMs = 0;
-const gWxPlaceCache = {};
 
 function wxShiftDate(datumStr, days) {
   const [g, m, d] = datumStr.split('-').map(Number);
@@ -296,16 +306,16 @@ function wxIconInner(code, dark, mm, uid) {
   return defs + body;
 }
 function wxHeroIconSvg(code, dark, mm) {
-  gWxIconUid++;
-  return `<svg width="38" height="38" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">${wxIconInner(code, dark, mm, 'h' + gWxIconUid)}</svg>`;
+  uiState.gWxIconUid++;
+  return `<svg width="38" height="38" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">${wxIconInner(code, dark, mm, 'h' + uiState.gWxIconUid)}</svg>`;
 }
 function wxBuildSeries(hourly, daily, offsetSec) {
   const now = new Date(Date.now() + (offsetSec || 0) * 1000);
-  gWxSunMap = {};
+  uiState.gWxSunMap = {};
   if (daily && Array.isArray(daily.time)) {
     daily.time.forEach((ds, i) => {
       const sr = wxFindDaily(daily, 'sunrise', i), ss = wxFindDaily(daily, 'sunset', i);
-      if (sr && ss) gWxSunMap[ds] = { sunrise: wxParseTime(sr), sunset: wxParseTime(ss) };
+      if (sr && ss) uiState.gWxSunMap[ds] = { sunrise: wxParseTime(sr), sunset: wxParseTime(ss) };
     });
   }
   let curIdx = hourly.time.findIndex(t => wxParseTime(t) > now) - 1;
@@ -316,7 +326,7 @@ function wxBuildSeries(hourly, daily, offsetSec) {
   let startIdx = hourly.time.findIndex(t => t.startsWith(todayStr));
   if (startIdx < 0) startIdx = curIdx;
   const totalHrs = 24 * 5;
-  gWxNowIdx = Math.max(0, Math.min(totalHrs - 1, curIdx - startIdx));
+  uiState.gWxNowIdx = Math.max(0, Math.min(totalHrs - 1, curIdx - startIdx));
   let validCount = 0;
   const rows = hourly.time.slice(startIdx, startIdx + totalHrs).map((t, i) => {
     const gi = startIdx + i;
@@ -324,9 +334,9 @@ function wxBuildSeries(hourly, daily, offsetSec) {
     const datum = parts[0], vreme = parts[1] || '00:00';
     const satNum = parseInt(vreme.split(':')[0], 10) || 0;
     const itemDate = wxParseTime(t);
-    const sunD = gWxSunMap[datum];
+    const sunD = uiState.gWxSunMap[datum];
     const jeMrak = sunD ? (itemDate < sunD.sunrise || itemDate > sunD.sunset) : (satNum < 5 || satNum > 20);
-    const agg = HikeMath.aggregateWeatherHour(hourly, gi, gWxModel);
+    const agg = HikeMath.aggregateWeatherHour(hourly, gi, uiState.gWxModel);
     if (agg.hasData) validCount++;
     return {
       fullIso: t, datum, vreme, satNum, jeMrak,
@@ -350,8 +360,8 @@ function wxRenderChart() {
   const bg = $('wxChartBg'), svg = $('wxSvg'), horiz = $('wxHorizon'), notice = $('wxNotice');
   if (!bg || !svg) return;
   bg.innerHTML = '';
-  if (!gWxRaw || !gWxData.length) return;
-  const startDatum = gWxData[0].datum;
+  if (!uiState.gWxRaw || !uiState.gWxData.length) return;
+  const startDatum = uiState.gWxData[0].datum;
   const ns = 'http://www.w3.org/2000/svg';
   const Y_HDR = 22, Y_TOP = 66, Y_BASE = 122, Y_WIND_BOT = 152, Y_CLD_TOP = 154, BASE_Y = 232;
   const DAY_W = 320, DAYS = 5, TOT_W = DAY_W * DAYS;
@@ -361,7 +371,7 @@ function wxRenderChart() {
     horiz.setAttribute('x1', '0'); horiz.setAttribute('y1', BASE_Y.toFixed(1));
     horiz.setAttribute('x2', TOT_W.toFixed(1)); horiz.setAttribute('y2', BASE_Y.toFixed(1));
   }
-  const isDay = (document.body.dataset.theme || gThemeId || 'day') === 'day';
+  const isDay = (document.body.dataset.theme || uiState.gThemeId || 'day') === 'day';
   const colMain = isDay ? '#0f172a' : '#ecf1ee';
   const colSub = isDay ? '#475569' : '#93a19b';
   const colLine = isDay ? '#cbd5e1' : '#2d373c';
@@ -377,7 +387,7 @@ function wxRenderChart() {
   const endAll = wxParseTime(`${wxShiftDate(startDatum, DAYS - 1)}T23:59`);
   const spanAll = Math.max(1, endAll - startAll);
   const samples = [];
-  gWxData.forEach((p, idx) => {
+  uiState.gWxData.forEach((p, idx) => {
     if (!p.hasData || p.rawTemp === null) return;
     const t = wxParseTime(p.fullIso);
     const x = ((t - startAll) / spanAll) * TOT_W;
@@ -390,7 +400,7 @@ function wxRenderChart() {
   if (samples.length < 2) {
     if (notice) {
       notice.className = 'wxNotice';
-      notice.textContent = gWxModel === 'chmi_aladin_seamless'
+      notice.textContent = uiState.gWxModel === 'chmi_aladin_seamless'
         ? 'ALADIN ne pokriva ovu regiju — izaberi Prosjek, ICON ili ECMWF.'
         : 'Nema podataka za odabrani model na ovoj lokaciji.';
       notice.style.display = 'block';
@@ -409,7 +419,7 @@ function wxRenderChart() {
 
   // 1. Night shading per day
   for (let d = 0; d < DAYS; d++) {
-    const ds = wxShiftDate(startDatum, d), sInfo = gWxSunMap[ds], xOff = d * DAY_W;
+    const ds = wxShiftDate(startDatum, d), sInfo = uiState.gWxSunMap[ds], xOff = d * DAY_W;
     const d0 = wxParseTime(`${ds}T00:00`), d1 = wxParseTime(`${ds}T23:59`);
     const xDay = t => xOff + Math.min(1, Math.max(0, (t - d0) / (d1 - d0))) * DAY_W;
     if (sInfo) {
@@ -441,7 +451,7 @@ function wxRenderChart() {
   // 2. Temperature gradient fill + curve
   samples.forEach(u => {
     u.yT = yTemp(u.temp);
-    if (gWxData[u.idx]) { gWxData[u.idx].svgX = u.x; gWxData[u.idx].svgYTemp = u.yT; }
+    if (uiState.gWxData[u.idx]) { uiState.gWxData[u.idx].svgX = u.x; uiState.gWxData[u.idx].svgYTemp = u.yT; }
   });
   for (let i = 0; i < samples.length - 1; i++) {
     const a = samples[i], b = samples[i + 1];
@@ -543,7 +553,7 @@ function wxRenderChart() {
   // 4. Per-day headers, 3h icons, temps, wind arrows & gusts
   const COLS = [1, 4, 7, 10, 13, 16, 19, 22];
   for (let d = 0; d < DAYS; d++) {
-    const ds = wxShiftDate(startDatum, d), sInfo = gWxSunMap[ds], xOff = d * DAY_W;
+    const ds = wxShiftDate(startDatum, d), sInfo = uiState.gWxSunMap[ds], xOff = d * DAY_W;
     if (d > 0) {
       const sep = document.createElementNS(ns, 'line');
       sep.setAttribute('x1', xOff.toFixed(1)); sep.setAttribute('y1', '0');
@@ -595,11 +605,11 @@ function wxRenderChart() {
       bg.appendChild(ht);
 
       const darkHr = sInfo ? (u.t < sInfo.sunrise || u.t > sInfo.sunset) : (hr < 6 || hr >= 20);
-      gWxIconUid++;
+      uiState.gWxIconUid++;
       const ig = document.createElementNS(ns, 'g');
       const sz = 26, sc = sz / 64;
       ig.setAttribute('transform', `translate(${(u.x - sz / 2).toFixed(1)}, 36) scale(${sc.toFixed(4)})`);
-      ig.innerHTML = wxIconInner(u.code, darkHr, u.mm, `c${gWxIconUid}`);
+      ig.innerHTML = wxIconInner(u.code, darkHr, u.mm, `c${uiState.gWxIconUid}`);
       bg.appendChild(ig);
 
       const tt = document.createElementNS(ns, 'text');
@@ -646,7 +656,7 @@ function wxRenderChart() {
   }
 
   // Red dashed "now" line
-  const realNow = new Date(Date.now() + (gWxRaw.offsetSec || 0) * 1000);
+  const realNow = new Date(Date.now() + (uiState.gWxRaw.offsetSec || 0) * 1000);
   if (realNow >= startAll && realNow <= endAll) {
     const xNow = ((realNow - startAll) / spanAll) * TOT_W;
     const nl = document.createElementNS(ns, 'line');
@@ -656,19 +666,19 @@ function wxRenderChart() {
     nl.setAttribute('stroke-dasharray', '4,3'); nl.setAttribute('opacity', '0.88');
     bg.appendChild(nl);
   }
-  wxUpdateIndicator(gWxIdx, gWxActiveLine);
+  wxUpdateIndicator(uiState.gWxIdx, uiState.gWxActiveLine);
 }
 function wxUpdateIndicator(idx, fullLine) {
   const ind = $('wxInd');
-  if (!ind || !gWxData || !gWxData[idx]) return;
+  if (!ind || !uiState.gWxData || !uiState.gWxData[idx]) return;
   ind.innerHTML = '';
-  const p = gWxData[idx];
+  const p = uiState.gWxData[idx];
   if (!p.hasData) return;
-  const totW = 320 * 5, totH = Math.max(1, gWxData.length - 1);
+  const totW = 320 * 5, totH = Math.max(1, uiState.gWxData.length - 1);
   const x = p.svgX !== undefined ? p.svgX : (idx / totH) * totW;
   const yt = p.svgYTemp !== undefined ? p.svgYTemp : 95;
   const ns = 'http://www.w3.org/2000/svg';
-  const showFull = fullLine || (!gTouchMode && gWxZone === 'chart' && idx !== gWxNowIdx);
+  const showFull = fullLine || (!uiState.gTouchMode && uiState.gWxZone === 'chart' && idx !== uiState.gWxNowIdx);
   if (showFull) {
     const tr = document.createElementNS(ns, 'rect');
     tr.setAttribute('x', (x - 8).toFixed(1)); tr.setAttribute('y', '22');
@@ -689,7 +699,7 @@ function wxUpdateIndicator(idx, fullLine) {
     dotC.setAttribute('r', '5'); dotC.setAttribute('fill', '#38bdf8');
     dotC.setAttribute('stroke', '#ffffff'); dotC.setAttribute('stroke-width', '2');
     ind.appendChild(dotC);
-  } else if (idx !== gWxNowIdx) {
+  } else if (idx !== uiState.gWxNowIdx) {
     const xs = Math.min(totW - 6, Math.max(6, x));
     const ln = document.createElementNS(ns, 'line');
     ln.setAttribute('x1', xs.toFixed(1)); ln.setAttribute('y1', '22');
@@ -710,9 +720,9 @@ function wxUpdateIndicator(idx, fullLine) {
 }
 function wxScrollTo(idx, smooth) {
   const wrap = $('wxWrap');
-  if (!wrap || !gWxData || gWxData.length <= 1) return;
-  const p = gWxData[idx];
-  const x = (p && p.svgX !== undefined) ? p.svgX : (idx / (gWxData.length - 1)) * 1600;
+  if (!wrap || !uiState.gWxData || uiState.gWxData.length <= 1) return;
+  const p = uiState.gWxData[idx];
+  const x = (p && p.svgX !== undefined) ? p.svgX : (idx / (uiState.gWxData.length - 1)) * 1600;
   const maxS = Math.max(0, wrap.scrollWidth - wrap.clientWidth);
   if (maxS <= 0) return;
   const target = Math.min(maxS, Math.max(0, x - wrap.clientWidth / 2));
@@ -723,12 +733,12 @@ function wxScrollTo(idx, smooth) {
   }
 }
 function wxSetIdx(idx, scrollChart, smooth) {
-  if (!gWxData || !gWxData.length) return;
-  idx = Math.max(0, Math.min(gWxData.length - 1, idx));
-  gWxIdx = idx;
-  const p = gWxData[idx];
+  if (!uiState.gWxData || !uiState.gWxData.length) return;
+  idx = Math.max(0, Math.min(uiState.gWxData.length - 1, idx));
+  uiState.gWxIdx = idx;
+  const p = uiState.gWxData[idx];
   const titleEl = $('wxSubTitle'), resetEl = $('wxResetBtn'), tempEl = $('wxTemp'), iconEl = $('wxIcon');
-  const isNow = idx === gWxNowIdx;
+  const isNow = idx === uiState.gWxNowIdx;
   if (p) {
     const [gN, mN, dN] = p.datum.split('-').map(Number);
     const dayS = WX_DAYS_SHORT[new Date(gN, mN - 1, dN).getDay()];
@@ -741,34 +751,34 @@ function wxSetIdx(idx, scrollChart, smooth) {
     if (tempEl) tempEl.textContent = p.hasData && p.temp !== null ? `${p.temp} °C` : '-- °C';
     if (iconEl) iconEl.innerHTML = p.hasData ? wxHeroIconSvg(p.picto, p.jeMrak, p.mm) : '';
   }
-  wxUpdateIndicator(idx, gWxActiveLine);
+  wxUpdateIndicator(idx, uiState.gWxActiveLine);
   if (scrollChart) wxScrollTo(idx, smooth);
 }
 function wxResetNow() {
-  gWxActiveLine = false;
-  wxSetIdx(gWxNowIdx, true, true);
+  uiState.gWxActiveLine = false;
+  wxSetIdx(uiState.gWxNowIdx, true, true);
 }
 function wxStepHour(delta) {
-  if (!gWxData || !gWxData.length) return;
-  const nxt = Math.max(0, Math.min(gWxData.length - 1, gWxIdx + delta));
-  gWxActiveLine = true;
-  clearTimeout(gWxHideTimer);
+  if (!uiState.gWxData || !uiState.gWxData.length) return;
+  const nxt = Math.max(0, Math.min(uiState.gWxData.length - 1, uiState.gWxIdx + delta));
+  uiState.gWxActiveLine = true;
+  clearTimeout(uiState.gWxHideTimer);
   wxSetIdx(nxt, true, false);
-  gWxHideTimer = setTimeout(() => {
-    gWxActiveLine = false;
-    wxUpdateIndicator(gWxIdx, false);
+  uiState.gWxHideTimer = setTimeout(() => {
+    uiState.gWxActiveLine = false;
+    wxUpdateIndicator(uiState.gWxIdx, false);
   }, 900);
 }
 function wxSyncFocusUi() {
   const wrap = $('wxWrap'), hint = $('wxGloveHint');
-  if (wrap) wrap.classList.toggle('wxFocus', !gTouchMode && gWxZone === 'chart');
+  if (wrap) wrap.classList.toggle('wxFocus', !uiState.gTouchMode && uiState.gWxZone === 'chart');
   const btns = document.querySelectorAll('#wxModels .wxModBtn');
   btns.forEach((b, i) => {
-    b.classList.toggle('active', b.dataset.model === gWxModel);
-    b.classList.toggle('wxFocus', !gTouchMode && gWxZone === 'models' && i === gWxModelFocus);
+    b.classList.toggle('active', b.dataset.model === uiState.gWxModel);
+    b.classList.toggle('wxFocus', !uiState.gTouchMode && uiState.gWxZone === 'models' && i === uiState.gWxModelFocus);
   });
   if (hint) {
-    hint.textContent = gWxZone === 'chart'
+    hint.textContent = uiState.gWxZone === 'chart'
       ? '← → Sat · ↓ Modeli · OK Sada · NAZAD'
       : '← → Izbor · OK Primijeni · ↑ Graf · NAZAD';
   }
@@ -776,43 +786,43 @@ function wxSyncFocusUi() {
 function wxSetModel(modelId) {
   const idxM = WX_MODELS_UI.findIndex(m => m.id === modelId);
   if (idxM < 0) return;
-  gWxModel = modelId;
-  gWxModelFocus = idxM;
+  uiState.gWxModel = modelId;
+  uiState.gWxModelFocus = idxM;
   wxSyncFocusUi();
-  if (!gWxRaw) return;
-  const keepIdx = gWxIdx;
-  const built = wxBuildSeries(gWxRaw.hourly, gWxRaw.daily, gWxRaw.offsetSec);
-  gWxData = built.rows;
+  if (!uiState.gWxRaw) return;
+  const keepIdx = uiState.gWxIdx;
+  const built = wxBuildSeries(uiState.gWxRaw.hourly, uiState.gWxRaw.daily, uiState.gWxRaw.offsetSec);
+  uiState.gWxData = built.rows;
   wxRenderChart();
-  wxSetIdx(Math.min(keepIdx, Math.max(0, gWxData.length - 1)), true, false);
+  wxSetIdx(Math.min(keepIdx, Math.max(0, uiState.gWxData.length - 1)), true, false);
 }
 function wxHandleKey(k, fast) {
-  if (!gWxOn) return;
+  if (!uiState.gWxOn) return;
   const res = HikeMath.stepGloveWeatherNav(
-    { zone: gWxZone, hourIdx: gWxIdx, modelFocus: gWxModelFocus },
+    { zone: uiState.gWxZone, hourIdx: uiState.gWxIdx, modelFocus: uiState.gWxModelFocus },
     k,
-    { hourCount: Math.max(1, gWxData.length), modelCount: WX_MODELS_UI.length, nowIdx: gWxNowIdx, fast: !!fast }
+    { hourCount: Math.max(1, uiState.gWxData.length), modelCount: WX_MODELS_UI.length, nowIdx: uiState.gWxNowIdx, fast: !!fast }
   );
-  gWxZone = res.zone;
-  gWxModelFocus = res.modelFocus;
+  uiState.gWxZone = res.zone;
+  uiState.gWxModelFocus = res.modelFocus;
   if (res.action === 'hour') {
     gBeep(false);
-    gWxActiveLine = true;
-    clearTimeout(gWxHideTimer);
+    uiState.gWxActiveLine = true;
+    clearTimeout(uiState.gWxHideTimer);
     wxSetIdx(res.hourIdx, true, false);
-    gWxHideTimer = setTimeout(() => { gWxActiveLine = false; wxUpdateIndicator(gWxIdx, false); }, 1100);
+    uiState.gWxHideTimer = setTimeout(() => { uiState.gWxActiveLine = false; wxUpdateIndicator(uiState.gWxIdx, false); }, 1100);
   } else if (res.action === 'reset_now') {
     gBeep(true);
     wxResetNow();
   } else if (res.action === 'select_model') {
     gBeep(true);
-    const chosen = WX_MODELS_UI[gWxModelFocus];
+    const chosen = WX_MODELS_UI[uiState.gWxModelFocus];
     if (chosen) wxSetModel(chosen.id);
   } else if (res.action === 'focus') {
     gBeep(false);
   }
   wxSyncFocusUi();
-  wxUpdateIndicator(gWxIdx, gWxActiveLine);
+  wxUpdateIndicator(uiState.gWxIdx, uiState.gWxActiveLine);
 }
 function wxBindChart() {
   const wrap = $('wxWrap'), svg = $('wxSvg');
@@ -821,25 +831,25 @@ function wxBindChart() {
   let sx = 0, sy = 0, sLeft = 0, touchMoved = false;
 
   const idxAtX = clientX => {
-    if (!gWxData || gWxData.length <= 1) return 0;
+    if (!uiState.gWxData || uiState.gWxData.length <= 1) return 0;
     const r = svg.getBoundingClientRect();
-    if (!r || r.width <= 0) return gWxIdx;
+    if (!r || r.width <= 0) return uiState.gWxIdx;
     const rel = Math.max(0, Math.min(r.width, clientX - r.left));
-    return Math.round((rel / r.width) * (gWxData.length - 1));
+    return Math.round((rel / r.width) * (uiState.gWxData.length - 1));
   };
   const startScrub = clientX => {
-    scrubbing = true; gWxActiveLine = true; clearTimeout(gWxHideTimer);
+    scrubbing = true; uiState.gWxActiveLine = true; clearTimeout(uiState.gWxHideTimer);
     wrap.classList.add('scrub');
     if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) {} }
     wxSetIdx(idxAtX(clientX), false, false);
-    wxUpdateIndicator(gWxIdx, true);
+    wxUpdateIndicator(uiState.gWxIdx, true);
   };
   const stopScrub = () => {
     clearTimeout(holdTimer); holdTimer = null;
-    if (scrubbing || gWxActiveLine) {
-      scrubbing = false; gWxActiveLine = false;
+    if (scrubbing || uiState.gWxActiveLine) {
+      scrubbing = false; uiState.gWxActiveLine = false;
       wrap.classList.remove('scrub');
-      wxUpdateIndicator(gWxIdx, false);
+      wxUpdateIndicator(uiState.gWxIdx, false);
     }
     dragging = false; mouseDown = false;
   };
@@ -848,7 +858,7 @@ function wxBindChart() {
     if (clientX > wr.right - 30) wrap.scrollLeft += 10;
     else if (clientX < wr.left + 30) wrap.scrollLeft -= 10;
     const i = idxAtX(clientX);
-    if (i !== gWxIdx) wxSetIdx(i, false, false);
+    if (i !== uiState.gWxIdx) wxSetIdx(i, false, false);
     else wxUpdateIndicator(i, true);
   };
 
@@ -877,7 +887,7 @@ function wxBindChart() {
     stopScrub();
     if (wasTap && e.changedTouches && e.changedTouches[0]) {
       wxSetIdx(idxAtX(e.changedTouches[0].clientX), false, false);
-      wxUpdateIndicator(gWxIdx, false);
+      wxUpdateIndicator(uiState.gWxIdx, false);
     }
   }, { passive: true });
   wrap.addEventListener('touchcancel', stopScrub, { passive: true });
@@ -904,18 +914,18 @@ function wxBindChart() {
     stopScrub();
     if (shortClick) {
       wxSetIdx(idxAtX(e.clientX), false, false);
-      wxUpdateIndicator(gWxIdx, false);
+      wxUpdateIndicator(uiState.gWxIdx, false);
     }
   };
-  if (typeof gWxUnbindWin === 'function') { gWxUnbindWin(); gWxUnbindWin = null; }
+  if (typeof uiState.gWxUnbindWin === 'function') { uiState.gWxUnbindWin(); uiState.gWxUnbindWin = null; }
   window.addEventListener('mousemove', onMove);
   window.addEventListener('mouseup', onUp);
-  gWxUnbindWin = () => {
+  uiState.gWxUnbindWin = () => {
     window.removeEventListener('mousemove', onMove);
     window.removeEventListener('mouseup', onUp);
   };
   wrap.addEventListener('wheel', e => {
-    if (!gWxData || !gWxData.length) return;
+    if (!uiState.gWxData || !uiState.gWxData.length) return;
     e.preventDefault();
     const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if (d !== 0) wxStepHour(d > 0 ? 1 : -1);
@@ -924,27 +934,27 @@ function wxBindChart() {
 async function wxFetch(lat, lon) {
   const notice = $('wxNotice');
   if (notice) { notice.className = 'wxNotice'; notice.textContent = 'Učitavam prognozu (ICON · ECMWF · ALADIN)…'; notice.style.display = 'block'; }
-  gWxReqId++;
-  const reqId = gWxReqId;
+  uiState.gWxReqId++;
+  const reqId = uiState.gWxReqId;
   try {
     const models = HikeMath.WEATHER_MODELS.join(',');
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,pressure_msl,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code,cloud_cover&daily=sunrise,sunset&timezone=auto&past_days=1&forecast_days=7&models=${models}`;
     const res = await fetch(url);
-    if (reqId !== gWxReqId || !gWxOn) return;
+    if (reqId !== uiState.gWxReqId || !uiState.gWxOn) return;
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
-    if (reqId !== gWxReqId || !gWxOn) return;
+    if (reqId !== uiState.gWxReqId || !uiState.gWxOn) return;
     if (!data || !data.hourly || !data.hourly.time) throw new Error('Prazan odgovor');
-    gWxRaw = { hourly: data.hourly, daily: data.daily || {}, offsetSec: data.utc_offset_seconds || 0 };
-    gWxLastLL = { lat, lng: lon };
-    gWxLastFetchMs = Date.now();
-    const built = wxBuildSeries(gWxRaw.hourly, gWxRaw.daily, gWxRaw.offsetSec);
-    gWxData = built.rows;
+    uiState.gWxRaw = { hourly: data.hourly, daily: data.daily || {}, offsetSec: data.utc_offset_seconds || 0 };
+    uiState.gWxLastLL = { lat, lng: lon };
+    uiState.gWxLastFetchMs = Date.now();
+    const built = wxBuildSeries(uiState.gWxRaw.hourly, uiState.gWxRaw.daily, uiState.gWxRaw.offsetSec);
+    uiState.gWxData = built.rows;
     wxRenderChart();
-    wxSetIdx(gWxNowIdx, true, false);
+    wxSetIdx(uiState.gWxNowIdx, true, false);
     wxSyncFocusUi();
   } catch (err) {
-    if (reqId !== gWxReqId || !gWxOn) return;
+    if (reqId !== uiState.gWxReqId || !uiState.gWxOn) return;
     if (notice) {
       notice.className = 'wxNotice err';
       notice.textContent = 'Nije moguće učitati prognozu. Provjeri internet konekciju.';
@@ -955,7 +965,7 @@ async function wxFetch(lat, lon) {
 async function wxResolvePlace(lat, lon, placeReqId, presetName, prefix) {
   const key = lat.toFixed(3) + ',' + lon.toFixed(3);
   const applyText = (areaName) => {
-    if (placeReqId !== gWxPlaceReqId || !gWxOn) return;
+    if (placeReqId !== uiState.gWxPlaceReqId || !uiState.gWxOn) return;
     const el = $('wxLoc');
     if (!el) return;
     const pClean = (presetName || '').trim();
@@ -998,7 +1008,6 @@ async function wxResolvePlace(lat, lon, placeReqId, presetName, prefix) {
   if (areaName) gWxPlaceCache[key] = areaName;
   applyText(areaName);
 }
-let gWxSearchTimer = null, gWxSearchSeq = 0, gWxSearchItems = [];
 function wxCloseSearchDrop() {
   const res = $('wxRes');
   if (res) res.classList.remove('on');
@@ -1007,7 +1016,7 @@ function wxClearSearch() {
   const q = $('wxQ'), clr = $('wxSearchClr');
   if (q) { q.value = ''; q.focus(); }
   if (clr) clr.classList.remove('on');
-  gWxSearchItems = [];
+  uiState.gWxSearchItems = [];
   wxCloseSearchDrop();
 }
 function wxApplyLocation(lat, lng, label, prefix = '📍', resolveReverse = false) {
@@ -1019,14 +1028,14 @@ function wxApplyLocation(lat, lng, label, prefix = '📍', resolveReverse = fals
   const pt = { lat: c.lat, lng: c.lng };
   const cleanLabel = (label || '').trim();
   const locEl = $('wxLoc');
-  gWxPlaceReqId++;
+  uiState.gWxPlaceReqId++;
   if (locEl) {
     const txt = cleanLabel || `${pt.lat.toFixed(3)}, ${pt.lng.toFixed(3)}`;
     locEl.textContent = `${prefix} ${txt}`;
     locEl.title = `${txt} (${pt.lat.toFixed(4)}, ${pt.lng.toFixed(4)})`;
   }
   if (resolveReverse) {
-    wxResolvePlace(pt.lat, pt.lng, gWxPlaceReqId, cleanLabel, prefix);
+    wxResolvePlace(pt.lat, pt.lng, uiState.gWxPlaceReqId, cleanLabel, prefix);
   }
   wxFetch(pt.lat, pt.lng);
 }
@@ -1038,7 +1047,7 @@ function wxUseMyLoc() {
   wxApplyLocation(pt.lat, pt.lng, '', me ? '📍' : '🎯', true);
 }
 function wxPickSearch(idx) {
-  const it = gWxSearchItems[idx];
+  const it = uiState.gWxSearchItems[idx];
   if (!it) return;
   const q = $('wxQ'), clr = $('wxSearchClr');
   if (q) { q.value = it.name; q.blur(); }
@@ -1051,21 +1060,21 @@ function wxPickSearch(idx) {
 async function wxRunSearch(rawQ) {
   const q = String(rawQ || '').trim();
   const resEl = $('wxRes');
-  if (!resEl || !gWxOn) return;
+  if (!resEl || !uiState.gWxOn) return;
   if (q.length < 2) {
-    gWxSearchItems = [];
+    uiState.gWxSearchItems = [];
     resEl.classList.remove('on');
     return;
   }
   // Support direct coordinate paste like "43.704, 18.257"
   const coord = HikeMath.parseCoordinateQuery(q);
   if (coord) {
-    gWxSearchItems = [{ name: `${coord.lat.toFixed(4)}, ${coord.lng.toFixed(4)}`, sub: 'Koordinate', lat: coord.lat, lng: coord.lng, ele: null, badge: '🎯' }];
-    resEl.innerHTML = `<button type="button" class="wxResItem" onclick="wxPickSearch(0)"><span class="wxResIco">🎯</span><span class="wxResTxt"><span class="wxResNm">${esc(gWxSearchItems[0].name)}</span><span class="wxResSub">Koordinate</span></span></button>`;
+    uiState.gWxSearchItems = [{ name: `${coord.lat.toFixed(4)}, ${coord.lng.toFixed(4)}`, sub: 'Koordinate', lat: coord.lat, lng: coord.lng, ele: null, badge: '🎯' }];
+    resEl.innerHTML = `<button type="button" class="wxResItem" onclick="wxPickSearch(0)"><span class="wxResIco">🎯</span><span class="wxResTxt"><span class="wxResNm">${esc(uiState.gWxSearchItems[0].name)}</span><span class="wxResSub">Koordinate</span></span></button>`;
     resEl.classList.add('on');
     return;
   }
-  const seq = ++gWxSearchSeq;
+  const seq = ++uiState.gWxSearchSeq;
   resEl.innerHTML = '<div class="wxResEmpty">Tražim lokaciju…</div>';
   resEl.classList.add('on');
   const fetchT = (url, ms) => {
@@ -1080,7 +1089,7 @@ async function wxRunSearch(rawQ) {
       if (j && Array.isArray(j.results)) omList = j.results;
     }
   } catch (e) {}
-  if (seq !== gWxSearchSeq || !gWxOn) return;
+  if (seq !== uiState.gWxSearchSeq || !uiState.gWxOn) return;
   if (omList.length < 2) {
     try {
       const r2 = await fetchT(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&q=${encodeURIComponent(q)}&limit=5&accept-language=bs,hr,sr-Latn,en`, 4500);
@@ -1090,14 +1099,14 @@ async function wxRunSearch(rawQ) {
       }
     } catch (e) {}
   }
-  if (seq !== gWxSearchSeq || !gWxOn) return;
+  if (seq !== uiState.gWxSearchSeq || !uiState.gWxOn) return;
   const items = HikeMath.formatWeatherSearchResults({
     query: q,
     markers: typeof MK !== 'undefined' ? MK : [],
     openMeteo: omList,
     nominatim: nomList
   });
-  gWxSearchItems = items;
+  uiState.gWxSearchItems = items;
   if (!items.length) {
     resEl.innerHTML = '<div class="wxResEmpty">Nema pronađenih mjesta.</div>';
     resEl.classList.add('on');
@@ -1111,16 +1120,16 @@ async function wxRunSearch(rawQ) {
 function wxOnSearchInput(val) {
   const clr = $('wxSearchClr');
   if (clr) clr.classList.toggle('on', String(val || '').length > 0);
-  if (gWxSearchTimer) clearTimeout(gWxSearchTimer);
+  if (uiState.gWxSearchTimer) clearTimeout(uiState.gWxSearchTimer);
   const q = String(val || '').trim();
   if (q.length < 2) { wxCloseSearchDrop(); return; }
-  gWxSearchTimer = setTimeout(() => { wxRunSearch(q); }, 260);
+  uiState.gWxSearchTimer = setTimeout(() => { wxRunSearch(q); }, 260);
 }
 function wxOnSearchKey(e) {
   if (e.key === 'Enter') {
     e.preventDefault();
-    if (gWxSearchTimer) { clearTimeout(gWxSearchTimer); gWxSearchTimer = null; }
-    if (gWxSearchItems.length && $('wxRes') && $('wxRes').classList.contains('on')) {
+    if (uiState.gWxSearchTimer) { clearTimeout(uiState.gWxSearchTimer); uiState.gWxSearchTimer = null; }
+    if (uiState.gWxSearchItems.length && $('wxRes') && $('wxRes').classList.contains('on')) {
       wxPickSearch(0);
     } else {
       wxRunSearch(e.target.value);
@@ -1132,17 +1141,17 @@ function wxOnSearchKey(e) {
 }
 function gOpenWeather(targetPt = null, presetName = '') {
   if (calOn) calToggle(false);
-  mode = null; pickCb = null; gObjPick = false;
+  mode = null; pickCb = null; uiState.gObjPick = false;
   const allowSearch = !targetPt;
   const pt = targetPt || me || gCrossLatLng();
   const prefix = (targetPt || me) ? '📍' : '🎯';
   const cleanPreset = (presetName || '').trim();
   const initPlace = cleanPreset || `${pt.lat.toFixed(3)}, ${pt.lng.toFixed(3)}`;
-  gWxZone = 'chart';
-  gWxModelFocus = Math.max(0, WX_MODELS_UI.findIndex(m => m.id === gWxModel));
-  gWxSearchItems = [];
+  uiState.gWxZone = 'chart';
+  uiState.gWxModelFocus = Math.max(0, WX_MODELS_UI.findIndex(m => m.id === uiState.gWxModel));
+  uiState.gWxSearchItems = [];
   const modBtns = WX_MODELS_UI.map(m =>
-    `<button type="button" class="wxModBtn${m.id === gWxModel ? ' active' : ''}" data-model="${m.id}" onclick="wxSetModel('${m.id}')">${m.label}</button>`
+    `<button type="button" class="wxModBtn${m.id === uiState.gWxModel ? ' active' : ''}" data-model="${m.id}" onclick="wxSetModel('${m.id}')">${m.label}</button>`
   ).join('');
   const searchHtml = allowSearch
     ? `<div class="wxSearchBox" id="wxSearchBox">
@@ -1178,57 +1187,48 @@ function gOpenWeather(targetPt = null, presetName = '') {
     <div id="wxModels" class="wxModels" role="group" aria-label="Meteo modeli">${modBtns}</div>
     <div id="wxGloveHint" class="wxGloveHint">← → Sat · ↓ Modeli · OK Sada · NAZAD</div>`
   );
-  gWxOn = true;
+  uiState.gWxOn = true;
   $('sheet').classList.add('wx-sheet');
   wxBindChart();
   wxSyncFocusUi();
-  gWxPlaceReqId++;
-  wxResolvePlace(pt.lat, pt.lng, gWxPlaceReqId, cleanPreset, prefix);
-  const sameSpot = gWxRaw && gWxLastLL && dist(gWxLastLL, pt) < 350 && (Date.now() - gWxLastFetchMs) < 15 * 60 * 1000;
+  uiState.gWxPlaceReqId++;
+  wxResolvePlace(pt.lat, pt.lng, uiState.gWxPlaceReqId, cleanPreset, prefix);
+  const sameSpot = uiState.gWxRaw && uiState.gWxLastLL && dist(uiState.gWxLastLL, pt) < 350 && (Date.now() - uiState.gWxLastFetchMs) < 15 * 60 * 1000;
   if (sameSpot) {
-    const built = wxBuildSeries(gWxRaw.hourly, gWxRaw.daily, gWxRaw.offsetSec);
-    gWxData = built.rows;
+    const built = wxBuildSeries(uiState.gWxRaw.hourly, uiState.gWxRaw.daily, uiState.gWxRaw.offsetSec);
+    uiState.gWxData = built.rows;
     wxRenderChart();
-    wxSetIdx(gWxNowIdx, true, false);
+    wxSetIdx(uiState.gWxNowIdx, true, false);
   } else {
     wxFetch(pt.lat, pt.lng);
   }
 }
-const gKbdRows = [
-  ['A','B','C','Č','Ć','D','Đ','E'],
-  ['F','G','H','I','J','K','L','M'],
-  ['N','O','P','Q','R','S','Š','T'],
-  ['U','V','W','X','Y','Z','Ž','-'],
-  ['0','1','2','3','4','5','6','7'],
-  ['8','9','.',',','␣','⌫','CLR','GO']
-];
-const gKbdCols = gKbdRows[0].length;
-function gMkKbdTap(r, c) { gMkKr = r; gMkKc = c; gBeep(true); gMkKbdPress(); gMkKbdRender(); }
+function gMkKbdTap(r, c) { uiState.gMkKr = r; uiState.gMkKc = c; gBeep(true); gMkKbdPress(); gMkKbdRender(); }
 function gMkKbdRender() {
   const el = $('gMkKbd'); if (!el) return;
-  el.classList.toggle('on', gMkKbdOn);
-  if (!gMkKbdOn) return;
+  el.classList.toggle('on', uiState.gMkKbdOn);
+  if (!uiState.gMkKbdOn) return;
   let out = '';
   for (let r = 0; r < gKbdRows.length; r++) {
     for (let c = 0; c < gKbdCols; c++) {
       let ch = gKbdRows[r][c];
       const lbl = ch === 'GO' ? 'OK✓' : ch;
       const isAct = ch.length > 1 || ch === '␣' || ch === '⌫';
-      const sel = r === gMkKr && c === gMkKc;
+      const sel = r === uiState.gMkKr && c === uiState.gMkKc;
       out += '<i class="' + (isAct ? 'act ' : '') + (sel ? 'kSel' : '') + '" onclick="gMkKbdTap(' + r + ',' + c + ')">' + lbl + '</i>';
     }
   }
   el.innerHTML = out;
 }
 function gMkKbdToggle(on) {
-  if (gTouchMode) { const inp = $('mkN'); if (inp) { inp.removeAttribute('readonly'); inp.removeAttribute('inputmode'); inp.focus(); } return; }
-  gMkKbdOn = on == null ? !gMkKbdOn : !!on;
-  if (gMkKbdOn) { gMkKr = 0; gMkKc = 0; document.querySelectorAll('.gFocus').forEach(el => el.classList.remove('gFocus')); }
+  if (uiState.gTouchMode) { const inp = $('mkN'); if (inp) { inp.removeAttribute('readonly'); inp.removeAttribute('inputmode'); inp.focus(); } return; }
+  uiState.gMkKbdOn = on == null ? !uiState.gMkKbdOn : !!on;
+  if (uiState.gMkKbdOn) { uiState.gMkKr = 0; uiState.gMkKc = 0; document.querySelectorAll('.gFocus').forEach(el => el.classList.remove('gFocus')); }
   gMkKbdRender();
-  if (!gMkKbdOn) gSheetHighlight(0);
+  if (!uiState.gMkKbdOn) gSheetHighlight(0);
 }
 function gMkKbdPress() {
-  const ch = gKbdRows[gMkKr][gMkKc], inp = $('mkN'); if (!inp) return;
+  const ch = gKbdRows[uiState.gMkKr][uiState.gMkKc], inp = $('mkN'); if (!inp) return;
   if (ch === '⌫') inp.value = inp.value.slice(0, -1);
   else if (ch === 'CLR') inp.value = '';
   else if (ch === '␣') inp.value += ' ';
@@ -1253,7 +1253,7 @@ function gRenKbdRender() {
   el.innerHTML = out;
 }
 function gRenKbdToggle(on) {
-  if (gTouchMode) { const inp = $('renN'); if (inp) { inp.removeAttribute('readonly'); inp.removeAttribute('inputmode'); inp.focus(); } return; }
+  if (uiState.gTouchMode) { const inp = $('renN'); if (inp) { inp.removeAttribute('readonly'); inp.removeAttribute('inputmode'); inp.focus(); } return; }
   gRenKbdOn = on == null ? !gRenKbdOn : !!on;
   if (gRenKbdOn) { gRenKr = 0; gRenKc = 0; document.querySelectorAll('.gFocus').forEach(el => el.classList.remove('gFocus')); }
   gRenKbdRender();
@@ -1267,30 +1267,28 @@ function gRenKbdPress() {
   else if (ch === 'GO') { gRenKbdToggle(false); return; }
   else inp.value += ch;
 }
-function gSrItems() { return [...$('sr').querySelectorAll('.item')].filter(el => el.offsetParent !== null); }
-function gQuickCatBtns() { return [...$('gQuickCats').querySelectorAll('button')]; }
 function gSearchRenderFocus() {
   const btns = gQuickCatBtns();
   const qc = $('gQuickCats');
-  if (qc) qc.classList.toggle('dim', !gTouchMode && gSearchZone !== 'cats');
+  if (qc) qc.classList.toggle('dim', !uiState.gTouchMode && uiState.gSearchZone !== 'cats');
   btns.forEach((b, i) => {
-    const sel = !gTouchMode && gSearchZone === 'cats' && i === gCatIdx;
+    const sel = !uiState.gTouchMode && uiState.gSearchZone === 'cats' && i === uiState.gCatIdx;
     b.classList.toggle('gCatSel', sel);
-    b.classList.toggle('catOn', !!gActiveQuickCat && b.dataset.term === gActiveQuickCat);
+    b.classList.toggle('catOn', !!uiState.gActiveQuickCat && b.dataset.term === uiState.gActiveQuickCat);
     if (sel && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' });
   });
-  gKbdOn = !gTouchMode && gSearchZone === 'kbd';
-  $('sb').classList.toggle('kbd-active', gKbdOn);
+  uiState.gKbdOn = !uiState.gTouchMode && uiState.gSearchZone === 'kbd';
+  $('sb').classList.toggle('kbd-active', uiState.gKbdOn);
   const kbd = $('gKbd');
-  if (kbd) kbd.classList.toggle('folded', !gTouchMode && gSearchZone === 'sr');
+  if (kbd) kbd.classList.toggle('folded', !uiState.gTouchMode && uiState.gSearchZone === 'sr');
   gKbdRender();
   const hint = $('gSbHint');
-  if (hint && !gTouchMode) {
-    if (gSearchZone === 'kbd') hint.innerHTML = '<span>Upiši mjesto · OK Slovo</span><span>▼ Kategorije</span>';
-    else if (gSearchZone === 'cats') hint.innerHTML = '<span>D-pad Kategorija · OK Traži</span><span>▲ Tast. · ▼ Rez.</span>';
+  if (hint && !uiState.gTouchMode) {
+    if (uiState.gSearchZone === 'kbd') hint.innerHTML = '<span>Upiši mjesto · OK Slovo</span><span>▼ Kategorije</span>';
+    else if (uiState.gSearchZone === 'cats') hint.innerHTML = '<span>D-pad Kategorija · OK Traži</span><span>▲ Tast. · ▼ Rez.</span>';
     else hint.innerHTML = '<span>▲▼ Izaberi · OK Idi</span><span>NAZAD Nazad</span>';
   }
-  if (!gTouchMode && gSearchZone === 'sr') {
+  if (!uiState.gTouchMode && uiState.gSearchZone === 'sr') {
     gSheetHighlight(0);
   } else {
     $('sr').querySelectorAll('.gFocus').forEach(el => el.classList.remove('gFocus'));
@@ -1299,15 +1297,15 @@ function gSearchRenderFocus() {
 function gEnterSr(fromZone) {
   const res = gSrItems(); if (!res.length) return false;
   $('sr').scrollTop = 0;
-  gSearchPrevZone = fromZone === 'cats' ? 'cats' : 'kbd';
-  gSearchZone = 'sr'; gSheetIdx = 0;
+  uiState.gSearchPrevZone = fromZone === 'cats' ? 'cats' : 'kbd';
+  uiState.gSearchZone = 'sr'; uiState.gSheetIdx = 0;
   gSearchRenderFocus();
   return true;
 }
-function gKbdTap(r, c) { gSearchZone = 'kbd'; gKr = r; gKc = c; gBeep(true); gKbdPress(); gSearchRenderFocus(); }
+function gKbdTap(r, c) { uiState.gSearchZone = 'kbd'; uiState.gKr = r; uiState.gKc = c; gBeep(true); gKbdPress(); gSearchRenderFocus(); }
 function gKbdRender() {
   const el = $('gKbd'); if (!el) return;
-  el.classList.toggle('dim', !gKbdOn);
+  el.classList.toggle('dim', !uiState.gKbdOn);
   const hasRes = gSrItems().length > 0;
   let out = '';
   for (let r = 0; r < gKbdRows.length; r++) {
@@ -1315,7 +1313,7 @@ function gKbdRender() {
       let ch = gKbdRows[r][c];
       const lbl = (ch === 'GO' && hasRes) ? '↓REZ' : ch;
       const isAct = ch.length > 1 || ch === '␣' || ch === '⌫';
-      const sel = gKbdOn && r === gKr && c === gKc;
+      const sel = uiState.gKbdOn && r === uiState.gKr && c === uiState.gKc;
       out += '<i class="' + (isAct ? 'act ' : '') + (sel ? 'kSel' : '') + '" onclick="gKbdTap(' + r + ',' + c + ')">' + lbl + '</i>';
     }
   }
@@ -1328,45 +1326,43 @@ function gOpenSearch() {
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   const sb = $('sb');
   sb.style.display = 'flex'; sb.classList.add('g-open');
-  gSearchZone = gTouchMode ? 'sr' : 'kbd';
-  gSearchPrevZone = 'kbd';
-  gCatIdx = 0; gKr = 0; gKc = 0; gSheetIdx = 0; gActiveQuickCat = '';
+  uiState.gSearchZone = uiState.gTouchMode ? 'sr' : 'kbd';
+  uiState.gSearchPrevZone = 'kbd';
+  uiState.gCatIdx = 0; uiState.gKr = 0; uiState.gKc = 0; uiState.gSheetIdx = 0; uiState.gActiveQuickCat = '';
   if ($('q').value.trim().length < 2) renderQuickSuggest();
   syncSearchClearBtn();
   gSearchRenderFocus();
-  if (gTouchMode) {
+  if (uiState.gTouchMode) {
     setTimeout(() => { try { $('q').focus(); } catch (e) {} }, 40);
   }
   gUpdateCross();
 }
 function gCloseSearch() {
   $('sb').classList.remove('g-open');
-  gActiveQuickCat = '';
+  uiState.gActiveQuickCat = '';
   closeSearch();
   if (map && typeof map.invalidateSize === 'function') map.invalidateSize();
   gUpdateCross();
 }
 function gKbdPress() {
-  const ch = gKbdRows[gKr][gKc], q = $('q');
-  if (ch === '⌫') { q.value = q.value.slice(0, -1); gActiveQuickCat = ''; syncSearchClearBtn(); }
-  else if (ch === 'CLR') { q.value = ''; gActiveQuickCat = ''; syncSearchClearBtn(); renderQuickSuggest(); gSearchRenderFocus(); return; }
-  else if (ch === '␣') { q.value += ' '; gActiveQuickCat = ''; syncSearchClearBtn(); }
+  const ch = gKbdRows[uiState.gKr][uiState.gKc], q = $('q');
+  if (ch === '⌫') { q.value = q.value.slice(0, -1); uiState.gActiveQuickCat = ''; syncSearchClearBtn(); }
+  else if (ch === 'CLR') { q.value = ''; uiState.gActiveQuickCat = ''; syncSearchClearBtn(); renderQuickSuggest(); gSearchRenderFocus(); return; }
+  else if (ch === '␣') { q.value += ' '; uiState.gActiveQuickCat = ''; syncSearchClearBtn(); }
   else if (ch === 'GO') {
     if (gEnterSr('kbd')) return;
     clearTimeout(tPh);
     runSearch(q.value, true);
     setTimeout(() => gEnterSr('kbd'), 400);
     return;
-  } else { q.value += ch; gActiveQuickCat = ''; }
+  } else { q.value += ch; uiState.gActiveQuickCat = ''; }
   clearTimeout(tPh);
   tPh = setTimeout(() => runSearch(q.value, false), 220);
 }
-const gDispNames = ['Standard', 'Sunce (kontrast)'];
-let gThemeId = 'day';
 function gApplyTheme(_id, save = true) {
   // Temporarily lock standard daylight theme across all loads (Night Mode disabled for now)
   const th = HikeMath.resolveAppTheme('day');
-  gThemeId = th.id;
+  uiState.gThemeId = th.id;
   document.body.dataset.theme = th.id;
   document.body.classList.remove('g-night');
   const meta = document.querySelector('meta[name="theme-color"]');
@@ -1374,7 +1370,7 @@ function gApplyTheme(_id, save = true) {
   const iosMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
   if (iosMeta) iosMeta.setAttribute('content', 'default');
   if (save) { try { localStorage.setItem('hike_theme', 'day'); } catch (e) {} }
-  if (typeof gWxOn !== 'undefined' && gWxOn && gWxRaw && typeof wxRenderChart === 'function') wxRenderChart();
+  if (uiState.gWxOn && uiState.gWxRaw && typeof wxRenderChart === 'function') wxRenderChart();
   if (typeof lastProfData !== 'undefined' && lastProfData && prof && prof.style.display === 'block' && typeof drawProfile === 'function') {
     drawProfile(lastProfData.el, lastProfData.totalDistM);
   }
@@ -1383,59 +1379,10 @@ function gApplyTheme(_id, save = true) {
   if ($('gMenu') && $('gMenu').classList.contains('on')) gMenuRender();
 }
 try { localStorage.setItem('hike_theme', 'day'); } catch (e) {}
-const gLayers = [
-  { id: 'alptopo', name: 'Alpska Topo', desc: 'Reljef, izohipse, planinarske staze i vrhovi', layer: alptopo },
-  { id: 'vec', name: 'Vektor (Offline)', desc: 'Lagana vektorska karta za offline rad', layer: vec },
-  { id: 'street', name: 'Street', desc: 'OpenStreetMap putevi i naselja', layer: street },
-  { id: 'sat', name: 'Satelit', desc: 'Esri satelitski snimak terena', layer: sat }
-];
-function gSelectLayerById(id, save = true) {
-  const idx = gLayers.findIndex(x => x.id === id);
-  const targetIdx = idx >= 0 ? idx : 0;
-  if (targetIdx !== gLayIdx) {
-    if (gLayers[gLayIdx]) map.removeLayer(gLayers[gLayIdx].layer);
-    gLayIdx = targetIdx;
-    map.addLayer(gLayers[gLayIdx].layer);
-    if (trailsOn) trails.bringToFront();
-  }
-  if (save) {
-    try {
-      localStorage.setItem('hike_lay_id', gLayers[gLayIdx].id);
-      localStorage.removeItem('hike_lay_idx');
-    } catch (e) {}
-  }
-  return gLayers[gLayIdx];
-}
-try {
-  const savedLayId = localStorage.getItem('hike_lay_id');
-  const savedLegacyIdx = localStorage.getItem('hike_lay_idx');
-  const resolvedId = (typeof HikeMath !== 'undefined' && typeof HikeMath.resolveInitialBaseLayerId === 'function')
-    ? HikeMath.resolveInitialBaseLayerId(savedLayId, savedLegacyIdx, gLayers.map(x => x.id))
-    : 'alptopo';
-  gSelectLayerById(resolvedId, true);
-} catch (e) {}
-function gHaptic(mode = 'tap') {
-  try {
-    if (navigator.vibrate) {
-      navigator.vibrate(mode === 'sos' ? [30, 35, 30] : mode === 'ok' ? 18 : 12);
-    } else if ($('gHapL')) {
-      $('gHapL').click();
-    }
-  } catch (e) {}
-}
-function gBeep(strong = false) { gHaptic(strong ? 'ok' : 'tap'); calTick(strong); }
-function gAimActive() { return !!(pickCb || mode || gObjPick); }
-function gViewAtCross(ll, z, anim = false, extraOpts = null) {
-  const curZ = map && typeof map.getZoom === 'function' ? Number(map.getZoom()) : 14;
-  const rawZ = z != null ? Number(z) : curZ;
-  const tz = Number.isFinite(rawZ) ? rawZ : (Number.isFinite(curZ) ? curZ : 14);
-  const opts = extraOpts ? Object.assign({ animate: anim }, extraOpts) : { animate: anim };
-  map.setView(ll, tz, opts);
-}
 function gCheckSnap() {
-  const prevRt = gSnapRtIdx, prevAlt = gSnapAltIdx, prevOpen = gSnapRouteOpen, prevMk = gSnapMk;
-  if (calOn || Date.now() < gSnapCool) {
-    gSnapMk = null; gSnapTrk = null; gSnapRtIdx = null; gSnapAltIdx = null; gSnapRouteOpen = false;
+  const prevRt = uiState.gSnapRtIdx, prevAlt = uiState.gSnapAltIdx, prevOpen = uiState.gSnapRouteOpen, prevMk = uiState.gSnapMk;
+  if (calOn || Date.now() < uiState.gSnapCool) {
+    uiState.gSnapMk = null; uiState.gSnapTrk = null; uiState.gSnapRtIdx = null; uiState.gSnapAltIdx = null; uiState.gSnapRouteOpen = false;
     if (prevRt !== null || prevAlt !== null || prevOpen) routeDraw();
     if (prevMk) drawMarks();
     return;
@@ -1449,10 +1396,10 @@ function gCheckSnap() {
       if (d < bestRD) { bestRD = d; bestIdx = i; }
     }
     if (bestIdx >= 0) {
-      gSnapMk = null; gSnapTrk = null; gSnapAltIdx = null; gSnapRouteOpen = false;
+      uiState.gSnapMk = null; uiState.gSnapTrk = null; uiState.gSnapAltIdx = null; uiState.gSnapRouteOpen = false;
       const changed = bestIdx !== prevRt || prevAlt !== null || prevOpen;
-      if (bestIdx !== gSnapRtIdx) {
-        gSnapRtIdx = bestIdx;
+      if (bestIdx !== uiState.gSnapRtIdx) {
+        uiState.gSnapRtIdx = bestIdx;
         gViewAtCross(L.latLng(rPts[bestIdx].lat, rPts[bestIdx].lng), map.getZoom(), true);
         gHaptic('tap');
       }
@@ -1461,7 +1408,7 @@ function gCheckSnap() {
       return;
     }
   }
-  gSnapRtIdx = null;
+  uiState.gSnapRtIdx = null;
   if (prevRt !== null) routeDraw();
   const dockOpen = $('ip').style.display === 'block' && $('ip').classList.contains('route-dock');
   if (mode === 'route' && !routeViaMode && rSegs.length > 0 && !dockOpen) {
@@ -1489,8 +1436,8 @@ function gCheckSnap() {
     if (selAll.length > 1) cands.push({ kind: 'selected', altIdx: null, points: projPts(selAll) });
     const hit = HikeMath.findBestRouteSnap({ x: cp.x, y: cp.y }, cands, 24);
     if (hit && hit.kind === 'alt') {
-      gSnapMk = null; gSnapTrk = null; gSnapAltIdx = hit.altIdx; gSnapRouteOpen = false;
-      if (prevAlt !== gSnapAltIdx || prevOpen) {
+      uiState.gSnapMk = null; uiState.gSnapTrk = null; uiState.gSnapAltIdx = hit.altIdx; uiState.gSnapRouteOpen = false;
+      if (prevAlt !== uiState.gSnapAltIdx || prevOpen) {
         gViewAtCross(L.latLng(hit.point.lat, hit.point.lng), map.getZoom(), true);
         gHaptic('tap');
         routeDraw();
@@ -1498,7 +1445,7 @@ function gCheckSnap() {
       return;
     }
     if (hit && hit.kind === 'selected') {
-      gSnapMk = null; gSnapTrk = null; gSnapAltIdx = null; gSnapRouteOpen = true;
+      uiState.gSnapMk = null; uiState.gSnapTrk = null; uiState.gSnapAltIdx = null; uiState.gSnapRouteOpen = true;
       if (!prevOpen || prevAlt !== null) {
         gViewAtCross(L.latLng(hit.point.lat, hit.point.lng), map.getZoom(), true);
         gHaptic('tap');
@@ -1507,9 +1454,9 @@ function gCheckSnap() {
       return;
     }
   }
-  gSnapAltIdx = null; gSnapRouteOpen = false;
+  uiState.gSnapAltIdx = null; uiState.gSnapRouteOpen = false;
   if (prevAlt !== null || prevOpen) routeDraw();
-  if (locLock || gAimActive()) { gSnapMk = null; gSnapTrk = null; if (prevMk) drawMarks(); return; }
+  if (locLock || gAimActive()) { uiState.gSnapMk = null; uiState.gSnapTrk = null; if (prevMk) drawMarks(); return; }
   let best = null, bestD = 26;
   for (const m of MK) {
     const mp = map.latLngToContainerPoint(L.latLng(m.lat, m.lng));
@@ -1517,16 +1464,16 @@ function gCheckSnap() {
     if (d < bestD) { bestD = d; best = m; }
   }
   if (best) {
-    gSnapTrk = null;
-    if (best !== gSnapMk) {
-      gSnapMk = best;
-      if (!gTouchMode) gViewAtCross(L.latLng(best.lat, best.lng), map.getZoom(), true);
+    uiState.gSnapTrk = null;
+    if (best !== uiState.gSnapMk) {
+      uiState.gSnapMk = best;
+      if (!uiState.gTouchMode) gViewAtCross(L.latLng(best.lat, best.lng), map.getZoom(), true);
       gHaptic('tap');
       drawMarks();
     }
     return;
   }
-  gSnapMk = null;
+  uiState.gSnapMk = null;
   if (prevMk) drawMarks();
   if (curTrack && curTrack.pts && curTrack.pts.length > 1 && trk.getLayers().length && !navT) {
     const pts = curTrack.pts, step = Math.max(1, Math.floor(pts.length / 220));
@@ -1537,11 +1484,11 @@ function gCheckSnap() {
       if (d < bestTD) { bestTD = d; bestP = pts[i]; }
     }
     if (bestP) {
-      if (!gSnapTrk) { gSnapTrk = curTrack; if (!gTouchMode) gViewAtCross(L.latLng(bestP.lat, bestP.lng), map.getZoom(), true); gHaptic('tap'); }
+      if (!uiState.gSnapTrk) { uiState.gSnapTrk = curTrack; if (!uiState.gTouchMode) gViewAtCross(L.latLng(bestP.lat, bestP.lng), map.getZoom(), true); gHaptic('tap'); }
       return;
     }
   }
-  gSnapTrk = null;
+  uiState.gSnapTrk = null;
 }
 function trkCard(t) {
   if (!t) return;
@@ -1555,7 +1502,7 @@ function trkCard(t) {
     '<button class="gray" onclick="trkHideMap()">Sakrij</button>' +
     (t.id ? '<button class="red" onclick="trkDelAsk(\'' + t.id + '\',false)">Obriši</button>' : '') + '</div>');
 }
-function trkHideMap() { trk.clearLayers(); curTrack = null; gSnapTrk = null; gTrkClearUntil = 0; sheet(); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); }
+function trkHideMap() { trk.clearLayers(); curTrack = null; uiState.gSnapTrk = null; uiState.gTrkClearUntil = 0; sheet(); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); }
 function trkDelAsk(id, backToList = false) {
   const t = trackCache[id] || curTrack; if (!t) return;
   sheet('<b>Obrisati stazu?</b><div class="kv">Želite li trajno obrisati stazu <b>„' + esc(t.name) + '“</b>?</div>' +
@@ -1565,26 +1512,10 @@ function trkDelAsk(id, backToList = false) {
 async function trkDelYes(id, backToList = false) {
   await dbDel('tracks', id); delete trackCache[id];
   if (curTrack && curTrack.id === id) { trk.clearLayers(); curTrack = null; }
-  gSnapTrk = null;
+  uiState.gSnapTrk = null;
   if (backToList) { tracksOpen(); }
   else { sheet(); info.innerHTML = ''; prof.style.display = 'none'; }
   gUpdateCross(); gTickHud();
-}
-let gMarkMode = false, gMarkDraftPaused = false, gMenuSlideBlockUntil = 0, gOkSlideBlockUntil = 0;
-let gNavRulerMode = false;
-let gMenuCrossPt = null, gMenuPinMk = null, gLastOkDownPt = null;
-function gClearMenuPin() {
-  gMenuCrossPt = null;
-  if (gMenuPinMk) { try { map.removeLayer(gMenuPinMk); } catch (e) {} gMenuPinMk = null; }
-}
-function gOverlayBlocksStatus() {
-  const ip = $('ip');
-  return $('gMenu').classList.contains('on')
-    || (typeof gHorizOn !== 'undefined' && gHorizOn)
-    || $('sheet').style.display === 'block'
-    || $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block'
-    || calOn
-    || (ip.style.display === 'block' && ip.classList.contains('route-dock'));
 }
 function gLocCycle() {
   const b = (map && typeof map.getBearing === 'function') ? Number(map.getBearing()) || 0 : 0;
@@ -1637,7 +1568,7 @@ function gLocCycle() {
   if (plan.action === 'enable-heading-up') {
     compassListen();
     setMapRot(true);
-    gRotHintUntil = Date.now() + 2200;
+    uiState.gRotHintUntil = Date.now() + 2200;
     gTickHud();
     return;
   }
@@ -1653,20 +1584,20 @@ function gLocCycle() {
     map._ml.easeTo(plan.easeToOpts || { bearing: 0, duration: 300 });
   }
   if (typeof updRotLabel === 'function') updRotLabel();
-  gRotHintUntil = Date.now() + 2200;
+  uiState.gRotHintUntil = Date.now() + 2200;
   gTickHud();
 }
 function gOpenFolderMenu() {
   gBeep(true);
   const el = $('gMenu');
-  if (el && el.classList.contains('on') && gStack.length && gStack[gStack.length - 1].id === 'folder') {
+  if (el && el.classList.contains('on') && uiState.gStack.length && uiState.gStack[uiState.gStack.length - 1].id === 'folder') {
     gMenuClose();
     return;
   }
   gClearMenuPin();
-  gRotHintUntil = 0; gSosHintUntil = 0;
-  gStack = [{ id: 'folder', title: 'MOJA FASCIKLA', prevIdx: 0, root: true }];
-  gIdx = 0; gObjPick = false;
+  uiState.gRotHintUntil = 0; uiState.gSosHintUntil = 0;
+  uiState.gStack = [{ id: 'folder', title: 'MOJA FASCIKLA', prevIdx: 0, root: true }];
+  uiState.gIdx = 0; uiState.gObjPick = false;
   sheet(); closeSearch();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
@@ -1678,14 +1609,14 @@ function gOpenFolderMenu() {
 function gOpenLayersMenu() {
   gBeep(true);
   const el = $('gMenu');
-  if (el && el.classList.contains('on') && gStack.length && gStack[gStack.length - 1].id === 'layers') {
+  if (el && el.classList.contains('on') && uiState.gStack.length && uiState.gStack[uiState.gStack.length - 1].id === 'layers') {
     gMenuClose();
     return;
   }
   gClearMenuPin();
-  gRotHintUntil = 0; gSosHintUntil = 0;
-  gStack = [{ id: 'layers', title: 'SLOJEVI KARTE', prevIdx: 0, root: true }];
-  gIdx = gLayIdx; gObjPick = false;
+  uiState.gRotHintUntil = 0; uiState.gSosHintUntil = 0;
+  uiState.gStack = [{ id: 'layers', title: 'SLOJEVI KARTE', prevIdx: 0, root: true }];
+  uiState.gIdx = uiState.gLayIdx; uiState.gObjPick = false;
   sheet(); closeSearch();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
@@ -1702,8 +1633,8 @@ function gTouchToolTap() {
     return;
   }
   const menuOpen = $('gMenu') && $('gMenu').classList.contains('on');
-  if (typeof navT !== 'undefined' && navT && navT.prof !== 'car' && !gNavRulerMode && !gAimActive() && !menuOpen) {
-    gNavRulerMode = true;
+  if (typeof navT !== 'undefined' && navT && navT.prof !== 'car' && !uiState.gNavRulerMode && !gAimActive() && !menuOpen) {
+    uiState.gNavRulerMode = true;
     gBeep(true);
     gUpdateCross();
     gTickHud();
@@ -1713,7 +1644,7 @@ function gTouchToolTap() {
 }
 function gToggleCrossMenu() {
   const el = $('gMenu');
-  if (el && el.classList.contains('on') && gStack.length && gStack[gStack.length - 1].id === 'cross') {
+  if (el && el.classList.contains('on') && uiState.gStack.length && uiState.gStack[uiState.gStack.length - 1].id === 'cross') {
     gBeep(false);
     gMenuClose();
     return;
@@ -1731,9 +1662,9 @@ function gSyncTouchBar() {
   const offOpenNow = (typeof gOffHubOn !== 'undefined' && gOffHubOn) || (typeof gOffFrameOn !== 'undefined' && gOffFrameOn);
   const horizOpenNow = typeof gHorizOn !== 'undefined' && gHorizOn;
   const hasInfo = !!info.textContent.trim();
-  const hasTool = !!(mode || pickCb || gMarkMode || gObjPick || calOn);
+  const hasTool = !!(mode || pickCb || uiState.gMarkMode || uiState.gObjPick || calOn);
   const hasDrawings = !!(tools.getLayers().length || trk.getLayers().length);
-  const menuCanPop = menuOpen && HikeMath.resolveMenuBackAction(gStack) === 'pop' && !(gStack.length === 1 && gStack[0].root);
+  const menuCanPop = menuOpen && HikeMath.resolveMenuBackAction(uiState.gStack) === 'pop' && !(uiState.gStack.length === 1 && uiState.gStack[0].root);
   const actSt = (typeof HikeMath !== 'undefined' && HikeMath.getTouchActionButtonState)
     ? HikeMath.getTouchActionButtonState({
         isMenuOpen: menuOpen,
@@ -1741,7 +1672,7 @@ function gSyncTouchBar() {
         isSheetOpen: shOpen,
         isSearchOpen: sbOpen,
         isCalOn: calOn,
-        isObjPick: gObjPick,
+        isObjPick: uiState.gObjPick,
         isOffOpen: offOpenNow,
         isHorizOpen: horizOpenNow,
         hasInfo,
@@ -1760,10 +1691,10 @@ function gSyncTouchBar() {
   }
   if (tb) tb.classList.toggle('has-back', actSt.kind !== 'hidden');
   if (typeof updRotLabel === 'function') updRotLabel();
-  const curMenuId = menuOpen && gStack.length ? gStack[0].id : '';
+  const curMenuId = menuOpen && uiState.gStack.length ? uiState.gStack[0].id : '';
   const okBtn = $('tOkBtn');
   if (okBtn) {
-    const snapped = gSnapRtIdx !== null || gSnapAltIdx !== null || gSnapRouteOpen || (!gAimActive() && !!(gSnapMk || gSnapTrk));
+    const snapped = uiState.gSnapRtIdx !== null || uiState.gSnapAltIdx !== null || uiState.gSnapRouteOpen || (!gAimActive() && !!(uiState.gSnapMk || uiState.gSnapTrk));
     const toolSt = (typeof HikeMath !== 'undefined' && HikeMath.getTouchToolButtonState)
       ? HikeMath.getTouchToolButtonState({
           isMenuOpen: menuOpen,
@@ -1773,10 +1704,10 @@ function gSyncTouchBar() {
           isOffOpen: offOpenNow,
           isHorizOpen: horizOpenNow,
           isCalOn: calOn,
-          isObjPick: gObjPick,
+          isObjPick: uiState.gObjPick,
           mode,
           hasPickCb: !!pickCb,
-          isMarkMode: gMarkMode,
+          isMarkMode: uiState.gMarkMode,
           snapped
         })
       : { kind: 'ruler', action: 'menu', label: 'Alati za tačku pod krstićem' };
@@ -1786,7 +1717,7 @@ function gSyncTouchBar() {
       okBtn.setAttribute('aria-label', toolSt.label);
       okBtn.title = toolSt.label;
     }
-    okBtn.classList.toggle('active', toolSt.action === 'menu' && ((menuOpen && curMenuId === 'cross') || gNavRulerMode));
+    okBtn.classList.toggle('active', toolSt.action === 'menu' && ((menuOpen && curMenuId === 'cross') || uiState.gNavRulerMode));
   }
   const menuBtn = $('tMenuBtn');
   if (menuBtn) menuBtn.classList.toggle('active', menuOpen && curMenuId !== 'cross' && curMenuId !== 'folder' && curMenuId !== 'layers');
@@ -1796,20 +1727,20 @@ function gSyncTouchBar() {
   if (folderBtn) folderBtn.classList.toggle('active', (menuOpen && curMenuId === 'folder') || offOpenNow);
   const layersBtn = $('tLayersBtn');
   if (layersBtn) {
-    const showLayers = gTouchMode && !menuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow;
-    layersBtn.classList.toggle('show', gTouchMode && (showLayers || (menuOpen && curMenuId === 'layers')));
-    layersBtn.classList.toggle('active', gTouchMode && menuOpen && curMenuId === 'layers');
+    const showLayers = uiState.gTouchMode && !menuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow;
+    layersBtn.classList.toggle('show', uiState.gTouchMode && (showLayers || (menuOpen && curMenuId === 'layers')));
+    layersBtn.classList.toggle('active', uiState.gTouchMode && menuOpen && curMenuId === 'layers');
   }
   const st = $('gStatus');
   if (st) {
     // Never duplicate #gStatExit red button in Touch Mode — #tBackBtn handles Back/Exit cleanly
     st.classList.remove('has-exit');
-    if (gOverlayBlocksStatus() && Date.now() >= gSosHintUntil && Date.now() >= gRotHintUntil) st.style.display = 'none';
+    if (gOverlayBlocksStatus() && Date.now() >= uiState.gSosHintUntil && Date.now() >= uiState.gRotHintUntil) st.style.display = 'none';
   }
   const sc = $('gScaleBar');
-  if (sc) sc.style.display = (menuOpen || (!gTouchMode && sbOpen)) ? 'none' : 'flex';
+  if (sc) sc.style.display = (menuOpen || (!uiState.gTouchMode && sbOpen)) ? 'none' : 'flex';
   const tZoom = $('tZoomStack');
-  if (tZoom) tZoom.classList.toggle('show', gTouchMode && !menuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow);
+  if (tZoom) tZoom.classList.toggle('show', uiState.gTouchMode && !menuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow);
   const carViewBtn = $('tCarViewBtn');
   if (carViewBtn) {
     const showCarView = !!(typeof navT !== 'undefined' && navT && navT.rt && navT.prof === 'car') && !menuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow;
@@ -1822,59 +1753,33 @@ function gUpdateCross() {
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
   const dockOpen = $('ip').style.display === 'block' && $('ip').classList.contains('route-dock');
   const hasNav = typeof navT !== 'undefined' && !!navT;
-  if (!hasNav && gNavRulerMode) gNavRulerMode = false;
-  const navRulerActive = hasNav && navT.prof !== 'car' && (gNavRulerMode || gAimActive());
+  if (!hasNav && uiState.gNavRulerMode) uiState.gNavRulerMode = false;
+  const navRulerActive = hasNav && navT.prof !== 'car' && (uiState.gNavRulerMode || gAimActive());
   document.body.classList.toggle('nav-ruler-aim', navRulerActive);
-  const navHidesCross = !!(hasNav && !gAimActive() && !gNavRulerMode);
+  const navHidesCross = !!(hasNav && !gAimActive() && !uiState.gNavRulerMode);
   const horizOpen = typeof gHorizOn !== 'undefined' && gHorizOn;
-  const show = !menuOpen && !shOpen && !sbOpen && !dockOpen && !navHidesCross && !horizOpen && (!calOn || gObjPick);
-  const snapped = gSnapRtIdx !== null || gSnapAltIdx !== null || gSnapRouteOpen || (!gAimActive() && !!(gSnapMk || gSnapTrk));
+  const show = !menuOpen && !shOpen && !sbOpen && !dockOpen && !navHidesCross && !horizOpen && (!calOn || uiState.gObjPick);
+  const snapped = uiState.gSnapRtIdx !== null || uiState.gSnapAltIdx !== null || uiState.gSnapRouteOpen || (!gAimActive() && !!(uiState.gSnapMk || uiState.gSnapTrk));
   cr.classList.toggle('on', show);
-  cr.classList.toggle('aim', (gAimActive() || gNavRulerMode) && !snapped);
+  cr.classList.toggle('aim', (gAimActive() || uiState.gNavRulerMode) && !snapped);
   cr.classList.toggle('snap', snapped);
-  cr.classList.toggle('mini', !gAimActive() && !gNavRulerMode && !snapped);
+  cr.classList.toggle('mini', !gAimActive() && !uiState.gNavRulerMode && !snapped);
   gSyncTouchBar();
 }
-function gSheetItems() {
-  if ($('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block') return gSrItems();
-  if ($('sheet').style.display === 'block') return [...$('sheet').querySelectorAll($('mkC') ? 'button:not(.icb)' : 'button')].filter(el => el.offsetParent !== null);
-  if ($('ip').style.display === 'block') {
-    const btns = [...$('info').querySelectorAll('button')].filter(el => el.offsetParent !== null);
-    return [...btns.filter(b => !b.classList.contains('rtUndo')), ...btns.filter(b => b.classList.contains('rtUndo'))];
-  }
-  return [];
-}
-function gSheetHighlight(delta = 0) {
-  const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
-  document.querySelectorAll('.gFocus').forEach(el => el.classList.remove('gFocus'));
-  if (gTouchMode) return;
-  if (sbOpen && gSearchZone !== 'sr') return;
-  const items = gSheetItems();
-  if (!items.length) { gSheetIdx = 0; return; }
-  gSheetIdx = (gSheetIdx + delta + items.length) % items.length;
-  const el = items[gSheetIdx];
-  el.classList.add('gFocus');
-  const box = el.closest('#sheet, #sr, #ip');
-  if (box) {
-    const br = box.getBoundingClientRect(), er = el.getBoundingClientRect();
-    if (er.top < br.top) box.scrollTop -= (br.top - er.top) + 6;
-    else if (er.bottom > br.bottom) box.scrollTop += (er.bottom - br.bottom) + 6;
-  }
-}
 new MutationObserver(() => {
-  gSheetIdx = $('mkC') ? 1 : 0; setTimeout(() => { gSheetHighlight(0); gUpdateCross(); }, 25);
+  uiState.gSheetIdx = $('mkC') ? 1 : 0; setTimeout(() => { gSheetHighlight(0); gUpdateCross(); }, 25);
 }).observe($('sheet'), { childList: true, attributes: true, attributeFilter: ['style'] });
 new MutationObserver(() => {
   if ($('sheet').style.display !== 'block' && $('sb').style.display !== 'block') {
     const keep = gRouteKeepFocus;
-    gSheetIdx = keep != null ? keep : 0;
+    uiState.gSheetIdx = keep != null ? keep : 0;
     setTimeout(() => { gSheetHighlight(0); if (gRouteKeepFocus === keep) gRouteKeepFocus = null; }, 25);
   }
 }).observe(info, { childList: true, subtree: true });
 new MutationObserver(() => {
   if ($('sb').classList.contains('g-open')) {
     gKbdRender();
-    if (!gTouchMode && gSearchZone === 'sr') gSheetHighlight(0);
+    if (!uiState.gTouchMode && uiState.gSearchZone === 'sr') gSheetHighlight(0);
   }
 }).observe($('sr'), { childList: true });
 
@@ -1889,13 +1794,13 @@ function gRecMenuItems() {
   ];
 }
 function gMarkMenuItems() {
-  if (!gMarkMode) return [];
+  if (!uiState.gMarkMode) return [];
   const items = [];
-  if (gMarkDraftPaused && mkDraft) {
+  if (uiState.gMarkDraftPaused && mkDraft) {
     items.push({ ico: 'check', tone: 'green', t: 'Nastavi / Spremi marker', s: mkDraft.name ? '„' + mkDraft.name + '“' : 'Povratak na formu', cls: 'mkAct', fn: () => { gMenuClose(); markForm(mkDraft); } });
-    items.push({ ico: 'pin', tone: 'amber', t: 'Promijeni poziciju na mapi', s: gTouchMode ? 'Dodirni mapu' : 'Pomjeri krstić + OK', cls: 'mkAct', fn: () => { gMenuClose(); locLock = false; markPick(); } });
+    items.push({ ico: 'pin', tone: 'amber', t: 'Promijeni poziciju na mapi', s: uiState.gTouchMode ? 'Dodirni mapu' : 'Pomjeri krstić + OK', cls: 'mkAct', fn: () => { gMenuClose(); locLock = false; markPick(); } });
   } else {
-    const mp = HikeMath.resolveFrozenMenuPoint(gMenuCrossPt, gCrossLatLng()) || gCrossLatLng();
+    const mp = HikeMath.resolveFrozenMenuPoint(uiState.gMenuCrossPt, gCrossLatLng()) || gCrossLatLng();
     items.push({ ico: 'pin', tone: 'amber', t: 'Postavi marker pod krstićem', s: fmtLL(mp), cls: 'mkAct', fn: () => {
         gMenuClose(); pickCb = null;
         const nm = gLastPlace && dist(mp, gLastPlace.ll) < 250 ? gLastPlace.name : '';
@@ -1905,21 +1810,21 @@ function gMarkMenuItems() {
   }
   items.push({ ico: 'list', tone: 'slate', t: 'Lista markera (' + MK.length + ')', s: 'Pregled / Idi / Obriši', cls: 'mkAct', fn: () => { gMenuClose(true); markList(); } });
   if (MK.length) items.push({ ico: 'download', tone: 'sky', t: 'Izvezi markere (GPX)', s: MK.length + ' tačaka', cls: 'mkAct', fn: () => { gMenuClose(); exportMarks(); } });
-  items.push({ ico: 'x', tone: 'red', t: 'Izađi iz dodavanja markera', s: 'Nazad na kartu', cls: 'toolExit', fn: () => { gMarkMode = false; gMarkDraftPaused = false; mkDraft = null; pickCb = null; gMenuClose(); gUpdateCross(); gTickHud(); } });
+  items.push({ ico: 'x', tone: 'red', t: 'Izađi iz dodavanja markera', s: 'Nazad na kartu', cls: 'toolExit', fn: () => { uiState.gMarkMode = false; uiState.gMarkDraftPaused = false; mkDraft = null; pickCb = null; gMenuClose(); gUpdateCross(); gTickHud(); } });
   return items;
 }
 function gOpenCrossMenu(frozenPt = null) {
-  const freshDown = !frozenPt && gLastOkDownPt && (Date.now() - gLastOkDownPt.t < 800) ? gLastOkDownPt.pt : null;
-  gLastOkDownPt = null;
+  const freshDown = !frozenPt && uiState.gLastOkDownPt && (Date.now() - uiState.gLastOkDownPt.t < 800) ? uiState.gLastOkDownPt.pt : null;
+  uiState.gLastOkDownPt = null;
   const locked = HikeMath.resolveFrozenMenuPoint(frozenPt || freshDown, gCrossLatLng()) || gCrossLatLng();
   gClearMenuPin();
-  gRotHintUntil = 0; gSosHintUntil = 0;
-  gMenuCrossPt = L.latLng(locked.lat, locked.lng);
-  gMenuPinMk = L.circleMarker(gMenuCrossPt, {
+  uiState.gRotHintUntil = 0; uiState.gSosHintUntil = 0;
+  uiState.gMenuCrossPt = L.latLng(locked.lat, locked.lng);
+  uiState.gMenuPinMk = L.circleMarker(uiState.gMenuCrossPt, {
     radius: 8, color: '#ffffff', weight: 2.5, fillColor: '#f0622b', fillOpacity: 0.95, interactive: false
   }).addTo(map);
-  gStack = [{ id: 'cross', title: 'ALATI · TAČKA', prevIdx: 0, pt: gMenuCrossPt, root: true }];
-  gIdx = 0; gObjPick = false;
+  uiState.gStack = [{ id: 'cross', title: 'ALATI · TAČKA', prevIdx: 0, pt: uiState.gMenuCrossPt, root: true }];
+  uiState.gIdx = 0; uiState.gObjPick = false;
   sheet(); closeSearch();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
@@ -1928,80 +1833,11 @@ function gOpenCrossMenu(frozenPt = null) {
   gUpdateCross();
   gTickHud();
 }
-/* ---------- PWA Instalacija & Nativni Mobile (Capacitor) Bridge ---------- */
-const HikePlatform = (() => {
-  let deferredPrompt = null;
-  const isNative = () => !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
-  const isStandalone = () => !!(
-    isNative() ||
-    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
-    window.navigator.standalone === true
-  );
-  const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  let installed = isStandalone();
-
-  window.addEventListener('beforeinstallprompt', e => {
-    e.preventDefault();
-    deferredPrompt = e;
-    if (typeof gMenuOn !== 'undefined' && gMenuOn && typeof gMenuRender === 'function') gMenuRender();
-  });
-  window.addEventListener('appinstalled', () => {
-    installed = true;
-    deferredPrompt = null;
-    if (typeof gMenuOn !== 'undefined' && gMenuOn && typeof gMenuRender === 'function') gMenuRender();
-  });
-
-  return {
-    get isNative() { return isNative(); },
-    get isStandalone() { return installed || isStandalone(); },
-    get isIOS() { return isIOS(); },
-    get canPrompt() { return !!deferredPrompt; },
-    get platform() {
-      if (isNative() && window.Capacitor.getPlatform) return window.Capacitor.getPlatform();
-      if (isIOS()) return 'ios-web';
-      if (/android/i.test(navigator.userAgent || '')) return 'android-web';
-      return 'web';
-    },
-    async promptInstall() {
-      if (!deferredPrompt) return false;
-      deferredPrompt.prompt();
-      try {
-        const res = await deferredPrompt.userChoice;
-        if (res && res.outcome === 'accepted') {
-          installed = true;
-          deferredPrompt = null;
-          return true;
-        }
-      } catch (e) {}
-      return false;
-    }
-  };
-})();
-window.HikePlatform = HikePlatform;
-
-async function gOpenInstallApp() {
-  if (HikePlatform.canPrompt) {
-    const ok = await HikePlatform.promptInstall();
-    if (ok) return;
-  }
-  if (HikePlatform.isIOS) {
-    sheet('<b>📲 Instaliraj ViaPeak na iPhone / iPad</b>' +
-      '<div class="kv">1. Dodirni dugme <b>Dijeli (Share ⬆)</b> na dnu Safari preglednika.<br>' +
-      '2. Pomjeri listu i izaberi <b>Dodaj na početni ekran</b> (Add to Home Screen).<br>' +
-      '3. Potvrdi <b>Dodaj</b> — aplikacija radi preko cijelog ekrana i 100% offline.</div>' +
-      '<div class="row"><button onclick="sheet()">Razumijem</button></div>');
-    return;
-  }
-  sheet('<b>📲 Instaliraj ViaPeak kao aplikaciju</b>' +
-    '<div class="kv">Otvori meni preglednika (<b>⋮</b> u gornjem desnom uglu Chrome/Edge) i izaberi <b>Instaliraj aplikaciju</b> ili <b>Dodaj na početni ekran</b>.<br>' +
-    'Nakon instalacije otvara se bez adresne trake i čuva sve offline karte, rute i markere.</div>' +
-    '<div class="row"><button onclick="sheet()">U redu</button></div>');
-}
 
 function gMainItems() {
   const list = [];
-  if (gMarkMode) list.push(...gMarkMenuItems());
-  const actTool = HikeMath.getActiveToolLabel({ mode, pickCb: !gMarkMode && !!pickCb, markMode: false, objPick: gObjPick, calOn });
+  if (uiState.gMarkMode) list.push(...gMarkMenuItems());
+  const actTool = HikeMath.getActiveToolLabel({ mode, pickCb: !uiState.gMarkMode && !!pickCb, markMode: false, objPick: uiState.gObjPick, calOn });
   if (actTool) {
     if (mode === 'route' && rSegs.length > 0) {
       list.push({ ico: 'list', tone: 'green', t: 'Opcije rute (Prati / Spremi / GPX)', s: fmtD(rSegs.reduce((a, s) => a + s.d, 0)) + ' · ' + rPts.length + ' tačaka', cls: 'mkAct', fn: () => {
@@ -2009,13 +1845,13 @@ function gMainItems() {
         } });
     }
     list.push({ ico: 'x', tone: 'red', t: 'Zatvori alat: ' + actTool, s: 'Izađi i očisti mod', cls: 'toolExit', fn: () => {
-        mode = null; pickCb = null; gObjPick = false; if (calOn) calToggle(false);
+        mode = null; pickCb = null; uiState.gObjPick = false; if (calOn) calToggle(false);
         resetTools(); info.innerHTML = ''; $('ip').classList.remove('route-dock');
         gMenuClose(); gUpdateCross(); gTickHud();
       } });
   }
   if (navT) {
-    list.push({ ico: 'stop', tone: 'red', t: 'Prekini navigaciju', s: navT.name || 'Aktivna ruta', cls: 'toolExit', fn: () => { gReturnMenu = { stack: gStack.slice(), idx: gIdx }; gMenuClose(); navAskStop(); } });
+    list.push({ ico: 'stop', tone: 'red', t: 'Prekini navigaciju', s: navT.name || 'Aktivna ruta', cls: 'toolExit', fn: () => { uiState.gReturnMenu = { stack: uiState.gStack.slice(), idx: uiState.gIdx }; gMenuClose(); navAskStop(); } });
     if (navT.rt) {
       list.push({ ico: navSoundOn ? 'volume' : 'mute', tone: 'sky', t: navSoundOn ? 'Zvuk skretanja: UKLJUČEN' : 'Zvuk skretanja: UTIŠAN', s: 'Samo ton bez glasa · Promijeni', fn: () => { toggleNavSound(); gMenuRender(); } });
     }
@@ -2030,7 +1866,7 @@ function gMainItems() {
     { ico: 'mountain', tone: 'green', t: 'Panoramski horizont', s: 'Vrhovi i planine oko tebe · 2.5D', fn: () => { gMenuClose(true); gOpenHorizon(); } },
     { ico: 'cloudSun', tone: 'sky', t: 'Vrijeme (5 dana)', s: 'Prosjek · ICON · ECMWF · ALADIN', fn: () => { gMenuClose(true); gOpenWeather(); } },
     { ico: 'sunset', tone: 'amber', t: 'Zalazak sunca', s: 'Izlazak / zalazak · Mrak i sumrak', fn: () => { gMenuClose(true); sunOpen(0); } },
-    { ico: 'settings', tone: 'slate', t: 'Podešavanja', s: gTouchMode ? ('Sloj: ' + gLayers[gLayIdx].name) : 'Kompas, ekran, backup', sub: 'tools' }
+    { ico: 'settings', tone: 'slate', t: 'Podešavanja', s: uiState.gTouchMode ? ('Sloj: ' + gLayers[uiState.gLayIdx].name) : 'Kompas, ekran, backup', sub: 'tools' }
   );
   if (!HikePlatform.isStandalone && !HikePlatform.isNative) {
     list.push({
@@ -2040,7 +1876,7 @@ function gMainItems() {
       fn: () => { gMenuClose(); gOpenInstallApp(); }
     });
   }
-  if (gTouchMode) {
+  if (uiState.gTouchMode) {
     list.push({ ico: 'alert', tone: 'red', t: 'Hitno SOS', s: 'GPS lokacija · Koordinate / SMS / 112', cls: 'sosAct', fn: () => { gMenuClose(); sosOpen(); } });
   }
   return list;
@@ -2055,8 +1891,8 @@ function gSubItems(id) {
     ];
   }
   if (id === 'cross') {
-    const top = gStack[gStack.length - 1];
-    const locked = HikeMath.resolveFrozenMenuPoint((top && top.pt) || gMenuCrossPt, gCrossLatLng()) || gCrossLatLng();
+    const top = uiState.gStack[uiState.gStack.length - 1];
+    const locked = HikeMath.resolveFrozenMenuPoint((top && top.pt) || uiState.gMenuCrossPt, gCrossLatLng()) || gCrossLatLng();
     const p = L.latLng(locked.lat, locked.lng);
     const nearNm = gLastPlace && dist(p, gLastPlace.ll) < 250 ? gLastPlace.name : '';
     const subPt = me ? fmtD(dist(me, p)) + ' · ' + brg(bearing(me, p)) : fmtLL(p);
@@ -2077,9 +1913,9 @@ function gSubItems(id) {
   if (id === 'measure') {
     const pi = HikeMath.getRouteProfile(rtProfVal);
     return [
-      { ico: 'ruler', tone: 'sky', t: 'Mjeri udaljenost', s: gTouchMode ? 'Dodirni tačke na karti' : 'Krstić + OK', fn: () => { gMenuClose(); locLock = false; setMode('measure', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } },
-      { ico: 'compass', tone: 'sky', t: 'Azimut', s: gTouchMode ? 'Dodirni tačku na karti' : 'Linija na mapi', fn: () => { gMenuClose(); locLock = false; setMode('bearing', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } },
-      { ico: 'mountain', tone: 'green', t: 'Nadmorska visina', s: gTouchMode ? 'Dodirni tačku na karti' : 'Krstić + OK', fn: () => { gMenuClose(); locLock = false; setMode('elev', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } },
+      { ico: 'ruler', tone: 'sky', t: 'Mjeri udaljenost', s: uiState.gTouchMode ? 'Dodirni tačke na karti' : 'Krstić + OK', fn: () => { gMenuClose(); locLock = false; setMode('measure', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } },
+      { ico: 'compass', tone: 'sky', t: 'Azimut', s: uiState.gTouchMode ? 'Dodirni tačku na karti' : 'Linija na mapi', fn: () => { gMenuClose(); locLock = false; setMode('bearing', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } },
+      { ico: 'mountain', tone: 'green', t: 'Nadmorska visina', s: uiState.gTouchMode ? 'Dodirni tačku na karti' : 'Krstić + OK', fn: () => { gMenuClose(); locLock = false; setMode('elev', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } },
       { ico: 'circleDot', tone: 'amber', t: 'Radius (krug)' + (typeof gRadProt !== 'undefined' && gRadProt ? ' · ' + fmtD(gRadProt.radiusM) : ''), s: (typeof gRadProt !== 'undefined' && gRadProt) ? (gRadProt.followMe ? 'Aktivan · Prati moju lokaciju' : 'Aktivan · Promijeni ili ugasi') : 'Od moje lokacije (m)', fn: () => { gMenuClose(true); gOpenRadius(); } },
       { ico: 'sliders', tone: 'slate', t: 'Profil rute: ' + pi.short, s: 'Staza / Pješke / Auto', fn: () => { rtProfNext(false); gMenuRender(); } },
       { ico: 'route', tone: 'green', t: 'Planiraj rutu (' + pi.short + ')', s: 'A→B opcije · C+ vlastita ruta', fn: () => { gMenuClose(); locLock = false; setMode('route', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } }
@@ -2092,14 +1928,14 @@ function gSubItems(id) {
     return [
       { ico: 'nav', tone: 'green', t: 'Po smjeru' + (mapRot ? ' ✓' : ''), s: 'Rotira kartu prema kretanju', fn: () => { compassListen(); setMapRot(true); gMenuRender(); gTickHud(); } },
       { ico: 'compass', tone: 'sky', t: 'Po sjeveru' + (!mapRot ? ' ✓' : ''), s: 'Sjever fiksno gore', fn: () => { if (typeof gAlignNorth === 'function') gAlignNorth(); else setMapRot(false); gMenuRender(); gTickHud(); } },
-      { ico: 'sliders', tone: 'slate', t: 'Standardna / ručna kalibracija', s: 'Senzor ili fino podešavanje po 1°', fn: () => { gMenuClose(); gObjPick = false; calToggle(true); gUpdateCross(); } },
-      { ico: 'footprints', tone: 'green', t: 'Poravnaj po hodanju', s: 'Hodaj ravno 30–50 m (šuma / oblačno)', fn: () => { gMenuClose(); gObjPick = false; calToggle(true); setTimeout(() => calWalk(), 80); } },
+      { ico: 'sliders', tone: 'slate', t: 'Standardna / ručna kalibracija', s: 'Senzor ili fino podešavanje po 1°', fn: () => { gMenuClose(); uiState.gObjPick = false; calToggle(true); gUpdateCross(); } },
+      { ico: 'footprints', tone: 'green', t: 'Poravnaj po hodanju', s: 'Hodaj ravno 30–50 m (šuma / oblačno)', fn: () => { gMenuClose(); uiState.gObjPick = false; calToggle(true); setTimeout(() => calWalk(), 80); } },
       { ico: 'target', tone: 'amber', t: 'Poravnaj po objektu (krstić)', s: 'Nanišani poznat objekat + OK', fn: () => {
-          gMenuClose(); gObjPick = true; calToggle(true); locLock = false;
+          gMenuClose(); uiState.gObjPick = true; calToggle(true); locLock = false;
           $('calHint').textContent = 'Pomjeri krstić (▲▼◄►) na poznat objekat na mapi i pritisni OK.';
           gUpdateCross(); gTickHud();
         } },
-      { ico: 'sun', tone: 'amber', t: 'Po Suncu / Mjesecu / Sjevernjači', s: skySub, fn: () => { gMenuClose(); gObjPick = false; calToggle(true); setTimeout(() => calSky(0), 80); } },
+      { ico: 'sun', tone: 'amber', t: 'Po Suncu / Mjesecu / Sjevernjači', s: skySub, fn: () => { gMenuClose(); uiState.gObjPick = false; calToggle(true); setTimeout(() => calSky(0), 80); } },
       { ico: 'bell', tone: 'sky', t: 'Podsjetnik „Poravnaj kompas“: ' + (remOn ? 'DA ✓' : 'NE'), s: 'Poruka na glavnom ekranu', fn: () => { if (typeof gToggleCalPillReminder === 'function') gToggleCalPillReminder(); gMenuRender(); } },
       { ico: 'settings', tone: 'slate', t: 'Napredna kalibracija', s: 'Deklinacija / Reset na 0°', sub: 'cal_adv' }
     ];
@@ -2108,8 +1944,8 @@ function gSubItems(id) {
     const sky = gSkyOpts();
     const skySub = sky.opts.length ? (sky.isDay ? 'Dan · ' : 'Noć · ') + sky.opts.map(o => o.lbl).join(' / ') : 'Nedostupno';
     return [
-      { ico: 'sun', tone: 'amber', t: 'Prema nebeskim tijelima', s: skySub, fn: () => { gMenuClose(); gObjPick = false; calToggle(true); setTimeout(() => calSky(0), 80); } },
-      { ico: 'footprints', tone: 'green', t: 'Poravnaj po hodanju', s: 'Hodaj ravno 30–50 m', fn: () => { gMenuClose(); gObjPick = false; calToggle(true); setTimeout(() => calWalk(), 80); } },
+      { ico: 'sun', tone: 'amber', t: 'Prema nebeskim tijelima', s: skySub, fn: () => { gMenuClose(); uiState.gObjPick = false; calToggle(true); setTimeout(() => calSky(0), 80); } },
+      { ico: 'footprints', tone: 'green', t: 'Poravnaj po hodanju', s: 'Hodaj ravno 30–50 m', fn: () => { gMenuClose(); uiState.gObjPick = false; calToggle(true); setTimeout(() => calWalk(), 80); } },
       { ico: 'compass', tone: 'sky', t: 'Deklinacija ' + (declOn ? '✓' : '✗'), s: (declDeg >= 0 ? '+' : '−') + Math.abs(declDeg).toFixed(1) + '°', fn: () => { toggleDecl(); gMenuRender(); } },
       { ico: 'refresh', tone: 'slate', t: 'Vrati kompas na 0°', s: 'Reset poravnanja', fn: () => { calReset(); gMenuRender(); } }
     ];
@@ -2126,7 +1962,7 @@ function gSubItems(id) {
     ];
   }
   if (id === 'marks') {
-    const locked = HikeMath.resolveFrozenMenuPoint(gMenuCrossPt, gCrossLatLng()) || gCrossLatLng();
+    const locked = HikeMath.resolveFrozenMenuPoint(uiState.gMenuCrossPt, gCrossLatLng()) || gCrossLatLng();
     const mp = L.latLng(locked.lat, locked.lng);
     return [
       { ico: 'pin', tone: 'amber', t: !locLock ? 'Označi pod krstićem' : 'Označi moju lokaciju', s: !locLock ? (gLastPlace && dist(mp, gLastPlace.ll) < 250 ? gLastPlace.name : 'Tačka u centru') : 'Trenutna GPS pozicija', fn: () => {
@@ -2136,8 +1972,8 @@ function gSubItems(id) {
             markForm({ lat: mp.lat, lng: mp.lng, name: nm });
           } else { markHere(); }
         } },
-      { ico: 'target', tone: 'green', t: 'Marker na mapi', s: gTouchMode ? 'Dodir na mapu' : 'Pomjeri krstić + OK', fn: () => {
-          if (!gTouchMode && !locLock && gLastPlace && dist(mp, gLastPlace.ll) < 300) {
+      { ico: 'target', tone: 'green', t: 'Marker na mapi', s: uiState.gTouchMode ? 'Dodir na mapu' : 'Pomjeri krstić + OK', fn: () => {
+          if (!uiState.gTouchMode && !locLock && gLastPlace && dist(mp, gLastPlace.ll) < 300) {
             gMenuClose(true); markForm({ lat: mp.lat, lng: mp.lng, name: gLastPlace.name });
           } else {
             gMenuClose(); locLock = false; markPick(); gUpdateCross(); gTickHud();
@@ -2148,11 +1984,11 @@ function gSubItems(id) {
   }
   if (id === 'layers') {
     return gLayers.map((lay, i) => ({
-      ico: i === gLayIdx ? 'check' : 'layers',
-      tone: i === gLayIdx ? 'green' : 'sky',
-      t: lay.name + (i === gLayIdx ? ' ✓' : ''),
+      ico: i === uiState.gLayIdx ? 'check' : 'layers',
+      tone: i === uiState.gLayIdx ? 'green' : 'sky',
+      t: lay.name + (i === uiState.gLayIdx ? ' ✓' : ''),
       s: lay.desc || 'Osnovna karta',
-      cls: i === gLayIdx ? 'mkAct' : '',
+      cls: i === uiState.gLayIdx ? 'mkAct' : '',
       fn: () => {
         gSelectLayerById(lay.id, true);
         gMenuClose();
@@ -2163,15 +1999,15 @@ function gSubItems(id) {
     const items = [
       { ico: 'globe', tone: 'sky', t: 'Offline mape', s: offMenuSubtitle(), fn: () => { gMenuClose(true); offOpen(); } }
     ];
-    if (gTouchMode) {
-      items.push({ ico: 'layers', tone: 'sky', t: 'Sloj karte: ' + gLayers[gLayIdx].name, s: 'Izaberi osnovnu kartu', sub: 'layers' });
+    if (uiState.gTouchMode) {
+      items.push({ ico: 'layers', tone: 'sky', t: 'Sloj karte: ' + gLayers[uiState.gLayIdx].name, s: 'Izaberi osnovnu kartu', sub: 'layers' });
     }
     items.push(
       { ico: 'compass', tone: 'sky', t: 'Kompas i orijentacija', s: (mapRot ? 'Po smjeru' : 'Po sjeveru') + (hdgOff ? ' · ' + fmtSign(hdgOff) : ''), sub: 'cal' },
-      { ico: 'hand', tone: 'green', t: 'Upravljanje: ' + (gTouchMode ? 'Slobodan dodir' : 'Rukavice (tipke)'), s: 'Cijeli ekran / tipke za rukavice', fn: () => { gSetTouchMode(!gTouchMode); } },
-      { ico: 'sun', tone: 'amber', t: 'Ekran karte: ' + gDispNames[gDispMode], s: 'Standard / Sunce (kontrast)', fn: () => {
-          gDispMode = (gDispMode + 1) % gDispNames.length;
-          document.body.classList.toggle('g-sun', gDispMode === 1);
+      { ico: 'hand', tone: 'green', t: 'Upravljanje: ' + (uiState.gTouchMode ? 'Slobodan dodir' : 'Rukavice (tipke)'), s: 'Cijeli ekran / tipke za rukavice', fn: () => { gSetTouchMode(!uiState.gTouchMode); } },
+      { ico: 'sun', tone: 'amber', t: 'Ekran karte: ' + gDispNames[uiState.gDispMode], s: 'Standard / Sunce (kontrast)', fn: () => {
+          uiState.gDispMode = (uiState.gDispMode + 1) % gDispNames.length;
+          document.body.classList.toggle('g-sun', uiState.gDispMode === 1);
           document.body.classList.remove('g-night');
           gMenuRender();
         } },
@@ -2187,14 +2023,13 @@ function gSubItems(id) {
   return gMainItems();
 }
 function gCurMenu() {
-  if (!gStack.length) return { title: 'MENI', items: gMainItems() };
-  const top = gStack[gStack.length - 1];
+  if (!uiState.gStack.length) return { title: 'MENI', items: gMainItems() };
+  const top = uiState.gStack[uiState.gStack.length - 1];
   return { title: top.title, items: gSubItems(top.id) };
 }
-let gLastMenuKey = '', gSlideHoverIdx = -1;
 function gMenuTap(i) {
-  if (Date.now() < gMenuSlideBlockUntil) return;
-  gIdx = i; gBeep(true); gMenuActivate();
+  if (Date.now() < uiState.gMenuSlideBlockUntil) return;
+  uiState.gIdx = i; gBeep(true); gMenuActivate();
 }
 function gMenuSetSlideIdx(idx, silent = false) {
   const list = $('gMenuList'); if (!list) return;
@@ -2203,38 +2038,38 @@ function gMenuSetSlideIdx(idx, silent = false) {
   rows.forEach((el, i) => {
     const active = i === valid;
     el.classList.toggle('slide-hot', active);
-    if (!gTouchMode) el.classList.toggle('sel', active);
+    if (!uiState.gTouchMode) el.classList.toggle('sel', active);
     else el.classList.remove('sel');
   });
   if (valid >= 0) {
-    if (!silent && gSlideHoverIdx !== valid) gBeep(false);
-    gSlideHoverIdx = valid;
-    gIdx = valid;
+    if (!silent && uiState.gSlideHoverIdx !== valid) gBeep(false);
+    uiState.gSlideHoverIdx = valid;
+    uiState.gIdx = valid;
     $('gMenuPos').textContent = (valid + 1) + '/' + rows.length;
   } else {
-    gSlideHoverIdx = -1;
+    uiState.gSlideHoverIdx = -1;
   }
 }
 function gMenuRender(resetScroll = false) {
   const m = gCurMenu(), list = $('gMenuList');
-  const menuKey = gStack.map(s => s.id).join('/') || 'main';
-  const changedMenu = resetScroll || menuKey !== gLastMenuKey;
-  gLastMenuKey = menuKey;
-  if (gIdx >= m.items.length) gIdx = Math.max(0, m.items.length - 1);
+  const menuKey = uiState.gStack.map(s => s.id).join('/') || 'main';
+  const changedMenu = resetScroll || menuKey !== uiState.gLastMenuKey;
+  uiState.gLastMenuKey = menuKey;
+  if (uiState.gIdx >= m.items.length) uiState.gIdx = Math.max(0, m.items.length - 1);
   $('gMenuTitle').textContent = m.title;
-  $('gMenuPos').textContent = (gIdx + 1) + '/' + m.items.length;
-  if ($('gMenuBackBtn')) $('gMenuBackBtn').classList.toggle('hide', HikeMath.resolveMenuBackAction(gStack) !== 'pop');
+  $('gMenuPos').textContent = (uiState.gIdx + 1) + '/' + m.items.length;
+  if ($('gMenuBackBtn')) $('gMenuBackBtn').classList.toggle('hide', HikeMath.resolveMenuBackAction(uiState.gStack) !== 'pop');
   if ($('gMenuFt')) {
-    $('gMenuFt').innerHTML = gTouchMode
+    $('gMenuFt').innerHTML = uiState.gTouchMode
       ? '<span>Dodirni stavku · Crveno dugme nazad</span><span>✕ Zatvori</span>'
       : '<span>▲▼ Izbor · OK Potvrdi</span><span>NAZAD Izlaz</span>';
   }
   list.classList.remove('is-sliding');
-  gSlideHoverIdx = -1;
+  uiState.gSlideHoverIdx = -1;
   list.innerHTML = m.items.map((it, i) => {
     const icoHtml = it.ico ? '<span class="mIco tone-' + (it.tone || 'slate') + '">' + gIco(it.ico) + '</span>' : '';
     const arrHtml = it.sub ? '<span class="mArr">' + gIco('chevron', 'sm') + '</span>' : '';
-    const isSel = !gTouchMode && i === gIdx;
+    const isSel = !uiState.gTouchMode && i === uiState.gIdx;
     return '<div class="gItem' + (it.cls ? ' ' + it.cls : '') + (isSel ? ' sel' : '') + '" data-idx="' + i + '" onclick="gMenuTap(' + i + ')">' +
       icoHtml +
       '<div class="gItemTxt"><span>' + it.t + '</span><small>' + (it.s || '') + '</small></div>' +
@@ -2258,49 +2093,49 @@ function gMenuRender(resetScroll = false) {
 function gMenuToggle(force) {
   const el = $('gMenu');
   if (force == null) {
-    const act = HikeMath.resolveMenuButtonAction(el.classList.contains('on'), gStack.length);
+    const act = HikeMath.resolveMenuButtonAction(el.classList.contains('on'), uiState.gStack.length);
     if (act === 'return_main') {
-      gClearMenuPin(); gStack = []; gIdx = 0; gMenuRender(true); gUpdateCross(); return;
+      gClearMenuPin(); uiState.gStack = []; uiState.gIdx = 0; gMenuRender(true); gUpdateCross(); return;
     }
     force = act === 'open_main';
   }
   const open = !!force;
   if (open) {
-    gNavRulerMode = false;
+    uiState.gNavRulerMode = false;
     if ($('sheet').style.display === 'block' && $('mkC') && mkDraft) {
       mkDraft.name = $('mkN') ? $('mkN').value : mkDraft.name;
       mkDraft.cat = $('mkC').value || mkDraft.cat;
-      gMarkMode = true; gMarkDraftPaused = true;
+      uiState.gMarkMode = true; uiState.gMarkDraftPaused = true;
     }
     gClearMenuPin();
-    gRotHintUntil = 0; gSosHintUntil = 0;
+    uiState.gRotHintUntil = 0; uiState.gSosHintUntil = 0;
     const curPt = gCrossLatLng();
-    gMenuCrossPt = L.latLng(curPt.lat, curPt.lng);
-    gStack = []; gIdx = 0; gObjPick = false;
+    uiState.gMenuCrossPt = L.latLng(curPt.lat, curPt.lng);
+    uiState.gStack = []; uiState.gIdx = 0; uiState.gObjPick = false;
     sheet(); closeSearch();
     token++; info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
     if (calOn) calToggle(false);
     el.classList.add('on'); gMenuRender(true);
-  } else { el.classList.remove('on'); el.classList.remove('cross-menu'); gStack = []; gLastMenuKey = ''; gClearMenuPin(); }
+  } else { el.classList.remove('on'); el.classList.remove('cross-menu'); uiState.gStack = []; uiState.gLastMenuKey = ''; gClearMenuPin(); }
   gUpdateCross();
   gTickHud();
 }
 function gMenuClose(keepReturn = false) {
-  gReturnMenu = keepReturn && gStack.length ? { stack: gStack.map(x => ({ ...x })), idx: gIdx } : null;
-  $('gMenu').classList.remove('on'); $('gMenu').classList.remove('cross-menu'); gStack = []; gLastMenuKey = ''; gClearMenuPin(); gUpdateCross(); gTickHud();
+  uiState.gReturnMenu = keepReturn && uiState.gStack.length ? { stack: uiState.gStack.map(x => ({ ...x })), idx: uiState.gIdx } : null;
+  $('gMenu').classList.remove('on'); $('gMenu').classList.remove('cross-menu'); uiState.gStack = []; uiState.gLastMenuKey = ''; gClearMenuPin(); gUpdateCross(); gTickHud();
 }
 function gMenuActivate() {
-  const it = gCurMenu().items[gIdx]; if (!it) return;
-  if (it.sub) { gStack.push({ id: it.sub, title: it.sub === 'theme' ? 'TEMA IZGLEDA' : it.t, prevIdx: gIdx }); gIdx = 0; gMenuRender(true); }
+  const it = gCurMenu().items[uiState.gIdx]; if (!it) return;
+  if (it.sub) { uiState.gStack.push({ id: it.sub, title: it.sub === 'theme' ? 'TEMA IZGLEDA' : it.t, prevIdx: uiState.gIdx }); uiState.gIdx = 0; gMenuRender(true); }
   else if (it.fn) it.fn();
 }
 function gPanDir(sx, sy, fast = false) {
   locLock = false;
-  const hadRouteSnap = gSnapRtIdx !== null || gSnapAltIdx !== null || gSnapRouteOpen;
-  const hadMkSnap = !!gSnapMk;
-  if (hadMkSnap || gSnapTrk || hadRouteSnap) {
-    gSnapMk = null; gSnapTrk = null; gSnapRtIdx = null; gSnapAltIdx = null; gSnapRouteOpen = false;
-    gSnapCool = Date.now() + 450;
+  const hadRouteSnap = uiState.gSnapRtIdx !== null || uiState.gSnapAltIdx !== null || uiState.gSnapRouteOpen;
+  const hadMkSnap = !!uiState.gSnapMk;
+  if (hadMkSnap || uiState.gSnapTrk || hadRouteSnap) {
+    uiState.gSnapMk = null; uiState.gSnapTrk = null; uiState.gSnapRtIdx = null; uiState.gSnapAltIdx = null; uiState.gSnapRouteOpen = false;
+    uiState.gSnapCool = Date.now() + 450;
     if (hadRouteSnap && rPts.length) routeDraw();
     if (hadMkSnap) drawMarks();
   }
@@ -2311,29 +2146,25 @@ function gPanDir(sx, sy, fast = false) {
   if (!fast) setTimeout(() => { gCheckSnap(); gUpdateCross(); gTickHud(); }, 150);
   else { gUpdateCross(); gTickHud(); }
 }
-function gCrossLatLng() {
-  const sz = map.getSize();
-  return map.containerPointToLatLng(L.point(sz.x / 2, sz.y / 2));
-}
 async function gPickCenter() {
   if (!routeViaMode) {
-    if (gSnapRtIdx !== null && rPts[gSnapRtIdx]) {
-      routePtDelAsk(gSnapRtIdx);
+    if (uiState.gSnapRtIdx !== null && rPts[uiState.gSnapRtIdx]) {
+      routePtDelAsk(uiState.gSnapRtIdx);
       return;
     }
-    if (gSnapAltIdx !== null) {
-      routePickAlt(gSnapAltIdx);
+    if (uiState.gSnapAltIdx !== null) {
+      routePickAlt(uiState.gSnapAltIdx);
       return;
     }
-    if (gSnapRouteOpen && rSegs.length > 0) {
-      gSnapRouteOpen = false;
+    if (uiState.gSnapRouteOpen && rSegs.length > 0) {
+      uiState.gSnapRouteOpen = false;
       routeDraw(); routeInfo();
       return;
     }
   }
   const p = gCrossLatLng();
-  if (gObjPick) {
-    gObjPick = false;
+  if (uiState.gObjPick) {
+    uiState.gObjPick = false;
     calAlignTo(p);
     gUpdateCross(); gTickHud();
     return;
@@ -2369,7 +2200,7 @@ function gKey(k, fast = false) {
   if (typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive() && typeof gTerrain3dHandleKey === 'function') {
     if (gTerrain3dHandleKey(k)) return;
   }
-  if (k === 'sos') { gHaptic('sos'); calTick(true); gMenuClose(); if (typeof gHorizOn !== 'undefined' && gHorizOn) gCloseHorizon(); if (typeof gOffFrameOn !== 'undefined' && gOffFrameOn) offCloseFrame(false); if (typeof gOffHubOn !== 'undefined' && gOffHubOn) offHubClose(); gObjPick = false; if (calOn) calToggle(false); sosOpen(); return; }
+  if (k === 'sos') { gHaptic('sos'); calTick(true); gMenuClose(); if (typeof gHorizOn !== 'undefined' && gHorizOn) gCloseHorizon(); if (typeof gOffFrameOn !== 'undefined' && gOffFrameOn) offCloseFrame(false); if (typeof gOffHubOn !== 'undefined' && gOffHubOn) offHubClose(); uiState.gObjPick = false; if (calOn) calToggle(false); sosOpen(); return; }
   if (k === 'menu') { gBeep(true); if (typeof gHorizOn !== 'undefined' && gHorizOn) gCloseHorizon(); if (typeof gOffFrameOn !== 'undefined' && gOffFrameOn) offCloseFrame(false); if (typeof gOffHubOn !== 'undefined' && gOffHubOn) offHubClose(); gMenuToggle(); return; }
   if (typeof gOffFrameOn !== 'undefined' && gOffFrameOn && !menuOpen && !shOpen && !sbOpen) {
     if (typeof offFrameKey === 'function') offFrameKey(k, fast);
@@ -2417,38 +2248,38 @@ function gKey(k, fast = false) {
   if (k === 'back') {
     gBeep(false);
     if (menuOpen) {
-      if (HikeMath.resolveMenuBackAction(gStack) === 'pop' && !(gStack.length === 1 && gStack[0].root)) {
-        const p = gStack.pop(); gIdx = p.prevIdx || 0; gMenuRender();
+      if (HikeMath.resolveMenuBackAction(uiState.gStack) === 'pop' && !(uiState.gStack.length === 1 && uiState.gStack[0].root)) {
+        const p = uiState.gStack.pop(); uiState.gIdx = p.prevIdx || 0; gMenuRender();
       } else {
         gMenuClose();
       }
       return;
     }
-    if (gObjPick) { gObjPick = false; $('calHint').textContent = CAL_HINT; gUpdateCross(); gTickHud(); return; }
+    if (uiState.gObjPick) { uiState.gObjPick = false; $('calHint').textContent = CAL_HINT; gUpdateCross(); gTickHud(); return; }
     if (calOn) { calToggle(false); gUpdateCross(); return; }
     if ($('sb').classList.contains('g-open') || $('sb').style.display === 'block' || $('sb').style.display === 'flex') {
-      if (!gTouchMode) {
+      if (!uiState.gTouchMode) {
         const res = gSrItems();
         const nxt = HikeMath.stepGloveSearchNav(
-          { zone: gSearchZone, prevZone: gSearchPrevZone, catIdx: gCatIdx, kr: gKr, kc: gKc, srIdx: gSheetIdx },
+          { zone: uiState.gSearchZone, prevZone: uiState.gSearchPrevZone, catIdx: uiState.gCatIdx, kr: uiState.gKr, kc: uiState.gKc, srIdx: uiState.gSheetIdx },
           'back',
           { catCount: gQuickCatBtns().length, catCols: 3, kbdRows: gKbdRows.length, kbdCols: gKbdCols, srCount: res.length }
         );
         if (nxt.action === 'move') {
-          gSearchZone = nxt.zone; gSearchPrevZone = nxt.prevZone; gCatIdx = nxt.catIdx; gKr = nxt.kr; gKc = nxt.kc; gSheetIdx = nxt.srIdx;
+          uiState.gSearchZone = nxt.zone; uiState.gSearchPrevZone = nxt.prevZone; uiState.gCatIdx = nxt.catIdx; uiState.gKr = nxt.kr; uiState.gKc = nxt.kc; uiState.gSheetIdx = nxt.srIdx;
           gSearchRenderFocus(); return;
         }
       }
       gCloseSearch(); return;
     }
     if ($('sheet').style.display === 'block') {
-      if (gMkKbdOn) { gMkKbdToggle(false); return; }
+      if (uiState.gMkKbdOn) { gMkKbdToggle(false); return; }
       if (gRenKbdOn) { gRenKbdToggle(false); return; }
-      if ($('mkC')) { gMarkMode = false; gMarkDraftPaused = false; mkDraft = null; }
-      gRadOn = false; gRadCenter = null;
+      if ($('mkC')) { uiState.gMarkMode = false; uiState.gMarkDraftPaused = false; mkDraft = null; }
+      uiState.gRadOn = false; uiState.gRadCenter = null;
       sheet();
-      if (gReturnMenu) {
-        gStack = gReturnMenu.stack; gIdx = gReturnMenu.idx; gReturnMenu = null;
+      if (uiState.gReturnMenu) {
+        uiState.gStack = uiState.gReturnMenu.stack; uiState.gIdx = uiState.gReturnMenu.idx; uiState.gReturnMenu = null;
         $('gMenu').classList.add('on'); gMenuRender(); gUpdateCross();
       }
       return;
@@ -2460,17 +2291,17 @@ function gKey(k, fast = false) {
       }
       token++;
       info.innerHTML = ''; prof.style.display = 'none'; $('ip').classList.remove('route-dock', 'rad-panel');
-      if (!mode) gNavRulerMode = false;
+      if (!mode) uiState.gNavRulerMode = false;
       gSheetHighlight(0); gUpdateCross(); gTickHud(); return;
     }
-    if (pickCb || gMarkMode) { pickCb = null; gMarkMode = false; gMarkDraftPaused = false; gNavRulerMode = false; gUpdateCross(); gTickHud(); return; }
+    if (pickCb || uiState.gMarkMode) { pickCb = null; uiState.gMarkMode = false; uiState.gMarkDraftPaused = false; uiState.gNavRulerMode = false; gUpdateCross(); gTickHud(); return; }
     if (mode === 'route' && routeViaMode && rSegs.length > 0) {
       routeViaMode = false;
       routeInfo(); gUpdateCross(); gTickHud(); return;
     }
-    if (mode) { mode = null; gSnapRtIdx = null; gNavRulerMode = false; resetTools(); info.innerHTML = ''; $('ip').classList.remove('route-dock'); gUpdateCross(); gTickHud(); return; }
-    if (gNavRulerMode) {
-      gNavRulerMode = false;
+    if (mode) { mode = null; uiState.gSnapRtIdx = null; uiState.gNavRulerMode = false; resetTools(); info.innerHTML = ''; $('ip').classList.remove('route-dock'); gUpdateCross(); gTickHud(); return; }
+    if (uiState.gNavRulerMode) {
+      uiState.gNavRulerMode = false;
       gUpdateCross(); gTickHud(); return;
     }
     if (navT) {
@@ -2482,11 +2313,11 @@ function gKey(k, fast = false) {
       return;
     }
     if (trk.getLayers().length) {
-      if (Date.now() < gTrkClearUntil) {
-        gTrkClearUntil = 0; trkHideMap();
+      if (Date.now() < uiState.gTrkClearUntil) {
+        uiState.gTrkClearUntil = 0; trkHideMap();
         if (me) { locLock = true; centerOnMe(map.getZoom(), true); }
         gUpdateCross(); gTickHud();
-      } else { gTrkClearUntil = Date.now() + 3500; gTickHud(); }
+      } else { uiState.gTrkClearUntil = Date.now() + 3500; gTickHud(); }
       return;
     }
     if (!locLock || tools.getLayers().length) {
@@ -2498,8 +2329,8 @@ function gKey(k, fast = false) {
   }
   if (menuOpen) {
     const n = gCurMenu().items.length;
-    if (k === 'up') { gIdx = (gIdx - 1 + n) % n; gBeep(false); gMenuRender(); }
-    else if (k === 'down') { gIdx = (gIdx + 1) % n; gBeep(false); gMenuRender(); }
+    if (k === 'up') { uiState.gIdx = (uiState.gIdx - 1 + n) % n; gBeep(false); gMenuRender(); }
+    else if (k === 'down') { uiState.gIdx = (uiState.gIdx + 1) % n; gBeep(false); gMenuRender(); }
     else if (k === 'ok' || k === 'right') { gBeep(true); gMenuActivate(); }
     else if (k === 'left') { gKey('back'); }
     return;
@@ -2507,40 +2338,40 @@ function gKey(k, fast = false) {
   if (sbOpen) {
     const res = gSrItems(), cats = gQuickCatBtns();
     if (k === 'ok') {
-      if (gSearchZone === 'cats') {
-        const btn = cats[gCatIdx];
+      if (uiState.gSearchZone === 'cats') {
+        const btn = cats[uiState.gCatIdx];
         if (btn) { gBeep(true); gQuickSearch(btn.dataset.term); }
-      } else if (gSearchZone === 'kbd') {
+      } else if (uiState.gSearchZone === 'kbd') {
         gBeep(true); gKbdPress();
       } else {
-        const it = res[gSheetIdx];
+        const it = res[uiState.gSheetIdx];
         if (it) { gBeep(true); locLock = false; it.click(); $('sb').classList.remove('g-open'); gUpdateCross(); gTickHud(); }
-        else { gSearchZone = gSearchPrevZone; gSearchRenderFocus(); }
+        else { uiState.gSearchZone = uiState.gSearchPrevZone; gSearchRenderFocus(); }
       }
       return;
     }
     if (k === 'left' || k === 'right' || k === 'up' || k === 'down') {
       const nxt = HikeMath.stepGloveSearchNav(
-        { zone: gSearchZone, prevZone: gSearchPrevZone, catIdx: gCatIdx, kr: gKr, kc: gKc, srIdx: gSheetIdx },
+        { zone: uiState.gSearchZone, prevZone: uiState.gSearchPrevZone, catIdx: uiState.gCatIdx, kr: uiState.gKr, kc: uiState.gKc, srIdx: uiState.gSheetIdx },
         k,
         { catCount: cats.length, catCols: 3, kbdRows: gKbdRows.length, kbdCols: gKbdCols, srCount: res.length }
       );
-      gSearchZone = nxt.zone; gSearchPrevZone = nxt.prevZone; gCatIdx = nxt.catIdx; gKr = nxt.kr; gKc = nxt.kc; gSheetIdx = nxt.srIdx;
+      uiState.gSearchZone = nxt.zone; uiState.gSearchPrevZone = nxt.prevZone; uiState.gCatIdx = nxt.catIdx; uiState.gKr = nxt.kr; uiState.gKc = nxt.kc; uiState.gSheetIdx = nxt.srIdx;
       gBeep(false);
       gSearchRenderFocus();
     }
     return;
   }
   if (shOpen) {
-    if ($('sheet').style.display === 'block' && gWxOn) {
+    if ($('sheet').style.display === 'block' && uiState.gWxOn) {
       wxHandleKey(k, fast);
       return;
     }
-    if ($('sheet').style.display === 'block' && gRadOn && $('gNumKbd')) {
-      if (k === 'left') { if (gRadR < 4) gRadC = (gRadC + 2) % 3; gBeep(false); gRadRender(); }
-      else if (k === 'right') { if (gRadR < 4) gRadC = (gRadC + 1) % 3; gBeep(false); gRadRender(); }
-      else if (k === 'up') { gRadR = (gRadR + 4) % 5; gBeep(false); gRadRender(); }
-      else if (k === 'down') { gRadR = (gRadR + 1) % 5; gBeep(false); gRadRender(); }
+    if ($('sheet').style.display === 'block' && uiState.gRadOn && $('gNumKbd')) {
+      if (k === 'left') { if (uiState.gRadR < 4) uiState.gRadC = (uiState.gRadC + 2) % 3; gBeep(false); gRadRender(); }
+      else if (k === 'right') { if (uiState.gRadR < 4) uiState.gRadC = (uiState.gRadC + 1) % 3; gBeep(false); gRadRender(); }
+      else if (k === 'up') { uiState.gRadR = (uiState.gRadR + 4) % 5; gBeep(false); gRadRender(); }
+      else if (k === 'down') { uiState.gRadR = (uiState.gRadR + 1) % 5; gBeep(false); gRadRender(); }
       else if (k === 'ok') { gBeep(true); gRadPress(); }
       return;
     }
@@ -2553,11 +2384,11 @@ function gKey(k, fast = false) {
       return;
     }
     if ($('sheet').style.display === 'block' && $('mkC')) {
-      if (gMkKbdOn) {
-        if (k === 'left') { gMkKc = (gMkKc + gKbdCols - 1) % gKbdCols; gBeep(false); gMkKbdRender(); }
-        else if (k === 'right') { gMkKc = (gMkKc + 1) % gKbdCols; gBeep(false); gMkKbdRender(); }
-        else if (k === 'up') { gMkKr = (gMkKr + gKbdRows.length - 1) % gKbdRows.length; gBeep(false); gMkKbdRender(); }
-        else if (k === 'down') { gMkKr = (gMkKr + 1) % gKbdRows.length; gBeep(false); gMkKbdRender(); }
+      if (uiState.gMkKbdOn) {
+        if (k === 'left') { uiState.gMkKc = (uiState.gMkKc + gKbdCols - 1) % gKbdCols; gBeep(false); gMkKbdRender(); }
+        else if (k === 'right') { uiState.gMkKc = (uiState.gMkKc + 1) % gKbdCols; gBeep(false); gMkKbdRender(); }
+        else if (k === 'up') { uiState.gMkKr = (uiState.gMkKr + gKbdRows.length - 1) % gKbdRows.length; gBeep(false); gMkKbdRender(); }
+        else if (k === 'down') { uiState.gMkKr = (uiState.gMkKr + 1) % gKbdRows.length; gBeep(false); gMkKbdRender(); }
         else if (k === 'ok') { gBeep(true); gMkKbdPress(); }
         return;
       }
@@ -2575,7 +2406,7 @@ function gKey(k, fast = false) {
       if (k === 'ok') {
         const btnsMk = gSheetItems();
         gBeep(true);
-        if (btnsMk[gSheetIdx]) btnsMk[gSheetIdx].click();
+        if (btnsMk[uiState.gSheetIdx]) btnsMk[uiState.gSheetIdx].click();
         else markSave();
         return;
       }
@@ -2584,11 +2415,11 @@ function gKey(k, fast = false) {
     if (k === 'up' || k === 'left') { gBeep(false); gSheetHighlight(-1); }
     else if (k === 'down' || k === 'right') { gBeep(false); gSheetHighlight(1); }
     else if (k === 'ok') {
-      if (shItems[gSheetIdx]) { gBeep(true); shItems[gSheetIdx].click(); }
+      if (shItems[uiState.gSheetIdx]) { gBeep(true); shItems[uiState.gSheetIdx].click(); }
     }
     return;
   }
-  if (calOn && !gObjPick) {
+  if (calOn && !uiState.gObjPick) {
     if (k === 'left' || k === 'right') {
       const nv = norm180(Math.round(hdgOff) + (k === 'right' ? 1 : -1));
       dragHoldUntil = Date.now() + 1200;
@@ -2613,12 +2444,12 @@ function gKey(k, fast = false) {
   else if (k === 'right') { gBeep(false); gPanDir(1, 0, fast); }
   else if (k === 'ok') {
     if (mode === 'route' && routeViaMode) { gBeep(true); gPickCenter(); }
-    else if (gSnapRtIdx !== null && rPts[gSnapRtIdx]) { gBeep(true); routePtDelAsk(gSnapRtIdx); }
-    else if (gSnapAltIdx !== null) { gBeep(true); routePickAlt(gSnapAltIdx); }
-    else if (gSnapRouteOpen && rSegs.length > 0) { gBeep(true); gSnapRouteOpen = false; routeDraw(); routeInfo(); }
+    else if (uiState.gSnapRtIdx !== null && rPts[uiState.gSnapRtIdx]) { gBeep(true); routePtDelAsk(uiState.gSnapRtIdx); }
+    else if (uiState.gSnapAltIdx !== null) { gBeep(true); routePickAlt(uiState.gSnapAltIdx); }
+    else if (uiState.gSnapRouteOpen && rSegs.length > 0) { gBeep(true); uiState.gSnapRouteOpen = false; routeDraw(); routeInfo(); }
     else if (gAimActive()) { gBeep(true); gPickCenter(); }
-    else if (gSnapMk) { gBeep(true); markInfo(gSnapMk.id); }
-    else if (gSnapTrk) { gBeep(true); trkCard(gSnapTrk); }
+    else if (uiState.gSnapMk) { gBeep(true); markInfo(uiState.gSnapMk.id); }
+    else if (uiState.gSnapTrk) { gBeep(true); trkCard(uiState.gSnapTrk); }
     else {
       if (!oriOn && window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) compassListen();
       gBeep(true);
@@ -2655,7 +2486,7 @@ function gKey(k, fast = false) {
             gMenuClose(); sheet(); closeSearch();
             if (calOn) calToggle(false);
             if (mode) resetTools();
-            gObjPick = false; pickCb = null; mode = null;
+            uiState.gObjPick = false; pickCb = null; mode = null;
             info.innerHTML = ''; prof.style.display = 'none'; $('ip').classList.remove('route-dock');
             locGo(); gUpdateCross(); gTickHud();
           }, 550);
@@ -2702,7 +2533,7 @@ function gKey(k, fast = false) {
             setTimeout(() => btn.classList.remove('flash'), 240);
             gHaptic('ok'); calTick(true);
             setMapRot(!mapRot);
-            gRotHintUntil = Date.now() + 2400;
+            uiState.gRotHintUntil = Date.now() + 2400;
             if ($('gMenu').classList.contains('on')) gMenuRender();
             gTickHud();
           }, 500);
@@ -2776,7 +2607,7 @@ function gKey(k, fast = false) {
           btn.classList.remove('hold');
           if (sDown && !sLong && showHint) {
             gBeep(false);
-            gSosHintUntil = Date.now() + 2600;
+            uiState.gSosHintUntil = Date.now() + 2600;
             gTickHud();
           }
           sDown = false;
@@ -2785,13 +2616,13 @@ function gKey(k, fast = false) {
         const startS = () => {
           clearTimeout(sT); sT = 0; sLong = false; sDown = true;
           btn.classList.add('hold');
-          gSosHintUntil = Date.now() + 1800;
+          uiState.gSosHintUntil = Date.now() + 1800;
           gTickHud();
           sT = setTimeout(() => {
             sLong = true; sDown = false; sT = 0;
             sBlockUntil = Date.now() + 1200;
             btn.classList.remove('hold');
-            gSosHintUntil = 0;
+            uiState.gSosHintUntil = 0;
             gKey('sos');
             gTickHud();
           }, 1000);
@@ -2809,9 +2640,9 @@ function gKey(k, fast = false) {
           e.stopPropagation();
           e.preventDefault();
           if (sLong || Date.now() < sBlockUntil) { sLong = false; return; }
-          if (Date.now() >= gSosHintUntil) {
+          if (Date.now() >= uiState.gSosHintUntil) {
             gBeep(false);
-            gSosHintUntil = Date.now() + 2600;
+            uiState.gSosHintUntil = Date.now() + 2600;
             gTickHud();
           }
         });
@@ -2854,7 +2685,7 @@ function gKey(k, fast = false) {
     };
     let st = null;
     listEl.addEventListener('pointerdown', e => {
-      if (!gTouchMode || !menuEl.classList.contains('on')) return;
+      if (!uiState.gTouchMode || !menuEl.classList.contains('on')) return;
       const scrollable = listEl.scrollHeight > listEl.clientHeight + 4;
       const idx = itemIdxAt(e.clientX, e.clientY);
       st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, scrollable, idx };
@@ -2881,17 +2712,17 @@ function gKey(k, fast = false) {
       const cur = st; st = null;
       listEl.classList.remove('is-sliding');
       listEl.querySelectorAll('.gItem.slide-hot').forEach(el => el.classList.remove('slide-hot'));
-      gSlideHoverIdx = -1;
+      uiState.gSlideHoverIdx = -1;
       if (e.type === 'pointercancel') return;
       const res = HikeMath.resolveMenuSlideRelease({
         dx: cur.dx, dy: cur.dy, hoveredIdx: cur.idx, scrollable: cur.scrollable, moved: cur.moved
       });
       if (res.action === 'close') {
-        gMenuSlideBlockUntil = Date.now() + 450;
+        uiState.gMenuSlideBlockUntil = Date.now() + 450;
         gKey('back');
       } else if (res.action === 'select' && cur.moved) {
-        gMenuSlideBlockUntil = Date.now() + 450;
-        gIdx = res.idx; gBeep(true); gMenuActivate();
+        uiState.gMenuSlideBlockUntil = Date.now() + 450;
+        uiState.gIdx = res.idx; gBeep(true); gMenuActivate();
       }
     };
     window.addEventListener('pointerup', finishMenuSlide);
@@ -2964,70 +2795,70 @@ function gTickHud() {
     }
   }
   const st = $('gStatus'), tag = $('gStatTag'), txt = $('gStatTxt');
-  if (st) st.classList.toggle('has-oled', !!(gTouchMode && rec && !navT));
-  const transientToast = Date.now() < gSosHintUntil || Date.now() < gRotHintUntil;
+  if (st) st.classList.toggle('has-oled', !!(uiState.gTouchMode && rec && !navT));
+  const transientToast = Date.now() < uiState.gSosHintUntil || Date.now() < uiState.gRotHintUntil;
   if (!transientToast && gOverlayBlocksStatus()) {
     st.style.display = 'none';
     gUpdateCross();
     return;
   }
   st.style.display = 'flex';
-  if (Date.now() < gSosHintUntil) {
+  if (Date.now() < uiState.gSosHintUntil) {
     st.classList.add('rec'); tag.textContent = 'SOS ZAŠTITA';
     txt.textContent = 'Drži SOS 1 sekundu za aktivaciju';
-  } else if (Date.now() < gRotHintUntil) {
+  } else if (Date.now() < uiState.gRotHintUntil) {
     st.classList.remove('rec'); tag.textContent = 'KOMPAS';
     txt.textContent = mapRot ? 'Po smjeru · karta se rotira' : 'Po sjeveru · sjever fiksno gore';
-  } else if (Date.now() < gNavExitUntil && navT) {
+  } else if (Date.now() < uiState.gNavExitUntil && navT) {
     st.classList.add('rec'); tag.textContent = 'IZLAZ?';
     txt.textContent = 'Pritisni NAZAD opet za prekid';
-  } else if (Date.now() < gTrkClearUntil && trk.getLayers().length) {
+  } else if (Date.now() < uiState.gTrkClearUntil && trk.getLayers().length) {
     st.classList.add('rec'); tag.textContent = 'UKLONI?';
     txt.textContent = 'Pritisni NAZAD opet za uklanjanje rute';
-  } else if (gSnapRtIdx !== null && rPts[gSnapRtIdx]) {
-    const lbl = String.fromCharCode(65 + (gSnapRtIdx % 26));
+  } else if (uiState.gSnapRtIdx !== null && rPts[uiState.gSnapRtIdx]) {
+    const lbl = String.fromCharCode(65 + (uiState.gSnapRtIdx % 26));
     st.classList.add('rec'); tag.textContent = 'TAČKA ' + lbl;
-    txt.textContent = gTouchMode ? 'Dodirni ovdje · obriši tačku' : fmtLL(rPts[gSnapRtIdx]) + ' · OK obriši tačku';
-  } else if (gSnapAltIdx !== null && rSegs.length === 1 && rSegs[0].alts && rSegs[0].alts[gSnapAltIdx]) {
-    const al = rSegs[0].alts[gSnapAltIdx];
+    txt.textContent = uiState.gTouchMode ? 'Dodirni ovdje · obriši tačku' : fmtLL(rPts[uiState.gSnapRtIdx]) + ' · OK obriši tačku';
+  } else if (uiState.gSnapAltIdx !== null && rSegs.length === 1 && rSegs[0].alts && rSegs[0].alts[uiState.gSnapAltIdx]) {
+    const al = rSegs[0].alts[uiState.gSnapAltIdx];
     const pf = rSegs[0].prof || rtProfVal;
-    st.classList.remove('rec'); tag.textContent = (pf === 'car' ? 'PUT ' : 'STAZA ') + (gSnapAltIdx + 1);
+    st.classList.remove('rec'); tag.textContent = (pf === 'car' ? 'PUT ' : 'STAZA ') + (uiState.gSnapAltIdx + 1);
     txt.textContent = fmtD(al.d) + (al.up ? ' · +' + Math.round(al.up) + 'm' : '') + ' · OK izaberi';
-  } else if (gSnapRouteOpen && rSegs.length > 0) {
+  } else if (uiState.gSnapRouteOpen && rSegs.length > 0) {
     const totD = rSegs.reduce((a, s) => a + s.d, 0);
     st.classList.remove('rec'); tag.textContent = 'RUTA';
     txt.textContent = fmtD(totD) + ' · OK opcije (Prati / GPX)';
-  } else if (gNavRulerMode && !gAimActive()) {
+  } else if (uiState.gNavRulerMode && !gAimActive()) {
     st.classList.remove('rec'); tag.textContent = 'LENIJAR';
     txt.textContent = 'Pomjeri krstić · Dodirni lenijar za alate';
   } else if (gAimActive()) {
     const c = gCrossLatLng();
     const nextLbl = String.fromCharCode(65 + (rPts.length % 26));
     const nextRt = routeViaMode ? 'MEĐUTAČKA' : 'RUTA → ' + nextLbl;
-    const tName = gObjPick ? 'OBJEKAT' : pickCb ? (gMarkMode ? 'MARKER' : 'TAČKA') : ({ measure: 'MJERI', bearing: (!me && bStart ? 'AZIMUT → B' : 'AZIMUT'), elev: 'VISINA', radius: rCenter ? 'RADIUS → RUB' : 'RADIUS → CENTAR', route: nextRt }[mode] || 'KRSTIĆ');
+    const tName = uiState.gObjPick ? 'OBJEKAT' : pickCb ? (uiState.gMarkMode ? 'MARKER' : 'TAČKA') : ({ measure: 'MJERI', bearing: (!me && bStart ? 'AZIMUT → B' : 'AZIMUT'), elev: 'VISINA', radius: rCenter ? 'RADIUS → RUB' : 'RADIUS → CENTAR', route: nextRt }[mode] || 'KRSTIĆ');
     st.classList.remove('rec'); tag.textContent = tName;
     if (mode === 'route' && routeViaMode) {
-      txt.textContent = gTouchMode
+      txt.textContent = uiState.gTouchMode
         ? 'Dodirni kartu ili ＋ (prije cilja)'
         : 'Pomjeri krstić + OK (prije cilja) · NAZAD';
     } else if (mode === 'route' && rSegs.length > 0) {
       const hasAlts = rSegs.length === 1 && rSegs[0].alts && rSegs[0].alts.length > 1;
-      txt.textContent = gTouchMode
+      txt.textContent = uiState.gTouchMode
         ? (hasAlts ? 'Dodirni kartu ili ＋ za ' + nextLbl + ' · staza Opcije' : 'Dodirni kartu ili ＋ za ' + nextLbl + ' · staza Opcije')
         : (hasAlts ? 'Krstić na stazu · OK tačka ' + nextLbl : 'OK tačka ' + nextLbl + ' · Krstić na rutu');
     } else if (mode === 'bearing' && !me && bStart) {
-      txt.textContent = gTouchMode ? 'Pomjeri krstić + ✓ ili dodirni tačku B' : 'Pomjeri krstić na tačku B + OK';
+      txt.textContent = uiState.gTouchMode ? 'Pomjeri krstić + ✓ ili dodirni tačku B' : 'Pomjeri krstić na tačku B + OK';
     } else {
-      const addHint = (mode === 'measure' || mode === 'route' || mode === 'radius' || gMarkMode) ? ' · Dodirni kartu ili ＋' : ' · Dodirni kartu ili ✓';
-      txt.textContent = (me ? fmtD(dist(me, c)) + ' · ' + brg(bearing(me, c)) : c.lat.toFixed(4) + ', ' + c.lng.toFixed(4)) + (gTouchMode ? addHint : ' · OK / NAZAD');
+      const addHint = (mode === 'measure' || mode === 'route' || mode === 'radius' || uiState.gMarkMode) ? ' · Dodirni kartu ili ＋' : ' · Dodirni kartu ili ✓';
+      txt.textContent = (me ? fmtD(dist(me, c)) + ' · ' + brg(bearing(me, c)) : c.lat.toFixed(4) + ', ' + c.lng.toFixed(4)) + (uiState.gTouchMode ? addHint : ' · OK / NAZAD');
     }
-  } else if (!locLock && !gAimActive() && gSnapMk) {
+  } else if (!locLock && !gAimActive() && uiState.gSnapMk) {
     st.classList.remove('rec'); tag.textContent = 'MARKER';
-    txt.textContent = gSnapMk.name + (gTouchMode ? ' · Dodirni ovdje' : ' · OK otvori / obriši');
-  } else if (!locLock && !gAimActive() && gSnapTrk) {
+    txt.textContent = uiState.gSnapMk.name + (uiState.gTouchMode ? ' · Dodirni ovdje' : ' · OK otvori / obriši');
+  } else if (!locLock && !gAimActive() && uiState.gSnapTrk) {
     st.classList.remove('rec'); tag.textContent = 'STAZA';
-    txt.textContent = gSnapTrk.name + (gTouchMode ? ' · Dodirni ovdje' : ' · OK prati / obriši');
-  } else if (!locLock && !gTouchMode) {
+    txt.textContent = uiState.gSnapTrk.name + (uiState.gTouchMode ? ' · Dodirni ovdje' : ' · OK prati / obriši');
+  } else if (!locLock && !uiState.gTouchMode) {
     if (rec) {
       st.classList.add('rec'); tag.textContent = rec.paused ? 'PAUZA' : 'SNIMA';
       txt.textContent = fmtD(stats(rec.pts).d) + ' · ' + fmtT(recElapsed()) + ' · MENU opcije';
@@ -3053,14 +2884,14 @@ function gTickHud() {
       st.classList.remove('rec'); tag.textContent = navT.rt ? 'RUTA' : 'MARKER';
       const navMainTxt = $('navD').textContent || '—';
       const navSubNm = navT.name && navT.name.trim().toLowerCase() !== 'cilj' ? navT.name.trim() : '';
-      txt.textContent = navMainTxt + (navSubNm ? ' · ' + navSubNm : '') + (gTouchMode ? '' : ' · NAZAD izlaz');
+      txt.textContent = navMainTxt + (navSubNm ? ' · ' + navSubNm : '') + (uiState.gTouchMode ? '' : ' · NAZAD izlaz');
     }
   } else if (typeof gRadProt !== 'undefined' && gRadProt && !info.querySelector('.radPanel')) {
     st.style.display = 'flex'; st.classList.remove('rec'); tag.textContent = 'RADIJUS';
     txt.textContent = fmtD(gRadProt.radiusM) + ' · Dodirni za podešavanje';
   } else if (!oriOn && window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) {
     st.style.display = 'flex'; st.classList.remove('rec'); tag.textContent = 'KOMPAS';
-    txt.textContent = gTouchMode ? 'Dodirni ovdje za uključivanje kompasa' : 'Pritisni OK za uključivanje kompasa';
+    txt.textContent = uiState.gTouchMode ? 'Dodirni ovdje za uključivanje kompasa' : 'Pritisni OK za uključivanje kompasa';
   } else {
     st.style.display = 'none';
   }
@@ -3073,14 +2904,14 @@ function gStatusTap() {
   if (typeof gRadProt !== 'undefined' && gRadProt && $('gStatTag') && $('gStatTag').textContent === 'RADIJUS') {
     gBeep(true); renderRadiusInfoCard(); gUpdateCross(); gTickHud(); return;
   }
-  if (gSnapRtIdx !== null && rPts[gSnapRtIdx]) {
-    gBeep(true); routePtDelAsk(gSnapRtIdx); return;
+  if (uiState.gSnapRtIdx !== null && rPts[uiState.gSnapRtIdx]) {
+    gBeep(true); routePtDelAsk(uiState.gSnapRtIdx); return;
   }
-  if (!gAimActive() && gSnapMk) {
-    gBeep(true); markInfo(gSnapMk.id); return;
+  if (!gAimActive() && uiState.gSnapMk) {
+    gBeep(true); markInfo(uiState.gSnapMk.id); return;
   }
-  if (!gAimActive() && gSnapTrk) {
-    gBeep(true); trkCard(gSnapTrk); return;
+  if (!gAimActive() && uiState.gSnapTrk) {
+    gBeep(true); trkCard(uiState.gSnapTrk); return;
   }
   const dockOpen = $('ip').style.display === 'block' && $('ip').classList.contains('route-dock');
   if (mode === 'route' && rSegs.length > 0 && !dockOpen) {
@@ -3089,3 +2920,52 @@ function gStatusTap() {
   gMenuToggle(true);
 }
 
+window.HikePlatform = HikePlatform;
+Object.assign(window, {
+  gSetTouchMode,
+  gLocCycle,
+  gApplyTheme,
+  gSelectLayerById,
+  gTouchToolTap,
+  gBeep,
+  gAimActive,
+  gViewAtCross,
+  gOverlayBlocksStatus,
+  gSyncTouchBar,
+  gUpdateCross,
+  gTickHud,
+  gStatusTap,
+  gMkKbdToggle,
+  gMkKbdTap,
+  gRenKbdRender,
+  gRenKbdToggle,
+  gRenKbdTap,
+  gSearchRenderFocus,
+  gKbdRender,
+  gKbdTap,
+  gOpenSearch,
+  gSheetHighlight,
+  gOpenFolderMenu,
+  gOpenLayersMenu,
+  gMenuTap,
+  gMenuRender,
+  gMenuToggle,
+  gMenuClose,
+  gPanDir,
+  gKey,
+  gRadTap,
+  trkHideMap,
+  trkDelAsk,
+  trkDelYes,
+  gOpenWeather,
+  wxPickSearch,
+  wxSetModel,
+  wxOnSearchInput,
+  wxOnSearchKey,
+  wxClearSearch,
+  wxUseMyLoc,
+  wxResetNow
+});
+
+initPlatform({ onMenuRender: () => gMenuRender() });
+initUiLayers();
