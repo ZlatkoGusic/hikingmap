@@ -16,7 +16,7 @@ const PRECACHE = [
   'js/math/tile-fetch.js', 'js/math/tile-recovery.js',
   'js/math/horizon-catalog.js', 'js/math/horizon-profile.js', 'js/math/horizon-targets.js', 'js/math/horizon-layout.js',
   'js/math/alptopo-relief.js', 'js/math/alptopo-contours.js', 'js/math/alptopo-classify.js', 'js/math/alptopo-labels.js',
-  'js/math/alptopo-style-palette.js', 'js/math/alptopo-style-base.js', 'js/math/alptopo-style-roads.js', 'js/math/alptopo-style-labels.js', 'js/math/alptopo-style.js',
+  'js/math/alptopo-style-palette.js', 'js/math/alptopo-style-terrain.js', 'js/math/alptopo-style-base.js', 'js/math/alptopo-style-trails.js', 'js/math/alptopo-style-roads.js', 'js/math/alptopo-style-labels-places.js', 'js/math/alptopo-style-labels.js', 'js/math/alptopo-style.js',
   'js/math/terrain-3d.js', 'js/math/ui-state.js', 'js/math/map-viewport.js',
   'css/maplibre-gl.css', 'css/base.css', 'css/overlays.css', 'css/features.css',
   'css/modern-ui.css', 'css/theme-core.css', 'css/theme-views.css',

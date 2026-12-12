@@ -5060,14 +5060,42 @@ test('createVectorTileRecoveryWatchdog reloads only errored tiles, enforces cool
   assert.deepEqual(rForce, { recovered: 2, reason: 'reloaded' });
 });
 
+test('buildAlpTopoMapLibreStyle assembles sources and all modular layer groups in exact draw order', () => {
+  const style = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', trailsOn: true, themeId: 'day' });
+  const srcKeys = Object.keys(style.sources);
+  for (const s of [
+    'openmaptiles', 'alptopo-detail-trails', 'alptopo-detail-roads', 'alptopo-detail-pois',
+    'alptopo-seg-distances', 'terrarium-dem', 'terrain-dem', 'contours',
+    'base-topo', 'base-street', 'base-sat', 'overlay-trails', 'hike-overlays', 'hike-radius'
+  ]) {
+    assert.ok(srcKeys.includes(s), `Missing expected source ${s}`);
+  }
 
+  const ids = style.layers.map(l => l.id);
+  const orderedMilestones = [
+    // Base & raster/vector
+    'app-bg', 'base-topo-layer', 'vec-bg', 'vec-places',
+    // Terrain, hillshade, contours, water, buildings, borders (alptopo-style-terrain.js)
+    'at-bg', 'at-forest', 'at-hillshade', 'at-contour-minor', 'at-contour-index',
+    'at-water-fill', 'at-waterway-river', 'at-buildings', 'at-boundary-country',
+    // Hiking trails & forest tracks (alptopo-style-trails.js)
+    'at-trail-detail-casing', 'at-trail-dash', 'at-track-detail-casing', 'at-track-fill',
+    // Roads & railways (alptopo-style-roads.js)
+    'at-road-minor-detail-casing', 'at-road-tertiary-fill', 'at-road-primary-fill', 'at-rail-dash',
+    // Natural & POI labels 4a–4f (alptopo-style-labels.js)
+    'at-contour-labels', 'at-road-seg-dist', 'at-waterway-river-label', 'at-water-label',
+    'at-place-locality', 'at-poi-detail-minor', 'at-poi-detail-major', 'at-poi-major',
+    // Peak & place labels 4g–4l (alptopo-style-labels-places.js)
+    'at-place-hamlet', 'at-peak-tier3', 'at-peak-tier2', 'at-peak-tier1',
+    'at-place-village', 'at-place-town-all', 'at-place-town-major', 'at-place-city', 'at-place-country',
+    // Overlays & radius
+    'overlay-trails-layer', 'hike-ov-circle', 'hike-radius-points'
+  ];
 
-
-
-
-
-
-
-
-
-
+  let prevIdx = -1;
+  for (const id of orderedMilestones) {
+    const idx = ids.indexOf(id);
+    assert.ok(idx > prevIdx, `Expected layer ${id} (idx=${idx}) after prevIdx=${prevIdx}`);
+    prevIdx = idx;
+  }
+});
