@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { createApp } from './server.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 test('Express static server routes', async (t) => {
   const app = createApp();
@@ -140,6 +146,73 @@ test('Express static server routes', async (t) => {
     for (const p of ['/server.js', '/package.json', '/capacitor.config.json', '/scripts/prepare-mobile.mjs']) {
       const res = await fetch(`${baseUrl}${p}`);
       assert.equal(res.status, 404, `Expected 404 for ${p}`);
+    }
+  });
+});
+
+test('Express production dist server routes', async (t) => {
+  const distDir = path.join(__dirname, 'dist');
+  if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+    execFileSync(process.execPath, [path.join(__dirname, 'scripts/build-prod.mjs')], {
+      cwd: __dirname,
+      stdio: 'pipe'
+    });
+  }
+
+  const app = createApp({ rootDir: distDir });
+  const server = await new Promise((resolve) => {
+    const srv = app.listen(0, '127.0.0.1', () => resolve(srv));
+  });
+
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  let precacheEntries = [];
+
+  await t.test('GET /sw.js serves dist service worker with 19 PRECACHE entries and hike-v146', async () => {
+    const res = await fetch(`${baseUrl}/sw.js`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /javascript/);
+    const body = await res.text();
+    assert.match(body, /const C = 'hike-v146'/);
+    assert.doesNotMatch(body, /js\/math\//);
+    const m = body.match(/const PRECACHE = \[([\s\S]*?)\];/);
+    assert.ok(m, 'Expected PRECACHE array in dist/sw.js');
+    precacheEntries = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
+    assert.equal(precacheEntries.length, 19);
+    assert.equal(new Set(precacheEntries).size, 19);
+    assert.ok(precacheEntries.includes('./'));
+    assert.ok(!precacheEntries.includes('sw.js'));
+  });
+
+  await t.test('all 19 dist/sw.js PRECACHE entries return 200 with expected MIME types', async () => {
+    assert.equal(precacheEntries.length, 19);
+    for (const entry of precacheEntries) {
+      const urlPath = entry === './' ? '/' : `/${entry}`;
+      const res = await fetch(`${baseUrl}${urlPath}`);
+      assert.equal(res.status, 200, `Expected 200 for ${urlPath}`);
+      const ct = res.headers.get('content-type') || '';
+      if (entry === './' || entry.endsWith('.html')) {
+        assert.match(ct, /text\/html/, `Expected HTML MIME for ${urlPath}, got ${ct}`);
+      } else if (entry === 'manifest.json') {
+        assert.match(ct, /application\/manifest\+json/, `Expected manifest MIME for ${urlPath}, got ${ct}`);
+      } else if (entry.endsWith('.js') || entry.endsWith('.mjs')) {
+        assert.match(ct, /javascript/, `Expected JS MIME for ${urlPath}, got ${ct}`);
+      } else if (entry.endsWith('.css')) {
+        assert.match(ct, /text\/css/, `Expected CSS MIME for ${urlPath}, got ${ct}`);
+      } else if (entry.endsWith('.woff2')) {
+        assert.match(ct, /font\/woff2|application\/font-woff2|font\//, `Expected font MIME for ${urlPath}, got ${ct}`);
+      } else if (entry.startsWith('icons/')) {
+        assert.match(ct, /image\//, `Expected image MIME for ${urlPath}, got ${ct}`);
+      }
+    }
+  });
+
+  await t.test('dist server isolates non-production source and legacy files with 404', async () => {
+    for (const p of ['/js/math/geo.js', '/js/app-core.js', '/scripts/build-prod.mjs', '/package.json', '/js/leaflet.min.js']) {
+      const res = await fetch(`${baseUrl}${p}`);
+      assert.equal(res.status, 404, `Expected 404 for ${p} on dist server`);
     }
   });
 });
