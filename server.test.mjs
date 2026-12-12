@@ -54,6 +54,7 @@ test('Express static server routes', async (t) => {
     assert.match(body, /tile-fetch\.js/);
     assert.match(body, /tile-recovery\.js/);
     for (const mod of [
+      'js/math/car-zoom.js', 'js/math/turns-osrm.js', 'js/math/turns-fallback.js',
       'js/math/route-elevation.js', 'js/math/route-routing.js', 'js/math/mvt-detail.js',
       'js/math/alptopo-style-labels-places.js', 'js/math/alptopo-style-terrain.js', 'js/math/alptopo-style-trails.js',
       'js/bridge/geometry.js', 'js/bridge/protocols.js', 'js/bridge/sprites.js',
@@ -113,6 +114,7 @@ test('Express static server routes', async (t) => {
       '/js/bridge/map-layers.js', '/js/bridge/camera-base.js', '/js/bridge/camera-carnav.js',
       '/js/bridge/map-events.js', '/js/bridge/map-adapter.js', '/js/maplibre-bridge.js',
       '/js/math/tile-fetch.js', '/js/math/tile-recovery.js',
+      '/js/math/car-zoom.js', '/js/math/turns-osrm.js', '/js/math/turns-fallback.js',
       '/js/math/route-elevation.js', '/js/math/route-routing.js', '/js/math/mvt-detail.js',
       '/js/math/alptopo-style-labels-places.js', '/js/math/alptopo-style-terrain.js', '/js/math/alptopo-style-trails.js',
       '/js/core/state.js', '/js/core/icons.js', '/js/core/idb.js', '/js/core/mvt-canvas.js', '/js/core/mvt-cache.js', '/js/core/map-init.js', '/js/core/profile.js', '/js/core/travel-place.js', '/js/core/gps.js', '/js/core/protractor.js', '/js/core/radius.js', '/js/core/tools.js', '/js/app-core.js', '/js/app-alptopo.js', '/js/search/state.js', '/js/search/text.js', '/js/search/recent-nav.js', '/js/search/local-index.js', '/js/search/providers.js', '/js/search/results-ui.js', '/js/search/live.js', '/js/search/tracks.js', '/js/search/power.js', '/js/search/recording.js', '/js/app-search.js',

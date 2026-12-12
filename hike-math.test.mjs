@@ -5201,3 +5201,114 @@ test('mvt-detail extractAlpTopoDetailGeoJson decodes real MVT buffer via decodeM
   assert.equal(out.pois[0].properties.subclass, 'alpine_hut');
 });
 
+test('car-zoom calcCarSpeedZoomTarget and stepCarAutoZoom transition across urban, highway, and roundabout approach speeds', () => {
+  const urbanZ = HikeMath.calcCarSpeedZoomTarget(18, null, null, '3d');
+  const hwyZ = HikeMath.calcCarSpeedZoomTarget(115, null, null, '3d');
+  const rbNearZ = HikeMath.calcCarSpeedZoomTarget(85, 60, 'roundabout', '3d');
+  assert.ok(urbanZ > hwyZ, `Expected urban zoom (${urbanZ}) > highway zoom (${hwyZ})`);
+  assert.ok(rbNearZ > hwyZ && rbNearZ >= 18.2, `Expected roundabout close-up zoom >= 18.2, got ${rbNearZ}`);
+
+  const s1 = HikeMath.stepCarAutoZoom(null, {
+    enabled: true, locLock: true, navActive: true, navProfile: 'car', viewMode: '3d',
+    speedMps: 6, accuracyM: 8, lat: 43.8560, lng: 18.4130, currentZoom: 16.5, nowMs: 20000
+  });
+  assert.equal(s1.active, true);
+  assert.ok(s1.zoom != null && s1.zoom > 16.5);
+
+  const s2 = HikeMath.stepCarAutoZoom(s1.nextState, {
+    enabled: true, locLock: true, navActive: true, navProfile: 'car', viewMode: '3d',
+    speedMps: 31, accuracyM: 8, lat: 43.8572, lng: 18.4130, currentZoom: s1.zoom, nowMs: 23000
+  });
+  assert.equal(s2.active, true);
+  assert.ok(s2.zoom != null && s2.zoom < s1.zoom, `Expected highway zoom (${s2.zoom}) < urban zoom (${s1.zoom})`);
+
+  const s3 = HikeMath.stepCarAutoZoom(s2.nextState, {
+    enabled: true, locLock: true, navActive: true, navProfile: 'car', viewMode: '3d',
+    speedMps: 24, accuracyM: 8, lat: 43.8584, lng: 18.4130, currentZoom: s2.zoom,
+    nextTurnDistM: 75, nextTurnType: 'roundabout', nowMs: 26500
+  });
+  assert.equal(s3.active, true);
+  assert.ok(s3.zoom != null && s3.zoom > s2.zoom, `Expected roundabout approach zoom (${s3.zoom}) > highway zoom (${s2.zoom})`);
+});
+
+test('turns-osrm parseOsrmTurns composes turns-parse, roundabout, and geo for boulevard lane-hints and roundabout exit angles', () => {
+  const pts = [
+    { lat: 43.8560, lng: 18.4130 },
+    { lat: 43.8580, lng: 18.4130 },
+    { lat: 43.8610, lng: 18.4130 },
+    { lat: 43.8640, lng: 18.4130 },
+    { lat: 43.8645, lng: 18.4136 },
+    { lat: 43.8645, lng: 18.4160 }
+  ];
+  const legs = [{
+    steps: [
+      {
+        maneuver: { type: 'depart', location: [18.4130, 43.8560] },
+        name: 'Zmaja od Bosne',
+        intersections: [
+          { location: [18.4130, 43.8560] },
+          {
+            location: [18.4130, 43.8580],
+            lanes: [
+              { indications: ['left'], valid: false, active: false },
+              { indications: ['straight'], valid: true, active: true, valid_indication: 'straight' }
+            ]
+          }
+        ]
+      },
+      {
+        maneuver: { type: 'roundabout', exit: 2, bearing_before: 0, location: [18.4130, 43.8640] },
+        name: '',
+        intersections: [{ location: [18.4130, 43.8640] }]
+      },
+      {
+        maneuver: { type: 'exit roundabout', bearing_after: 90, location: [18.4136, 43.8645] },
+        name: 'Bulevar Meše Selimovića',
+        intersections: [{ location: [18.4136, 43.8645] }]
+      },
+      { maneuver: { type: 'arrive', location: [18.4160, 43.8645] }, name: '', intersections: [] }
+    ]
+  }];
+
+  const turns = HikeMath.parseOsrmTurns(legs, pts);
+  const hint = turns.find(t => t.type === 'lane-hint');
+  const rb = turns.find(t => t.type === 'roundabout');
+  assert.ok(hint && Array.isArray(hint.lanes) && hint.lanes.length === 2, 'Expected boulevard lane-hint with 2 normalized lanes');
+  assert.ok(rb, 'Expected roundabout turn');
+  assert.equal(rb.exitNo, 2);
+  assert.equal(rb.exitAngleDeg, 90);
+  assert.equal(rb.label, 'Kružni tok · 2. izlaz');
+  assert.equal(rb.name, 'Bulevar Meše Selimovića');
+});
+
+test('turns-fallback extractFallbackTurns, mergeSegmentTurns, and resolveNavTurns compose turns-parse for polyline fallback and multi-segment offsets', () => {
+  const lPts = [
+    { lat: 43.8560, lng: 18.4130 },
+    { lat: 43.8564, lng: 18.4130 },
+    { lat: 43.8568, lng: 18.4130 },
+    { lat: 43.8572, lng: 18.4130 },
+    { lat: 43.8572, lng: 18.4136 },
+    { lat: 43.8572, lng: 18.4142 },
+    { lat: 43.8572, lng: 18.4148 }
+  ];
+  const lCum = [0, 44, 89, 133, 181, 229, 277];
+
+  const extracted = HikeMath.extractFallbackTurns(lPts, lCum);
+  assert.equal(extracted.length, 1);
+  assert.equal(extracted[0].type, 'right');
+  assert.equal(extracted[0].label, 'Skreni desno');
+
+  const resolved = HikeMath.resolveNavTurns([], lPts, lCum);
+  assert.deepEqual(resolved, extracted);
+
+  const merged = HikeMath.mergeSegmentTurns([
+    { pts: lPts.slice(0, 4), turns: [{ ptIdx: 2, type: 'left', exitNo: 0, label: 'Skreni lijevo', name: 'Prva' }] },
+    { pts: lPts.slice(3), turns: [{ ptIdx: 1, type: 'right', exitNo: 0, label: 'Skreni desno', name: 'Druga' }] }
+  ]);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].ptIdx, 2);
+  assert.equal(merged[1].ptIdx, 5);
+  assert.equal(merged[1].name, 'Druga');
+});
+
+

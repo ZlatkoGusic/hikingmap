@@ -15,9 +15,12 @@ import * as routeGeometry from './js/math/route-geometry.js';
 import * as routeElevation from './js/math/route-elevation.js';
 import * as roundabout from './js/math/roundabout.js';
 import * as turnsParse from './js/math/turns-parse.js';
+import * as turnsOsrm from './js/math/turns-osrm.js';
+import * as turnsFallback from './js/math/turns-fallback.js';
 import * as turnsNav from './js/math/turns-nav.js';
 import * as carSnap from './js/math/car-snap.js';
 import * as carMotion from './js/math/car-motion.js';
+import * as carZoom from './js/math/car-zoom.js';
 import * as mvtPeaks from './js/math/mvt-peaks.js';
 import * as mvtDecoder from './js/math/mvt-decoder.js';
 import * as mvtDetail from './js/math/mvt-detail.js';
@@ -44,8 +47,8 @@ import * as mapViewport from './js/math/map-viewport.js';
 const api = {
   ...constants, ...geo, ...compass, ...protractor,
   ...weather, ...weatherSearch, ...searchParse, ...searchRank,
-  ...routeCore, ...routeRouting, ...routeGeometry, ...routeElevation, ...roundabout, ...turnsParse, ...turnsNav,
-  ...carSnap, ...carMotion, ...mvtPeaks, ...mvtDecoder, ...mvtDetail, ...roadLabels,
+  ...routeCore, ...routeRouting, ...routeGeometry, ...routeElevation, ...roundabout, ...turnsParse, ...turnsOsrm, ...turnsFallback, ...turnsNav,
+  ...carSnap, ...carMotion, ...carZoom, ...mvtPeaks, ...mvtDecoder, ...mvtDetail, ...roadLabels,
   ...offlineCatalog, ...offlineTiles, ...offlineCache, ...tileFetch, ...tileRecovery,
   ...horizonCatalog, ...horizonProfile, ...horizonTargets, ...horizonLayout,
   ...alptopoRelief, ...alptopoContours, ...alptopoClassify, ...alptopoLabels,
@@ -70,9 +73,12 @@ export * from './js/math/route-geometry.js';
 export * from './js/math/route-elevation.js';
 export * from './js/math/roundabout.js';
 export * from './js/math/turns-parse.js';
+export * from './js/math/turns-osrm.js';
+export * from './js/math/turns-fallback.js';
 export * from './js/math/turns-nav.js';
 export * from './js/math/car-snap.js';
 export * from './js/math/car-motion.js';
+export * from './js/math/car-zoom.js';
 export * from './js/math/mvt-peaks.js';
 export * from './js/math/mvt-decoder.js';
 export * from './js/math/mvt-detail.js';
