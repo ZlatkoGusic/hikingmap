@@ -1,0 +1,35 @@
+# ViaPeak — Inženjerski i QA protokol (obavezno za svaki zadatak)
+
+## 1. Zabrana nagađanja (Read-Before-Plan)
+Prije bilo kakvog plana ili izmjene koda OBAVEZNO pročitaj stvarne fajlove sa diska i napravi grep (`--exclude-dir=.git --exclude-dir=node_modules`) za sve pozivaoce i testove.
+- NIKAD ne nagađaj potpise funkcija, povratne tipove, `window.*` globale, `maxzoom` vrijednosti, dostupne fontove ili postojeće asertacije u testovima.
+- Ako zadatak traži novu funkcionalnost ili veću izmjenu, prvo uradi kratku **Read-only analizu** i zaustavi se za odobrenje plana.
+
+## 2. Obavezna samokritika plana (PRIJE pisanja koda)
+Prije prve izmjene na disku kritički provjeri sopstveni plan kroz ovih 6 tačaka i riješi svaku rupu unaprijed:
+1. **Ciklusi (DAG):** Hoće li novi import stvoriti kružnu zavisnost? Ako hoće, koristi dependency injection (proslijedi funkciju kao parametar).
+2. **Konflikti slojeva i stanja:** Da li neki postojeći sloj iznad (`opacity`, `minzoom`, `filter`), keš (`sw.js`, LRU) ili UI režim (`Touch` vs `Glove`) guši, prefarbava ili lomi novu izmjenu?
+3. **Rubni slučajevi i memorija:** Provjeri ivice pločica (tile seams), `NaN`/`undefined`, nedeterministički `Date.now()` u testovima, oslobađanje GPU/memorijskih resursa (`bitmap.close()` u `finally`), te iOS/Safari kompatibilnost (`OffscreenCanvas` sa fallbackom na `HTMLCanvasElement`).
+4. **Offline i mreža:** Ne uvodi dodatne vanjske mrežne zahtjeve bez odobrenja; sve `maxzoom` vrijednosti i fontovi moraju biti 100% usklađeni sa offline kešom (`hike-dem-v1`, `hike-fonts-v1`, `sw.js`).
+5. **Granica od 350 linija:** Provjeri `wc -l` svih fajlova koje planiraš dirati. Ako bi izmjena gurnula fajl blizu 350 linija, unaprijed izdvoji čist podmodul.
+6. **Opseg zadatka:** Ne refaktoriši i ne mijenjaj fajlove izvan eksplicitnog opsega trenutnog koraka.
+
+## 3. Trajna ViaPeak arhitekturna pravila
+- **Veličina modula:** Svaki modul u `js/**` i `scripts/**` mora ostati strogo `<= 350` linija (`wc -l`).
+- **Čistoća `js/math/`:** `0` ciklusa, `0` top-level `await`, `0` `window` referenci, `0` duplih izvoza (`export *` bez konflikata u `hike-math.js`), `0` neiskorištenih uvoza.
+- **Vendor fajlovi (strogo READ-ONLY):** `js/maplibre-gl*.mjs`, `js/maplibre-contour.min.js`, `css/maplibre-gl.css`.
+- **Goli `defer` globali:** `gAtClearPersistentRenderedCache`, `gIsFs`, `gCanFs`, `gToggleFs`, `gRefit` moraju ostati dostupni kao goli identifikatori (bez `window.*`) i u `dev` i u `prod (dist/)`.
+- **Infrastrukturna sinhronizacija:** Svaki novi JS modul odmah dodaj u `sw.js` `PRECACHE` (bez `./js/` prefiksa), `package.json` (`build` i `lint` `node --check`) i `server.test.mjs`. Verziju `const C` u `sw.js` diži samo kada je to eksplicitno traženo (na kraju cjeline).
+
+## 4. Dokaz umjesto tvrdnje (Obavezna QA verifikacija)
+Zadatak NIJE gotov dok ne pokreneš i ne prikažeš stvarne izlaze za sve sljedeće provjere:
+1. **Statički audit:** `wc -l` svih diranih/novih fajlova (`<= 350`), provjera ciklusa (`0`), `0` neiskorištenih uvoza i `0` duplih izvoza.
+2. **Build i testovi:** `npm run lint`, `npm run build`, `npm run build:prod` i `npm test` — 100% prolaz.
+3. **Playwright Chromium (`dev` i `prod / dist/`, sve u `try / finally` uz gašenje servera i browsera):**
+   - `0` `console.error`, `0` `pageerror`, `0` failed same-origin zahtjeva.
+   - Provjera svih 5 golih `defer` globala i `window.HikeMath` ugovora.
+   - **Stvarna runtime `before -> after` asertacija** za novu/izmijenjenu funkcionalnost (nikad samo `typeof` provjera).
+4. **Performanse (za CPU/render kod):** Izmjeri baseline u Node-u prije i poslije (`ms/tile`) i potvrdi da nema degradacije.
+5. **Čistoća:** Privremeni fajlovi (`/tmp/...`, `www/`) obavezno se brišu u `finally` bloku.
+
+Nakon završetka koraka podnesi kratak, činjeničan QA izvještaj sa stvarnim brojevima i **STANI** dok korisnik ne odobri sljedeći korak.

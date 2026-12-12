@@ -3,6 +3,8 @@
 > **OBAVEZNO PRAVILO PROJEKTA (DO 350 LINIJA KODA):**
 > Nijedan novi JS modul ne smije preći **350 linija koda**. Svih **135/135** podmodula u `js/*/` (uključujući **51/51** u `js/math/`, najveći `alptopo-relief.js` 329 linija, 0 ciklusa) je strogo `<= 350` linija. Jedini preostali ulazni fajl preko 350 linija (`js/app-ui.js`, 729 linija) **ne smije rasti novom poslovnom logikom** — svaka nova samostalna logika mora se odmah izdvojiti u mali, fokusiran ESM modul (strogo `<= 350` linija), uz obavezno ažuriranje `sw.js` (`PRECACHE`) i ovog `ARCHITECTURE.md` fajla.
 
+Obavezni inženjerski i QA protokol za sve buduće zadatke nalazi se u [`AGENTS.md`](./AGENTS.md).
+
 ViaPeak je offline-first planinarska i GPS navigaciona web/PWA aplikacija: u razvoju (`dev`) koristi čistu zero-bundler ESM arhitekturu direktno iz korijena, dok za produkciju (`dist/`) i Capacitor mobilne pakete (`www/`) nudi samostalni `esbuild` produkcijski build.
 
 ## 1. Pregled glavnih fajlova
