@@ -35,6 +35,7 @@ import * as horizonProfile from './js/math/horizon-profile.js';
 import * as horizonRenderMath from './js/math/horizon-render-math.js';
 import * as horizonTargets from './js/math/horizon-targets.js';
 import * as horizonLayout from './js/math/horizon-layout.js';
+import * as alptopoReliefPalette from './js/math/alptopo-relief-palette.js';
 import * as alptopoRelief from './js/math/alptopo-relief.js';
 import * as alptopoContours from './js/math/alptopo-contours.js';
 import * as alptopoClassify from './js/math/alptopo-classify.js';
@@ -54,7 +55,7 @@ const api = {
   ...carSnap, ...carMotion, ...carZoom, ...mvtPeaks, ...mvtDecoder, ...mvtDetail, ...roadLabels,
   ...offlineCatalog, ...offlineTiles, ...offlineCache, ...tileFetch, ...tileRecovery,
   ...horizonCatalog, ...horizonProfile, ...horizonRenderMath, ...horizonTargets, ...horizonLayout,
-  ...alptopoRelief, ...alptopoContours, ...alptopoClassify, ...alptopoLabels,
+  ...alptopoReliefPalette, ...alptopoRelief, ...alptopoContours, ...alptopoClassify, ...alptopoLabels,
   ...alptopoStylePalette, ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport
 };
 
@@ -96,6 +97,7 @@ export * from './js/math/horizon-profile.js';
 export * from './js/math/horizon-render-math.js';
 export * from './js/math/horizon-targets.js';
 export * from './js/math/horizon-layout.js';
+export * from './js/math/alptopo-relief-palette.js';
 export * from './js/math/alptopo-relief.js';
 export * from './js/math/alptopo-contours.js';
 export * from './js/math/alptopo-classify.js';

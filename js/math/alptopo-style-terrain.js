@@ -14,13 +14,25 @@ export function buildAlpTopoTerrainLayers({ P, atVis }) {
       paint: { 'background-color': P.ground }
     },
     {
+      id: 'at-relief',
+      type: 'raster',
+      source: 'alptopo-relief',
+      minzoom: 6,
+      layout: { visibility: atVis },
+      paint: {
+        'raster-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0.85, 7, 0.94, 15, 0.92],
+        'raster-fade-duration': 120,
+        'raster-resampling': 'linear'
+      }
+    },
+    {
       id: 'at-landcover-grass',
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'landcover',
       filter: ['==', ['get', 'class'], 'grass'],
       layout: { visibility: atVis },
-      paint: { 'fill-color': P.demLow, 'fill-opacity': 0.52 }
+      paint: { 'fill-color': P.demLow, 'fill-opacity': 0.16 }
     },
     {
       id: 'at-landcover-farmland',
@@ -29,7 +41,7 @@ export function buildAlpTopoTerrainLayers({ P, atVis }) {
       'source-layer': 'landcover',
       filter: ['==', ['get', 'class'], 'farmland'],
       layout: { visibility: atVis },
-      paint: { 'fill-color': P.demMid, 'fill-opacity': 0.36 }
+      paint: { 'fill-color': P.demMid, 'fill-opacity': 0.20 }
     },
     {
       id: 'at-landcover-rock',
@@ -38,7 +50,7 @@ export function buildAlpTopoTerrainLayers({ P, atVis }) {
       'source-layer': 'landcover',
       filter: ['in', ['get', 'class'], ['literal', ['rock', 'sand']]],
       layout: { visibility: atVis },
-      paint: { 'fill-color': '#dbd2bc', 'fill-opacity': 0.55 }
+      paint: { 'fill-color': P.landcoverRock, 'fill-opacity': 0.24 }
     },
     {
       id: 'at-landcover-ice',
@@ -47,7 +59,7 @@ export function buildAlpTopoTerrainLayers({ P, atVis }) {
       'source-layer': 'landcover',
       filter: ['==', ['get', 'class'], 'ice'],
       layout: { visibility: atVis },
-      paint: { 'fill-color': P.demHigh, 'fill-opacity': 0.85 }
+      paint: { 'fill-color': P.landcoverIce, 'fill-opacity': 0.28 }
     },
     {
       id: 'at-forest',
@@ -100,7 +112,7 @@ export function buildAlpTopoTerrainLayers({ P, atVis }) {
       }
     },
 
-    // GPU Terrarium Hillshade (NW 315°, seamless scaling from DEM maxzoom 12 to Z19)
+    // Subtle GPU Terrarium micro-hillshade (preserves Z13–Z17 crispness without double-darkening at-relief)
     {
       id: 'at-hillshade',
       type: 'hillshade',
@@ -110,9 +122,9 @@ export function buildAlpTopoTerrainLayers({ P, atVis }) {
       paint: {
         'hillshade-illumination-direction': 315,
         'hillshade-illumination-anchor': 'map',
-        'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 6, 0.36, 10, 0.48, 13, 0.52, 16, 0.44],
+        'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 6, 0.16, 10, 0.20, 13, 0.22, 16, 0.18],
         'hillshade-shadow-color': P.hsDark,
-        'hillshade-highlight-color': P.demHigh,
+        'hillshade-highlight-color': P.hsHighlight,
         'hillshade-accent-color': P.hsMid
       }
     },

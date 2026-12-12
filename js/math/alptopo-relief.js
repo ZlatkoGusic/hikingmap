@@ -1,39 +1,17 @@
-// ViaPeak — Alpska Topo hypsometric relief shading & DEM bicubic/B-spline interpolation (Layer 0, zero imports)
+// ViaPeak — Alpska Topo hypsometric relief shading, DEM cliffs, aerial perspective & DEM interpolation (Layer 1)
+import { ALPTOPO_RELIEF_MAX_M, getAlpTopoHypsometricLut } from './alptopo-relief-palette.js';
 
-const ALPTOPO_DEM_STOPS = [
-  [0.00, 223, 232, 208], // #dfe8d0
-  [0.16, 233, 238, 216], // #e9eed8
-  [0.32, 243, 239, 220], // #f3efdc
-  [0.52, 240, 230, 200], // #f0e6c8
-  [0.75, 237, 224, 190], // #ede0be
-  [1.00, 247, 244, 230]  // #f7f4e6
-];
-
-export function alpTopoHypsometricRgb(elevM, minM = 0, maxM = 2400) {
-  const e = Number.isFinite(elevM) ? elevM : 0;
-  const span = Math.max(1, maxM - minM);
-  const t = Math.max(0, Math.min(1, (e - minM) / span));
-  for (let i = 0; i < ALPTOPO_DEM_STOPS.length - 1; i++) {
-    const a = ALPTOPO_DEM_STOPS[i];
-    const b = ALPTOPO_DEM_STOPS[i + 1];
-    if (t <= b[0] || i === ALPTOPO_DEM_STOPS.length - 2) {
-      const f = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 0;
-      return [
-        Math.round(a[1] + (b[1] - a[1]) * f),
-        Math.round(a[2] + (b[2] - a[2]) * f),
-        Math.round(a[3] + (b[3] - a[3]) * f)
-      ];
-    }
-  }
-  return [243, 239, 220];
-}
+const LUT_INV_STEP = 0.1; // 1 / 10 m
+const LUT_MAX_IDX = ALPTOPO_RELIEF_MAX_M / 10; // 885
+const TAN_16_DEG = 0.2867453857588079; // skip Math.atan on gentle slopes < 16 deg
 
 /**
- * Computes pixel-accurate alpine raster relief stack:
- * 1) DEM hypsometric ramp (#dfe8d0 -> #f7f4e6)
- * 2) Blended NW(315°, 42°) 72% + GDAL multi-directional 28% hillshade (zFactor 1.55)
- *    tinted #96834e / #c2b07c, Multiply at opacity 0.68
- * 3) Slope shading (#9e8648, 16°..55°), Multiply at opacity 0.34
+ * Computes pixel-accurate alpine raster relief stack over 0–8,850 m:
+ * 1) Nonlinear 1D LUT hypsometric base (warm plateaus 0–2500 m -> mineral rock -> glacier/snow)
+ * 2) Clean warm-sunlit / altitude-adaptive cool-alpine hillshade (72% NW 315°/42° + 28% GDAL 4-dir)
+ *    with exact one-sided border gradient compensation (zero 1px seams on unpadded 256x256 tiles)
+ * 3) Automatic DEM cliffs for steep slopes (36°–44° slate transition, >44° crag accent)
+ * 4) Subtle low-valley aerial perspective (0–1500 m) clearing completely at alpine elevations
  * Input elevGrid is (width + 2) * (height + 2) if padded, or width * height.
  */
 export function computeAlpTopoReliefRgba(elevGrid, width, height, metersPerPx, outRgba, opts = {}) {
@@ -46,18 +24,18 @@ export function computeAlpTopoReliefRgba(elevGrid, width, height, metersPerPx, o
   const ox = padded ? 1 : 0;
   const oy = padded ? 1 : 0;
 
+  const isNight = opts.themeId === 'night';
+  const lut = getAlpTopoHypsometricLut(isNight ? 'night' : 'day');
+
   const cellM = Math.max(1, Number(metersPerPx) || 30);
   const zFactor = opts.zFactor != null ? Number(opts.zFactor) : 1.55;
-  const hsOpacity = opts.hsOpacity != null ? Number(opts.hsOpacity) : 0.68;
-  const slopeOpacity = opts.slopeOpacity != null ? Number(opts.slopeOpacity) : 0.34;
-  const minM = opts.minElevM != null ? Number(opts.minElevM) : 0;
-  const maxM = opts.maxElevM != null ? Number(opts.maxElevM) : 2400;
+  const hsOpacity = opts.hsOpacity != null ? Number(opts.hsOpacity) : 0.62;
+  const cliffStrength = opts.cliffStrength != null ? Number(opts.cliffStrength) : 1.0;
 
   // NW 315° azimuth, 42° altitude (standard GDAL trig in math-XY where +y is south on raster)
   const altDir = 42 * Math.PI / 180;
   const sinAltDir = Math.sin(altDir), cosAltDir = Math.cos(altDir);
   const azDir = 315 * Math.PI / 180;
-  // Unit light vector pointing FROM surface TOWARD sun in (east=+x, south=+y, up=+z)
   const lxDir = Math.sin(azDir) * cosAltDir;
   const lyDir = -Math.cos(azDir) * cosAltDir;
   const lzDir = sinAltDir;
@@ -65,24 +43,32 @@ export function computeAlpTopoReliefRgba(elevGrid, width, height, metersPerPx, o
   // GDAL multi-directional 4 azimuths (225°, 270°, 315°, 360°) at 30° altitude
   const sinAltMul = 0.5, cosAltMul = 0.8660254;
   const S2C = Math.SQRT1_2 * cosAltMul;
-  // Exact unit light horizontal components for [225°, 270°, 315°, 360°]
   const lx0 = -S2C, ly0 = S2C;
-  const lx1 = -cosAltMul; // ly1 = 0
+  const lx1 = -cosAltMul;
   const lx2 = -S2C, ly2 = -S2C;
-  const ly3 = -cosAltMul; // lx3 = 0
+  const ly3 = -cosAltMul;
 
-  // Warm sepia shadow colors: #96834e (150,131,78), #c2b07c (194,176,124), slope #9e8648 (158,134,72)
-  const shR1 = 150, shG1 = 131, shB1 = 78;
-  const shR2 = 194, shG2 = 176, shB2 = 124;
-  const slR = 158, slG = 134, slB = 72;
+  // Clean shadow tint endpoints (Imhof warm/cool principle: neutral-olive lowland -> cool cobalt-slate alpine)
+  const loShR = isNight ? 16 : 136, loShG = isNight ? 21 : 140, loShB = isNight ? 20 : 126;
+  const hiShR = isNight ? 12 : 112, hiShG = isNight ? 18 : 134, hiShB = isNight ? 28 : 168;
+  // Warm sunlit highlight tint (#fffdf4 day, soft moonlight night)
+  const sunR = isNight ? 159 : 255, sunG = isNight ? 180 : 253, sunB = isNight ? 204 : 244;
+  // Automatic DEM cliff mineral palette (sunlit #bfb9ae, mid shadow #8f8b84, deep crag shadow #686560)
+  const cfSunR = isNight ? 88 : 191, cfSunG = isNight ? 90 : 185, cfSunB = isNight ? 96 : 174;
+  const cfMidR = isNight ? 58 : 143, cfMidG = isNight ? 60 : 139, cfMidB = isNight ? 64 : 132;
+  const cfDeepR = isNight ? 36 : 104, cfDeepG = isNight ? 38 : 101, cfDeepB = isNight ? 42 : 96;
 
-  // Calibrated global hillshade shadow range [lo=42, hi=228] avoids per-tile seams
-  const hsLo = 42, invHsSpan = 1 / 186;
   const inv8Cell = 1 / (8 * cellM);
-  const invElevSpan = 1 / Math.max(1, maxM - minM);
+  const inv4Cell = 1 / (4 * cellM);
   const inv255 = 1 / 255;
   const RAD2DEG = 180 / Math.PI;
+  const flatHsDir = sinAltDir * 255;
   const flatHsMul = sinAltMul * 255;
+  const flatHs = 0.72 * flatHsDir + 0.28 * flatHsMul; // ~158.6
+  const invShadowSpan = 1 / Math.max(1, flatHs - 24);
+  const invHighlightSpan = 1 / Math.max(1, 252 - flatHs);
+  const canCompX = !padded && w > 1;
+  const canCompY = !padded && h > 1;
 
   for (let y = 0; y < h; y++) {
     const gy = y + oy;
@@ -91,37 +77,37 @@ export function computeAlpTopoReliefRgba(elevGrid, width, height, metersPerPx, o
     const rowM = ym1 * stride;
     const rowC = gy * stride;
     const rowP = yp1 * stride;
+    const scaleY = (canCompY && (y === 0 || y === h - 1)) ? inv4Cell : inv8Cell;
 
     for (let x = 0; x < w; x++) {
       const gx = x + ox;
       const xm1 = padded ? (gx - 1) : (gx > 0 ? gx - 1 : 0);
       const xp1 = padded ? (gx + 1) : (gx < w - 1 ? gx + 1 : w - 1);
+      const scaleX = (canCompX && (x === 0 || x === w - 1)) ? inv4Cell : inv8Cell;
 
       const z00 = elevGrid[rowM + xm1], z10 = elevGrid[rowM + gx], z20 = elevGrid[rowM + xp1];
       const z01 = elevGrid[rowC + xm1], z11 = elevGrid[rowC + gx], z21 = elevGrid[rowC + xp1];
       const z02 = elevGrid[rowP + xm1], z12 = elevGrid[rowP + gx], z22 = elevGrid[rowP + xp1];
 
-      // Horn 3x3 derivatives (dz/dx east, dz/dy south)
-      const dzdx = ((z20 + 2 * z21 + z22) - (z00 + 2 * z01 + z02)) * inv8Cell;
-      const dzdy = ((z02 + 2 * z12 + z22) - (z00 + 2 * z10 + z20)) * inv8Cell;
+      // Horn 3x3 derivatives (exact one-sided scale on unpadded tile borders -> 0 tile-seam drop)
+      const dzdx = ((z20 + 2 * z21 + z22) - (z00 + 2 * z01 + z02)) * scaleX;
+      const dzdy = ((z02 + 2 * z12 + z22) - (z00 + 2 * z10 + z20)) * scaleY;
 
-      // True slope squared (exact fast sqrt avoids Math.hypot overhead)
       const gradSq = dzdx * dzdx + dzdy * dzdy;
       const gradTrue = Math.sqrt(gradSq);
 
-      // Exaggerated normal for hillshade (zFactor = 1.55)
+      // Exaggerated normal for crisp relief hillshade
       const nx = -dzdx * zFactor;
       const ny = -dzdy * zFactor;
       const invLen = 1 / Math.sqrt(nx * nx + ny * ny + 1);
       const ux = nx * invLen, uy = ny * invLen, uz = invLen;
 
-      // 1) Classic NW 315°/42° hillshade (0..255)
+      // 1) Classic NW 315°/42° directional illumination
       let dotDir = ux * lxDir + uy * lyDir + uz * lzDir;
       if (dotDir < 0) dotDir = 0;
       const hsDir = dotDir * 255;
 
-      // 2) Multi-directional hillshade (exact trig-free identity for GDAL 225°/270°/315°/360°)
-      // w0 + w1 + w2 + w3 === 2 * (dzdx^2 + dzdy^2) identically, zero atan2/sin per pixel
+      // 2) Trig-free GDAL 4-direction illumination
       let hsMul = flatHsMul;
       if (gradSq > 1e-12) {
         const s0 = dzdx + dzdy;
@@ -141,75 +127,96 @@ export function computeAlpTopoReliefRgba(elevGrid, width, height, metersPerPx, o
       let hs = 0.72 * hsDir + 0.28 * hsMul;
       if (hs < 0) hs = 0; else if (hs > 255) hs = 255;
 
-      // Inlined zero-allocation DEM hypsometric RGB ramp (#dfe8d0 -> #f7f4e6)
-      let te = ((z11 === z11 ? z11 : 0) - minM) * invElevSpan;
-      if (te < 0) te = 0; else if (te > 1) te = 1;
-      let r, g, b;
-      if (te <= 0.16) {
-        const f = te * (1 / 0.16);
-        r = 223 + 10 * f; g = 232 + 6 * f; b = 208 + 8 * f;
-      } else if (te <= 0.32) {
-        const f = (te - 0.16) * (1 / 0.16);
-        r = 233 + 10 * f; g = 238 + 1 * f; b = 216 + 4 * f;
-      } else if (te <= 0.52) {
-        const f = (te - 0.32) * (1 / 0.20);
-        r = 243 - 3 * f; g = 239 - 9 * f; b = 220 - 20 * f;
-      } else if (te <= 0.75) {
-        const f = (te - 0.52) * (1 / 0.23);
-        r = 240 - 3 * f; g = 230 - 6 * f; b = 200 - 10 * f;
-      } else {
-        const f = (te - 0.75) * 4;
-        r = 237 + 10 * f; g = 224 + 20 * f; b = 190 + 40 * f;
-      }
-      r = Math.round(r); g = Math.round(g); b = Math.round(b);
+      // Fast 1D LUT hypsometric lookup with linear interpolation (0..8850 m, zero Math.pow)
+      const elevRaw = z11 === z11 ? z11 : 0;
+      const ec = elevRaw < 0 ? 0 : (elevRaw > ALPTOPO_RELIEF_MAX_M ? ALPTOPO_RELIEF_MAX_M : elevRaw);
+      const pos = ec * LUT_INV_STEP;
+      const i0 = pos | 0;
+      const frac = pos - i0;
+      const o0 = i0 * 3;
+      const o1 = (i0 < LUT_MAX_IDX ? i0 + 1 : LUT_MAX_IDX) * 3;
+      let r = lut[o0] + (lut[o1] - lut[o0]) * frac;
+      let g = lut[o0 + 1] + (lut[o1 + 1] - lut[o0 + 1]) * frac;
+      let b = lut[o0 + 2] + (lut[o1 + 2] - lut[o0 + 2]) * frac;
 
-      // Composite warm sepia hillshade via Multiply (QGIS style_hillshade stops)
-      let tHs = (hs - hsLo) * invHsSpan;
-      if (tHs < 0) tHs = 0; else if (tHs > 1) tHs = 1;
-      if (tHs < 0.80) {
-        let sr, sg, sb, sa;
-        if (tHs <= 0.25) {
-          const f = tHs * 4;
-          sr = shR1; sg = shG1; sb = shB1;
-          sa = (250 - 55 * f) * inv255;
-        } else if (tHs <= 0.48) {
-          const f = (tHs - 0.25) * (1 / 0.23);
-          sr = shR1 + (shR2 - shR1) * f;
-          sg = shG1 + (shG2 - shG1) * f;
-          sb = shB1 + (shB2 - shB1) * f;
-          sa = (195 - 55 * f) * inv255;
-        } else if (tHs <= 0.68) {
-          const f = (tHs - 0.48) * 5;
-          sr = shR2; sg = shG2; sb = shB2;
-          sa = (140 - 98 * f) * inv255;
-        } else {
-          const f = (tHs - 0.68) * (1 / 0.12);
-          sr = shR2 + (255 - shR2) * f;
-          sg = shG2 + (255 - shG2) * f;
-          sb = shB2 + (255 - shB2) * f;
-          sa = (42 * (1 - f)) * inv255;
-        }
-        const aEff = sa * hsOpacity;
+      // Altitude coolness factor: 0 below 1600 m -> 1 at 3000 m+ (cool alpine-blue shadow on rock & snow)
+      let tCool = (ec - 1600) * (1 / 1400);
+      if (tCool < 0) tCool = 0; else if (tCool > 1) tCool = 1;
+
+      // Composite clean warm-sunlit / cool-alpine hillshade
+      if (hs < flatHs) {
+        let sh = (flatHs - hs) * invShadowSpan;
+        if (sh > 1) sh = 1;
+        const sr = loShR + (hiShR - loShR) * tCool;
+        const sg = loShG + (hiShG - loShG) * tCool;
+        const sb = loShB + (hiShB - loShB) * tCool;
+        // Slight contrast preservation on bright snow/glacier faces (>3500 m)
+        const snowBoost = ec > 3500 ? (1 + Math.min(0.18, (ec - 3500) * 0.00009)) : 1;
+        const aEff = Math.min(0.88, sh * hsOpacity * snowBoost);
         const invA = 1 - aEff;
         r = r * (invA + aEff * (sr * inv255));
         g = g * (invA + aEff * (sg * inv255));
         b = b * (invA + aEff * (sb * inv255));
+      } else if (hs > flatHs) {
+        let hi = (hs - flatHs) * invHighlightSpan;
+        if (hi > 1) hi = 1;
+        // Gentle warm sunlit lift (#fffdf4) tapered on very bright snow so peaks never clip flat
+        const hiGain = (isNight ? 0.14 : (ec > 4500 ? 0.14 : 0.24)) * hi;
+        r += (sunR - r) * hiGain;
+        g += (sunG - g) * hiGain;
+        b += (sunB - b) * hiGain;
       }
 
-      // Composite steep slope shading via Multiply (skip atan when gradTrue <= tan(8°) = 0.14054)
-      if (gradTrue > 0.14054083) {
+      // Steep-slope depth & automatic DEM cliffs (>36° slate transition, >44° crag accent)
+      if (gradTrue > TAN_16_DEG && cliffStrength > 0) {
         const slopeDeg = Math.atan(gradTrue) * RAD2DEG;
-        let slAlpha = 0;
-        if (slopeDeg <= 16) slAlpha = 35 * (slopeDeg - 8) * 0.125;
-        else if (slopeDeg <= 28) slAlpha = 35 + 60 * (slopeDeg - 16) * (1 / 12);
-        else if (slopeDeg <= 40) slAlpha = 95 + 55 * (slopeDeg - 28) * (1 / 12);
-        else if (slopeDeg <= 55) slAlpha = 150 + 55 * (slopeDeg - 40) * (1 / 15);
-        else slAlpha = 205;
-        const aEff = (slAlpha * inv255) * slopeOpacity;
-        const invA = 1 - aEff;
-        r = r * (invA + aEff * (slR * inv255));
-        g = g * (invA + aEff * (slG * inv255));
-        b = b * (invA + aEff * (slB * inv255));
+        // Gentle clean slope modeling between 16° and 36°
+        const midSlope = slopeDeg < 36 ? ((slopeDeg - 16) * 0.05) : 1;
+        const slShade = 0.09 * midSlope;
+        r *= (1 - slShade);
+        g *= (1 - slShade);
+        b *= (1 - slShade * 0.90);
+
+        if (slopeDeg > 36) {
+          let tRock = (slopeDeg - 36) * 0.125; // 36°..44°
+          if (tRock > 1) tRock = 1;
+          let tCrag = (slopeDeg - 44) * (1 / 20); // >44°
+          if (tCrag < 0) tCrag = 0; else if (tCrag > 1) tCrag = 1;
+
+          // Illuminate cliff rock from sun-facing #bfb9ae -> mid #8f8b84 -> deep shadow #686560
+          let litF = (hs - 70) * (1 / 145);
+          if (litF < 0) litF = 0; else if (litF > 1) litF = 1;
+          let cr, cg, cb;
+          if (litF >= 0.5) {
+            const f = (litF - 0.5) * 2;
+            cr = cfMidR + (cfSunR - cfMidR) * f;
+            cg = cfMidG + (cfSunG - cfMidG) * f;
+            cb = cfMidB + (cfSunB - cfMidB) * f;
+          } else {
+            const f = litF * 2;
+            const dMix = 0.35 + 0.65 * tCrag;
+            const sR = cfMidR + (cfDeepR - cfMidR) * dMix;
+            const sG = cfMidG + (cfDeepG - cfMidG) * dMix;
+            const sB = cfMidB + (cfDeepB - cfMidB) * dMix;
+            cr = sR + (cfMidR - sR) * f;
+            cg = sG + (cfMidG - sG) * f;
+            cb = sB + (cfMidB - sB) * f;
+          }
+
+          const rockMix = Math.min(0.84, (tRock * 0.50 + tCrag * 0.28) * cliffStrength);
+          r += (cr - r) * rockMix;
+          g += (cg - g) * rockMix;
+          b += (cb - b) * rockMix;
+        }
+      }
+
+      // Low-valley aerial perspective (0–1500 m soft transparency -> clears completely above 1500 m)
+      if (!isNight && ec < 1500) {
+        const tHaze = (1500 - ec) * (1 / 1500);
+        const hazeMix = tHaze * tHaze * 0.095;
+        r += (238 - r) * hazeMix;
+        g += (243 - g) * hazeMix;
+        b += (236 - b) * hazeMix;
       }
 
       const idx = (y * w + x) * 4;
@@ -224,12 +231,9 @@ export function computeAlpTopoReliefRgba(elevGrid, width, height, metersPerPx, o
 
 /**
  * C1-continuous Catmull-Rom bicubic elevation sampler on a 256x256 DEM tile.
- * Eliminates blocky checkerboard hillshade pixels and kinked contours at 100m/50m zoom (z >= 15)
- * where bilinear interpolation produces discontinuous slope jumps across DEM texel boundaries.
  */
 export function sampleDemBicubic(elev256, fx, fy) {
   if (!elev256 || elev256.length < 65536) return 0;
-  // Linear extrapolation outside [0..255] for tile border padding
   if (fx < 0 || fx > 255 || fy < 0 || fy > 255) {
     const cx = fx < 0 ? 0 : (fx > 255 ? 255 : fx);
     const cy = fy < 0 ? 0 : (fy > 255 ? 255 : fy);
@@ -250,18 +254,10 @@ export function sampleDemBicubic(elev256, fx, fy) {
 
   const ix = fx >= 255 ? 254 : (fx | 0);
   const iy = fy >= 255 ? 254 : (fy | 0);
-  const tx = fx - ix;
-  const ty = fy - iy;
-
-  const xm1 = ix > 0 ? ix - 1 : 0;
-  const x0 = ix;
-  const x1 = ix + 1;
-  const x2 = ix + 2 <= 255 ? ix + 2 : 255;
-
-  const ym1 = (iy > 0 ? iy - 1 : 0) * 256;
-  const y0 = iy * 256;
-  const y1 = (iy + 1) * 256;
-  const y2 = (iy + 2 <= 255 ? iy + 2 : 255) * 256;
+  const tx = fx - ix, ty = fy - iy;
+  const xm1 = ix > 0 ? ix - 1 : 0, x0 = ix, x1 = ix + 1, x2 = ix + 2 <= 255 ? ix + 2 : 255;
+  const ym1 = (iy > 0 ? iy - 1 : 0) * 256, y0 = iy * 256;
+  const y1 = (iy + 1) * 256, y2 = (iy + 2 <= 255 ? iy + 2 : 255) * 256;
 
   const tx2 = tx * tx, tx3 = tx2 * tx;
   const w0x = -0.5 * tx + tx2 - 0.5 * tx3;
@@ -283,9 +279,6 @@ export function sampleDemBicubic(elev256, fx, fy) {
 
 /**
  * C2-continuous Uniform Cubic B-Spline elevation sampler on an arbitrary w x h elevation patch.
- * Unlike Catmull-Rom (C1 with overshoot), all 4 basis weights are strictly non-negative and
- * smooth through the second derivative, eliminating pillow/square DEM texel blocks and
- * ringing artifacts completely at 100m/50m/20m zooms when paired with neighbor-stitched borders.
  */
 export function sampleDemBSpline(grid, w, h, fx, fy) {
   if (!grid || w < 2 || h < 2) return 0;
@@ -294,22 +287,15 @@ export function sampleDemBSpline(grid, w, h, fx, fy) {
   const cy = fy < 0 ? 0 : (fy > maxY ? maxY : fy);
   const ix = cx >= maxX ? Math.max(0, maxX - 1) : (cx | 0);
   const iy = cy >= maxY ? Math.max(0, maxY - 1) : (cy | 0);
-  const tx = cx - ix;
-  const ty = cy - iy;
+  const tx = cx - ix, ty = cy - iy;
 
-  const xm1 = ix > 0 ? ix - 1 : 0;
-  const x0 = ix;
-  const x1 = ix + 1 <= maxX ? ix + 1 : maxX;
-  const x2 = ix + 2 <= maxX ? ix + 2 : maxX;
-
-  const ym1 = (iy > 0 ? iy - 1 : 0) * w;
-  const y0 = iy * w;
-  const y1 = (iy + 1 <= maxY ? iy + 1 : maxY) * w;
-  const y2 = (iy + 2 <= maxY ? iy + 2 : maxY) * w;
+  const xm1 = ix > 0 ? ix - 1 : 0, x0 = ix;
+  const x1 = ix + 1 <= maxX ? ix + 1 : maxX, x2 = ix + 2 <= maxX ? ix + 2 : maxX;
+  const ym1 = (iy > 0 ? iy - 1 : 0) * w, y0 = iy * w;
+  const y1 = (iy + 1 <= maxY ? iy + 1 : maxY) * w, y2 = (iy + 2 <= maxY ? iy + 2 : maxY) * w;
 
   const inv6 = 1 / 6;
-  const omx = 1 - tx;
-  const tx2 = tx * tx, tx3 = tx2 * tx;
+  const omx = 1 - tx, tx2 = tx * tx, tx3 = tx2 * tx;
   const w0x = (omx * omx * omx) * inv6;
   const w1x = (3 * tx3 - 6 * tx2 + 4) * inv6;
   const w2x = (-3 * tx3 + 3 * tx2 + 3 * tx + 1) * inv6;
@@ -320,8 +306,7 @@ export function sampleDemBSpline(grid, w, h, fx, fy) {
   const c2 = w0x * grid[y1  + xm1] + w1x * grid[y1  + x0] + w2x * grid[y1  + x1] + w3x * grid[y1  + x2];
   const c3 = w0x * grid[y2  + xm1] + w1x * grid[y2  + x0] + w2x * grid[y2  + x1] + w3x * grid[y2  + x2];
 
-  const omy = 1 - ty;
-  const ty2 = ty * ty, ty3 = ty2 * ty;
+  const omy = 1 - ty, ty2 = ty * ty, ty3 = ty2 * ty;
   return ((omy * omy * omy) * c0 +
           (3 * ty3 - 6 * ty2 + 4) * c1 +
           (-3 * ty3 + 3 * ty2 + 3 * ty + 1) * c2 +

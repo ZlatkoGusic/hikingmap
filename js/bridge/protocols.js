@@ -1,4 +1,5 @@
 // ViaPeak — Cache-First MapLibre protocols (MVT, Terrarium DEM, SDF glyphs, raster) & detail tile LRU loader
+import { registerAlpTopoReliefProtocol } from './relief-protocol.js';
 
 const global = globalThis;
 
@@ -21,6 +22,7 @@ let _mvtTileFetcher = null;
 let _glyphFetcher = null;
 let _protocolsReady = false;
 let _demSource = null;
+let _reliefProtocol = null;
 
 export function openMvtCache() {
   if (!('caches' in global)) return Promise.resolve(null);
@@ -211,6 +213,10 @@ export function getDemSource() {
   return _demSource;
 }
 
+export function getReliefProtocol() {
+  return _reliefProtocol;
+}
+
 export function ensureMapLibreProtocols() {
   const ml = global.maplibregl;
   const mlc = global.mlcontour;
@@ -256,6 +262,14 @@ export function ensureMapLibreProtocols() {
     const res = await cachedDemGetTile(netUrl, abortController);
     const ab = res && res.data && typeof res.data.arrayBuffer === 'function' ? await res.data.arrayBuffer() : res.data;
     return { data: ab, cacheControl: res && res.cacheControl, expires: res && res.expires };
+  });
+
+  // 3b) Local hypsometric + cliff relief raster protocol reusing cachedDemGetTile (0 extra network requests)
+  _reliefProtocol = registerAlpTopoReliefProtocol(ml, {
+    getDemTile: cachedDemGetTile,
+    computeReliefRgba: (grid, w, h, mpp, out, opts) =>
+      global.HikeMath.computeAlpTopoReliefRgba(grid, w, h, mpp, out, opts),
+    terrariumUrlTpl: TERRARIUM_URL_TPL
   });
 
   // 4) Raster base layers + Waymarked Trails (checks legacy IndexedDB 'tiles' first, then network)

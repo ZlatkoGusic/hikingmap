@@ -2623,29 +2623,77 @@ test('getTrailReturnPointer switches to compass pointer when off-trail red line 
 });
 
 test('Alpska Topo relief math: hypsometric ramp, NW hillshade + slope darkening, 20m/100m contours, and POI classification', () => {
-  // 1) Hypsometric ramp matches alpine elevation stops (#dfe8d0 at 0m, #f7f4e6 at 2400m)
-  assert.deepEqual(HikeMath.alpTopoHypsometricRgb(0), [223, 232, 208]);
-  assert.deepEqual(HikeMath.alpTopoHypsometricRgb(2400), [247, 244, 230]);
-  const midRgb = HikeMath.alpTopoHypsometricRgb(1200);
-  assert.ok(midRgb[0] >= 235 && midRgb[1] >= 224 && midRgb[2] >= 195);
+  // 1) Nonlinear 0–8,850 m hypsometric palette + 1D LUT (day & night, plus legacy numeric fallback)
+  assert.equal(HikeMath.ALPTOPO_RELIEF_MAX_M, 8850);
+  const dayLut = HikeMath.getAlpTopoHypsometricLut('day');
+  assert.ok(dayLut instanceof Uint8Array && dayLut.length === 886 * 3);
+  assert.deepEqual(HikeMath.alpTopoHypsometricRgb(0), [217, 230, 205]);
+  assert.deepEqual(HikeMath.alpTopoHypsometricRgb(1000), [244, 238, 215]);
+  assert.deepEqual(HikeMath.alpTopoHypsometricRgb(1450), [239, 227, 196]);
+  assert.deepEqual(HikeMath.alpTopoHypsometricRgb(2500), [220, 212, 197]);
+  assert.deepEqual(HikeMath.alpTopoHypsometricRgb(4200), [227, 234, 241]);
+  assert.deepEqual(HikeMath.alpTopoHypsometricRgb(5500), [238, 244, 249]);
+  assert.deepEqual(HikeMath.alpTopoHypsometricRgb(8850), [248, 251, 255]);
+  assert.deepEqual(HikeMath.alpTopoHypsometricRgb(1200, 0, 2400), HikeMath.alpTopoHypsometricRgb(1200));
+  const nightZero = HikeMath.alpTopoHypsometricRgb(0, 'night');
+  const nightPeak = HikeMath.alpTopoHypsometricRgb(8850, 'night');
+  assert.ok(nightZero[0] < 40 && nightPeak[2] > nightPeak[0], 'Night palette must stay low-glare and cool-tinted at high peaks');
 
-  // 2) Relief RGBA: SE-facing steep slope is darker than NW-facing lit slope (NW 315° sun)
+  // 2) Relief RGBA: NW 315° warm-sunlit vs SE cool-alpine shadow at mid & high altitude + DEM cliffs + border parity
   const W = 5, H = 5;
   const nwSlope = new Float32Array(W * H); // higher to SE -> faces NW (lit)
   const seSlope = new Float32Array(W * H); // higher to NW -> faces SE (shadowed)
+  const flat1500 = new Float32Array(W * H);
+  const cliff1500 = new Float32Array(W * H);
+  const highNw = new Float32Array(W * H);
+  const highSe = new Float32Array(W * H);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
-      nwSlope[y * W + x] = 1000 + (x + y) * 18;
-      seSlope[y * W + x] = 1000 + ((W - 1 - x) + (H - 1 - y)) * 18;
+      const idx = y * W + x;
+      nwSlope[idx] = 1500 + (x + y) * 18;
+      seSlope[idx] = 1500 + ((W - 1 - x) + (H - 1 - y)) * 18;
+      flat1500[idx] = 1500;
+      // > 55° slope on 20 m cells (dz = 32 m per cell)
+      cliff1500[idx] = 1500 + (x + y) * 32;
+      highNw[idx] = 5500 + (x + y) * 18;
+      highSe[idx] = 5500 + ((W - 1 - x) + (H - 1 - y)) * 18;
     }
   }
   const rgbaLit = HikeMath.computeAlpTopoReliefRgba(nwSlope, W, H, 20);
   const rgbaShd = HikeMath.computeAlpTopoReliefRgba(seSlope, W, H, 20);
+  const rgbaFlat = HikeMath.computeAlpTopoReliefRgba(flat1500, W, H, 20);
+  const rgbaCliff = HikeMath.computeAlpTopoReliefRgba(cliff1500, W, H, 20);
+  const rgbaHighLit = HikeMath.computeAlpTopoReliefRgba(highNw, W, H, 20);
+  const rgbaHighShd = HikeMath.computeAlpTopoReliefRgba(highSe, W, H, 20);
   const cIdx = (2 * W + 2) * 4;
   const lumLit = rgbaLit[cIdx] + rgbaLit[cIdx + 1] + rgbaLit[cIdx + 2];
   const lumShd = rgbaShd[cIdx] + rgbaShd[cIdx + 1] + rgbaShd[cIdx + 2];
   assert.ok(lumLit > lumShd + 40, `Expected NW-facing slope (${lumLit}) brighter than SE-facing shadow (${lumShd})`);
   assert.equal(rgbaLit[cIdx + 3], 255);
+
+  // Automatic DEM cliffs (> 45°): markedly darker mineral slate than flat terrain at identical elevation
+  const lumFlat = rgbaFlat[cIdx] + rgbaFlat[cIdx + 1] + rgbaFlat[cIdx + 2];
+  const lumCliff = rgbaCliff[cIdx] + rgbaCliff[cIdx + 1] + rgbaCliff[cIdx + 2];
+  assert.ok(lumCliff < lumFlat - 45, `Expected >45° cliff (${lumCliff}) markedly darker than flat terrain (${lumFlat})`);
+
+  // High-alpine 5500 m snow peak: strong contrast and cool alpine shadow (B > R)
+  const lumHighLit = rgbaHighLit[cIdx] + rgbaHighLit[cIdx + 1] + rgbaHighLit[cIdx + 2];
+  const lumHighShd = rgbaHighShd[cIdx] + rgbaHighShd[cIdx + 1] + rgbaHighShd[cIdx + 2];
+  assert.ok(lumHighLit > lumHighShd + 45, `Expected 5500m NW peak (${lumHighLit}) brighter than SE shadow (${lumHighShd})`);
+  assert.ok(rgbaHighShd[cIdx + 2] > rgbaHighShd[cIdx], 'High-alpine SE shadow must shift cool (B > R)');
+
+  // Unpadded tile border parity: uniform linear slope must have zero 1px tile-seam drop at edges
+  const uniformSlope = new Float32Array(9 * 9);
+  for (let y = 0; y < 9; y++) {
+    for (let x = 0; x < 9; x++) uniformSlope[y * 9 + x] = 2000 + x * 14 + y * 14;
+  }
+  const rgbaUni = HikeMath.computeAlpTopoReliefRgba(uniformSlope, 9, 9, 20);
+  const inner = (4 * 9 + 4) * 4;
+  for (const [bx, by] of [[0, 4], [8, 4], [4, 0], [4, 8]]) {
+    const bi = (by * 9 + bx) * 4;
+    const diff = Math.abs(rgbaUni[bi] - rgbaUni[inner]) + Math.abs(rgbaUni[bi + 1] - rgbaUni[inner + 1]) + Math.abs(rgbaUni[bi + 2] - rgbaUni[inner + 2]);
+    assert.ok(diff <= 14, `Expected unpadded border (${bx},${by}) to match interior slope without seam drop, got diff=${diff}`);
+  }
 
   // 3) Marching Squares contours extract exact 20m minor & 100m major index lines + labels
   const cols = 11, rows = 11;
@@ -3370,8 +3418,10 @@ test('Alpska Topo rendered tile cache keys, cache-first ancestor strategy, and c
 test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzooms, upright Noto Sans labels, and valid OpenFreeMap glyphs', () => {
   const P = HikeMath.ALPTOPO_QGIS_PALETTE;
   assert.equal(P.ground, '#f3efdc');
-  assert.equal(P.forest, '#b8cf94');
-  assert.equal(P.forestOpacity, 0.38);
+  assert.equal(P.forest, '#9fbe84');
+  assert.equal(P.forestOpacity, 0.34);
+  assert.equal(P.landcoverRock, '#d4d2cc');
+  assert.equal(P.landcoverIce, '#eef5fb');
   assert.equal(P.trailHighlight, '#ffe531');
   assert.equal(P.contourMinor, '#b59b63');
   assert.equal(P.contourIndex, '#876d38');
@@ -3381,15 +3431,24 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
   assert.equal(style.name, 'ViaPeak — Alpska Topo GPU');
   assert.equal(style.glyphs, 'alptopo-glyph://{fontstack}/{range}.pbf');
 
-  // Sources: MVT maxzoom 14 (overzoom to Z18+), DEM Terrarium 256px maxzoom 12, contours vector, interactive GeoJSON
+  // Sources: MVT maxzoom 14 (overzoom to Z18+), DEM Terrarium 256px maxzoom 12, alptopo-relief raster 7..12, contours vector, interactive GeoJSON
   assert.equal(style.sources['openmaptiles'].type, 'vector');
   assert.equal(style.sources['openmaptiles'].maxzoom, 14);
   assert.equal(style.sources['terrarium-dem'].type, 'raster-dem');
   assert.equal(style.sources['terrarium-dem'].encoding, 'terrarium');
   assert.equal(style.sources['terrarium-dem'].tileSize, 256);
   assert.equal(style.sources['terrarium-dem'].maxzoom, 12);
+  assert.equal(style.sources['alptopo-relief'].type, 'raster');
+  assert.equal(style.sources['alptopo-relief'].tileSize, 256);
+  assert.equal(style.sources['alptopo-relief'].minzoom, 7);
+  assert.equal(style.sources['alptopo-relief'].maxzoom, 12);
+  assert.deepEqual(style.sources['alptopo-relief'].tiles, ['alptopo-relief://{z}/{x}/{y}']);
   assert.equal(style.sources['contours'].type, 'vector');
   assert.equal(style.sources['hike-overlays'].type, 'geojson');
+
+  // Night theme relief source URL parameter
+  const nightStyle = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', themeId: 'night' });
+  assert.deepEqual(nightStyle.sources['alptopo-relief'].tiles, ['alptopo-relief://{z}/{x}/{y}?theme=night']);
 
   // Unique layer IDs and visibility isolation
   const ids = style.layers.map(l => l.id);
@@ -3397,14 +3456,30 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
   const byId = Object.fromEntries(style.layers.map(l => [l.id, l]));
 
   assert.equal(byId['at-bg'].layout.visibility, 'visible');
+  assert.equal(byId['at-relief'].type, 'raster');
+  assert.equal(byId['at-relief'].source, 'alptopo-relief');
+  assert.equal(byId['at-relief'].layout.visibility, 'visible');
   assert.equal(byId['base-topo-layer'].layout.visibility, 'none');
   assert.equal(byId['overlay-trails-layer'].layout.visibility, 'visible');
 
-  // Exact skripta_v6.py GPU hillshade + contours + trails
+  // Exact draw order: at-bg < at-relief < at-landcover-* < at-forest < at-hillshade < at-contour-minor
+  assert.ok(ids.indexOf('at-bg') < ids.indexOf('at-relief'));
+  assert.ok(ids.indexOf('at-relief') < ids.indexOf('at-landcover-grass'));
+  assert.ok(ids.indexOf('at-landcover-ice') < ids.indexOf('at-forest'));
+  assert.ok(ids.indexOf('at-forest') < ids.indexOf('at-hillshade'));
+  assert.ok(ids.indexOf('at-hillshade') < ids.indexOf('at-contour-minor'));
+
+  // Rebalanced landcover & forest opacities + subtle GPU hillshade + contours + trails
   assert.equal(byId['at-hillshade'].type, 'hillshade');
   assert.equal(byId['at-hillshade'].paint['hillshade-illumination-direction'], 315);
-  assert.equal(byId['at-forest'].paint['fill-color'], '#b8cf94');
-  assert.equal(byId['at-forest'].paint['fill-opacity'], 0.38);
+  assert.equal(byId['at-forest'].paint['fill-color'], '#9fbe84');
+  assert.equal(byId['at-forest'].paint['fill-opacity'], 0.34);
+  assert.equal(byId['at-landcover-grass'].paint['fill-opacity'], 0.16);
+  assert.equal(byId['at-landcover-farmland'].paint['fill-opacity'], 0.20);
+  assert.equal(byId['at-landcover-rock'].paint['fill-color'], '#d4d2cc');
+  assert.equal(byId['at-landcover-rock'].paint['fill-opacity'], 0.24);
+  assert.equal(byId['at-landcover-ice'].paint['fill-color'], '#eef5fb');
+  assert.equal(byId['at-landcover-ice'].paint['fill-opacity'], 0.28);
   assert.equal(byId['at-contour-minor'].paint['line-color'], '#b59b63');
   assert.equal(byId['at-contour-index'].paint['line-color'], '#876d38');
   assert.equal(byId['at-trail-highlight'].paint['line-color'], '#ffe531');
@@ -5065,7 +5140,7 @@ test('buildAlpTopoMapLibreStyle assembles sources and all modular layer groups i
   const srcKeys = Object.keys(style.sources);
   for (const s of [
     'openmaptiles', 'alptopo-detail-trails', 'alptopo-detail-roads', 'alptopo-detail-pois',
-    'alptopo-seg-distances', 'terrarium-dem', 'terrain-dem', 'contours',
+    'alptopo-seg-distances', 'terrarium-dem', 'terrain-dem', 'alptopo-relief', 'contours',
     'base-topo', 'base-street', 'base-sat', 'overlay-trails', 'hike-overlays', 'hike-radius'
   ]) {
     assert.ok(srcKeys.includes(s), `Missing expected source ${s}`);
@@ -5075,8 +5150,8 @@ test('buildAlpTopoMapLibreStyle assembles sources and all modular layer groups i
   const orderedMilestones = [
     // Base & raster/vector
     'app-bg', 'base-topo-layer', 'vec-bg', 'vec-places',
-    // Terrain, hillshade, contours, water, buildings, borders (alptopo-style-terrain.js)
-    'at-bg', 'at-forest', 'at-hillshade', 'at-contour-minor', 'at-contour-index',
+    // Terrain, hypsometric relief, hillshade, contours, water, buildings, borders (alptopo-style-terrain.js)
+    'at-bg', 'at-relief', 'at-forest', 'at-hillshade', 'at-contour-minor', 'at-contour-index',
     'at-water-fill', 'at-waterway-river', 'at-buildings', 'at-boundary-country',
     // Hiking trails & forest tracks (alptopo-style-trails.js)
     'at-trail-detail-casing', 'at-trail-dash', 'at-track-detail-casing', 'at-track-fill',

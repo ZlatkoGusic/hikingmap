@@ -181,6 +181,11 @@ export function buildAlpTopoMapLibreStyle(opts = {}) {
   const vecTilesUrl = opts.vecTilesUrl || 'alptopo-vec://{z}/{x}/{y}';
   const demTilesUrl = opts.demTilesUrl || 'alptopo-dem://{z}/{x}/{y}';
   const terrainDemTilesUrl = opts.terrainDemTilesUrl || demTilesUrl;
+  const themeId = opts.themeId || 'day';
+  const defaultReliefUrl = themeId === 'night'
+    ? 'alptopo-relief://{z}/{x}/{y}?theme=night'
+    : 'alptopo-relief://{z}/{x}/{y}';
+  const reliefTilesUrl = opts.reliefTilesUrl || defaultReliefUrl;
   const contourTilesUrl = opts.contourTilesUrl || 'alptopo-contour://{z}/{x}/{y}';
   const glyphsUrl = opts.glyphsUrl || 'alptopo-glyph://{fontstack}/{range}.pbf';
   const activeBase = opts.activeBase || 'topo';
@@ -195,6 +200,7 @@ export function buildAlpTopoMapLibreStyle(opts = {}) {
     vecTilesUrl,
     demTilesUrl,
     terrainDemTilesUrl,
+    reliefTilesUrl,
     contourTilesUrl
   });
 
@@ -209,7 +215,7 @@ export function buildAlpTopoMapLibreStyle(opts = {}) {
     version: 8,
     name: 'ViaPeak — Alpska Topo GPU',
     glyphs: glyphsUrl,
-    sky: getTerrain3dSkySpec(opts.themeId || 'day'),
+    sky: getTerrain3dSkySpec(themeId),
     sources,
     layers
   };

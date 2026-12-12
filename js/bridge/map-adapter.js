@@ -1,7 +1,8 @@
 // ViaPeak — MapLibre GL JS Map Adapter Wrapper (Level 2: orchestrates Level 0/1 bridge modules)
 import {
   ensureMapLibreProtocols,
-  getDemSource
+  getDemSource,
+  getReliefProtocol
 } from './protocols.js';
 import {
   scheduleDetailSync,
@@ -75,6 +76,7 @@ export class MapLibreAdapter {
     const ml = globalThis.maplibregl;
     const hm = globalThis.HikeMath;
     ensureMapLibreProtocols();
+    this._reliefProtocol = getReliefProtocol();
     this._container = typeof containerId === 'string' ? document.getElementById(containerId) : containerId;
     this._handlers = {};
     this._layers = new Set();
@@ -143,6 +145,7 @@ export class MapLibreAdapter {
       vecTilesUrl: 'alptopo-vec://{z}/{x}/{y}',
       demTilesUrl: demUrl,
       terrainDemTilesUrl: demUrl,
+      reliefTilesUrl: 'alptopo-relief://{z}/{x}/{y}',
       contourTilesUrl: contourUrl,
       glyphsUrl: 'alptopo-glyph://{fontstack}/{range}.pbf',
       activeBase: this._activeBase,
@@ -184,7 +187,15 @@ export class MapLibreAdapter {
   }
 
   _syncBodyClass() { return syncBodyClass(this); }
-  _applyLayerVisibilities() { return applyLayerVisibilities(this); }
+  _applyLayerVisibilities() {
+    const res = applyLayerVisibilities(this);
+    if (this._styleReady && this._ml && this._ml.getLayer('at-relief')) {
+      try {
+        this._ml.setLayoutProperty('at-relief', 'visibility', this._activeBase === 'alptopo' ? 'visible' : 'none');
+      } catch (err) {}
+    }
+    return res;
+  }
 
   _checkVectorTileRecovery(force) {
     if (!this._styleReady || !this._ml || !this._vecWatchdog) return;

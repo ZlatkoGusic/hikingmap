@@ -10,6 +10,7 @@ export function buildAlpTopoStyleSources({
   vecTilesUrl,
   demTilesUrl,
   terrainDemTilesUrl,
+  reliefTilesUrl,
   contourTilesUrl
 }) {
   return {
@@ -55,6 +56,15 @@ export function buildAlpTopoStyleSources({
       tiles: [terrainDemTilesUrl],
       tileSize: ALPTOPO_DEM_SOURCE.tileSize,
       encoding: ALPTOPO_DEM_SOURCE.encoding,
+      minzoom: ALPTOPO_DEM_SOURCE.minzoom,
+      maxzoom: ALPTOPO_DEM_SOURCE.maxzoom,
+      attribution: '© Mapzen Terrain'
+    },
+    // Local hypsometric + cliff raster relief derived from the exact same cached Terrarium DEM tiles (0 extra network)
+    'alptopo-relief': {
+      type: 'raster',
+      tiles: [reliefTilesUrl || 'alptopo-relief://{z}/{x}/{y}'],
+      tileSize: ALPTOPO_DEM_SOURCE.tileSize,
       minzoom: ALPTOPO_DEM_SOURCE.minzoom,
       maxzoom: ALPTOPO_DEM_SOURCE.maxzoom,
       attribution: '© Mapzen Terrain'
