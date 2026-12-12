@@ -12,7 +12,10 @@ export function initCoreMap() {
   });
   coreState.vec = L.baseLayer('vec', { id: 'vec', maxZoom: 19, attribution: '© OpenFreeMap · © OpenStreetMap' });
   coreState.trails = L.baseLayer('trails', { id: 'trails', maxZoom: 19, maxNativeZoom: 18, opacity: 0.85, attribution: '© Waymarked Trails' });
-  coreState.map = L.map('map', { layers: [coreState.alptopo] }).setView([44.2, 17.9], 8);
+  coreState.map = L.map('map', {
+    layers: [coreState.alptopo],
+    hikingTrailsHighlight: !!coreState.hikingTrailsHl
+  }).setView([44.2, 17.9], 8);
   coreState.map.on('dragstart', () => { coreState.locLock = false; });
   coreState.map.on('dragend', () => { if (!coreState.locLock && coreState.map.clearFollowPadding) coreState.map.clearFollowPadding(); });
   coreState.tools = L.layerGroup().addTo(coreState.map);

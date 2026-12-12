@@ -9,16 +9,16 @@ export const LAYER_GROUPS = {
     'vec-water', 'vec-waterway', 'vec-roads-minor', 'vec-roads-major', 'vec-places'
   ],
   alptopo: [
-    'at-bg', 'at-landcover-grass', 'at-landcover-farmland', 'at-landcover-rock',
+    'at-bg', 'at-relief', 'at-landcover-grass', 'at-landcover-farmland', 'at-landcover-rock',
     'at-landcover-ice', 'at-forest', 'at-landcover-wetland', 'at-landuse-residential',
     'at-park-fill', 'at-park-outline', 'at-hillshade', 'at-contour-minor',
     'at-contour-index', 'at-landuse-water-basin',
     'at-water-intermittent-fill', 'at-water-intermittent-outline',
     'at-water-fill', 'at-water-outline', 'at-waterway-stream',
     'at-waterway-river', 'at-buildings', 'at-boundary-country',
+    'at-track-detail-dots', 'at-track-dots',
     'at-trail-detail-casing', 'at-trail-casing', 'at-trail-detail-highlight', 'at-trail-highlight',
     'at-trail-detail-center-low', 'at-trail-detail-dash', 'at-trail-dash',
-    'at-track-detail-casing', 'at-track-casing', 'at-track-detail-fill', 'at-track-fill',
     'at-road-minor-detail-casing', 'at-road-minor-casing',
     'at-road-minor-detail-fill', 'at-road-minor-fill',
     'at-road-tertiary-detail-casing', 'at-road-tertiary-casing',
@@ -41,6 +41,25 @@ export function syncBodyClass(adapter) {
   }
 }
 
+export function applyHikingTrailsHighlight(adapter) {
+  if (!adapter._styleReady || !adapter._ml) return;
+  const hm = globalThis.HikeMath;
+  if (!hm || typeof hm.getAlpTopoHikingTrailOpacities !== 'function') return;
+  const ops = hm.getAlpTopoHikingTrailOpacities(!!adapter._hikingTrailsHighlight);
+  const ids = Object.keys(ops);
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
+    try {
+      if (adapter._ml.getLayer(id)) {
+        adapter._ml.setPaintProperty(id, 'line-opacity', ops[id]);
+      }
+    } catch (err) {}
+  }
+  try {
+    if (typeof adapter._ml.triggerRepaint === 'function') adapter._ml.triggerRepaint();
+  } catch (err) {}
+}
+
 export function applyLayerVisibilities(adapter) {
   if (!adapter._styleReady || !adapter._ml) return;
   const bases = ['topo', 'street', 'sat', 'vec', 'alptopo'];
@@ -56,6 +75,7 @@ export function applyLayerVisibilities(adapter) {
       } catch (err) {}
     }
   }
+  applyHikingTrailsHighlight(adapter);
   try {
     if (adapter._ml.getLayer('overlay-trails-layer')) {
       adapter._ml.setLayoutProperty('overlay-trails-layer', 'visibility', adapter._trailsVisible ? 'visible' : 'none');

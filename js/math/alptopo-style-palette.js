@@ -53,8 +53,11 @@ export const ALPTOPO_QGIS_PALETTE = Object.freeze({
   roadSecondaryCasing: '#303030',
   roadMinorFill: '#faf8f2',
   roadMinorCasing: '#4a4a4a',
-  trackCasing: '#4a3c2c',
-  trackFill: '#f4efe1',
+  trackDots: '#6b5a44',
+  trackNight: Object.freeze({
+    dots: '#9c8c72'
+  }),
+  trailCasing: '#3a2d14',
   trailHighlight: '#ffe531',
   trailCenter: '#111111',
   textCountry: '#5a4a38',

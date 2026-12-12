@@ -1,7 +1,7 @@
 // ViaPeak — Menu Items Catalog & Builders (Level 5: depends on state, platform, layers, hud-bar, hud, radius-tracks, keyboards, weather-open, touch-mode)
 import { uiState, gLayers, gDispNames, gCrossLatLng } from './state.js';
 import { HikePlatform, gOpenInstallApp } from './platform.js';
-import { gSelectLayerById } from './layers.js';
+import { gSelectLayerById, gIsHikingTrailsHighlighted, gToggleHikingTrails } from './layers.js';
 import { gUpdateCross } from './hud-bar.js';
 import { gMenuClose, gTickHud } from './hud.js';
 import { gOpenRadius } from './radius-tracks.js';
@@ -79,7 +79,7 @@ export function gMainItems() {
     { ico: 'mountain', tone: 'green', t: 'Panoramski horizont', s: 'Vrhovi i planine oko tebe · 2.5D', fn: () => { gMenuClose(true); gOpenHorizon(); } },
     { ico: 'cloudSun', tone: 'sky', t: 'Vrijeme (5 dana)', s: 'Prosjek · ICON · ECMWF · ALADIN', fn: () => { gMenuClose(true); gOpenWeather(); } },
     { ico: 'sunset', tone: 'amber', t: 'Zalazak sunca', s: 'Izlazak / zalazak · Mrak i sumrak', fn: () => { gMenuClose(true); sunOpen(0); } },
-    { ico: 'settings', tone: 'slate', t: 'Podešavanja', s: uiState.gTouchMode ? ('Sloj: ' + gLayers[uiState.gLayIdx].name) : 'Kompas, ekran, backup', sub: 'tools' }
+    { ico: 'settings', tone: 'slate', t: 'Podešavanja', s: 'Sloj: ' + gLayers[uiState.gLayIdx].name + (uiState.gTouchMode ? '' : ' · Kompas, ekran'), sub: 'tools' }
   );
   if (!HikePlatform.isStandalone && !HikePlatform.isNative) {
     list.push({
@@ -197,7 +197,7 @@ export function gSubItems(id) {
     ];
   }
   if (id === 'layers') {
-    return gLayers.map((lay, i) => ({
+    const items = gLayers.map((lay, i) => ({
       ico: i === uiState.gLayIdx ? 'check' : 'layers',
       tone: i === uiState.gLayIdx ? 'green' : 'sky',
       t: lay.name + (i === uiState.gLayIdx ? ' ✓' : ''),
@@ -208,14 +208,25 @@ export function gSubItems(id) {
         gMenuClose();
       }
     }));
+    const htOn = gIsHikingTrailsHighlighted();
+    items.push({
+      ico: 'route',
+      tone: htOn ? 'amber' : 'slate',
+      t: 'Planinarske staze: ' + (htOn ? 'Istaknute ✓' : 'Diskretne'),
+      s: htOn ? 'Alpska Topo · Žuta podloga staza' : 'Alpska Topo · Diskretne crtice (standard)',
+      cls: htOn ? 'mkAct' : '',
+      fn: () => {
+        gToggleHikingTrails();
+        onMenuRender();
+      }
+    });
+    return items;
   }
   if (id === 'tools') {
     const items = [
-      { ico: 'globe', tone: 'sky', t: 'Offline mape', s: offMenuSubtitle(), fn: () => { gMenuClose(true); offOpen(); } }
+      { ico: 'globe', tone: 'sky', t: 'Offline mape', s: offMenuSubtitle(), fn: () => { gMenuClose(true); offOpen(); } },
+      { ico: 'layers', tone: 'sky', t: 'Sloj karte: ' + gLayers[uiState.gLayIdx].name, s: 'Osnovna karta i planinarske staze', sub: 'layers' }
     ];
-    if (uiState.gTouchMode) {
-      items.push({ ico: 'layers', tone: 'sky', t: 'Sloj karte: ' + gLayers[uiState.gLayIdx].name, s: 'Izaberi osnovnu kartu', sub: 'layers' });
-    }
     items.push(
       { ico: 'compass', tone: 'sky', t: 'Kompas i orijentacija', s: (mapRot ? 'Po smjeru' : 'Po sjeveru') + (hdgOff ? ' · ' + fmtSign(hdgOff) : ''), sub: 'cal' },
       { ico: 'hand', tone: 'green', t: 'Upravljanje: ' + (uiState.gTouchMode ? 'Slobodan dodir' : 'Rukavice (tipke)'), s: 'Cijeli ekran / tipke za rukavice', fn: () => { gSetTouchMode(!uiState.gTouchMode); } },

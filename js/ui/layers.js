@@ -1,7 +1,30 @@
-// ViaPeak — Base Map Layer Catalog & Switching (Level 1, uses only ./state.js)
+// ViaPeak — Base Map Layer Catalog, Switching & Hiking Trail Highlight Toggle (Level 1, uses only ./state.js)
 import { uiState, gLayers } from './state.js';
 
+const HIKING_TRAILS_HL_KEY = 'hike_hiking_trails_hl';
 let _init = false;
+
+export function gIsHikingTrailsHighlighted() {
+  if (typeof map !== 'undefined' && map && typeof map.isHikingTrailsHighlighted === 'function') {
+    return !!map.isHikingTrailsHighlighted();
+  }
+  try {
+    return localStorage.getItem(HIKING_TRAILS_HL_KEY) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+export function gToggleHikingTrails(force) {
+  const next = force == null ? !gIsHikingTrailsHighlighted() : !!force;
+  try {
+    localStorage.setItem(HIKING_TRAILS_HL_KEY, next ? '1' : '0');
+  } catch (e) {}
+  if (typeof map !== 'undefined' && map && typeof map.setHikingTrailsHighlight === 'function') {
+    map.setHikingTrailsHighlight(next);
+  }
+  return next;
+}
 
 export function gSelectLayerById(id, save = true) {
   const idx = gLayers.findIndex(x => x.id === id);
@@ -24,6 +47,10 @@ export function gSelectLayerById(id, save = true) {
 export function initUiLayers() {
   if (_init) return;
   _init = true;
+  if (typeof globalThis !== 'undefined') {
+    globalThis.gIsHikingTrailsHighlighted = gIsHikingTrailsHighlighted;
+    globalThis.gToggleHikingTrails = gToggleHikingTrails;
+  }
   gLayers.length = 0;
   gLayers.push(
     { id: 'alptopo', name: 'Alpska Topo', desc: 'Reljef, izohipse, planinarske staze i vrhovi', layer: alptopo },
@@ -38,5 +65,11 @@ export function initUiLayers() {
       ? HikeMath.resolveInitialBaseLayerId(savedLayId, savedLegacyIdx, gLayers.map(x => x.id))
       : 'alptopo';
     gSelectLayerById(resolvedId, true);
+  } catch (e) {}
+  try {
+    const savedHt = localStorage.getItem(HIKING_TRAILS_HL_KEY) === '1';
+    if (typeof map !== 'undefined' && map && typeof map.setHikingTrailsHighlight === 'function') {
+      map.setHikingTrailsHighlight(savedHt);
+    }
   } catch (e) {}
 }

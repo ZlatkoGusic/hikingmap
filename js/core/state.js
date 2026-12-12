@@ -36,7 +36,8 @@ export const coreState = {
   bStart: null,
   token: 0,
   gRadProt: null,
-  // 12 shared internal/map references
+  // 13 shared internal/map references
+  hikingTrailsHl: false,
   rotOrigY: 0.5,
   topo: null,
   street: null,
@@ -57,6 +58,9 @@ export function initCorePersistedState() {
   } catch (e) {}
   try {
     coreState.gAutoZoom = localStorage.getItem('hike_autoZoom') !== '0';
+  } catch (e) {}
+  try {
+    coreState.hikingTrailsHl = localStorage.getItem('hike_hiking_trails_hl') === '1';
   } catch (e) {}
 }
 

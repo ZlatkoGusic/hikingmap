@@ -12,6 +12,7 @@ import {
 } from './detail-sync.js';
 import {
   syncBodyClass,
+  applyHikingTrailsHighlight,
   applyLayerVisibilities,
   scheduleOverlaySync,
   flushOverlays,
@@ -87,6 +88,7 @@ export class MapLibreAdapter {
     this._ovRaf = 0;
     this._activeBase = 'alptopo';
     this._trailsVisible = false;
+    this._hikingTrailsHighlight = !!opts.hikingTrailsHighlight;
     this._zoomAnimTarget = null;
     this._zoomAnimUntil = 0;
     this._followEaseUntil = 0;
@@ -149,7 +151,8 @@ export class MapLibreAdapter {
       contourTilesUrl: contourUrl,
       glyphsUrl: 'alptopo-glyph://{fontstack}/{range}.pbf',
       activeBase: this._activeBase,
-      trailsOn: this._trailsVisible
+      trailsOn: this._trailsVisible,
+      hikingTrailsHighlight: this._hikingTrailsHighlight
     });
 
     this._ml = new ml.Map({
@@ -187,14 +190,12 @@ export class MapLibreAdapter {
   }
 
   _syncBodyClass() { return syncBodyClass(this); }
-  _applyLayerVisibilities() {
-    const res = applyLayerVisibilities(this);
-    if (this._styleReady && this._ml && this._ml.getLayer('at-relief')) {
-      try {
-        this._ml.setLayoutProperty('at-relief', 'visibility', this._activeBase === 'alptopo' ? 'visible' : 'none');
-      } catch (err) {}
-    }
-    return res;
+  _applyLayerVisibilities() { return applyLayerVisibilities(this); }
+  isHikingTrailsHighlighted() { return !!this._hikingTrailsHighlight; }
+  setHikingTrailsHighlight(on) {
+    this._hikingTrailsHighlight = !!on;
+    applyHikingTrailsHighlight(this);
+    return this._hikingTrailsHighlight;
   }
 
   _checkVectorTileRecovery(force) {

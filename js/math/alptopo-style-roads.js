@@ -6,9 +6,18 @@ import { buildAlpTopoTrailLayers } from './alptopo-style-trails.js';
  * Builds Alpska Topo transportation layers (hiking trails, forest tracks, minor/tertiary/
  * secondary/primary roads, and railways) preserving exact draw order and 3D LOD parity.
  */
-export function buildAlpTopoRoadLayers({ P, atVis, trailFilter }) {
+export function buildAlpTopoRoadLayers({
+  P,
+  atVis,
+  trailFilter,
+  hikingTrailsHighlight = false,
+  themeId = 'day'
+}) {
+  const minorFade = ['interpolate', ['linear'], ['zoom'], 11, 0.78, 11.6, 1.0];
+  const tertiaryFade = ['interpolate', ['linear'], ['zoom'], 9, 0.80, 9.6, 1.0];
+
   return [
-    ...buildAlpTopoTrailLayers({ P, atVis, trailFilter }),
+    ...buildAlpTopoTrailLayers({ P, atVis, trailFilter, hikingTrailsHighlight, themeId }),
 
     // Village & rural roads: minor / unclassified / residential / service (skripta_v6.py casing #4a4a4a + fill #faf8f2)
     // Unified minzoom: 11 across alptopo-detail-roads (Z11..Z14 gap-fill) and native openmaptiles (Z11+) with identical filter & width curve
@@ -22,7 +31,8 @@ export function buildAlpTopoRoadLayers({ P, atVis, trailFilter }) {
       layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': P.roadMinorCasing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.1, 12, 2.5, 13, 3.0, 14, 3.6, 15, 4.2, 17, 5.6]
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.1, 12, 2.5, 13, 3.0, 14, 3.6, 15, 4.2, 17, 5.6],
+        'line-opacity': minorFade
       }
     },
     {
@@ -35,7 +45,8 @@ export function buildAlpTopoRoadLayers({ P, atVis, trailFilter }) {
       layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': P.roadMinorCasing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.1, 12, 2.5, 13, 3.0, 14, 3.6, 15, 4.2, 17, 5.6]
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.1, 12, 2.5, 13, 3.0, 14, 3.6, 15, 4.2, 17, 5.6],
+        'line-opacity': minorFade
       }
     },
     {
@@ -48,7 +59,8 @@ export function buildAlpTopoRoadLayers({ P, atVis, trailFilter }) {
       layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': P.roadMinorFill,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 12, 1.45, 13, 1.8, 14, 2.25, 15, 2.75, 17, 3.9]
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 12, 1.45, 13, 1.8, 14, 2.25, 15, 2.75, 17, 3.9],
+        'line-opacity': minorFade
       }
     },
     {
@@ -61,7 +73,8 @@ export function buildAlpTopoRoadLayers({ P, atVis, trailFilter }) {
       layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': P.roadMinorFill,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 12, 1.45, 13, 1.8, 14, 2.25, 15, 2.75, 17, 3.9]
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 12, 1.45, 13, 1.8, 14, 2.25, 15, 2.75, 17, 3.9],
+        'line-opacity': minorFade
       }
     },
 
@@ -77,7 +90,8 @@ export function buildAlpTopoRoadLayers({ P, atVis, trailFilter }) {
       layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': P.roadSecondaryCasing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 2.3, 10, 2.7, 11, 3.1, 13, 3.8, 15, 5.0, 17, 6.8]
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 2.3, 10, 2.7, 11, 3.1, 13, 3.8, 15, 5.0, 17, 6.8],
+        'line-opacity': tertiaryFade
       }
     },
     {
@@ -90,7 +104,8 @@ export function buildAlpTopoRoadLayers({ P, atVis, trailFilter }) {
       layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': P.roadSecondaryCasing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 2.3, 10, 2.7, 11, 3.1, 13, 3.8, 15, 5.0, 17, 6.8]
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 2.3, 10, 2.7, 11, 3.1, 13, 3.8, 15, 5.0, 17, 6.8],
+        'line-opacity': tertiaryFade
       }
     },
     {
@@ -103,7 +118,8 @@ export function buildAlpTopoRoadLayers({ P, atVis, trailFilter }) {
       layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': P.roadSecondaryFill,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.25, 10, 1.5, 11, 1.8, 13, 2.3, 15, 3.4, 17, 4.9]
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.25, 10, 1.5, 11, 1.8, 13, 2.3, 15, 3.4, 17, 4.9],
+        'line-opacity': tertiaryFade
       }
     },
     {
@@ -116,7 +132,8 @@ export function buildAlpTopoRoadLayers({ P, atVis, trailFilter }) {
       layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': P.roadSecondaryFill,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.25, 10, 1.5, 11, 1.8, 13, 2.3, 15, 3.4, 17, 4.9]
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.25, 10, 1.5, 11, 1.8, 13, 2.3, 15, 3.4, 17, 4.9],
+        'line-opacity': tertiaryFade
       }
     },
 
@@ -131,7 +148,7 @@ export function buildAlpTopoRoadLayers({ P, atVis, trailFilter }) {
       layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': P.roadSecondaryCasing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 7.5, 1.8, 9, 2.3, 11, 3.0, 13, 4.0, 15, 5.4, 17, 7.4]
+        'line-width': ['interpolate', ['linear'], ['zoom'], 7.5, 1.85, 9, 2.45, 11, 3.25, 13, 4.15, 15, 5.4, 17, 7.4]
       }
     },
     {
@@ -144,7 +161,7 @@ export function buildAlpTopoRoadLayers({ P, atVis, trailFilter }) {
       layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': P.roadSecondaryFill,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 7.5, 1.0, 9, 1.35, 11, 1.85, 13, 2.55, 15, 3.7, 17, 5.4]
+        'line-width': ['interpolate', ['linear'], ['zoom'], 7.5, 1.0, 9, 1.4, 11, 1.95, 13, 2.6, 15, 3.7, 17, 5.4]
       }
     },
 

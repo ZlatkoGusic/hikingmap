@@ -5,6 +5,7 @@ import { buildAlpTopoStyleSources, buildBaseAndTerrainLayers } from './alptopo-s
 import { buildAlpTopoRoadLayers } from './alptopo-style-roads.js';
 import { buildAlpTopoLabelLayers } from './alptopo-style-labels.js';
 import { getTerrain3dSkySpec } from './terrain-3d.js';
+export { getAlpTopoHikingTrailOpacities } from './alptopo-style-trails.js';
 
 /**
  * Builds Waymarked Trails raster overlay, interactive GeoJSON vector overlays
@@ -190,6 +191,7 @@ export function buildAlpTopoMapLibreStyle(opts = {}) {
   const glyphsUrl = opts.glyphsUrl || 'alptopo-glyph://{fontstack}/{range}.pbf';
   const activeBase = opts.activeBase || 'topo';
   const trailsOn = !!opts.trailsOn;
+  const hikingTrailsHighlight = !!opts.hikingTrailsHighlight;
 
   const vis = (baseId) => (activeBase === baseId ? 'visible' : 'none');
   const atVis = vis('alptopo');
@@ -206,7 +208,7 @@ export function buildAlpTopoMapLibreStyle(opts = {}) {
 
   const layers = [
     ...buildBaseAndTerrainLayers({ P, vis, vecVis, atVis, nameExpr: exprs.nameExpr, themeId }),
-    ...buildAlpTopoRoadLayers({ P, atVis, trailFilter: exprs.trailFilter }),
+    ...buildAlpTopoRoadLayers({ P, atVis, trailFilter: exprs.trailFilter, hikingTrailsHighlight, themeId }),
     ...buildAlpTopoLabelLayers({ P, atVis, exprs, themeId }),
     ...buildOverlayAndRadiusLayers({ trailsOn })
   ];

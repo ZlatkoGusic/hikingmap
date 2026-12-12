@@ -3579,10 +3579,13 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
   assert.equal(byId['at-trail-detail-dash'].minzoom, 13);
   assert.equal(byId['at-trail-detail-dash'].maxzoom, 14);
   assert.equal(byId['at-trail-dash'].minzoom, 13);
-  assert.equal(byId['at-track-detail-casing'].minzoom, 11);
-  assert.equal(byId['at-track-detail-fill'].minzoom, 11);
-  assert.equal(byId['at-track-casing'].minzoom, 11);
-  assert.equal(byId['at-track-fill'].minzoom, 11);
+  assert.equal(byId['at-track-detail-dots'].minzoom, 12);
+  assert.equal(byId['at-track-detail-dots'].maxzoom, 14);
+  assert.equal(byId['at-track-dots'].minzoom, 14);
+  assert.equal(byId['at-track-detail-casing'], undefined);
+  assert.equal(byId['at-track-casing'], undefined);
+  assert.equal(byId['at-track-detail-fill'], undefined);
+  assert.equal(byId['at-track-fill'], undefined);
 
   // POIs and peaks visible from Z12 (~1 km scale) with compact icon-padding and priority symbol-sort-key
   assert.equal(byId['at-poi-detail-major'].minzoom, 12);
@@ -4208,10 +4211,8 @@ test('Alpska Topo road & track layers preserve 100% skripta_v6 palette, OpenTopo
   assert.equal(byId['at-road-minor-casing'].paint['line-color'], P.roadMinorCasing);
   assert.equal(byId['at-road-minor-detail-fill'].paint['line-color'], P.roadMinorFill);
   assert.equal(byId['at-road-minor-detail-casing'].paint['line-color'], P.roadMinorCasing);
-  assert.equal(byId['at-track-fill'].paint['line-color'], P.trackFill);
-  assert.equal(byId['at-track-casing'].paint['line-color'], P.trackCasing);
-  assert.equal(byId['at-track-detail-fill'].paint['line-color'], P.trackFill);
-  assert.equal(byId['at-track-detail-casing'].paint['line-color'], P.trackCasing);
+  assert.equal(byId['at-track-dots'].paint['line-color'], P.trackDots);
+  assert.equal(byId['at-track-detail-dots'].paint['line-color'], P.trackDots);
 
   // 2. Zoom-tier hierarchy: primary/secondary (Z6-Z8+), tertiary (Z9, 1.4-1.8px at Z10-Z11), minor/unclassified/residential (Z11, 1.2px+), track (Z11)
   assert.ok(byId['at-road-primary-fill'].minzoom <= 6);
@@ -4237,14 +4238,14 @@ test('Alpska Topo road & track layers preserve 100% skripta_v6 palette, OpenTopo
   assert.deepEqual(byId['at-road-minor-detail-fill'].paint['line-width'], byId['at-road-minor-fill'].paint['line-width']);
   assert.deepEqual(byId['at-road-minor-detail-casing'].paint['line-width'], byId['at-road-minor-casing'].paint['line-width']);
 
-  // Track unified at Z11 across detail & native with identical filter & width curve (>= 1px for 3D draping)
-  for (const id of ['at-track-detail-casing', 'at-track-casing', 'at-track-detail-fill', 'at-track-fill']) {
-    assert.equal(byId[id].minzoom, 11, `${id} must have minzoom 11`);
-    assert.deepEqual(byId[id].filter, ['==', ['get', 'class'], 'track']);
-  }
-  assert.deepEqual(byId['at-track-detail-casing'].paint['line-width'], byId['at-track-casing'].paint['line-width']);
-  assert.deepEqual(byId['at-track-detail-fill'].paint['line-width'], byId['at-track-fill'].paint['line-width']);
-  assert.ok(byId['at-track-fill'].paint['line-width'][4] >= 1.0, 'Z11 track fill width must be >= 1px for 3D stability');
+  // Track clean Z12/Z14 dots-only handoff across detail [12, 14) & native [14, ∞)
+  assert.equal(byId['at-track-detail-dots'].minzoom, 12);
+  assert.equal(byId['at-track-detail-dots'].maxzoom, 14);
+  assert.equal(byId['at-track-dots'].minzoom, 14);
+  assert.deepEqual(byId['at-track-detail-dots'].filter, ['==', ['get', 'class'], 'track']);
+  assert.deepEqual(byId['at-track-dots'].filter, ['==', ['get', 'class'], 'track']);
+  assert.deepEqual(byId['at-track-detail-dots'].paint['line-width'], byId['at-track-dots'].paint['line-width']);
+  assert.deepEqual(byId['at-track-dots'].paint['line-dasharray'], [0.15, 2.3]);
 
   // 3. Casing & fill pairs always share identical minzoom & filter (no partial 3D pop-in)
   const pairs = [
@@ -4253,9 +4254,7 @@ test('Alpska Topo road & track layers preserve 100% skripta_v6 palette, OpenTopo
     ['at-road-tertiary-casing', 'at-road-tertiary-fill'],
     ['at-road-tertiary-detail-casing', 'at-road-tertiary-detail-fill'],
     ['at-road-minor-casing', 'at-road-minor-fill'],
-    ['at-road-minor-detail-casing', 'at-road-minor-detail-fill'],
-    ['at-track-casing', 'at-track-fill'],
-    ['at-track-detail-casing', 'at-track-detail-fill']
+    ['at-road-minor-detail-casing', 'at-road-minor-detail-fill']
   ];
   for (const [casingId, fillId] of pairs) {
     assert.equal(byId[casingId].minzoom, byId[fillId].minzoom, `${casingId} and ${fillId} must share identical minzoom`);
@@ -4266,7 +4265,7 @@ test('Alpska Topo road & track layers preserve 100% skripta_v6 palette, OpenTopo
   // 4. All road & track layers sit strictly ABOVE forest, hillshade, and contours
   const reliefTop = Math.max(idxOf('at-forest'), idxOf('at-hillshade'), idxOf('at-contour-minor'), idxOf('at-contour-index'));
   for (const id of [
-    'at-track-detail-casing', 'at-track-casing', 'at-track-detail-fill', 'at-track-fill',
+    'at-track-detail-dots', 'at-track-dots',
     'at-road-minor-detail-casing', 'at-road-minor-casing', 'at-road-minor-detail-fill', 'at-road-minor-fill',
     'at-road-tertiary-detail-casing', 'at-road-tertiary-casing', 'at-road-tertiary-detail-fill', 'at-road-tertiary-fill',
     'at-road-secondary-casing', 'at-road-secondary-fill',
@@ -5207,8 +5206,9 @@ test('buildAlpTopoMapLibreStyle assembles sources and all modular layer groups i
     // Terrain, hypsometric relief, hillshade, contours, water, buildings, borders (alptopo-style-terrain.js)
     'at-bg', 'at-relief', 'at-forest', 'at-hillshade', 'at-contour-minor', 'at-contour-index',
     'at-water-fill', 'at-waterway-river', 'at-buildings', 'at-boundary-country',
-    // Hiking trails & forest tracks (alptopo-style-trails.js)
-    'at-trail-detail-casing', 'at-trail-dash', 'at-track-detail-casing', 'at-track-fill',
+    // Forest tracks (dots-only) below hiking trails (alptopo-style-trails.js)
+    'at-track-detail-dots', 'at-track-dots',
+    'at-trail-detail-casing', 'at-trail-dash',
     // Roads & railways (alptopo-style-roads.js)
     'at-road-minor-detail-casing', 'at-road-tertiary-fill', 'at-road-primary-fill', 'at-rail-dash',
     // Natural & POI labels 4a–4f (alptopo-style-labels.js)
@@ -5516,6 +5516,78 @@ test('terrain-3d-camera calcTerrain3dCameraMatrices, projectWorldTo3dScreen, and
   const flatExit = HikeMath.stepTerrain3dCamera({ ...next, pitchDeg: 3 }, { dPitchDeg: -0.5, released: true });
   assert.equal(flatExit.shouldExitTo2d, true);
   assert.equal(flatExit.pitchDeg, 0);
+});
+
+test('Korak 3b Alpska Topo hiking trails toggle: two-mode opacity helper, dots-only tracks, draw order, allowed fonts & road hierarchy', () => {
+  const P = HikeMath.ALPTOPO_QGIS_PALETTE;
+  const opsOff = HikeMath.getAlpTopoHikingTrailOpacities(false);
+  const opsOn = HikeMath.getAlpTopoHikingTrailOpacities(true);
+
+  const styleOff = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', themeId: 'day' });
+  const styleOn = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', themeId: 'day', hikingTrailsHighlight: true });
+  const styleNight = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', themeId: 'night', hikingTrailsHighlight: true });
+
+  const byOff = Object.fromEntries(styleOff.layers.map(l => [l.id, l]));
+  const byOn = Object.fromEntries(styleOn.layers.map(l => [l.id, l]));
+  const byNight = Object.fromEntries(styleNight.layers.map(l => [l.id, l]));
+  const idxOf = (id) => styleOff.layers.findIndex(l => l.id === id);
+
+  // 1. Default OFF mode: casing & yellow highlight at 0, dark center/dashes explicitly > 0
+  for (const id of ['at-trail-detail-casing', 'at-trail-casing', 'at-trail-detail-highlight', 'at-trail-highlight']) {
+    assert.equal(opsOff[id], 0, `${id} opacity helper must be 0 when OFF`);
+    assert.equal(byOff[id].paint['line-opacity'], 0, `${id} initial style must be 0 when OFF`);
+    assert.deepEqual(byOn[id].paint['line-opacity'], opsOn[id], `${id} must match shared helper when ON`);
+  }
+  for (const id of ['at-trail-detail-center-low', 'at-trail-detail-dash', 'at-trail-dash']) {
+    assert.ok(typeof byOff[id].paint['line-opacity'] === 'number' && byOff[id].paint['line-opacity'] > 0, `${id} must stay visible (>0) when OFF`);
+    assert.ok(typeof byOn[id].paint['line-opacity'] === 'number' && byOn[id].paint['line-opacity'] > 0, `${id} must stay visible (>0) when ON`);
+    assert.equal(byOff[id].paint['line-opacity'], opsOff[id]);
+    assert.equal(byOn[id].paint['line-opacity'], opsOn[id]);
+  }
+  assert.deepEqual(opsOn['at-trail-detail-casing'], ['interpolate', ['linear'], ['zoom'], 10, 0.80, 12, 0.72, 14, 0.62]);
+  assert.equal(opsOn['at-trail-casing'], 0.62);
+  assert.deepEqual(opsOn['at-trail-detail-highlight'], ['interpolate', ['linear'], ['zoom'], 10, 0.92, 12, 0.95, 14, 0.96]);
+  assert.equal(opsOn['at-trail-highlight'], 0.96);
+
+  // 2. Trail filter preserves all subclasses (zero urban/mountain filtering loss)
+  const expectedTrailSubclasses = ['path', 'footway', 'steps', 'bridleway', 'hiking', 'trail'];
+  for (const sub of expectedTrailSubclasses) {
+    assert.ok(byOff['at-trail-dash'].filter[2][2][1].includes(sub), `trailFilter must preserve ${sub}`);
+  }
+
+  // 3. Forest tracks stay clean dots-only at Z12/Z14 (dead casing/fill layers removed)
+  for (const id of ['at-track-detail-dots', 'at-track-dots']) {
+    assert.equal(byOff[id].layout['line-cap'], 'round');
+    assert.deepEqual(byOff[id].paint['line-dasharray'], [0.15, 2.3]);
+    assert.equal(byOff[id].paint['line-color'], P.trackDots);
+    assert.equal(byNight[id].paint['line-color'], P.trackNight.dots);
+  }
+  assert.equal(byOff['at-track-detail-dots'].minzoom, 12);
+  assert.equal(byOff['at-track-detail-dots'].maxzoom, 14);
+  assert.equal(byOff['at-track-dots'].minzoom, 14);
+  assert.deepEqual(byOff['at-track-detail-dots'].paint['line-opacity'], ['interpolate', ['linear'], ['zoom'], 12, 0.35, 12.6, 0.64]);
+  assert.equal(byOff['at-track-dots'].paint['line-opacity'], 0.64);
+  for (const dead of ['at-track-detail-casing', 'at-track-casing', 'at-track-detail-fill', 'at-track-fill']) {
+    assert.equal(byOff[dead], undefined, `Dead track layer ${dead} must be removed`);
+  }
+
+  // 4. Strict draw order: at-contour-index < at-track-* < at-trail-* < at-road-* < hike-radius-fill
+  const contourTop = idxOf('at-contour-index');
+  const trailBottom = idxOf('at-trail-detail-casing');
+  const roadBottom = idxOf('at-road-minor-detail-casing');
+  const radiusFill = idxOf('hike-radius-fill');
+  assert.ok(idxOf('at-track-detail-dots') > contourTop && idxOf('at-track-dots') < trailBottom);
+  assert.ok(idxOf('at-trail-dash') > trailBottom && idxOf('at-trail-dash') < roadBottom);
+  assert.ok(roadBottom < radiusFill);
+
+  // 5. All symbol layers use strictly allowed Noto Sans glyph fonts
+  const allowedFonts = new Set(HikeMath.ALPTOPO_GLYPH_FONTS);
+  for (const layer of styleOff.layers) {
+    const fonts = layer.layout && layer.layout['text-font'];
+    if (Array.isArray(fonts)) {
+      for (const f of fonts) assert.ok(allowedFonts.has(f), `Disallowed font ${f} in ${layer.id}`);
+    }
+  }
 });
 
 

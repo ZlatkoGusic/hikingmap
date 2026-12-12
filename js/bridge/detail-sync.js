@@ -65,16 +65,18 @@ export async function syncAlpTopoDetail(adapter) {
     return { z: tz, x0, x1, y0, y1, count: (x1 - x0 + 1) * (y1 - y0 + 1), cx, cy };
   };
 
-  // Use full Z14 tiles whenever zoom >= 11.75 (1 km / 500 m scales) or viewport <= 36 Z14 tiles;
-  // use lightweight Z13 tiles at Z10..11.75 so wide views and 3D horizons stay instantaneous on mobile.
+  // Full Z14 tiles whenever zMl >= 11.75 (strictly guarantees complete Z14 forest track network at zMl >= 12)
+  // or small viewports (<= 36 tiles). Only use lightweight Z13 for wide/3D views at Z10..11.75 (hiking trails only).
   let rng = rangeForZ(14);
   if (zMl < 11.75 && (rng.count > 36 || pitch > 10)) {
     rng = rangeForZ(13);
   }
-  if (rng.count > 64) {
+  const maxTiles = pitch > 10 ? 49 : 81;
+  if (rng.count > maxTiles) {
     const n = Math.pow(2, rng.z);
-    const x0 = Math.max(0, rng.cx - 3), x1 = Math.min(n - 1, rng.cx + 3);
-    const y0 = Math.max(0, rng.cy - 3), y1 = Math.min(n - 1, rng.cy + 3);
+    const half = pitch > 10 ? 3 : 4;
+    const x0 = Math.max(0, rng.cx - half), x1 = Math.min(n - 1, rng.cx + half);
+    const y0 = Math.max(0, rng.cy - half), y1 = Math.min(n - 1, rng.cy + half);
     rng = { z: rng.z, x0, x1, y0, y1, count: (x1 - x0 + 1) * (y1 - y0 + 1), cx: rng.cx, cy: rng.cy };
   }
 
