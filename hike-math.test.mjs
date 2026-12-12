@@ -5099,3 +5099,105 @@ test('buildAlpTopoMapLibreStyle assembles sources and all modular layer groups i
     prevIdx = idx;
   }
 });
+
+test('route-elevation buildSlopeColoredSegments composes sliceRemainingRoute across flat, steep uphill, and steep downhill stretches', () => {
+  const pts = [
+    { lat: 43.8200, lng: 18.4200, alt: 1000 },
+    { lat: 43.8205, lng: 18.4200, alt: 1001 },
+    { lat: 43.8210, lng: 18.4200, alt: 1002 },
+    { lat: 43.8215, lng: 18.4200, alt: 1020 },
+    { lat: 43.8220, lng: 18.4200, alt: 1038 },
+    { lat: 43.8225, lng: 18.4200, alt: 1020 },
+    { lat: 43.8230, lng: 18.4200, alt: 1002 }
+  ];
+  const cumD = [0, 55, 110, 165, 220, 275, 330];
+
+  const full = HikeMath.buildSlopeColoredSegments(pts, cumD, null);
+  assert.ok(full.length >= 3, `Expected >= 3 slope-colored runs, got ${full.length}`);
+  const fullColors = full.map(r => r.color);
+  assert.ok(fullColors.includes('#22c55e'), 'Expected flat emerald run');
+  assert.ok(fullColors.includes('#ef4444'), 'Expected steep uphill red run');
+  assert.ok(fullColors.includes('#a855f7'), 'Expected steep downhill violet run');
+
+  const trimmed = HikeMath.buildSlopeColoredSegments(pts, cumD, {
+    idx: 2,
+    doneD: 130,
+    pt: { lat: 43.8212, lng: 18.4200 }
+  });
+  assert.ok(trimmed.length >= 2);
+  assert.deepEqual(trimmed[0].latlngs[0], [43.8212, 18.42]);
+});
+
+test('route-routing buildValhallaRequest, rankRouteAlternatives, and insertRouteWaypoint work cohesively', () => {
+  const A = { lat: 43.8563, lng: 18.4131 };
+  const B = { lat: 44.2034, lng: 17.9077 };
+  const V = { lat: 43.9900, lng: 18.1800 };
+
+  const req = HikeMath.buildValhallaRequest(A, B, 'car', { wantAlts: true, headingDeg: 375 });
+  assert.equal(req.costing, 'auto');
+  assert.equal(req.alternates, 2);
+  assert.equal(req.locations[0].heading, 15);
+  assert.equal(req.costing_options.auto.exclude_unpaved, true);
+
+  const ranked = HikeMath.rankRouteAlternatives([
+    { d: 68000, ms: 3400000, via: 'R-441', turns: [{ type: 'left' }, { type: 'uturn' }], unnamedTurns: 2, pts: [A, { lat: 44.01, lng: 18.10 }, B] },
+    { d: 70200, ms: 3360000, via: 'A1 · M-17', hasHighway: true, turns: [{ type: 'right' }], unnamedTurns: 0, pts: [A, { lat: 44.05, lng: 18.22 }, B] }
+  ], 'car');
+  assert.equal(ranked.length, 2);
+  assert.equal(ranked[0].via, 'A1 · M-17');
+
+  const ins = HikeMath.insertRouteWaypoint([A, B], V, true);
+  assert.equal(ins.mode, 'via');
+  assert.equal(ins.insertedIdx, 1);
+  assert.equal(ins.pts.length, 3);
+  assert.deepEqual(ins.pts[1], V);
+});
+
+test('mvt-detail extractAlpTopoDetailGeoJson decodes real MVT buffer via decodeMvtVectorTile and extracts trails, roads, and in-extent POIs', () => {
+  const encVarint = (n) => {
+    const out = [];
+    let v = n >>> 0;
+    while (v >= 0x80) { out.push((v & 0x7f) | 0x80); v >>>= 7; }
+    out.push(v);
+    return out;
+  };
+  const encZZ = (n) => ((n << 1) ^ (n >> 31)) >>> 0;
+  const encBytes = (f, b) => [...encVarint((f << 3) | 2), ...encVarint(b.length), ...b];
+  const encStr = (f, s) => encBytes(f, [...new TextEncoder().encode(s)]);
+  const encPacked = (f, arr) => encBytes(f, arr.flatMap(encVarint));
+  const encVal = (v) => encStr(1, v);
+  const encFeat = (tags, gtype, geom) => [
+    ...encPacked(2, tags),
+    ...encVarint((3 << 3) | 0), ...encVarint(gtype),
+    ...encPacked(4, geom)
+  ];
+
+  const trailGeom = [(1 << 3) | 1, encZZ(50), encZZ(50), (1 << 3) | 2, encZZ(100), encZZ(40)];
+  const roadGeom = [(1 << 3) | 1, encZZ(400), encZZ(400), (1 << 3) | 2, encZZ(160), encZZ(30)];
+  const trpLayer = [
+    ...encStr(1, 'transportation'),
+    ...encBytes(2, encFeat([0, 0], 2, trailGeom)),
+    ...encBytes(2, encFeat([0, 1], 2, roadGeom)),
+    ...encStr(3, 'class'),
+    ...encBytes(4, encVal('path')), ...encBytes(4, encVal('secondary'))
+  ];
+  const poiLayer = [
+    ...encStr(1, 'poi'),
+    ...encBytes(2, encFeat([0, 0, 1, 1], 1, [(1 << 3) | 1, encZZ(512), encZZ(512)])),
+    ...encBytes(2, encFeat([0, 2, 1, 1], 1, [(1 << 3) | 1, encZZ(4200), encZZ(100)])),
+    ...encStr(3, 'name'), ...encStr(3, 'subclass'),
+    ...encBytes(4, encVal('Dom Rosinj')), ...encBytes(4, encVal('alpine_hut')), ...encBytes(4, encVal('OutOfBounds'))
+  ];
+  const mvt = new Uint8Array([...encBytes(3, trpLayer), ...encBytes(3, poiLayer)]);
+
+  const out = HikeMath.extractAlpTopoDetailGeoJson(mvt, 14, 9032, 5968);
+  assert.equal(out.trails.length, 1);
+  assert.equal(out.trails[0].properties.class, 'path');
+  assert.equal(out.trails[0].geometry.type, 'LineString');
+  assert.equal(out.roads.length, 1);
+  assert.equal(out.roads[0].properties.class, 'secondary');
+  assert.equal(out.pois.length, 1, 'Out-of-extent buffer POI must be excluded');
+  assert.equal(out.pois[0].properties.name, 'Dom Rosinj');
+  assert.equal(out.pois[0].properties.subclass, 'alpine_hut');
+});
+

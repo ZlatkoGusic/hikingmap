@@ -54,6 +54,7 @@ test('Express static server routes', async (t) => {
     assert.match(body, /tile-fetch\.js/);
     assert.match(body, /tile-recovery\.js/);
     for (const mod of [
+      'js/math/route-elevation.js', 'js/math/route-routing.js', 'js/math/mvt-detail.js',
       'js/math/alptopo-style-labels-places.js', 'js/math/alptopo-style-terrain.js', 'js/math/alptopo-style-trails.js',
       'js/bridge/geometry.js', 'js/bridge/protocols.js', 'js/bridge/sprites.js',
       'js/bridge/overlays.js', 'js/bridge/marker.js', 'js/bridge/detail-sync.js',
@@ -112,6 +113,7 @@ test('Express static server routes', async (t) => {
       '/js/bridge/map-layers.js', '/js/bridge/camera-base.js', '/js/bridge/camera-carnav.js',
       '/js/bridge/map-events.js', '/js/bridge/map-adapter.js', '/js/maplibre-bridge.js',
       '/js/math/tile-fetch.js', '/js/math/tile-recovery.js',
+      '/js/math/route-elevation.js', '/js/math/route-routing.js', '/js/math/mvt-detail.js',
       '/js/math/alptopo-style-labels-places.js', '/js/math/alptopo-style-terrain.js', '/js/math/alptopo-style-trails.js',
       '/js/core/state.js', '/js/core/icons.js', '/js/core/idb.js', '/js/core/mvt-canvas.js', '/js/core/mvt-cache.js', '/js/core/map-init.js', '/js/core/profile.js', '/js/core/travel-place.js', '/js/core/gps.js', '/js/core/protractor.js', '/js/core/radius.js', '/js/core/tools.js', '/js/app-core.js', '/js/app-alptopo.js', '/js/search/state.js', '/js/search/text.js', '/js/search/recent-nav.js', '/js/search/local-index.js', '/js/search/providers.js', '/js/search/results-ui.js', '/js/search/live.js', '/js/search/tracks.js', '/js/search/power.js', '/js/search/recording.js', '/js/app-search.js',
       '/js/offline/state.js', '/js/offline/storage.js', '/js/offline/fetch.js', '/js/offline/pipeline.js', '/js/offline/hub-cards.js', '/js/offline/hub-ui.js', '/js/offline/downloads.js', '/js/offline/frame-ui.js', '/js/offline/frame-dl.js', '/js/app-offline.js', '/js/nav/state.js', '/js/nav/audio.js', '/js/nav/scale-sun-sos.js', '/js/nav/route-api.js', '/js/nav/nav-core.js', '/js/nav/compass-heading.js', '/js/nav/compass-dial.js', '/js/nav/compass-sky.js', '/js/nav/route-view.js', '/js/nav/route-planner.js', '/js/nav/markers.js', '/js/nav/car-nav-ui.js', '/js/nav/car-nav.js', '/js/nav/nav-hud.js', '/js/nav/nav-update.js', '/js/nav/nav-session.js', '/js/app-nav.js', '/js/ui/state.js', '/js/ui/platform.js', '/js/ui/layers.js', '/js/ui/hud-bar.js', '/js/ui/snap.js', '/js/ui/weather-icons.js', '/js/ui/weather-chart-layers.js', '/js/ui/weather-chart.js', '/js/ui/weather-open.js', '/js/ui/weather-search.js', '/js/ui/hud.js', '/js/ui/radius-tracks.js', '/js/ui/keyboards.js', '/js/ui/touch-mode.js', '/js/ui/menu-items.js', '/js/ui/menu-core.js', '/js/app-ui.js',

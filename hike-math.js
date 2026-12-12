@@ -10,7 +10,9 @@ import * as weatherSearch from './js/math/weather-search.js';
 import * as searchParse from './js/math/search-parse.js';
 import * as searchRank from './js/math/search-rank.js';
 import * as routeCore from './js/math/route-core.js';
+import * as routeRouting from './js/math/route-routing.js';
 import * as routeGeometry from './js/math/route-geometry.js';
+import * as routeElevation from './js/math/route-elevation.js';
 import * as roundabout from './js/math/roundabout.js';
 import * as turnsParse from './js/math/turns-parse.js';
 import * as turnsNav from './js/math/turns-nav.js';
@@ -18,6 +20,7 @@ import * as carSnap from './js/math/car-snap.js';
 import * as carMotion from './js/math/car-motion.js';
 import * as mvtPeaks from './js/math/mvt-peaks.js';
 import * as mvtDecoder from './js/math/mvt-decoder.js';
+import * as mvtDetail from './js/math/mvt-detail.js';
 import * as roadLabels from './js/math/road-labels.js';
 import * as offlineCatalog from './js/math/offline-catalog.js';
 import * as offlineTiles from './js/math/offline-tiles.js';
@@ -41,8 +44,8 @@ import * as mapViewport from './js/math/map-viewport.js';
 const api = {
   ...constants, ...geo, ...compass, ...protractor,
   ...weather, ...weatherSearch, ...searchParse, ...searchRank,
-  ...routeCore, ...routeGeometry, ...roundabout, ...turnsParse, ...turnsNav,
-  ...carSnap, ...carMotion, ...mvtPeaks, ...mvtDecoder, ...roadLabels,
+  ...routeCore, ...routeRouting, ...routeGeometry, ...routeElevation, ...roundabout, ...turnsParse, ...turnsNav,
+  ...carSnap, ...carMotion, ...mvtPeaks, ...mvtDecoder, ...mvtDetail, ...roadLabels,
   ...offlineCatalog, ...offlineTiles, ...offlineCache, ...tileFetch, ...tileRecovery,
   ...horizonCatalog, ...horizonProfile, ...horizonTargets, ...horizonLayout,
   ...alptopoRelief, ...alptopoContours, ...alptopoClassify, ...alptopoLabels,
@@ -62,7 +65,9 @@ export * from './js/math/weather-search.js';
 export * from './js/math/search-parse.js';
 export * from './js/math/search-rank.js';
 export * from './js/math/route-core.js';
+export * from './js/math/route-routing.js';
 export * from './js/math/route-geometry.js';
+export * from './js/math/route-elevation.js';
 export * from './js/math/roundabout.js';
 export * from './js/math/turns-parse.js';
 export * from './js/math/turns-nav.js';
@@ -70,6 +75,7 @@ export * from './js/math/car-snap.js';
 export * from './js/math/car-motion.js';
 export * from './js/math/mvt-peaks.js';
 export * from './js/math/mvt-decoder.js';
+export * from './js/math/mvt-detail.js';
 export * from './js/math/road-labels.js';
 export * from './js/math/offline-catalog.js';
 export * from './js/math/offline-tiles.js';
