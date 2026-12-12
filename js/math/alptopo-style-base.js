@@ -118,7 +118,7 @@ export function buildAlpTopoStyleSources({
  * Builds background, raster base layers, clean offline vector base layer, and Alpska Topo
  * landcover, hillshade, contour, water, building, and country border layers in exact draw order.
  */
-export function buildBaseAndTerrainLayers({ P, vis, vecVis, atVis, nameExpr }) {
+export function buildBaseAndTerrainLayers({ P, vis, vecVis, atVis, nameExpr, themeId = 'day' }) {
   return [
     // ==================== 0. BACKGROUND ====================
     {
@@ -245,6 +245,6 @@ export function buildBaseAndTerrainLayers({ P, vis, vecVis, atVis, nameExpr }) {
       paint: { 'text-color': '#1f2937', 'text-halo-color': '#ffffff', 'text-halo-width': 1.2 }
     },
 
-    ...buildAlpTopoTerrainLayers({ P, atVis })
+    ...buildAlpTopoTerrainLayers({ P, atVis, themeId })
   ];
 }

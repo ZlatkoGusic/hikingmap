@@ -205,9 +205,9 @@ export function buildAlpTopoMapLibreStyle(opts = {}) {
   });
 
   const layers = [
-    ...buildBaseAndTerrainLayers({ P, vis, vecVis, atVis, nameExpr: exprs.nameExpr }),
+    ...buildBaseAndTerrainLayers({ P, vis, vecVis, atVis, nameExpr: exprs.nameExpr, themeId }),
     ...buildAlpTopoRoadLayers({ P, atVis, trailFilter: exprs.trailFilter }),
-    ...buildAlpTopoLabelLayers({ P, atVis, exprs }),
+    ...buildAlpTopoLabelLayers({ P, atVis, exprs, themeId }),
     ...buildOverlayAndRadiusLayers({ trailsOn })
   ];
 

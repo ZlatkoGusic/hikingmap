@@ -1,10 +1,12 @@
-// ViaPeak — Alpska Topo GPU terrain, hillshade, contour, water, building, and border layers (zero imports)
+// ViaPeak — Alpska Topo GPU terrain, hillshade, contour, water, building, and border layers
+
+import { buildAlpTopoContourLineLayers } from './alptopo-style-contours.js';
 
 /**
  * Builds Alpska Topo section 3 layers (landcover, parks, hillshade, contours,
  * water bodies/waterways, buildings, and national borders) in exact draw order.
  */
-export function buildAlpTopoTerrainLayers({ P, atVis }) {
+export function buildAlpTopoTerrainLayers({ P, atVis, themeId = 'day' }) {
   return [
     // ==================== 3. ALPSKA TOPO GPU ====================
     {
@@ -129,35 +131,8 @@ export function buildAlpTopoTerrainLayers({ P, atVis }) {
       }
     },
 
-    // GPU Contours from maplibre-contour (20m minor + 100m index, exact skripta_v6.py colors)
-    {
-      id: 'at-contour-minor',
-      type: 'line',
-      source: 'contours',
-      'source-layer': 'contours',
-      minzoom: 12,
-      filter: ['==', ['get', 'level'], 0],
-      layout: { visibility: atVis, 'line-join': 'round', 'line-cap': 'round' },
-      paint: {
-        'line-color': P.contourMinor,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.55, 13, 0.72, 15, 0.90],
-        'line-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0.36, 12.8, 0.76, 14, 0.88]
-      }
-    },
-    {
-      id: 'at-contour-index',
-      type: 'line',
-      source: 'contours',
-      'source-layer': 'contours',
-      minzoom: 10,
-      filter: ['>=', ['get', 'level'], 1],
-      layout: { visibility: atVis, 'line-join': 'round', 'line-cap': 'round' },
-      paint: {
-        'line-color': P.contourIndex,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.45, 11, 0.55, 12, 0.95, 13, 1.38, 15, 1.60],
-        'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.14, 11, 0.20, 12, 0.58, 13, 0.88, 14, 0.94]
-      }
-    },
+    // Elevation-adaptive GPU contours from maplibre-contour (20m minor + 100m index)
+    ...buildAlpTopoContourLineLayers({ P, atVis, themeId }),
 
     // Permanent & intermittent water bodies, reservoirs & waterways — strictly ABOVE all landcover/landuse/forest/hillshade/contours
     {

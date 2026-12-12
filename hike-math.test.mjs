@@ -3423,8 +3423,12 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
   assert.equal(P.landcoverRock, '#d4d2cc');
   assert.equal(P.landcoverIce, '#eef5fb');
   assert.equal(P.trailHighlight, '#ffe531');
-  assert.equal(P.contourMinor, '#b59b63');
-  assert.equal(P.contourIndex, '#876d38');
+  assert.equal(P.contourMinor, '#a6864c');
+  assert.equal(P.contourIndex, '#785826');
+  assert.equal(P.contourMinorRock, '#7d7b76');
+  assert.equal(P.contourIndexRock, '#504f4c');
+  assert.equal(P.contourMinorIce, '#6897bf');
+  assert.equal(P.contourIndexIce, '#386b99');
 
   const style = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', trailsOn: true });
   assert.equal(style.version, 8);
@@ -3480,8 +3484,58 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
   assert.equal(byId['at-landcover-rock'].paint['fill-opacity'], 0.24);
   assert.equal(byId['at-landcover-ice'].paint['fill-color'], '#eef5fb');
   assert.equal(byId['at-landcover-ice'].paint['fill-opacity'], 0.28);
-  assert.equal(byId['at-contour-minor'].paint['line-color'], '#b59b63');
-  assert.equal(byId['at-contour-index'].paint['line-color'], '#876d38');
+  // Elevation-adaptive GPU contour lines (1850 / 2250 / 2850 / 3200 m thresholds) & labels
+  const eleInput = ['to-number', ['get', 'ele'], 0];
+  assert.equal(byId['at-contour-minor'].minzoom, 12);
+  assert.deepEqual(byId['at-contour-minor'].filter, ['==', ['get', 'level'], 0]);
+  assert.deepEqual(byId['at-contour-minor'].paint['line-color'], [
+    'interpolate', ['linear'], eleInput,
+    1850, '#a6864c', 2250, '#7d7b76', 2850, '#7d7b76', 3200, '#6897bf'
+  ]);
+  assert.deepEqual(byId['at-contour-minor'].paint['line-width'], ['interpolate', ['linear'], ['zoom'], 12, 0.55, 13.5, 0.70, 15, 0.85]);
+  assert.deepEqual(byId['at-contour-minor'].paint['line-opacity'], ['interpolate', ['linear'], ['zoom'], 12, 0.35, 13, 0.48, 14.5, 0.58]);
+
+  assert.equal(byId['at-contour-index'].minzoom, 10);
+  assert.deepEqual(byId['at-contour-index'].filter, ['>=', ['get', 'level'], 1]);
+  assert.deepEqual(byId['at-contour-index'].paint['line-color'], [
+    'interpolate', ['linear'], eleInput,
+    1850, '#785826', 2250, '#504f4c', 2850, '#504f4c', 3200, '#386b99'
+  ]);
+  assert.deepEqual(byId['at-contour-index'].paint['line-width'], ['interpolate', ['linear'], ['zoom'], 10, 1.05, 12, 1.22, 13.5, 1.40, 15, 1.55]);
+  assert.deepEqual(byId['at-contour-index'].paint['line-opacity'], ['interpolate', ['linear'], ['zoom'], 10, 0.72, 12, 0.79, 14, 0.86]);
+
+  assert.equal(byId['at-contour-labels'].minzoom, 12.5);
+  assert.deepEqual(byId['at-contour-labels'].filter, ['>=', ['get', 'level'], 1]);
+  assert.deepEqual(byId['at-contour-labels'].layout['text-font'], ['Noto Sans Regular']);
+  assert.deepEqual(byId['at-contour-labels'].layout['text-size'], ['interpolate', ['linear'], ['zoom'], 12.5, 9.5, 14.5, 10.2, 16.5, 11.0]);
+  assert.deepEqual(byId['at-contour-labels'].paint['text-color'], [
+    'interpolate', ['linear'], eleInput,
+    1850, '#6d4f20', 2250, '#464542', 2850, '#464542', 3200, '#2f5d87'
+  ]);
+  assert.deepEqual(byId['at-contour-labels'].paint['text-halo-color'], [
+    'interpolate', ['linear'], eleInput,
+    1850, 'rgba(248, 245, 236, 0.90)',
+    2250, 'rgba(244, 244, 242, 0.90)',
+    2850, 'rgba(244, 244, 242, 0.90)',
+    3200, 'rgba(246, 250, 255, 0.92)'
+  ]);
+  assert.equal(byId['at-contour-labels'].paint['text-halo-width'], 1.6);
+  assert.equal(byId['at-contour-labels'].paint['text-halo-blur'], 0.5);
+
+  // Night theme produces dedicated dark contour palette without affecting default day style
+  const nightById = Object.fromEntries(nightStyle.layers.map(l => [l.id, l]));
+  assert.deepEqual(nightById['at-contour-minor'].paint['line-color'], [
+    'interpolate', ['linear'], eleInput,
+    1850, P.contourNight.minorLow, 2250, P.contourNight.minorRock, 2850, P.contourNight.minorRock, 3200, P.contourNight.minorIce
+  ]);
+  assert.deepEqual(nightById['at-contour-index'].paint['line-color'], [
+    'interpolate', ['linear'], eleInput,
+    1850, P.contourNight.indexLow, 2250, P.contourNight.indexRock, 2850, P.contourNight.indexRock, 3200, P.contourNight.indexIce
+  ]);
+  assert.notDeepEqual(nightById['at-contour-labels'].paint['text-halo-color'], byId['at-contour-labels'].paint['text-halo-color']);
+  assert.ok(ids.indexOf('at-contour-minor') < ids.indexOf('at-contour-index'));
+  assert.ok(ids.indexOf('at-contour-index') < ids.indexOf('at-trail-highlight'));
+  assert.ok(ids.indexOf('at-trail-highlight') < ids.indexOf('hike-radius-fill'));
   assert.equal(byId['at-trail-highlight'].paint['line-color'], '#ffe531');
 
   // All symbol layers must use ONLY verified OpenFreeMap Noto Sans Regular/Bold/Italic fonts and remain upright during compass rotation

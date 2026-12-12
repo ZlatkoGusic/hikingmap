@@ -1,11 +1,12 @@
 // ViaPeak — Alpska Topo symbol label MapLibre layer specs (contours, roads, waterways, POIs, peaks, settlements)
 
 import { buildAlpTopoPlaceLabelLayers } from './alptopo-style-labels-places.js';
+import { buildAlpTopoContourLabelLayer } from './alptopo-style-contours.js';
 
 /**
  * Builds all Alpska Topo symbol & typography layers (sections 4a–4l) in exact priority order.
  */
-export function buildAlpTopoLabelLayers({ P, atVis, exprs }) {
+export function buildAlpTopoLabelLayers({ P, atVis, exprs, themeId = 'day' }) {
   const {
     nameExpr,
     hasNameExpr,
@@ -21,31 +22,8 @@ export function buildAlpTopoLabelLayers({ P, atVis, exprs }) {
 
   return [
     // ==================== 4. ALPSKA TOPO LABELS (EXACT EXISTING ZOOM TIERS + UPRIGHT NOTO SANS) ====================
-    // 4a) 100m Index Contour Elevation Numbers (<= 500 m scale: Z_L >= 13.5 => Z_ML >= 12.5)
-    {
-      id: 'at-contour-labels',
-      type: 'symbol',
-      source: 'contours',
-      'source-layer': 'contours',
-      minzoom: 12.5,
-      filter: ['>=', ['get', 'level'], 1],
-      layout: {
-        visibility: atVis,
-        'symbol-placement': 'line',
-        'symbol-spacing': 320,
-        'text-field': ['to-string', ['get', 'ele']],
-        'text-font': ['Noto Sans Bold'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 12.5, 9.0, 14.5, 9.6, 16.5, 10.2],
-        'text-keep-upright': true,
-        'text-max-angle': 30,
-        'text-padding': 8
-      },
-      paint: {
-        'text-color': P.contourLabel,
-        'text-halo-color': 'rgba(243, 239, 220, 0.88)',
-        'text-halo-width': 1.4
-      }
-    },
+    // 4a) 100m Index Contour Elevation Numbers (elevation-adaptive, <= 500 m scale: Z_ML >= 12.5)
+    buildAlpTopoContourLabelLayer({ P, atVis, themeId }),
 
     // 4a2) Junction-to-junction road & trail segment distance labels (red m/km text along trails/tracks, Z >= 13)
     {
