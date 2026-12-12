@@ -32,6 +32,7 @@ import * as tileFetch from './js/math/tile-fetch.js';
 import * as tileRecovery from './js/math/tile-recovery.js';
 import * as horizonCatalog from './js/math/horizon-catalog.js';
 import * as horizonProfile from './js/math/horizon-profile.js';
+import * as horizonRenderMath from './js/math/horizon-render-math.js';
 import * as horizonTargets from './js/math/horizon-targets.js';
 import * as horizonLayout from './js/math/horizon-layout.js';
 import * as alptopoRelief from './js/math/alptopo-relief.js';
@@ -41,7 +42,9 @@ import * as alptopoLabels from './js/math/alptopo-labels.js';
 import * as alptopoStylePalette from './js/math/alptopo-style-palette.js';
 import * as alptopoStyle from './js/math/alptopo-style.js';
 import * as terrain3d from './js/math/terrain-3d.js';
+import * as terrain3dCamera from './js/math/terrain-3d-camera.js';
 import * as uiState from './js/math/ui-state.js';
+import * as uiControls from './js/math/ui-controls.js';
 import * as mapViewport from './js/math/map-viewport.js';
 
 const api = {
@@ -50,9 +53,9 @@ const api = {
   ...routeCore, ...routeRouting, ...routeGeometry, ...routeElevation, ...roundabout, ...turnsParse, ...turnsOsrm, ...turnsFallback, ...turnsNav,
   ...carSnap, ...carMotion, ...carZoom, ...mvtPeaks, ...mvtDecoder, ...mvtDetail, ...roadLabels,
   ...offlineCatalog, ...offlineTiles, ...offlineCache, ...tileFetch, ...tileRecovery,
-  ...horizonCatalog, ...horizonProfile, ...horizonTargets, ...horizonLayout,
+  ...horizonCatalog, ...horizonProfile, ...horizonRenderMath, ...horizonTargets, ...horizonLayout,
   ...alptopoRelief, ...alptopoContours, ...alptopoClassify, ...alptopoLabels,
-  ...alptopoStylePalette, ...alptopoStyle, ...terrain3d, ...uiState, ...mapViewport
+  ...alptopoStylePalette, ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport
 };
 
 if (typeof globalThis !== 'undefined') {
@@ -90,6 +93,7 @@ export * from './js/math/tile-fetch.js';
 export * from './js/math/tile-recovery.js';
 export * from './js/math/horizon-catalog.js';
 export * from './js/math/horizon-profile.js';
+export * from './js/math/horizon-render-math.js';
 export * from './js/math/horizon-targets.js';
 export * from './js/math/horizon-layout.js';
 export * from './js/math/alptopo-relief.js';
@@ -99,7 +103,9 @@ export * from './js/math/alptopo-labels.js';
 export * from './js/math/alptopo-style-palette.js';
 export * from './js/math/alptopo-style.js';
 export * from './js/math/terrain-3d.js';
+export * from './js/math/terrain-3d-camera.js';
 export * from './js/math/ui-state.js';
+export * from './js/math/ui-controls.js';
 export * from './js/math/map-viewport.js';
 
 export const HikeMath = api;

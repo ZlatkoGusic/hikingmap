@@ -5311,4 +5311,83 @@ test('turns-fallback extractFallbackTurns, mergeSegmentTurns, and resolveNavTurn
   assert.equal(merged[1].name, 'Druga');
 });
 
+test('ui-controls stepGloveSearchNav, Touch button states, and computeCompassPillState operate cleanly across states', () => {
+  const s0 = { zone: 'kbd', prevZone: 'kbd', catIdx: 0, kr: 5, kc: 4, srIdx: 0 };
+  const s1 = HikeMath.stepGloveSearchNav(s0, 'down', { catCount: 15, catCols: 3, kbdRows: 6, kbdCols: 8, srCount: 3 });
+  assert.equal(s1.zone, 'cats');
+  assert.equal(s1.action, 'move');
+
+  const okRoute = HikeMath.getTouchOkButtonState({ mode: 'route' });
+  assert.equal(okRoute.kind, 'plus');
+  const backOff = HikeMath.getTouchActionButtonState({ isOffOpen: true });
+  assert.equal(backOff.kind, 'back');
+  const toolIdle = HikeMath.getTouchToolButtonState({});
+  assert.equal(toolIdle.kind, 'ruler');
+  assert.equal(toolIdle.action, 'menu');
+  const toolMeasure = HikeMath.getTouchToolButtonState({ mode: 'measure' });
+  assert.equal(toolMeasure.kind, 'plus');
+  assert.equal(toolMeasure.action, 'confirm');
+
+  const pillDrift = HikeMath.computeCompassPillState({ mapRot: true, driftDeg: 18.4 });
+  assert.equal(pillDrift.visible, true);
+  assert.equal(pillDrift.warn, true);
+  assert.equal(pillDrift.text, 'Poravnaj kompas · skrenuto +18°');
+  const pillDismissed = HikeMath.computeCompassPillState({ mapRot: true, driftDeg: 18.4, dismissedSession: true });
+  assert.equal(pillDismissed.visible, false);
+});
+
+test('horizon-render-math composes horizon-profile on a rugged multi-ridge DEM for HiDPI specs, ridge chains, and shading', () => {
+  const spec = HikeMath.calcHorizonSamplingSpec(1440, 900, 2, 33);
+  assert.equal(spec.canvasW, 2880);
+  assert.equal(spec.canvasH, 1800);
+  assert.ok(spec.numRays >= 1800 && spec.stepCount === 176);
+
+  const obsLat = 44.2016, obsLng = 17.9039, obsEle = 350;
+  const ruggedDem = (lat, lng) => {
+    const dN = (lat - obsLat) * 111320;
+    const dE = (lng - obsLng) * 111320 * Math.cos((obsLat * Math.PI) / 180);
+    const ridge1 = 360 * Math.exp(-Math.pow((dN - 3000) / 550, 2));
+    const ridge2 = 3500 * Math.exp(-Math.pow((dN - 17000) / 2400, 2)) * (0.85 + 0.15 * Math.cos(dE / 4000));
+    return 345 + ridge1 + ridge2;
+  };
+  const prof = HikeMath.computeHorizonProfile(obsLat, obsLng, obsEle, ruggedDem, {
+    numRays: 180, eyeHeightM: 2, maxDistM: 60000, stepCount: 96
+  });
+  assert.ok(prof.visSpans.angHi.length > 0);
+  const chains = HikeMath.extractHorizonRidgeChains(prof, 358, 60);
+  assert.ok(chains.length >= 1, `Expected >= 1 extracted interior ridge chain across North wraparound, got ${chains.length}`);
+  assert.ok(chains[0].pts.length >= 3);
+
+  const litNear = HikeMath.shadeHorizonTerrainPixel(1500, 0.9, false, false);
+  const skyFar = HikeMath.shadeHorizonTerrainPixel(35000, 0.5, true, false);
+  assert.ok(litNear[0] > 240 && skyFar[0] < 45);
+});
+
+test('terrain-3d-camera calcTerrain3dCameraMatrices, projectWorldTo3dScreen, and stepTerrain3dCamera compose cleanly with terrain-3d pitch hysteresis', () => {
+  const mat = HikeMath.calcTerrain3dCameraMatrices(
+    { lat: 43.8563, zoom: 13.5, pitchDeg: 52, bearingDeg: 35, targetX: 120, targetY: 450, targetZ: -80 },
+    { width: 1280, height: 720, fovDeg: 46 }
+  );
+  assert.equal(mat.viewProj.length, 16);
+  const center = HikeMath.projectWorldTo3dScreen(120, 450, -80, mat.viewProj, 1280, 720);
+  assert.equal(center.visible, true);
+  assert.ok(Math.abs(center.x - 640) < 0.01 && Math.abs(center.y - 360) < 0.01);
+
+  const next = HikeMath.stepTerrain3dCamera(
+    { lat: 43.8563, lon: 18.4131, zoom: 13.5, pitchDeg: 48, bearingDeg: 350 },
+    { dPitchDeg: 6, dBearingDeg: 25, dZoom: 0.4, panPxX: -40, panPxY: 30, released: false }
+  );
+  assert.equal(next.pitchDeg, 54);
+  assert.equal(next.bearingDeg, 15);
+  assert.equal(next.shouldExitTo2d, false);
+  assert.notEqual(next.lat, 43.8563);
+
+  const actHigh = HikeMath.resolvePitchTerrainAction(next.pitchDeg, false, true);
+  assert.equal(actHigh.enableTerrain, true);
+  const flatExit = HikeMath.stepTerrain3dCamera({ ...next, pitchDeg: 3 }, { dPitchDeg: -0.5, released: true });
+  assert.equal(flatExit.shouldExitTo2d, true);
+  assert.equal(flatExit.pitchDeg, 0);
+});
+
+
 

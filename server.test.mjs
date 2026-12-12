@@ -50,10 +50,11 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /hike-v145/);
+    assert.match(body, /hike-v146/);
     assert.match(body, /tile-fetch\.js/);
     assert.match(body, /tile-recovery\.js/);
     for (const mod of [
+      'js/math/ui-controls.js', 'js/math/horizon-render-math.js', 'js/math/terrain-3d-camera.js',
       'js/math/car-zoom.js', 'js/math/turns-osrm.js', 'js/math/turns-fallback.js',
       'js/math/route-elevation.js', 'js/math/route-routing.js', 'js/math/mvt-detail.js',
       'js/math/alptopo-style-labels-places.js', 'js/math/alptopo-style-terrain.js', 'js/math/alptopo-style-trails.js',
@@ -114,6 +115,7 @@ test('Express static server routes', async (t) => {
       '/js/bridge/map-layers.js', '/js/bridge/camera-base.js', '/js/bridge/camera-carnav.js',
       '/js/bridge/map-events.js', '/js/bridge/map-adapter.js', '/js/maplibre-bridge.js',
       '/js/math/tile-fetch.js', '/js/math/tile-recovery.js',
+      '/js/math/ui-controls.js', '/js/math/horizon-render-math.js', '/js/math/terrain-3d-camera.js',
       '/js/math/car-zoom.js', '/js/math/turns-osrm.js', '/js/math/turns-fallback.js',
       '/js/math/route-elevation.js', '/js/math/route-routing.js', '/js/math/mvt-detail.js',
       '/js/math/alptopo-style-labels-places.js', '/js/math/alptopo-style-terrain.js', '/js/math/alptopo-style-trails.js',
