@@ -1,6 +1,7 @@
 // ViaPeak — Alpska Topo symbol label MapLibre layer specs (contours, roads, waterways, POIs, peaks, settlements)
 
 import { buildAlpTopoContourLabelLayer } from './alptopo-style-contours.js';
+import { buildAlpTopoMountainRangeLayers } from './alptopo-style-ranges.js';
 import { buildAlpTopoMinorPoiLayers, buildAlpTopoMajorPoiLayers } from './alptopo-style-pois.js';
 import { buildAlpTopoHamletLabelLayer, buildAlpTopoPlaceLabelLayers } from './alptopo-style-labels-places.js';
 
@@ -140,6 +141,9 @@ export function buildAlpTopoLabelLayers({ P, atVis, exprs, themeId = 'day' }) {
         'text-halo-blur': 0.7
       }
     },
+
+    // 4c2) Global Atlas Curved Mountain Ranges (Tier 1 Z4–9.2, Tier 2 Z7.5–13.0; strictly below POIs, peaks & settlements)
+    ...buildAlpTopoMountainRangeLayers({ P, atVis, themeId }),
 
     // 4d) Localities (<= 200 m scale: Z_ML >= 13.8)
     {

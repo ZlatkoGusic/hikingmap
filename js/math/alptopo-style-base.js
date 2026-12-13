@@ -2,6 +2,10 @@
 
 import { ALPTOPO_DEM_SOURCE, ALPTOPO_VEC_SOURCE } from './constants.js';
 import { buildAlpTopoTerrainLayers } from './alptopo-style-terrain.js';
+import {
+  ALPTOPO_MOUNTAIN_RANGES_SOURCE_CONFIG,
+  buildAlpTopoMountainRangesTierGeoJson
+} from './alptopo-style-ranges.js';
 
 /**
  * Builds the MapLibre sources dictionary for ViaPeak (vector, DEM, contours, raster bases, GeoJSON overlays).
@@ -39,6 +43,22 @@ export function buildAlpTopoStyleSources({
     'alptopo-seg-distances': {
       type: 'geojson',
       data: { type: 'FeatureCollection', features: [] }
+    },
+    // Offline global atlas mountain range axes split by tier with low maxzoom + buffer: 512
+    // so zero polylines are clipped across tile borders (guarantees exactly 1 curved label per massif)
+    [ALPTOPO_MOUNTAIN_RANGES_SOURCE_CONFIG.t1.id]: {
+      type: 'geojson',
+      data: buildAlpTopoMountainRangesTierGeoJson(1),
+      maxzoom: ALPTOPO_MOUNTAIN_RANGES_SOURCE_CONFIG.t1.maxzoom,
+      buffer: ALPTOPO_MOUNTAIN_RANGES_SOURCE_CONFIG.t1.buffer,
+      tolerance: ALPTOPO_MOUNTAIN_RANGES_SOURCE_CONFIG.t1.tolerance
+    },
+    [ALPTOPO_MOUNTAIN_RANGES_SOURCE_CONFIG.t2.id]: {
+      type: 'geojson',
+      data: buildAlpTopoMountainRangesTierGeoJson(2),
+      maxzoom: ALPTOPO_MOUNTAIN_RANGES_SOURCE_CONFIG.t2.maxzoom,
+      buffer: ALPTOPO_MOUNTAIN_RANGES_SOURCE_CONFIG.t2.buffer,
+      tolerance: ALPTOPO_MOUNTAIN_RANGES_SOURCE_CONFIG.t2.tolerance
     },
     // Dedicated raster-dem source for 3D map.setTerrain() sharing the exact same Terrarium URL/offline cache
     'terrain-dem': {

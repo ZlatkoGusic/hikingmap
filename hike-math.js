@@ -41,6 +41,10 @@ import * as alptopoContours from './js/math/alptopo-contours.js';
 import * as alptopoClassify from './js/math/alptopo-classify.js';
 import * as alptopoLabels from './js/math/alptopo-labels.js';
 import * as alptopoStylePalette from './js/math/alptopo-style-palette.js';
+import * as alptopoRangesWorld from './js/math/alptopo-ranges-world.js';
+import * as alptopoRangesEurope from './js/math/alptopo-ranges-europe.js';
+import * as alptopoRangesGlobal from './js/math/alptopo-ranges-global.js';
+import * as alptopoStyleRanges from './js/math/alptopo-style-ranges.js';
 import * as alptopoStyle from './js/math/alptopo-style.js';
 import * as terrain3d from './js/math/terrain-3d.js';
 import * as terrain3dCamera from './js/math/terrain-3d-camera.js';
@@ -56,7 +60,8 @@ const api = {
   ...offlineCatalog, ...offlineTiles, ...offlineCache, ...tileFetch, ...tileRecovery,
   ...horizonCatalog, ...horizonProfile, ...horizonRenderMath, ...horizonTargets, ...horizonLayout,
   ...alptopoReliefPalette, ...alptopoRelief, ...alptopoContours, ...alptopoClassify, ...alptopoLabels,
-  ...alptopoStylePalette, ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport
+  ...alptopoStylePalette, ...alptopoRangesWorld, ...alptopoRangesEurope, ...alptopoRangesGlobal, ...alptopoStyleRanges,
+  ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport
 };
 
 if (typeof globalThis !== 'undefined') {
@@ -103,6 +108,10 @@ export * from './js/math/alptopo-contours.js';
 export * from './js/math/alptopo-classify.js';
 export * from './js/math/alptopo-labels.js';
 export * from './js/math/alptopo-style-palette.js';
+export * from './js/math/alptopo-ranges-world.js';
+export * from './js/math/alptopo-ranges-europe.js';
+export * from './js/math/alptopo-ranges-global.js';
+export * from './js/math/alptopo-style-ranges.js';
 export * from './js/math/alptopo-style.js';
 export * from './js/math/terrain-3d.js';
 export * from './js/math/terrain-3d-camera.js';

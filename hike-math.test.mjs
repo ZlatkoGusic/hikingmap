@@ -6530,6 +6530,225 @@ test('Korak 4 Alpska Topo v2: soft halos on all symbol layers, terrain-first col
   assert.notEqual(byNightOff['at-road-secondary-fill'].paint['line-color'], byDayOff['at-road-secondary-fill'].paint['line-color']);
 });
 
+test('Global mountain ranges dataset covers all 6 inhabited continents with valid geometry, orientation, and offline Latin glyphs <= U+01FF', () => {
+  const catalog = HikeMath.getAlpTopoMountainRangeCatalog();
+  const tier1 = catalog.tier1;
+  const tier2 = [...catalog.tier2Europe, ...catalog.tier2Global];
+  const allByTier = [
+    { tier: 1, items: tier1 },
+    { tier: 2, items: tier2 }
+  ];
+
+  assert.ok(tier1.length >= 45 && tier1.length <= 60, `Expected 45–60 Tier 1 systems, got ${tier1.length}`);
+  assert.ok(tier2.length >= 120 && tier2.length <= 170, `Expected 120–170 Tier 2 massifs, got ${tier2.length}`);
+  const total = tier1.length + tier2.length;
+  assert.ok(total >= 170 && total <= 220, `Expected 170–220 total ranges, got ${total}`);
+
+  const requiredContinents = ['EU', 'AS', 'NA', 'SA', 'AF', 'OC'];
+  for (const { tier, items } of allByTier) {
+    const seenNames = new Set();
+    const seenContinents = new Set();
+    for (const [name, continent, coords] of items) {
+      assert.equal(typeof name, 'string');
+      assert.ok(name.trim().length >= 3, `Invalid short range name: ${name}`);
+      const normName = name.toUpperCase();
+      assert.ok(!seenNames.has(normName), `Duplicate range name "${name}" in Tier ${tier}`);
+      seenNames.add(normName);
+      assert.ok(requiredContinents.includes(continent), `Invalid continent "${continent}" for ${name}`);
+      seenContinents.add(continent);
+
+      // Every character must fit inside offline Noto Sans Italic PBF ranges (0-255, 256-511)
+      for (let c = 0; c < name.length; c++) {
+        const code = name.charCodeAt(c);
+        assert.ok(code <= 511, `Range "${name}" contains char U+${code.toString(16).toUpperCase()} outside offline 0-511 PBF range`);
+      }
+
+      assert.ok(Array.isArray(coords) && coords.length >= 3, `${name} must have >= 3 control points`);
+      let totalDist = 0;
+      for (let i = 0; i < coords.length; i++) {
+        const [lon, lat] = coords[i];
+        assert.ok(Number.isFinite(lon) && lon >= -180 && lon <= 180, `${name} invalid lon ${lon}`);
+        assert.ok(Number.isFinite(lat) && lat >= -85 && lat <= 85, `${name} invalid lat ${lat}`);
+        if (i > 0) {
+          const dLon = Math.abs(lon - coords[i - 1][0]);
+          const dLat = Math.abs(lat - coords[i - 1][1]);
+          assert.ok(dLon < 180, `${name} crosses antimeridian`);
+          totalDist += Math.hypot(dLon, dLat);
+        }
+      }
+      assert.ok(totalDist > 0.1, `${name} must have non-zero axis length`);
+
+      const first = coords[0];
+      const last = coords[coords.length - 1];
+      const dx = last[0] - first[0];
+      const dy = last[1] - first[1];
+      assert.ok(dx > 0 || (Math.abs(dx) < Math.abs(dy) * 0.4 && dy > 0), `${name} must be oriented W->E (or S->N for meridional axis)`);
+    }
+    for (const cont of requiredContinents) {
+      assert.ok(seenContinents.has(cont), `Tier ${tier} missing continent ${cont}`);
+    }
+  }
+});
+
+test('smoothChaikinLine preserves endpoints, smooths interior curves, and stays within control bounding box', () => {
+  const raw = [[14.5, 45.6], [16.3, 44.3], [18.1, 43.3], [19.8, 42.3]];
+  const sm = HikeMath.smoothChaikinLine(raw, 2);
+  assert.ok(sm.length > raw.length, `Expected smoothed line length > ${raw.length}, got ${sm.length}`);
+  assert.deepEqual(sm[0], raw[0]);
+  assert.deepEqual(sm[sm.length - 1], raw[raw.length - 1]);
+
+  const minLon = Math.min(...raw.map(p => p[0]));
+  const maxLon = Math.max(...raw.map(p => p[0]));
+  const minLat = Math.min(...raw.map(p => p[1]));
+  const maxLat = Math.max(...raw.map(p => p[1]));
+  for (const [lon, lat] of sm) {
+    assert.ok(Number.isFinite(lon) && Number.isFinite(lat));
+    assert.ok(lon >= minLon - 1e-9 && lon <= maxLon + 1e-9, `Smoothed lon ${lon} escaped bbox`);
+    assert.ok(lat >= minLat - 1e-9 && lat <= maxLat + 1e-9, `Smoothed lat ${lat} escaped bbox`);
+  }
+
+  // Degenerate / short inputs remain safe
+  assert.deepEqual(HikeMath.smoothChaikinLine([[0, 0], [1, 1]], 2), [[0, 0], [1, 1]]);
+  assert.deepEqual(HikeMath.smoothChaikinLine([], 2), []);
+});
+
+test('Global curved atlas mountain range layers use Noto Sans Italic, fade-in/out opacity, Day/Night palettes, sit below peaks/settlements, and sync with LAYER_GROUPS.alptopo', async () => {
+  const { LAYER_GROUPS } = await import('./js/bridge/map-layers.js');
+  const dayStyle = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', themeId: 'day' });
+  const nightStyle = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', themeId: 'night' });
+
+  const cfg = HikeMath.ALPTOPO_MOUNTAIN_RANGES_SOURCE_CONFIG;
+  const srcT1 = dayStyle.sources[cfg.t1.id];
+  const srcT2 = dayStyle.sources[cfg.t2.id];
+  assert.equal(srcT1.type, 'geojson');
+  assert.equal(srcT2.type, 'geojson');
+  assert.equal(srcT1.data.type, 'FeatureCollection');
+  assert.equal(srcT2.data.type, 'FeatureCollection');
+  assert.ok(srcT1.data.features.length + srcT2.data.features.length >= 170);
+  // Anti-duplication source params: low maxzoom + full-tile buffer: 512 + tolerance: 0
+  assert.equal(srcT1.maxzoom, 2);
+  assert.equal(srcT1.buffer, 512);
+  assert.equal(srcT1.tolerance, 0);
+  assert.equal(srcT2.maxzoom, 5);
+  assert.equal(srcT2.buffer, 512);
+  assert.equal(srcT2.tolerance, 0);
+  // Memoized references returned on repeated calls (zero rebuild work)
+  assert.equal(HikeMath.buildAlpTopoMountainRangesTierGeoJson(1), srcT1.data);
+  assert.equal(HikeMath.buildAlpTopoMountainRangesTierGeoJson(2), srcT2.data);
+  assert.equal(HikeMath.buildAlpTopoMountainRangesGeoJson().features.length, srcT1.data.features.length + srcT2.data.features.length);
+
+  const byDay = Object.fromEntries(dayStyle.layers.map(l => [l.id, l]));
+  const byNight = Object.fromEntries(nightStyle.layers.map(l => [l.id, l]));
+  const idxOf = (id) => dayStyle.layers.findIndex(l => l.id === id);
+
+  const expectedSources = {
+    'at-mountain-ranges-t1': cfg.t1.id,
+    'at-mountain-ranges-t2': cfg.t2.id
+  };
+
+  for (const id of ['at-mountain-ranges-t1', 'at-mountain-ranges-t2']) {
+    const d = byDay[id];
+    const n = byNight[id];
+    assert.ok(d, `Missing layer ${id}`);
+    assert.equal(d.type, 'symbol');
+    assert.equal(d.source, expectedSources[id]);
+    assert.equal(d.layout['symbol-placement'], 'line-center');
+    assert.deepEqual(d.layout['text-font'], ['Noto Sans Italic']);
+    assert.equal(d.layout['text-transform'], 'uppercase');
+    assert.equal(d.layout['text-keep-upright'], true);
+    assert.equal(d.layout['text-pitch-alignment'], 'map');
+    assert.equal(d.layout['text-rotation-alignment'], 'map');
+    assert.equal(d.layout['symbol-avoid-edges'], false);
+    assert.ok(d.layout['text-padding'] >= 4);
+
+    // Smooth fade-in -> hold -> fade-out opacity curve
+    const op = d.paint['text-opacity'];
+    assert.ok(Array.isArray(op) && op[0] === 'interpolate');
+    assert.equal(op[4], 0, `${id} must fade in from 0`);
+    assert.ok(op[6] > 0.5 && op[8] > 0.5, `${id} must reach visible plateau`);
+    assert.equal(op[op.length - 1], 0, `${id} must fade out cleanly to 0`);
+
+    // Distinct Day vs Night engraving + soft halo
+    assert.equal(d.paint['text-color'], '#3e352d');
+    assert.equal(n.paint['text-color'], '#cbbda6');
+    assert.notEqual(d.paint['text-halo-color'], n.paint['text-halo-color']);
+    assert.ok(d.paint['text-halo-width'] > 0 && d.paint['text-halo-blur'] > 0);
+    assert.ok(n.paint['text-halo-width'] > 0 && n.paint['text-halo-blur'] > 0);
+
+    // Registered in LAYER_GROUPS.alptopo for clean base map switching
+    assert.ok(LAYER_GROUPS.alptopo.includes(id), `${id} must be registered in LAYER_GROUPS.alptopo`);
+  }
+
+  // Zoom windows: Tier 1 (Z4..9.2) hands off cleanly to Tier 2 (Z7.5..13.0)
+  assert.equal(byDay['at-mountain-ranges-t1'].minzoom, 4);
+  assert.equal(byDay['at-mountain-ranges-t1'].maxzoom, 9.2);
+  assert.equal(byDay['at-mountain-ranges-t2'].minzoom, 7.5);
+  assert.equal(byDay['at-mountain-ranges-t2'].maxzoom, 13.0);
+
+  // Layer stacking: above relief, contours, roads & rivers, strictly below POIs, peaks & settlements
+  assert.ok(idxOf('at-relief') < idxOf('at-mountain-ranges-t1'));
+  assert.ok(idxOf('at-contour-index') < idxOf('at-mountain-ranges-t1'));
+  assert.ok(idxOf('at-road-primary-fill') < idxOf('at-mountain-ranges-t1'));
+  assert.ok(idxOf('at-water-label') < idxOf('at-mountain-ranges-t1'));
+  assert.ok(idxOf('at-mountain-ranges-t1') < idxOf('at-mountain-ranges-t2'));
+  assert.ok(idxOf('at-mountain-ranges-t2') < idxOf('at-poi-major'), 'mountain ranges must sit below major POIs');
+  assert.ok(idxOf('at-mountain-ranges-t2') < idxOf('at-peak-tier3'), 'mountain ranges must sit below peaks');
+  assert.ok(idxOf('at-mountain-ranges-t2') < idxOf('at-place-village'), 'mountain ranges must sit below villages');
+  assert.ok(idxOf('at-mountain-ranges-t2') < idxOf('at-place-city'), 'mountain ranges must sit below cities');
+  assert.ok(idxOf('at-mountain-ranges-t2') < idxOf('at-place-country'), 'mountain ranges must sit below countries');
+});
+
+test('Anti-duplication theorem: all 190 mountain range curves fit strictly inside 1 tile buffer window at their source maxzoom and stay on dry ridge cores', () => {
+  const cfg = HikeMath.ALPTOPO_MOUNTAIN_RANGES_SOURCE_CONFIG;
+  const mercX = (lon) => (lon + 180) / 360;
+  const mercY = (lat) => {
+    const s = Math.sin((lat * Math.PI) / 180);
+    return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
+  };
+
+  for (const [tier, tierCfg] of [[1, cfg.t1], [2, cfg.t2]]) {
+    const fc = HikeMath.buildAlpTopoMountainRangesTierGeoJson(tier);
+    const scale = 1 << tierCfg.maxzoom;
+    const bufferRatio = tierCfg.buffer / 512;
+    assert.equal(bufferRatio, 1.0, `Tier ${tier} must use full-tile buffer 512`);
+    for (const f of fc.features) {
+      const coords = f.geometry.coordinates;
+      const xs = coords.map(([lo]) => mercX(lo) * scale);
+      const ys = coords.map(([, la]) => mercY(la) * scale);
+      const dxTiles = Math.max(...xs) - Math.min(...xs);
+      const dyTiles = Math.max(...ys) - Math.min(...ys);
+      assert.ok(
+        dxTiles < bufferRatio * 0.95 && dyTiles < bufferRatio * 0.95,
+        `Tier ${tier} "${f.properties.name}" tile span (${dxTiles.toFixed(3)}, ${dyTiles.toFixed(3)}) must stay < 0.95 tiles at maxzoom ${tierCfg.maxzoom} to prevent geojson-vt clipping duplicates`
+      );
+    }
+  }
+
+  // Dry-core geographic regression checks for audited lake/fjord-adjacent massifs
+  const t2ByName = Object.fromEntries(
+    HikeMath.buildAlpTopoMountainRangesTierGeoJson(2).features.map((f) => [f.properties.name, f.geometry.coordinates])
+  );
+  const t1ByName = Object.fromEntries(
+    HikeMath.buildAlpTopoMountainRangesTierGeoJson(1).features.map((f) => [f.properties.name, f.geometry.coordinates])
+  );
+
+  for (const [lon] of t2ByName['Čvrsnica']) {
+    assert.ok(lon >= 17.54, `Čvrsnica point lon=${lon} must stay strictly east of Blidinjsko jezero (>= 17.54)`);
+  }
+  for (const [lon] of t2ByName['Prenj']) {
+    assert.ok(lon >= 17.79, `Prenj point lon=${lon} must stay clear of Neretva/Grabovica reservoir`);
+  }
+  for (const [lon] of t2ByName['Lovćen']) {
+    assert.ok(lon >= 18.77, `Lovćen point lon=${lon} must stay strictly east of Bay of Kotor`);
+  }
+  for (const [lon] of t2ByName['Remarkables']) {
+    assert.ok(lon >= 168.76, `Remarkables point lon=${lon} must stay strictly east of Lake Wakatipu`);
+  }
+  for (const [lon] of t1ByName['Southern Alps']) {
+    assert.ok(lon >= 168.2, `Southern Alps point lon=${lon} must stay NE of Lake Te Anau`);
+  }
+});
+
 
 
 

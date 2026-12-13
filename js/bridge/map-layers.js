@@ -26,7 +26,7 @@ export const LAYER_GROUPS = {
     'at-road-secondary-casing', 'at-road-secondary-fill',
     'at-road-primary-casing', 'at-road-primary-fill', 'at-rail-casing', 'at-rail-dash',
     'at-contour-labels', 'at-road-seg-dist', 'at-waterway-river-label', 'at-waterway-stream-label',
-    'at-water-label', 'at-place-locality',
+    'at-water-label', 'at-mountain-ranges-t1', 'at-mountain-ranges-t2', 'at-place-locality',
     'at-poi-detail-minor', 'at-poi-minor', 'at-poi-detail-major', 'at-poi-major',
     'at-place-hamlet', 'at-peak-tier3', 'at-peak-tier2', 'at-peak-tier1',
     'at-place-village', 'at-place-town-all', 'at-place-town-major', 'at-place-city',

@@ -93,10 +93,12 @@ export const ALPTOPO_QGIS_PALETTE = Object.freeze({
   textPoiLodging: '#1d5da0',
   textPoiFood: '#8a4414',
   textSegDist: '#c62828',
+  textMountainRange: '#3e352d',
   haloLight: 'rgba(250, 247, 238, 0.90)',
   haloStrong: 'rgba(255, 253, 247, 0.94)',
   haloWater: 'rgba(238, 247, 253, 0.90)',
-  haloSegDist: 'rgba(255, 255, 255, 0.94)'
+  haloSegDist: 'rgba(255, 255, 255, 0.94)',
+  haloMountainRange: 'rgba(246, 243, 235, 0.78)'
 });
 
 export const ALPTOPO_NIGHT_PALETTE = Object.freeze({
@@ -150,10 +152,12 @@ export const ALPTOPO_NIGHT_PALETTE = Object.freeze({
   textPoiLodging: '#88beef',
   textPoiFood: '#e8aa78',
   textSegDist: '#ff7a72',
+  textMountainRange: '#cbbda6',
   haloLight: 'rgba(14, 18, 24, 0.88)',
   haloStrong: 'rgba(11, 15, 20, 0.92)',
   haloWater: 'rgba(13, 21, 30, 0.88)',
-  haloSegDist: 'rgba(14, 18, 24, 0.92)'
+  haloSegDist: 'rgba(14, 18, 24, 0.92)',
+  haloMountainRange: 'rgba(14, 19, 24, 0.88)'
 });
 
 /**
