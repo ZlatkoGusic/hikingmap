@@ -52,6 +52,8 @@ const PROD_PRECACHE = [
   'manifest.json',
   'hike-math.js',
   'js/app.bundle.js',
+  'js/bridge/contour-worker.js',
+  'js/bridge/relief-worker.js',
   'js/app-alptopo.js',
   'js/app-boot.js',
   'js/maplibre-gl.mjs',
@@ -104,6 +106,32 @@ async function buildAppBundle() {
     outfile: path.join(distDir, 'js', 'app.bundle.js'),
     bundle: true,
     format: 'esm',
+    minify: true,
+    target: JS_TARGET
+  });
+}
+
+async function buildReliefWorker() {
+  const outPath = path.join(distDir, 'js', 'bridge', 'relief-worker.js');
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  await esbuild.build({
+    entryPoints: [path.join(rootDir, 'js', 'bridge', 'relief-worker.js')],
+    outfile: outPath,
+    bundle: true,
+    format: 'esm',
+    minify: true,
+    target: JS_TARGET
+  });
+}
+
+async function buildContourWorker() {
+  const outPath = path.join(distDir, 'js', 'bridge', 'contour-worker.js');
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  await esbuild.build({
+    entryPoints: [path.join(rootDir, 'js', 'bridge', 'contour-worker.js')],
+    outfile: outPath,
+    bundle: true,
+    format: 'iife',
     minify: true,
     target: JS_TARGET
   });
@@ -232,7 +260,7 @@ function verifyAndReport() {
   }
 
   const distFiles = walkFiles(distDir);
-  assertOk(distFiles.length === 19, `Expected exactly 19 files in dist/, found ${distFiles.length}`);
+  assertOk(distFiles.length === 21, `Expected exactly 21 files in dist/, found ${distFiles.length}`);
 
   let totalRaw = 0;
   let totalGz = 0;
@@ -259,6 +287,8 @@ async function main() {
   await Promise.all([
     buildHikeMath(),
     buildAppBundle(),
+    buildReliefWorker(),
+    buildContourWorker(),
     minifyDeferScript('js/app-alptopo.js', ['gAtClearPersistentRenderedCache']),
     minifyDeferScript('js/app-boot.js', ['gIsFs', 'gCanFs', 'gToggleFs', 'gRefit']),
     buildAppCss()

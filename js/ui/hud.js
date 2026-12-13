@@ -10,11 +10,34 @@ import { gUpdateCross } from './hud-bar.js';
 import { gCheckSnap } from './snap.js';
 
 let _init = false;
+let _hudRaf = 0;
+
+function scheduleHudTick() {
+  if (locLock && !gAimActive()) return;
+  if (typeof requestAnimationFrame !== 'function') {
+    gTickHud();
+    return;
+  }
+  if (_hudRaf) return;
+  _hudRaf = requestAnimationFrame(() => {
+    _hudRaf = 0;
+    if (!locLock || gAimActive()) gTickHud();
+  });
+}
+
+function flushHudTick() {
+  if (_hudRaf && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(_hudRaf);
+    _hudRaf = 0;
+  }
+  if (!locLock || gAimActive()) gTickHud();
+}
 
 export function initHudMapListeners() {
   if (_init) return;
   _init = true;
-  map.on('move', () => { if (!locLock || gAimActive()) gTickHud(); });
+  map.on('move zoom', scheduleHudTick);
+  map.on('moveend zoomend', flushHudTick);
 }
 
 export function gMenuClose(keepReturn = false) {

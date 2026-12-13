@@ -2,12 +2,20 @@
 import { navState, MPP0, CSSPX, gScalePresets, nfd } from './state.js';
 
 let scaleBarBound = false;
+let lastScaleLabel = '';
+let lastScaleWidth = -1;
 
 /* ---------- Mjerilo karte (vidljiva metarska skala + 1:N) ---------- */
 export function updScale() {
+  const txtEl = $('gScaleTxt');
+  const lineEl = $('gScaleLine');
+  if (!txtEl && !lineEl) return;
   const sc = HikeMath.calcScaleBar(map.getCenter().lat, map.getZoom(), 90);
-  if ($('gScaleTxt')) $('gScaleTxt').textContent = sc.label;
-  if ($('gScaleLine')) $('gScaleLine').style.width = sc.widthPx + 'px';
+  if (sc.label === lastScaleLabel && sc.widthPx === lastScaleWidth) return;
+  lastScaleLabel = sc.label;
+  lastScaleWidth = sc.widthPx;
+  if (txtEl) txtEl.textContent = sc.label;
+  if (lineEl) lineEl.style.width = sc.widthPx + 'px';
 }
 
 export function setScale(S) {
@@ -23,7 +31,7 @@ export function cycleScalePreset() {
 export function initScaleBar() {
   if (scaleBarBound) return;
   scaleBarBound = true;
-  map.on('zoom move', updScale);
+  map.on('move resize', updScale);
   updScale();
   document.addEventListener('gesturestart', e => e.preventDefault());
 }

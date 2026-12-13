@@ -9,8 +9,10 @@ import {
 } from './bridge/geometry.js';
 import {
   cachedDemGetTile,
+  clearDemSourceCaches,
   ensureMapLibreProtocols,
-  getDemSource
+  getDemSource,
+  getReliefProtocol
 } from './bridge/protocols.js';
 import {
   BaseLayerHandle,
@@ -75,6 +77,8 @@ const Bridge = {
   },
   ensureProtocols: ensureMapLibreProtocols,
   getDemSource,
+  clearDemSourceCaches,
+  getReliefProtocol,
   cachedDemGetTile
 };
 

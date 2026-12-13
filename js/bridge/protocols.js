@@ -1,10 +1,13 @@
 // ViaPeak — Cache-First MapLibre protocols (MVT, Terrarium DEM, SDF glyphs, raster) & detail tile LRU loader
 import { registerAlpTopoReliefProtocol } from './relief-protocol.js';
+import { extractAbortSignal } from './dem-dedup.js';
+import { DEM_CACHE_NAME, createCachedDemFetcher } from './dem-cache-core.js';
+import { setupContourDemSource, clearDemSourceMemoryCaches } from './contour-setup.js';
 
 const global = globalThis;
 
 export const MVT_CACHE_NAME = 'hike-mvt-v1';
-export const DEM_CACHE_NAME = 'hike-dem-v1';
+export { DEM_CACHE_NAME };
 export const FONT_CACHE_NAME = 'hike-fonts-v1';
 export const TERRARIUM_URL_TPL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 export const FALLBACK_OFM_TPL = 'https://tiles.openfreemap.org/planet/20250409_001001_pt/{z}/{x}/{y}.pbf';
@@ -83,60 +86,10 @@ function getOfmTplResolver() {
   return _ofmTplResolver;
 }
 
-function isValidPng(ab) {
-  if (!ab || ab.byteLength < 64) return false;
-  const b = new Uint8Array(ab);
-  return b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
-}
-
-// Cache-First DEM fetcher shared by BOTH GPU hillshade and maplibre-contour
-export async function cachedDemGetTile(url, abortController) {
-  const m = String(url).match(/\/terrarium\/(\d+)\/(\d+)\/(\d+)\.png/i) ||
-            String(url).match(/\/(\d+)\/(\d+)\/(\d+)(?:\.png)?(?:\?|$)/);
-  const z = m ? Number(m[1]) : -1;
-  const x = m ? Number(m[2]) : -1;
-  const y = m ? Number(m[3]) : -1;
-  const canonKey = (z >= 0) ? ('/__alptopo_cache__/alptopo-dem/' + z + '/' + x + '/' + y) : '';
-
-  // 1) Cache-First (O(1) canonical key lookup, zero network when cached)
-  const cache = await openDemCache();
-  if (cache) {
-    try {
-      let hit = canonKey ? await cache.match(canonKey) : null;
-      if (!hit || hit.status !== 200) hit = await cache.match(url);
-      if (hit && hit.status === 200) {
-        const blob = await hit.blob();
-        if (blob && blob.size >= 64) return { data: blob };
-      }
-    } catch (e) {}
-  }
-
-  // 2) Offline miss -> reject cleanly so sparse:true falls back to lower-zoom cached DEM
-  if (navigator.onLine === false) {
-    throw new Error('Offline DEM cache miss');
-  }
-
-  // 3) Network fetch + strict PNG validation + canonical cache write
-  const resp = await fetch(url, { mode: 'cors', signal: abortController ? abortController.signal : undefined });
-  if (!resp || !resp.ok || resp.status !== 200) {
-    throw new Error('DEM HTTP ' + (resp ? resp.status : 0));
-  }
-  const ab = await resp.arrayBuffer();
-  if (!isValidPng(ab)) {
-    throw new Error('Invalid DEM PNG payload');
-  }
-  if (cache && canonKey) {
-    cache.put(canonKey, new Response(ab.slice(0), {
-      status: 200,
-      headers: { 'Content-Type': 'image/png' }
-    })).catch(() => {});
-  }
-  return {
-    data: new Blob([ab], { type: 'image/png' }),
-    cacheControl: resp.headers.get('cache-control') || undefined,
-    expires: resp.headers.get('expires') || undefined
-  };
-}
+// Cache-First DEM fetcher shared by alptopo-relief, maplibre-contour fallback, and 3D terrain-dem fallback
+export const cachedDemGetTile = createCachedDemFetcher({
+  openCache: openDemCache
+});
 
 export function fetchMvtTileBuffer(z, x, y, abortController) {
   if (!_mvtTileFetcher && global.HikeMath && typeof global.HikeMath.createMvtTileFetcher === 'function') {
@@ -184,6 +137,8 @@ async function maybeGunzipBytes(ab) {
 }
 
 export async function loadDetailTileFeatures(z, x, y, abortController) {
+  const sig = extractAbortSignal(abortController);
+  if (sig && sig.aborted) return { trails: [], pois: [], roads: [] };
   const key = z + '/' + x + '/' + y;
   const hit = _detailTileLru.get(key);
   if (hit) {
@@ -193,11 +148,14 @@ export async function loadDetailTileFeatures(z, x, y, abortController) {
   }
   try {
     const ab = await fetchMvtTileBuffer(z, x, y, abortController);
+    if (sig && sig.aborted) return { trails: [], pois: [], roads: [] };
     if (!ab || ab.byteLength === 0) return { trails: [], pois: [], roads: [] };
     const bytes = await maybeGunzipBytes(ab);
+    if (sig && sig.aborted) return { trails: [], pois: [], roads: [] };
     const parsed = (global.HikeMath && typeof global.HikeMath.extractAlpTopoDetailGeoJson === 'function')
       ? global.HikeMath.extractAlpTopoDetailGeoJson(bytes, z, x, y)
       : { trails: [], pois: [], roads: [] };
+    if (sig && sig.aborted) return { trails: [], pois: [], roads: [] };
     if (_detailTileLru.size >= DETAIL_TILE_LRU_MAX) {
       const oldest = _detailTileLru.keys().next().value;
       if (oldest !== undefined) _detailTileLru.delete(oldest);
@@ -211,6 +169,10 @@ export async function loadDetailTileFeatures(z, x, y, abortController) {
 
 export function getDemSource() {
   return _demSource;
+}
+
+export function clearDemSourceCaches() {
+  clearDemSourceMemoryCaches(_demSource);
 }
 
 export function getReliefProtocol() {
@@ -234,24 +196,14 @@ export function ensureMapLibreProtocols() {
   // 2) MapLibre SDF font glyphs: Cache-First from hike-fonts-v1 (Noto Sans Regular/Bold/Italic)
   ml.addProtocol('alptopo-glyph', (params, abortController) => fetchGlyphTile(params && params.url, abortController));
 
-  // 3) Shared Terrarium DEM + GPU Contours via maplibre-contour (same-origin Cache-First!)
+  // 3) Shared Terrarium DEM + GPU Contours via maplibre-contour (same-origin Worker + offline hike-dem-v1)
   if (mlc && mlc.DemSource) {
-    _demSource = new mlc.DemSource({
-      url: TERRARIUM_URL_TPL,
-      id: 'alptopo-dem-src',
-      encoding: 'terrarium',
-      minzoom: 7,
-      maxzoom: 12,
-      sparse: true,
-      cacheSize: 220,
-      worker: false,
-      timeoutMs: 12000
+    _demSource = setupContourDemSource({
+      ml,
+      mlc,
+      terrariumUrlTpl: TERRARIUM_URL_TPL,
+      cachedDemGetTile
     });
-    // Inject Cache-First hike-dem-v1 fetcher directly into LocalDemManager
-    if (_demSource.manager) {
-      _demSource.manager.getTile = cachedDemGetTile;
-    }
-    _demSource.setupMaplibre(ml);
   }
 
   // Fallback cache-first Terrarium DEM protocol if maplibre-contour DemSource is unavailable

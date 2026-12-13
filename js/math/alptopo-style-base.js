@@ -40,20 +40,10 @@ export function buildAlpTopoStyleSources({
       type: 'geojson',
       data: { type: 'FeatureCollection', features: [] }
     },
-    'terrarium-dem': {
-      type: 'raster-dem',
-      tiles: [demTilesUrl],
-      tileSize: ALPTOPO_DEM_SOURCE.tileSize,
-      encoding: ALPTOPO_DEM_SOURCE.encoding,
-      minzoom: ALPTOPO_DEM_SOURCE.minzoom,
-      maxzoom: ALPTOPO_DEM_SOURCE.maxzoom,
-      attribution: '© Mapzen Terrain'
-    },
     // Dedicated raster-dem source for 3D map.setTerrain() sharing the exact same Terrarium URL/offline cache
-    // so hillshade ('terrarium-dem') and 3D terrain ('terrain-dem') never contend on the same WebGL DEM texture.
     'terrain-dem': {
       type: 'raster-dem',
-      tiles: [terrainDemTilesUrl],
+      tiles: [terrainDemTilesUrl || demTilesUrl],
       tileSize: ALPTOPO_DEM_SOURCE.tileSize,
       encoding: ALPTOPO_DEM_SOURCE.encoding,
       minzoom: ALPTOPO_DEM_SOURCE.minzoom,

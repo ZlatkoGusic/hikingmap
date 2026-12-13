@@ -3435,13 +3435,14 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
   assert.equal(style.name, 'ViaPeak — Alpska Topo GPU');
   assert.equal(style.glyphs, 'alptopo-glyph://{fontstack}/{range}.pbf');
 
-  // Sources: MVT maxzoom 14 (overzoom to Z18+), DEM Terrarium 256px maxzoom 12, alptopo-relief raster 7..12, contours vector, interactive GeoJSON
+  // Sources: MVT maxzoom 14 (overzoom to Z18+), 3D terrain-dem Terrarium 256px maxzoom 12, alptopo-relief raster 7..12, contours vector, interactive GeoJSON
   assert.equal(style.sources['openmaptiles'].type, 'vector');
   assert.equal(style.sources['openmaptiles'].maxzoom, 14);
-  assert.equal(style.sources['terrarium-dem'].type, 'raster-dem');
-  assert.equal(style.sources['terrarium-dem'].encoding, 'terrarium');
-  assert.equal(style.sources['terrarium-dem'].tileSize, 256);
-  assert.equal(style.sources['terrarium-dem'].maxzoom, 12);
+  assert.equal(style.sources['terrarium-dem'], undefined, 'redundant 2D terrarium-dem source must be removed');
+  assert.equal(style.sources['terrain-dem'].type, 'raster-dem');
+  assert.equal(style.sources['terrain-dem'].encoding, 'terrarium');
+  assert.equal(style.sources['terrain-dem'].tileSize, 256);
+  assert.equal(style.sources['terrain-dem'].maxzoom, 12);
   assert.equal(style.sources['alptopo-relief'].type, 'raster');
   assert.equal(style.sources['alptopo-relief'].tileSize, 256);
   assert.equal(style.sources['alptopo-relief'].minzoom, 7);
@@ -3463,19 +3464,17 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
   assert.equal(byId['at-relief'].type, 'raster');
   assert.equal(byId['at-relief'].source, 'alptopo-relief');
   assert.equal(byId['at-relief'].layout.visibility, 'visible');
+  assert.equal(byId['at-hillshade'], undefined, 'redundant 2D at-hillshade layer must be removed');
   assert.equal(byId['base-topo-layer'].layout.visibility, 'none');
   assert.equal(byId['overlay-trails-layer'].layout.visibility, 'visible');
 
-  // Exact draw order: at-bg < at-relief < at-landcover-* < at-forest < at-hillshade < at-contour-minor
+  // Exact draw order: at-bg < at-relief < at-landcover-* < at-forest < at-contour-minor
   assert.ok(ids.indexOf('at-bg') < ids.indexOf('at-relief'));
   assert.ok(ids.indexOf('at-relief') < ids.indexOf('at-landcover-grass'));
   assert.ok(ids.indexOf('at-landcover-ice') < ids.indexOf('at-forest'));
-  assert.ok(ids.indexOf('at-forest') < ids.indexOf('at-hillshade'));
-  assert.ok(ids.indexOf('at-hillshade') < ids.indexOf('at-contour-minor'));
+  assert.ok(ids.indexOf('at-forest') < ids.indexOf('at-contour-minor'));
 
-  // Rebalanced landcover & forest opacities + subtle GPU hillshade + contours + trails
-  assert.equal(byId['at-hillshade'].type, 'hillshade');
-  assert.equal(byId['at-hillshade'].paint['hillshade-illumination-direction'], 315);
+  // Rebalanced landcover & forest opacities + contours + trails
   assert.equal(byId['at-forest'].paint['fill-color'], '#9fbe84');
   assert.equal(byId['at-forest'].paint['fill-opacity'], 0.34);
   assert.equal(byId['at-landcover-grass'].paint['fill-opacity'], 0.16);
@@ -3631,23 +3630,19 @@ test('buildAlpTopoMapLibreStyle defines dedicated terrain-dem source sharing AWS
     themeId: 'day',
   });
 
-  // Hillshade and 3D terrain MUST be distinct source IDs to prevent MapLibre WebGL conflicts,
-  // while pointing at the exact same Terrarium URL/cache so zero duplicate tiles are fetched.
-  const hillshadeDem = style.sources['terrarium-dem'];
+  // Dedicated 3D terrain-dem source shares AWS Terrarium URL/cache while redundant 2D terrarium-dem / at-hillshade are omitted
+  assert.equal(style.sources['terrarium-dem'], undefined, 'redundant 2D terrarium-dem source must not exist');
   const terrainDem = style.sources['terrain-dem'];
-  assert.ok(hillshadeDem, 'terrarium-dem source must exist for hillshade');
   assert.ok(terrainDem, 'terrain-dem source must exist for 3D terrain');
-  assert.notEqual(hillshadeDem, terrainDem, 'terrarium-dem and terrain-dem must be distinct source definitions');
   assert.equal(terrainDem.type, 'raster-dem');
   assert.equal(terrainDem.encoding, 'terrarium');
   assert.equal(terrainDem.tileSize, 256);
   assert.equal(terrainDem.maxzoom, 12);
-  assert.deepEqual(terrainDem.tiles, hillshadeDem.tiles);
   assert.equal(terrainDem.tiles[0], sharedUrl);
 
-  // Hillshade layer keeps using terrarium-dem (never terrain-dem)
+  // Redundant 2D at-hillshade layer is removed (at-relief provides day+night hillshade & cliffs)
   const hillshadeLayer = style.layers.find(l => l.id === 'at-hillshade');
-  assert.equal(hillshadeLayer.source, 'terrarium-dem');
+  assert.equal(hillshadeLayer, undefined);
 
   // Alpine sky specification for Day & Night themes
   assert.equal(typeof HikeMath.getTerrain3dSkySpec, 'function');
@@ -3788,10 +3783,10 @@ test('3D yellow hiking trails enforce anti-flicker LOD, layer ordering above rel
   const idxOf = (id) => style.layers.findIndex(l => l.id === id);
   const byId = Object.fromEntries(style.layers.map(l => [l.id, l]));
 
-  // All yellow trail layers must render strictly above forest, hillshade, and contours
-  const reliefTop = Math.max(idxOf('at-forest'), idxOf('at-hillshade'), idxOf('at-contour-minor'), idxOf('at-contour-index'));
+  // All yellow trail layers must render strictly above relief, forest, and contours
+  const reliefTop = Math.max(idxOf('at-relief'), idxOf('at-forest'), idxOf('at-contour-minor'), idxOf('at-contour-index'));
   for (const id of ['at-trail-detail-casing', 'at-trail-casing', 'at-trail-detail-highlight', 'at-trail-highlight', 'at-trail-detail-center-low', 'at-trail-detail-dash', 'at-trail-dash']) {
-    assert.ok(idxOf(id) > reliefTop, `${id} must be above relief/forest/hillshade/contours`);
+    assert.ok(idxOf(id) > reliefTop, `${id} must be above relief/forest/contours`);
   }
 
   // Native casing, highlight, and dash share identical minzoom (13) and filter
@@ -3960,11 +3955,10 @@ test('buildAlpTopoMapLibreStyle renders permanent water above terrain, subtle we
   assert.ok(waterBasin, 'at-landuse-water-basin layer must exist');
   assert.ok(waterLabel, 'at-water-label layer must exist');
 
-  // Subtle topo wetland fill sits below hillshade and contours (next to forest)
+  // Subtle topo wetland fill sits below contours (next to forest)
   assert.equal(wetlandFill.paint['fill-color'], '#cfe0d4');
   assert.equal(wetlandFill.paint['fill-opacity'], 0.42);
   assert.ok(idx('at-landcover-wetland') > idx('at-forest'), 'at-landcover-wetland sits right after at-forest');
-  assert.ok(idx('at-landcover-wetland') < idx('at-hillshade'), 'at-landcover-wetland must sit below at-hillshade');
   assert.ok(idx('at-landcover-wetland') < idx('at-contour-minor'), 'at-landcover-wetland must sit below contours');
 
   // Landuse water basin includes only reservoir (excludes dry/infiltration basin)
@@ -3995,8 +3989,8 @@ test('buildAlpTopoMapLibreStyle renders permanent water above terrain, subtle we
   // Water label hides erroneous Bačevo label
   assert.ok(JSON.stringify(waterLabel.filter).includes('"Bačevo"'), 'at-water-label must exclude Bačevo');
 
-  // Permanent & intermittent water and reservoirs still sit strictly ABOVE forest, grass, park, hillshade, and contours
-  for (const terrainId of ['at-landcover-grass', 'at-forest', 'at-landcover-wetland', 'at-park-fill', 'at-hillshade', 'at-contour-minor', 'at-contour-index']) {
+  // Permanent & intermittent water and reservoirs still sit strictly ABOVE relief, forest, grass, park, and contours
+  for (const terrainId of ['at-relief', 'at-landcover-grass', 'at-forest', 'at-landcover-wetland', 'at-park-fill', 'at-contour-minor', 'at-contour-index']) {
     assert.ok(idx('at-landuse-water-basin') > idx(terrainId), `at-landuse-water-basin must be above ${terrainId}`);
     assert.ok(idx('at-water-intermittent-fill') > idx(terrainId), `at-water-intermittent-fill must be above ${terrainId}`);
     assert.ok(idx('at-water-fill') > idx(terrainId), `at-water-fill must be above ${terrainId}`);
@@ -4262,8 +4256,8 @@ test('Alpska Topo road & track layers preserve 100% skripta_v6 palette, OpenTopo
     assert.ok(idxOf(casingId) < idxOf(fillId), `${casingId} must draw below ${fillId}`);
   }
 
-  // 4. All road & track layers sit strictly ABOVE forest, hillshade, and contours
-  const reliefTop = Math.max(idxOf('at-forest'), idxOf('at-hillshade'), idxOf('at-contour-minor'), idxOf('at-contour-index'));
+  // 4. All road & track layers sit strictly ABOVE relief, forest, and contours
+  const reliefTop = Math.max(idxOf('at-relief'), idxOf('at-forest'), idxOf('at-contour-minor'), idxOf('at-contour-index'));
   for (const id of [
     'at-track-detail-dots', 'at-track-dots',
     'at-road-minor-detail-casing', 'at-road-minor-casing', 'at-road-minor-detail-fill', 'at-road-minor-fill',
@@ -4271,7 +4265,7 @@ test('Alpska Topo road & track layers preserve 100% skripta_v6 palette, OpenTopo
     'at-road-secondary-casing', 'at-road-secondary-fill',
     'at-road-primary-casing', 'at-road-primary-fill'
   ]) {
-    assert.ok(idxOf(id) > reliefTop, `${id} must sit strictly above forest/hillshade/contours`);
+    assert.ok(idxOf(id) > reliefTop, `${id} must sit strictly above relief/forest/contours`);
   }
 });
 
@@ -5193,18 +5187,19 @@ test('buildAlpTopoMapLibreStyle assembles sources and all modular layer groups i
   const srcKeys = Object.keys(style.sources);
   for (const s of [
     'openmaptiles', 'alptopo-detail-trails', 'alptopo-detail-roads', 'alptopo-detail-pois',
-    'alptopo-seg-distances', 'terrarium-dem', 'terrain-dem', 'alptopo-relief', 'contours',
+    'alptopo-seg-distances', 'terrain-dem', 'alptopo-relief', 'contours',
     'base-topo', 'base-street', 'base-sat', 'overlay-trails', 'hike-overlays', 'hike-radius'
   ]) {
     assert.ok(srcKeys.includes(s), `Missing expected source ${s}`);
   }
+  assert.ok(!srcKeys.includes('terrarium-dem'), 'Redundant terrarium-dem source must be omitted');
 
   const ids = style.layers.map(l => l.id);
   const orderedMilestones = [
     // Base & raster/vector
     'app-bg', 'base-topo-layer', 'vec-bg', 'vec-places',
-    // Terrain, hypsometric relief, hillshade, contours, water, buildings, borders (alptopo-style-terrain.js)
-    'at-bg', 'at-relief', 'at-forest', 'at-hillshade', 'at-contour-minor', 'at-contour-index',
+    // Terrain, hypsometric relief, contours, water, buildings, borders (alptopo-style-terrain.js)
+    'at-bg', 'at-relief', 'at-forest', 'at-contour-minor', 'at-contour-index',
     'at-water-fill', 'at-waterway-river', 'at-buildings', 'at-boundary-country',
     // Forest tracks (dots-only) below hiking trails (alptopo-style-trails.js)
     'at-track-detail-dots', 'at-track-dots',
@@ -5589,6 +5584,581 @@ test('Korak 3b Alpska Topo hiking trails toggle: two-mode opacity helper, dots-o
     }
   }
 });
+
+test('Perf 1A: relief-protocol LRU capacity 96, ImageBitmap close() on eviction/clearCache, and offClearAlpMemoryCaches hook', async () => {
+  const { registerAlpTopoReliefProtocol } = await import('./js/bridge/relief-protocol.js');
+  const { offClearAlpMemoryCaches } = await import('./js/offline/state.js');
+
+  const fakePngBlob = new Blob([new Uint8Array(128).fill(0x89)], { type: 'image/png' });
+  const closedIds = [];
+  let seq = 0;
+
+  // Verify default LRU capacity is strictly 96
+  const defaultProto = registerAlpTopoReliefProtocol(null, { useWorker: false });
+  assert.equal(defaultProto.getStats().maxEntries, 96);
+
+  const proto = registerAlpTopoReliefProtocol(null, {
+    useWorker: false,
+    maxCacheEntries: 8,
+    getDemTile: async () => ({ data: fakePngBlob }),
+    decodePngBlob: async () => ({ width: 4, height: 4, data: new Uint8ClampedArray(4 * 4 * 4) }),
+    computeReliefRgba: HikeMath.computeAlpTopoReliefRgba,
+    createOutputBitmap: async (rgba, w, h) => {
+      const id = ++seq;
+      return { id, width: w, height: h, rgbaLen: rgba.length, close() { closedIds.push(id); } };
+    }
+  });
+
+  // Fill 8 entries (IDs 1..8)
+  for (let x = 0; x < 8; x++) {
+    const res = await proto.loadTile(`alptopo-relief://10/${x}/300`);
+    assert.equal(res.data.id, x + 1);
+    assert.equal(res.data.rgbaLen, 64);
+  }
+  assert.equal(closedIds.length, 0);
+  assert.equal(proto.getStats().size, 8);
+
+  // Cache hit promotes entry 1 (x=0) to MRU without allocating a new bitmap
+  const hit = await proto.loadTile('alptopo-relief://10/0/300');
+  assert.equal(hit.data.id, 1);
+  assert.equal(proto.getStats().hits, 1);
+
+  // Loading a 9th tile must evict entry 2 (x=1, oldest) and call its close()
+  const ninth = await proto.loadTile('alptopo-relief://10/9/300');
+  assert.equal(ninth.data.id, 9);
+  assert.deepEqual(closedIds, [2], 'Evicted oldest ImageBitmap must have close() called');
+  assert.equal(proto.getStats().size, 8);
+
+  // Wire into global MapLibreBridge and verify offClearAlpMemoryCaches clears LRU & closes all remaining bitmaps
+  const prevBridge = globalThis.MapLibreBridge;
+  globalThis.MapLibreBridge = { getReliefProtocol: () => proto };
+  try {
+    offClearAlpMemoryCaches();
+  } finally {
+    if (prevBridge === undefined) delete globalThis.MapLibreBridge;
+    else globalThis.MapLibreBridge = prevBridge;
+  }
+
+  assert.equal(proto.getStats().size, 0);
+  assert.equal(closedIds.length, 9, 'clearCache via offClearAlpMemoryCaches must close all remaining bitmaps');
+  assert.deepEqual([...closedIds].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+});
+
+test('Perf 1A: reference-counted abort dedup in cachedDemGetTile and dem-dedup prevents cancelling shared fetch while another caller awaits', async () => {
+  const { createRefCountedAbortDeduper } = await import('./js/bridge/dem-dedup.js');
+  const { cachedDemGetTile } = await import('./js/bridge/protocols.js');
+
+  // 1) Pure deduper: aborting 1 of 2 callers leaves shared signal alive; aborting both aborts shared signal
+  const dedup = createRefCountedAbortDeduper();
+  let starts = 0;
+  let lastSignal = null;
+  let finishFetch = null;
+  const startFn = (sig) => {
+    starts++;
+    lastSignal = sig;
+    return new Promise((resolve, reject) => {
+      sig.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
+      finishFetch = () => resolve('ok-tile');
+    });
+  };
+
+  const c1 = new AbortController();
+  const c2 = new AbortController();
+  const p1 = dedup.run('k1', c1, startFn);
+  const p2 = dedup.run('k1', c2.signal, startFn);
+  assert.equal(starts, 1, 'Concurrent callers must share one underlying fetch');
+
+  c1.abort();
+  await assert.rejects(p1, (e) => e && e.name === 'AbortError');
+  assert.equal(lastSignal.aborted, false, 'Aborting 1 of 2 callers must NOT abort shared fetch');
+
+  finishFetch();
+  assert.equal(await p2, 'ok-tile');
+  assert.equal(dedup.size(), 0);
+
+  // Now abort BOTH callers -> underlying signal must abort
+  const c3 = new AbortController();
+  const c4 = new AbortController();
+  const p3 = dedup.run('k2', c3, startFn);
+  const p4 = dedup.run('k2', c4.signal, startFn);
+  assert.equal(starts, 2);
+  c3.abort();
+  await assert.rejects(p3, (e) => e && e.name === 'AbortError');
+  assert.equal(lastSignal.aborted, false);
+  c4.abort();
+  await assert.rejects(p4, (e) => e && e.name === 'AbortError');
+  assert.equal(lastSignal.aborted, true, 'Aborting all callers must abort shared fetch');
+  assert.equal(dedup.size(), 0);
+
+  // 2) cachedDemGetTile integration: pre-aborted signal never touches fetch, shared fetch survives single abort
+  const prevFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  let observedSig = null;
+  let resolveResp = null;
+  const pngBytes = new Uint8Array(80);
+  pngBytes[0] = 0x89; pngBytes[1] = 0x50; pngBytes[2] = 0x4e; pngBytes[3] = 0x47;
+
+  globalThis.fetch = (_url, init) => {
+    fetchCalls++;
+    observedSig = init && init.signal;
+    return new Promise((resolve) => {
+      resolveResp = () => resolve({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'cache-control': 'max-age=60' }),
+        arrayBuffer: async () => pngBytes.slice().buffer
+      });
+    });
+  };
+
+  try {
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await assert.rejects(
+      cachedDemGetTile('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/2250/1490.png', preAborted),
+      (e) => e && e.name === 'AbortError'
+    );
+    assert.equal(fetchCalls, 0, 'Pre-aborted request must not call fetch');
+
+    const acA = new AbortController();
+    const acB = new AbortController();
+    const url = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/2251/1491.png';
+    const rA = cachedDemGetTile(url, acA);
+    const rB = cachedDemGetTile(url, acB.signal);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(fetchCalls, 1, 'cachedDemGetTile must dedup concurrent requests for same tile');
+
+    acA.abort();
+    await assert.rejects(rA, (e) => e && e.name === 'AbortError');
+    assert.equal(observedSig.aborted, false, 'Remaining consumer must keep shared fetch alive');
+
+    resolveResp();
+    const resB = await rB;
+    assert.ok(resB && resB.data instanceof Blob, 'cachedDemGetTile must preserve { data: Blob } contract');
+    assert.equal(resB.data.size, 80);
+    assert.equal(resB.cacheControl, 'max-age=60');
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('Perf 1A: relief zero-PNG worker path, abort queue drop, worker.onerror recovery, and main-thread fallback', async () => {
+  const { registerAlpTopoReliefProtocol } = await import('./js/bridge/relief-protocol.js');
+  const fakePngBlob = new Blob([new Uint8Array(128).fill(0x89)], { type: 'image/png' });
+
+  // 1) Worker zero-PNG ImageBitmap path + aborting queued tile drops before worker dispatch + worker.onerror fallback
+  let postedCount = 0;
+  let fallbackCalls = 0;
+  let workerBitmapClosed = 0;
+  const mockWorkers = [];
+
+  const proto = registerAlpTopoReliefProtocol(null, {
+    useWorker: true,
+    maxWorkers: 1,
+    workerFactory: () => {
+      const w = {
+        onmessage: null,
+        onerror: null,
+        onmessageerror: null,
+        terminated: false,
+        terminate() { this.terminated = true; },
+        postMessage(msg) {
+          postedCount++;
+          if (postedCount === 1) {
+            // Delay first job slightly so second job sits in queue and can be aborted
+            setTimeout(() => {
+              if (this.terminated || !this.onmessage) return;
+              this.onmessage({
+                data: {
+                  id: msg.id,
+                  bitmap: { tag: 'worker-bmp-1', width: 256, height: 256, close() { workerBitmapClosed++; } }
+                }
+              });
+            }, 25);
+          } else if (postedCount === 2) {
+            // Trigger worker.onerror to verify automatic fallback recovery without hanging
+            setTimeout(() => {
+              if (this.onerror) this.onerror({ message: 'Simulated module worker failure' });
+            }, 10);
+          }
+        }
+      };
+      mockWorkers.push(w);
+      return w;
+    },
+    getDemTile: async () => ({ data: fakePngBlob }),
+    decodePngBlob: async () => {
+      fallbackCalls++;
+      return { width: 4, height: 4, data: new Uint8ClampedArray(4 * 4 * 4) };
+    },
+    computeReliefRgba: HikeMath.computeAlpTopoReliefRgba,
+    createOutputBitmap: async (_rgba, w, h) => ({ tag: 'fallback-bmp', width: w, height: h, close() {} })
+  });
+
+  // Dispatch tile 1 (in worker) and tile 2 (queued) simultaneously, wait for queue entry, then abort tile 2
+  const ac2 = new AbortController();
+  const p1 = proto.loadTile('alptopo-relief://11/100/200');
+  const p2 = proto.loadTile('alptopo-relief://11/101/200', ac2);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(proto.getStats().worker.queued, 1, 'Second tile must be waiting in worker queue');
+  ac2.abort();
+
+  await assert.rejects(p2, (e) => e && e.name === 'AbortError');
+  assert.equal(proto.getStats().worker.queued, 0, 'Aborted tile must be dropped from queue immediately');
+  const r1 = await p1;
+  assert.equal(r1.data.tag, 'worker-bmp-1', 'Worker path must return ImageBitmap directly');
+  assert.equal(postedCount, 1, 'Aborted queued tile must never be posted to worker');
+  assert.equal(fallbackCalls, 0);
+
+  // Tile 3 triggers worker.onerror -> must automatically recover via main-thread fallback
+  const r3 = await proto.loadTile('alptopo-relief://11/102/200');
+  assert.equal(r3.data.tag, 'fallback-bmp', 'worker.onerror must seamlessly fall back to main thread');
+  assert.equal(fallbackCalls, 1);
+  assert.equal(proto.getStats().worker.broken, true);
+  assert.equal(mockWorkers[0].terminated, true);
+
+  // Subsequent tile goes straight to main-thread fallback without touching broken worker
+  const r4 = await proto.loadTile('alptopo-relief://11/103/200');
+  assert.equal(r4.data.tag, 'fallback-bmp');
+  assert.equal(fallbackCalls, 2);
+
+  proto.dispose();
+  assert.equal(workerBitmapClosed, 1, 'dispose() must close cached worker ImageBitmap');
+});
+
+test('Perf 2: contour-setup feature-detect enables worker + same-origin workerUrl when supported and falls back cleanly on Safari < 16.4 / Node / worker error', async () => {
+  const {
+    canUseContourWorker,
+    resolveContourWorkerUrl,
+    setupContourDemSource,
+    clearDemSourceMemoryCaches
+  } = await import('./js/bridge/contour-setup.js');
+
+  // 1) Node environment lacks Worker/OffscreenCanvas/document -> false
+  assert.equal(canUseContourWorker(), false);
+
+  // 2) Full browser env with working OffscreenCanvas 2D -> true + clean URL without ?v=
+  const fullEnv = {
+    Worker: function MockWorker() {},
+    OffscreenCanvas: class { getContext(type) { return type === '2d' ? {} : null; } },
+    createImageBitmap: () => {},
+    document: { baseURI: 'https://viapeak.app/subpath/index.html' }
+  };
+  assert.equal(canUseContourWorker(fullEnv), true);
+  assert.equal(
+    resolveContourWorkerUrl(fullEnv),
+    'https://viapeak.app/subpath/js/bridge/contour-worker.js',
+    'Worker URL must resolve cleanly relative to document.baseURI without ?v='
+  );
+
+  // 3) Safari < 16.4 env where OffscreenCanvas exists but getContext("2d") returns null -> false
+  const oldSafariEnv = {
+    Worker: function MockWorker() {},
+    OffscreenCanvas: class { getContext() { return null; } },
+    createImageBitmap: () => {},
+    document: { baseURI: 'https://viapeak.app/' }
+  };
+  assert.equal(canUseContourWorker(oldSafariEnv), false);
+
+  // 4) setupContourDemSource in worker-capable env sets mlc.workerUrl, posts clearCache, and falls back to LocalDemManager on worker error
+  const postedToWorker = [];
+  let workerTerminated = false;
+  let errorListener = null;
+  let localCreatedOpts = null;
+  let setupMaplibreCalled = false;
+  let receivedOpts = null;
+
+  const mockWorkerDest = {
+    postMessage(msg) { postedToWorker.push(msg); },
+    addEventListener(ev, fn) { if (ev === 'error') errorListener = fn; },
+    terminate() { workerTerminated = true; }
+  };
+
+  const mockMlc = {
+    workerUrl: '',
+    LocalDemManager: class {
+      constructor(o) { localCreatedOpts = o; this.tileCache = new Map(); }
+    },
+    DemSource: class {
+      constructor(o) {
+        receivedOpts = o;
+        this.manager = o.worker
+          ? { actor: { dest: mockWorkerDest }, loaded: Promise.resolve() }
+          : { tileCache: new Map(), parsedCache: new Map(), contourCache: new Map() };
+      }
+      setupMaplibre() { setupMaplibreCalled = true; }
+    }
+  };
+
+  const fakeGetTile = () => Promise.resolve({ data: new Blob([]) });
+  const ds = setupContourDemSource({
+    ml: {},
+    mlc: mockMlc,
+    terrariumUrlTpl: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+    cachedDemGetTile: fakeGetTile,
+    env: fullEnv
+  });
+
+  assert.equal(setupMaplibreCalled, true);
+  assert.equal(receivedOpts.worker, true);
+  assert.equal(mockMlc.workerUrl, 'https://viapeak.app/subpath/js/bridge/contour-worker.js');
+  assert.equal(ds.__viaPeakWorkerMode(), true);
+
+  // clearDemSourceMemoryCaches must post { type: 'clearCache' } to worker
+  clearDemSourceMemoryCaches(ds);
+  assert.deepEqual(postedToWorker, [{ type: 'clearCache' }]);
+
+  // Runtime worker error -> terminates broken worker and hot-swaps to LocalDemManager with cachedDemGetTile
+  assert.equal(typeof errorListener, 'function');
+  errorListener(new Error('worker boom'));
+  assert.equal(workerTerminated, true);
+  assert.equal(ds.__viaPeakWorkerMode(), false);
+  assert.equal(localCreatedOpts.getTile, fakeGetTile);
+
+  // 5) Fallback env (Safari < 16.4) -> worker: false and injects cachedDemGetTile directly
+  let fallbackOpts = null;
+  const mockMlc2 = {
+    workerUrl: 'unchanged',
+    DemSource: class {
+      constructor(o) {
+        fallbackOpts = o;
+        this.manager = { tileCache: new Map([['a', 1]]), parsedCache: new Map([['b', 2]]), contourCache: new Map([['c', 3]]) };
+      }
+      setupMaplibre() {}
+    }
+  };
+  const ds2 = setupContourDemSource({
+    ml: {},
+    mlc: mockMlc2,
+    terrariumUrlTpl: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+    cachedDemGetTile: fakeGetTile,
+    env: oldSafariEnv
+  });
+  assert.equal(fallbackOpts.worker, false);
+  assert.equal(mockMlc2.workerUrl, 'unchanged');
+  assert.equal(ds2.manager.getTile, fakeGetTile);
+  clearDemSourceMemoryCaches(ds2);
+  assert.equal(ds2.manager.tileCache.size, 0);
+  assert.equal(ds2.manager.parsedCache.size, 0);
+  assert.equal(ds2.manager.contourCache.size, 0);
+});
+
+test('Perf 2: dem-cache-core maps Terrarium URLs identically to canonical hike-dem-v1 keys, serves offline cache hits with 0 fetches, and handles QuotaExceededError safely', async () => {
+  const { toDemCanonicalKey, createCachedDemFetcher } = await import('./js/bridge/dem-cache-core.js');
+
+  const url = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/2252/1496.png';
+  const expectedKey = HikeMath.makeCanonicalTileCacheKey('alptopo-dem', 12, 2252, 1496);
+  assert.equal(toDemCanonicalKey(url), expectedKey);
+  assert.equal(toDemCanonicalKey(url), '/__alptopo_cache__/alptopo-dem/12/2252/1496');
+
+  const pngBytes = new Uint8Array(96);
+  pngBytes[0] = 0x89; pngBytes[1] = 0x50; pngBytes[2] = 0x4e; pngBytes[3] = 0x47;
+
+  // 1) Offline cache-hit -> 0 network fetch calls
+  const store = new Map([[expectedKey, new Response(pngBytes.slice(0), { status: 200, headers: { 'Content-Type': 'image/png' } })]]);
+  let netCalls = 0;
+  const fakeCache = {
+    match: async (k) => { const r = store.get(k); return r ? r.clone() : undefined; },
+    put: async (k, resp) => { store.set(k, resp); }
+  };
+  const fetcherOfflineHit = createCachedDemFetcher({
+    openCache: async () => fakeCache,
+    isOnline: () => false,
+    fetchImpl: async () => { netCalls++; throw new Error('Must not fetch offline'); }
+  });
+  const hitRes = await fetcherOfflineHit(url, new AbortController());
+  assert.equal(netCalls, 0);
+  assert.ok(hitRes.data instanceof Blob && hitRes.data.size === 96);
+
+  // 2) Offline cache-miss -> rejects with status 404 (enables maplibre-contour sparse fallback)
+  const missUrl = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/2252/1497.png';
+  await assert.rejects(
+    fetcherOfflineHit(missUrl, new AbortController()),
+    (e) => e && e.status === 404
+  );
+
+  // 3) Online cache-miss + write to hike-dem-v1 + QuotaExceededError catch does not break tile return
+  let quotaPutAttempts = 0;
+  const quotaCache = {
+    match: async () => undefined,
+    put: async () => {
+      quotaPutAttempts++;
+      const qe = new Error('Storage quota exceeded');
+      qe.name = 'QuotaExceededError';
+      throw qe;
+    }
+  };
+  let onlineFetches = 0;
+  const fetcherQuota = createCachedDemFetcher({
+    openCache: async () => quotaCache,
+    isOnline: () => true,
+    fetchImpl: async () => {
+      onlineFetches++;
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'cache-control': 'public, max-age=3600' }),
+        arrayBuffer: async () => pngBytes.slice(0).buffer
+      };
+    }
+  });
+  const onlineRes = await fetcherQuota(missUrl, new AbortController());
+  assert.equal(onlineFetches, 1);
+  assert.equal(quotaPutAttempts, 1);
+  assert.ok(onlineRes.data instanceof Blob && onlineRes.data.size === 96);
+  assert.equal(onlineRes.cacheControl, 'public, max-age=3600');
+});
+
+test('Perf 2: contour-worker.js classic worker serves offline hike-dem-v1 hits, writes misses safely, closes ImageBitmap, and handles clearCache', async () => {
+  const fs = await import('node:fs');
+  const vm = await import('node:vm');
+  const workerSrc = fs.readFileSync(new URL('./js/bridge/contour-worker.js', import.meta.url), 'utf8');
+
+  const pngBytes = new Uint8Array(80);
+  pngBytes[0] = 0x89; pngBytes[1] = 0x50; pngBytes[2] = 0x4e; pngBytes[3] = 0x47;
+  const cacheStore = new Map();
+  let cacheOpenedName = '';
+  let netFetches = 0;
+  let quotaFailOnce = false;
+  let importedUrl = '';
+  let bitmapClosedCount = 0;
+  const posted = [];
+  let createdManagerOpts = null;
+  let clearedCaches = 0;
+
+  const mockSelf = {
+    location: { href: 'https://viapeak.app/js/bridge/contour-worker.js' },
+    mlcontour: {
+      LocalDemManager: class {
+        constructor(opts) {
+          createdManagerOpts = opts;
+          this.tileCache = { clear() { clearedCaches++; } };
+          this.parsedCache = { clear() { clearedCaches++; } };
+          this.contourCache = { clear() { clearedCaches++; } };
+        }
+        fetchTile(z, x, y, ac) {
+          const u = createdManagerOpts.demUrlPattern.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+          return createdManagerOpts.getTile(u, ac);
+        }
+        async fetchContourTile() {
+          return { arrayBuffer: new Uint8Array([1, 2, 3, 4]).buffer };
+        }
+      },
+      decodeParsedImage: (w, h) => ({ width: w, height: h, data: new Float32Array(w * h) })
+    },
+    postMessage(msg, transferables) {
+      posted.push({ msg, transferables });
+    }
+  };
+
+  const sandbox = {
+    self: mockSelf,
+    URL,
+    Blob,
+    Response,
+    Headers,
+    AbortController,
+    Uint8Array,
+    Float32Array,
+    ArrayBuffer,
+    Map,
+    Promise,
+    Error,
+    navigator: { onLine: true },
+    importScripts(u) { importedUrl = u; },
+    caches: {
+      open: async (name) => {
+        cacheOpenedName = name;
+        return {
+          match: async (k) => { const v = cacheStore.get(k); return v ? v.clone() : undefined; },
+          put: async (k, resp) => {
+            if (quotaFailOnce) {
+              quotaFailOnce = false;
+              const qe = new Error('QuotaExceededError');
+              qe.name = 'QuotaExceededError';
+              throw qe;
+            }
+            cacheStore.set(k, resp);
+          }
+        };
+      }
+    },
+    fetch: async () => {
+      netFetches++;
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'cache-control': 'max-age=120' }),
+        arrayBuffer: async () => pngBytes.slice(0).buffer
+      };
+    },
+    createImageBitmap: async () => ({
+      width: 2,
+      height: 2,
+      close() { bitmapClosedCount++; }
+    }),
+    OffscreenCanvas: class {
+      constructor(w, h) { this.width = w; this.height = h; }
+      getContext() {
+        return {
+          drawImage() {},
+          getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) })
+        };
+      }
+    }
+  };
+
+  vm.runInNewContext(workerSrc, sandbox);
+  assert.equal(importedUrl, 'https://viapeak.app/js/maplibre-contour.min.js');
+  assert.equal(typeof mockSelf.onmessage, 'function');
+
+  // 1) init manager
+  await mockSelf.onmessage({
+    data: {
+      id: 1,
+      type: 'request',
+      name: 'init',
+      args: [{ managerId: 1, demUrlPattern: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png' }]
+    }
+  });
+  assert.equal(posted[0].msg.id, 1);
+  assert.equal(posted[0].msg.error, undefined);
+
+  // 2) Online cache miss -> fetches once and populates hike-dem-v1 canonical key
+  await mockSelf.onmessage({ data: { id: 2, type: 'request', name: 'fetchTile', args: [1, 12, 2252, 1496] } });
+  assert.equal(cacheOpenedName, 'hike-dem-v1');
+  assert.equal(netFetches, 1);
+  assert.ok(cacheStore.has('/__alptopo_cache__/alptopo-dem/12/2252/1496'));
+  assert.ok(posted[1].msg.response.data instanceof Blob);
+
+  // 3) Offline cache hit -> 0 network fetches!
+  sandbox.navigator.onLine = false;
+  await mockSelf.onmessage({ data: { id: 3, type: 'request', name: 'fetchTile', args: [1, 12, 2252, 1496] } });
+  assert.equal(netFetches, 1, 'Offline cache hit inside contour-worker must not touch network');
+  assert.ok(posted[2].msg.response.data instanceof Blob);
+
+  // 4) Online miss with QuotaExceededError -> still succeeds cleanly
+  sandbox.navigator.onLine = true;
+  quotaFailOnce = true;
+  await mockSelf.onmessage({ data: { id: 4, type: 'request', name: 'fetchTile', args: [1, 12, 2252, 1499] } });
+  assert.equal(netFetches, 2);
+  assert.equal(posted[3].msg.error, undefined);
+
+  // 5) workerDecodeImage closes ImageBitmap in finally
+  const parsed = await createdManagerOpts.decodeImage(new Blob([pngBytes]), 'terrarium', new AbortController());
+  assert.equal(parsed.width, 2);
+  assert.equal(bitmapClosedCount, 1, 'contour-worker decodeImage must close ImageBitmap');
+
+  // 6) fetchContourTile transfers ArrayBuffer + includes valid timings for rt.addAll + clearCache clears manager caches
+  await mockSelf.onmessage({ data: { id: 5, type: 'request', name: 'fetchContourTile', args: [1, 12, 2252, 1496, {}] } });
+  assert.equal(posted[4].transferables.length, 1);
+  assert.ok(posted[4].msg.timings && typeof posted[4].msg.timings.tilesUsed === 'number');
+  assert.ok(Array.isArray(posted[4].msg.timings.resources));
+  await mockSelf.onmessage({ data: { type: 'clearCache' } });
+  assert.equal(clearedCaches, 3);
+});
+
+
 
 
 

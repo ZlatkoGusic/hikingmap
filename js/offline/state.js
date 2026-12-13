@@ -174,4 +174,13 @@ export function offClearAlpMemoryCaches() {
     }
     gAtBaseTileCache.clear();
   }
+  const bridge = globalThis.MapLibreBridge;
+  const rp = (bridge && typeof bridge.getReliefProtocol === 'function' ? bridge.getReliefProtocol() : null) ||
+    (globalThis.map && globalThis.map._reliefProtocol) || null;
+  if (rp && typeof rp.clearCache === 'function') {
+    try { rp.clearCache(); } catch (e) {}
+  }
+  if (bridge && typeof bridge.clearDemSourceCaches === 'function') {
+    try { bridge.clearDemSourceCaches(); } catch (e) {}
+  }
 }

@@ -64,7 +64,7 @@ test('Express static server routes', async (t) => {
       'js/math/car-zoom.js', 'js/math/turns-osrm.js', 'js/math/turns-fallback.js',
       'js/math/route-elevation.js', 'js/math/route-routing.js', 'js/math/mvt-detail.js',
       'js/math/alptopo-relief-palette.js', 'js/math/alptopo-style-contours.js', 'js/math/alptopo-style-labels-places.js', 'js/math/alptopo-style-terrain.js', 'js/math/alptopo-style-trails.js',
-      'js/bridge/geometry.js', 'js/bridge/relief-protocol.js', 'js/bridge/protocols.js', 'js/bridge/sprites.js',
+      'js/bridge/geometry.js', 'js/bridge/dem-dedup.js', 'js/bridge/dem-cache-core.js', 'js/bridge/contour-worker.js', 'js/bridge/contour-setup.js', 'js/bridge/relief-worker.js', 'js/bridge/relief-worker-client.js', 'js/bridge/relief-protocol.js', 'js/bridge/protocols.js', 'js/bridge/sprites.js',
       'js/bridge/overlays.js', 'js/bridge/marker.js', 'js/bridge/detail-sync.js',
       'js/bridge/map-layers.js', 'js/bridge/camera-base.js', 'js/bridge/camera-carnav.js',
       'js/bridge/map-events.js', 'js/bridge/map-adapter.js', 'js/maplibre-bridge.js',
@@ -116,7 +116,7 @@ test('Express static server routes', async (t) => {
       '/css/modern-ui.css', '/css/theme-core.css', '/css/theme-views.css',
       '/css/architects-daughter-latin.woff2', '/css/architects-daughter-latin-ext.woff2',
       '/js/maplibre-gl.mjs', '/js/maplibre-gl-worker.mjs', '/js/maplibre-contour.min.js',
-      '/js/bridge/geometry.js', '/js/bridge/relief-protocol.js', '/js/bridge/protocols.js', '/js/bridge/sprites.js',
+      '/js/bridge/geometry.js', '/js/bridge/dem-dedup.js', '/js/bridge/dem-cache-core.js', '/js/bridge/contour-worker.js', '/js/bridge/contour-setup.js', '/js/bridge/relief-worker.js', '/js/bridge/relief-worker-client.js', '/js/bridge/relief-protocol.js', '/js/bridge/protocols.js', '/js/bridge/sprites.js',
       '/js/bridge/overlays.js', '/js/bridge/marker.js', '/js/bridge/detail-sync.js',
       '/js/bridge/map-layers.js', '/js/bridge/camera-base.js', '/js/bridge/camera-carnav.js',
       '/js/bridge/map-events.js', '/js/bridge/map-adapter.js', '/js/maplibre-bridge.js',
@@ -170,7 +170,7 @@ test('Express production dist server routes', async (t) => {
   const baseUrl = `http://127.0.0.1:${port}`;
   let precacheEntries = [];
 
-  await t.test('GET /sw.js serves dist service worker with 19 PRECACHE entries and hike-v146', async () => {
+  await t.test('GET /sw.js serves dist service worker with 21 PRECACHE entries and hike-v146', async () => {
     const res = await fetch(`${baseUrl}/sw.js`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /javascript/);
@@ -180,14 +180,16 @@ test('Express production dist server routes', async (t) => {
     const m = body.match(/const PRECACHE = \[([\s\S]*?)\];/);
     assert.ok(m, 'Expected PRECACHE array in dist/sw.js');
     precacheEntries = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
-    assert.equal(precacheEntries.length, 19);
-    assert.equal(new Set(precacheEntries).size, 19);
+    assert.equal(precacheEntries.length, 21);
+    assert.equal(new Set(precacheEntries).size, 21);
     assert.ok(precacheEntries.includes('./'));
+    assert.ok(precacheEntries.includes('js/bridge/contour-worker.js'));
+    assert.ok(precacheEntries.includes('js/bridge/relief-worker.js'));
     assert.ok(!precacheEntries.includes('sw.js'));
   });
 
-  await t.test('all 19 dist/sw.js PRECACHE entries return 200 with expected MIME types', async () => {
-    assert.equal(precacheEntries.length, 19);
+  await t.test('all 21 dist/sw.js PRECACHE entries return 200 with expected MIME types', async () => {
+    assert.equal(precacheEntries.length, 21);
     for (const entry of precacheEntries) {
       const urlPath = entry === './' ? '/' : `/${entry}`;
       const res = await fetch(`${baseUrl}${urlPath}`);

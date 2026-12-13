@@ -1,9 +1,11 @@
-// ViaPeak — Local MapLibre raster protocol 'alptopo-relief://{z}/{x}/{y}' (Level 0, zero internal imports)
+// ViaPeak — Local MapLibre raster protocol 'alptopo-relief://{z}/{x}/{y}' (Level 1: depends only on ./relief-worker-client.js)
 // Reuses existing Cache-First Terrarium DEM fetcher via dependency injection (zero extra network requests).
+// Zero PNG round-trip: computes relief in dedicated module Web Worker and returns ImageBitmap directly to MapLibre v6.
+import { createReliefWorkerPool } from './relief-worker-client.js';
 
 const DEFAULT_TERRARIUM_URL_TPL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 const EARTH_CIRCUMFERENCE_M = 40075016.68557849;
-const DEFAULT_LRU_MAX = 48;
+const DEFAULT_LRU_MAX = 96;
 
 const _registeredTargets = new WeakSet();
 
@@ -35,14 +37,14 @@ function makeAbortError() {
   return err;
 }
 
-function isPngBuffer(ab) {
-  if (!ab || ab.byteLength < 32) return false;
-  const b = new Uint8Array(ab);
-  return b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+function closeIfBitmap(val) {
+  if (val && typeof val.close === 'function') {
+    try { val.close(); } catch (e) {}
+  }
 }
 
 function createCanvas2d(width, height) {
-  if (typeof OffscreenCanvas !== 'undefined' && typeof OffscreenCanvas.prototype.convertToBlob === 'function') {
+  if (typeof OffscreenCanvas !== 'undefined') {
     try {
       const oc = new OffscreenCanvas(width, height);
       const ctx = oc.getContext('2d', { willReadFrequently: true });
@@ -59,7 +61,7 @@ function createCanvas2d(width, height) {
   throw new Error('2D canvas unavailable for relief rendering');
 }
 
-async function encodeCanvasPng(canvasObj) {
+async function encodeCanvasPngFallback(canvasObj) {
   const { canvas, isOffscreen } = canvasObj;
   if (isOffscreen && typeof canvas.convertToBlob === 'function') {
     const blob = await canvas.convertToBlob({ type: 'image/png' });
@@ -87,7 +89,7 @@ async function decodePngBlobToRgba(blob) {
       const img = cObj.ctx.getImageData(0, 0, w, h);
       return { width: w, height: h, data: img.data };
     } finally {
-      if (bitmap && typeof bitmap.close === 'function') bitmap.close();
+      closeIfBitmap(bitmap);
     }
   }
   if (typeof Image !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
@@ -119,8 +121,20 @@ async function decodePngBlobToRgba(blob) {
 export function registerAlpTopoReliefProtocol(maplibregl, deps = {}) {
   const getDemTile = deps.getDemTile;
   const computeReliefRgba = deps.computeReliefRgba;
+  const decodePngBlob = typeof deps.decodePngBlob === 'function' ? deps.decodePngBlob : decodePngBlobToRgba;
+  const createOutputBitmap = typeof deps.createOutputBitmap === 'function'
+    ? deps.createOutputBitmap
+    : (typeof createImageBitmap === 'function' && typeof ImageData !== 'undefined'
+        ? (rgba, w, h) => createImageBitmap(new ImageData(rgba, w, h))
+        : null);
   const terrariumUrlTpl = deps.terrariumUrlTpl || DEFAULT_TERRARIUM_URL_TPL;
   const maxEntries = Math.max(8, Number(deps.maxCacheEntries) || DEFAULT_LRU_MAX);
+
+  const workerPool = createReliefWorkerPool({
+    enabled: deps.useWorker,
+    maxWorkers: deps.maxWorkers,
+    workerFactory: deps.workerFactory
+  });
 
   const lru = new Map();
   let hits = 0;
@@ -134,52 +148,27 @@ export function registerAlpTopoReliefProtocol(maplibregl, deps = {}) {
     return val;
   }
 
-  function lruSet(key, ab) {
-    if (lru.has(key)) lru.delete(key);
-    else if (lru.size >= maxEntries) {
-      const oldest = lru.keys().next().value;
-      if (oldest !== undefined) lru.delete(oldest);
+  function lruSet(key, val) {
+    if (lru.has(key)) {
+      const prev = lru.get(key);
+      if (prev !== val) closeIfBitmap(prev);
+      lru.delete(key);
+    } else if (lru.size >= maxEntries) {
+      const oldestKey = lru.keys().next().value;
+      if (oldestKey !== undefined) {
+        const oldestVal = lru.get(oldestKey);
+        lru.delete(oldestKey);
+        closeIfBitmap(oldestVal);
+      }
     }
-    lru.set(key, ab);
+    lru.set(key, val);
   }
 
-  async function loadTile(url, abortController) {
-    const parsed = parseAlpTopoReliefUrl(url);
-    if (!parsed) throw new Error('Invalid alptopo-relief URL');
-    const signal = abortController && ('aborted' in abortController ? abortController : abortController.signal);
-    if (signal && signal.aborted) throw makeAbortError();
-    const demAbort = signal ? { signal } : undefined;
-
-    const cacheKey = parsed.themeId + ':' + parsed.z + '/' + parsed.x + '/' + parsed.y;
-    const cached = lruGet(cacheKey);
-    if (cached) {
-      hits++;
-      // Always clone ArrayBuffer so MapLibre worker postMessage transfer never detaches LRU buffer
-      return { data: cached.slice(0) };
-    }
-    misses++;
-
-    if (typeof getDemTile !== 'function' || typeof computeReliefRgba !== 'function') {
+  async function renderOnMainThread(blob, parsed, signal) {
+    if (typeof computeReliefRgba !== 'function') {
       throw new Error('Relief protocol dependencies unavailable');
     }
-
-    const netUrl = terrariumUrlTpl
-      .replace('{z}', String(parsed.z))
-      .replace('{x}', String(parsed.x))
-      .replace('{y}', String(parsed.y));
-
-    const res = await getDemTile(netUrl, demAbort);
-    if (signal && signal.aborted) throw makeAbortError();
-
-    const raw = res && res.data;
-    const blob = raw instanceof Blob
-      ? raw
-      : (raw ? new Blob([raw], { type: 'image/png' }) : null);
-    if (!blob || blob.size < 64) {
-      throw new Error('Invalid DEM tile payload');
-    }
-
-    const decoded = await decodePngBlobToRgba(blob);
+    const decoded = await decodePngBlob(blob);
     if (signal && signal.aborted) throw makeAbortError();
 
     const w = decoded.width;
@@ -195,6 +184,15 @@ export function registerAlpTopoReliefProtocol(maplibregl, deps = {}) {
     const outRgba = new Uint8ClampedArray(count * 4);
     computeReliefRgba(elevGrid, w, h, mpp, outRgba, { themeId: parsed.themeId });
 
+    if (createOutputBitmap) {
+      const bmp = await createOutputBitmap(outRgba, w, h);
+      if (signal && signal.aborted) {
+        closeIfBitmap(bmp);
+        throw makeAbortError();
+      }
+      return bmp;
+    }
+
     const outCanvas = createCanvas2d(w, h);
     const imgData = typeof ImageData !== 'undefined'
       ? new ImageData(outRgba, w, h)
@@ -204,19 +202,80 @@ export function registerAlpTopoReliefProtocol(maplibregl, deps = {}) {
           return id;
         })();
     outCanvas.ctx.putImageData(imgData, 0, 0);
-
-    const pngAb = await encodeCanvasPng(outCanvas);
+    const pngAb = await encodeCanvasPngFallback(outCanvas);
     if (signal && signal.aborted) throw makeAbortError();
-    if (!isPngBuffer(pngAb)) {
-      throw new Error('Encoded relief tile is not a valid PNG');
+    return pngAb;
+  }
+
+  async function loadTile(url, abortController) {
+    const parsed = parseAlpTopoReliefUrl(url);
+    if (!parsed) throw new Error('Invalid alptopo-relief URL');
+    const signal = abortController && ('aborted' in abortController ? abortController : abortController.signal);
+    if (signal && signal.aborted) throw makeAbortError();
+
+    const cacheKey = parsed.themeId + ':' + parsed.z + '/' + parsed.x + '/' + parsed.y;
+    const cached = lruGet(cacheKey);
+    if (cached) {
+      hits++;
+      // MapLibre RasterTileSource uploads ImageBitmap synchronously on main thread without closing it
+      if (cached instanceof ArrayBuffer) return { data: cached.slice(0) };
+      return { data: cached };
+    }
+    misses++;
+
+    if (typeof getDemTile !== 'function') {
+      throw new Error('Relief protocol dependencies unavailable');
     }
 
-    lruSet(cacheKey, pngAb);
+    const netUrl = terrariumUrlTpl
+      .replace('{z}', String(parsed.z))
+      .replace('{x}', String(parsed.x))
+      .replace('{y}', String(parsed.y));
+
+    const res = await getDemTile(netUrl, signal ? { signal } : undefined);
+    if (signal && signal.aborted) throw makeAbortError();
+
+    const raw = res && res.data;
+    const blob = raw instanceof Blob
+      ? raw
+      : (raw ? new Blob([raw], { type: 'image/png' }) : null);
+    if (!blob || blob.size < 64) {
+      throw new Error('Invalid DEM tile payload');
+    }
+
+    const mpp = calcReliefTileMetersPerPx(parsed.z, parsed.y, 256);
+    let output = null;
+    if (workerPool.isAvailable()) {
+      try {
+        output = await workerPool.render(blob, mpp, parsed.themeId, signal);
+      } catch (err) {
+        if (err && err.name === 'AbortError') throw err;
+        if (!err || !err.workerFallback) throw err;
+        if (signal && signal.aborted) throw makeAbortError();
+        output = await renderOnMainThread(blob, parsed, signal);
+      }
+    } else {
+      output = await renderOnMainThread(blob, parsed, signal);
+    }
+
+    if (signal && signal.aborted) {
+      closeIfBitmap(output);
+      throw makeAbortError();
+    }
+
+    lruSet(cacheKey, output);
     return {
-      data: pngAb.slice(0),
+      data: output instanceof ArrayBuffer ? output.slice(0) : output,
       cacheControl: res && res.cacheControl,
       expires: res && res.expires
     };
+  }
+
+  function clearCache() {
+    for (const val of lru.values()) closeIfBitmap(val);
+    lru.clear();
+    hits = 0;
+    misses = 0;
   }
 
   if (maplibregl && typeof maplibregl.addProtocol === 'function' && !_registeredTargets.has(maplibregl)) {
@@ -226,7 +285,8 @@ export function registerAlpTopoReliefProtocol(maplibregl, deps = {}) {
 
   return {
     loadTile,
-    clearCache: () => { lru.clear(); hits = 0; misses = 0; },
-    getStats: () => ({ size: lru.size, hits, misses })
+    clearCache,
+    dispose: () => { clearCache(); workerPool.dispose(); },
+    getStats: () => ({ size: lru.size, maxEntries, hits, misses, worker: workerPool.getStats() })
   };
 }

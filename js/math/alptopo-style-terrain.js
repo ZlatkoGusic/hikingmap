@@ -114,23 +114,6 @@ export function buildAlpTopoTerrainLayers({ P, atVis, themeId = 'day' }) {
       }
     },
 
-    // Subtle GPU Terrarium micro-hillshade (preserves Z13–Z17 crispness without double-darkening at-relief)
-    {
-      id: 'at-hillshade',
-      type: 'hillshade',
-      source: 'terrarium-dem',
-      minzoom: 6,
-      layout: { visibility: atVis },
-      paint: {
-        'hillshade-illumination-direction': 315,
-        'hillshade-illumination-anchor': 'map',
-        'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 6, 0.16, 10, 0.20, 13, 0.22, 16, 0.18],
-        'hillshade-shadow-color': P.hsDark,
-        'hillshade-highlight-color': P.hsHighlight,
-        'hillshade-accent-color': P.hsMid
-      }
-    },
-
     // Elevation-adaptive GPU contours from maplibre-contour (20m minor + 100m index)
     ...buildAlpTopoContourLineLayers({ P, atVis, themeId }),
 

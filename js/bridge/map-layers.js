@@ -11,7 +11,7 @@ export const LAYER_GROUPS = {
   alptopo: [
     'at-bg', 'at-relief', 'at-landcover-grass', 'at-landcover-farmland', 'at-landcover-rock',
     'at-landcover-ice', 'at-forest', 'at-landcover-wetland', 'at-landuse-residential',
-    'at-park-fill', 'at-park-outline', 'at-hillshade', 'at-contour-minor',
+    'at-park-fill', 'at-park-outline', 'at-contour-minor',
     'at-contour-index', 'at-landuse-water-basin',
     'at-water-intermittent-fill', 'at-water-intermittent-outline',
     'at-water-fill', 'at-water-outline', 'at-waterway-stream',
