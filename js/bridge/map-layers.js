@@ -44,16 +44,40 @@ export function syncBodyClass(adapter) {
 export function applyHikingTrailsHighlight(adapter) {
   if (!adapter._styleReady || !adapter._ml) return;
   const hm = globalThis.HikeMath;
-  if (!hm || typeof hm.getAlpTopoHikingTrailOpacities !== 'function') return;
-  const ops = hm.getAlpTopoHikingTrailOpacities(!!adapter._hikingTrailsHighlight);
-  const ids = Object.keys(ops);
-  for (let i = 0; i < ids.length; i++) {
-    const id = ids[i];
-    try {
-      if (adapter._ml.getLayer(id)) {
-        adapter._ml.setPaintProperty(id, 'line-opacity', ops[id]);
-      }
-    } catch (err) {}
+  if (!hm) return;
+  const on = !!adapter._hikingTrailsHighlight;
+  const themeId = (typeof document !== 'undefined' && document.body && document.body.dataset && document.body.dataset.theme === 'night')
+    ? 'night'
+    : 'day';
+  if (typeof hm.getAlpTopoHikingTrailPaints === 'function') {
+    const paints = hm.getAlpTopoHikingTrailPaints(on, themeId);
+    const ids = Object.keys(paints);
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      const spec = paints[id];
+      try {
+        if (adapter._ml.getLayer(id)) {
+          adapter._ml.setPaintProperty(id, 'line-opacity', spec['line-opacity']);
+          if (spec['line-width'] !== undefined) {
+            adapter._ml.setPaintProperty(id, 'line-width', spec['line-width']);
+          }
+          if (spec['line-color'] !== undefined) {
+            adapter._ml.setPaintProperty(id, 'line-color', spec['line-color']);
+          }
+        }
+      } catch (err) {}
+    }
+  } else if (typeof hm.getAlpTopoHikingTrailOpacities === 'function') {
+    const ops = hm.getAlpTopoHikingTrailOpacities(on);
+    const ids = Object.keys(ops);
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      try {
+        if (adapter._ml.getLayer(id)) {
+          adapter._ml.setPaintProperty(id, 'line-opacity', ops[id]);
+        }
+      } catch (err) {}
+    }
   }
   try {
     if (typeof adapter._ml.triggerRepaint === 'function') adapter._ml.triggerRepaint();

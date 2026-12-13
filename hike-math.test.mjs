@@ -3423,12 +3423,14 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
   assert.equal(P.landcoverRock, '#d4d2cc');
   assert.equal(P.landcoverIce, '#eef5fb');
   assert.equal(P.trailHighlight, '#ffe531');
-  assert.equal(P.contourMinor, '#a6864c');
-  assert.equal(P.contourIndex, '#785826');
-  assert.equal(P.contourMinorRock, '#7d7b76');
-  assert.equal(P.contourIndexRock, '#504f4c');
-  assert.equal(P.contourMinorIce, '#6897bf');
-  assert.equal(P.contourIndexIce, '#386b99');
+  assert.equal(P.contourMinorValley, '#9e8f6b');
+  assert.equal(P.contourMinor, '#a6824e');
+  assert.equal(P.contourIndexValley, '#746442');
+  assert.equal(P.contourIndex, '#7c592a');
+  assert.equal(P.contourMinorRock, '#7c7e80');
+  assert.equal(P.contourIndexRock, '#53565a');
+  assert.equal(P.contourMinorIce, '#6c99bf');
+  assert.equal(P.contourIndexIce, '#3b6d9a');
 
   const style = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', trailsOn: true });
   assert.equal(style.version, 8);
@@ -3483,53 +3485,56 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
   assert.equal(byId['at-landcover-rock'].paint['fill-opacity'], 0.24);
   assert.equal(byId['at-landcover-ice'].paint['fill-color'], '#eef5fb');
   assert.equal(byId['at-landcover-ice'].paint['fill-opacity'], 0.28);
-  // Elevation-adaptive GPU contour lines (1850 / 2250 / 2850 / 3200 m thresholds) & labels
+  // Elevation-adaptive 4-belt GPU contour lines (0 / 1200 / 1900 / 2700 m thresholds, ele > 0) & engraved labels
   const eleInput = ['to-number', ['get', 'ele'], 0];
+  const positiveEle = ['>', eleInput, 0];
   assert.equal(byId['at-contour-minor'].minzoom, 12);
-  assert.deepEqual(byId['at-contour-minor'].filter, ['==', ['get', 'level'], 0]);
+  assert.deepEqual(byId['at-contour-minor'].filter, ['all', ['==', ['get', 'level'], 0], positiveEle]);
   assert.deepEqual(byId['at-contour-minor'].paint['line-color'], [
     'interpolate', ['linear'], eleInput,
-    1850, '#a6864c', 2250, '#7d7b76', 2850, '#7d7b76', 3200, '#6897bf'
+    0, P.contourMinorValley, 1200, P.contourMinor, 1900, P.contourMinorRock, 2700, P.contourMinorIce
   ]);
-  assert.deepEqual(byId['at-contour-minor'].paint['line-width'], ['interpolate', ['linear'], ['zoom'], 12, 0.55, 13.5, 0.70, 15, 0.85]);
-  assert.deepEqual(byId['at-contour-minor'].paint['line-opacity'], ['interpolate', ['linear'], ['zoom'], 12, 0.35, 13, 0.48, 14.5, 0.58]);
+  assert.deepEqual(byId['at-contour-minor'].paint['line-width'], ['interpolate', ['linear'], ['zoom'], 12, 0.38, 13.5, 0.48, 15, 0.58]);
+  assert.deepEqual(byId['at-contour-minor'].paint['line-opacity'], ['interpolate', ['linear'], ['zoom'], 12, 0.0, 12.8, 0.21, 14.5, 0.35]);
 
   assert.equal(byId['at-contour-index'].minzoom, 10);
-  assert.deepEqual(byId['at-contour-index'].filter, ['>=', ['get', 'level'], 1]);
+  assert.deepEqual(byId['at-contour-index'].filter, ['all', ['>=', ['get', 'level'], 1], positiveEle]);
   assert.deepEqual(byId['at-contour-index'].paint['line-color'], [
     'interpolate', ['linear'], eleInput,
-    1850, '#785826', 2250, '#504f4c', 2850, '#504f4c', 3200, '#386b99'
+    0, P.contourIndexValley, 1200, P.contourIndex, 1900, P.contourIndexRock, 2700, P.contourIndexIce
   ]);
-  assert.deepEqual(byId['at-contour-index'].paint['line-width'], ['interpolate', ['linear'], ['zoom'], 10, 1.05, 12, 1.22, 13.5, 1.40, 15, 1.55]);
-  assert.deepEqual(byId['at-contour-index'].paint['line-opacity'], ['interpolate', ['linear'], ['zoom'], 10, 0.72, 12, 0.79, 14, 0.86]);
+  assert.deepEqual(byId['at-contour-index'].paint['line-width'], ['interpolate', ['linear'], ['zoom'], 10, 0.65, 11.5, 0.72, 12.5, 0.85, 14, 1.02, 15, 1.15]);
+  assert.deepEqual(byId['at-contour-index'].paint['line-opacity'], ['interpolate', ['linear'], ['zoom'], 10, 0.15, 11.5, 0.25, 12.5, 0.46, 14.5, 0.58]);
 
   assert.equal(byId['at-contour-labels'].minzoom, 12.5);
-  assert.deepEqual(byId['at-contour-labels'].filter, ['>=', ['get', 'level'], 1]);
+  assert.deepEqual(byId['at-contour-labels'].filter, ['all', ['>=', ['get', 'level'], 1], positiveEle]);
   assert.deepEqual(byId['at-contour-labels'].layout['text-font'], ['Noto Sans Regular']);
-  assert.deepEqual(byId['at-contour-labels'].layout['text-size'], ['interpolate', ['linear'], ['zoom'], 12.5, 9.5, 14.5, 10.2, 16.5, 11.0]);
+  assert.equal(byId['at-contour-labels'].layout['text-max-angle'], 22);
+  assert.deepEqual(byId['at-contour-labels'].layout['symbol-spacing'], ['interpolate', ['linear'], ['zoom'], 12.5, 420, 14.5, 340, 16, 280]);
+  assert.deepEqual(byId['at-contour-labels'].layout['text-size'], ['interpolate', ['linear'], ['zoom'], 12.5, 9.2, 14.5, 10.0, 16.5, 10.8]);
   assert.deepEqual(byId['at-contour-labels'].paint['text-color'], [
     'interpolate', ['linear'], eleInput,
-    1850, '#6d4f20', 2250, '#464542', 2850, '#464542', 3200, '#2f5d87'
+    0, P.contourLabelValley, 1200, P.contourLabel, 1900, P.contourLabelRock, 2700, P.contourLabelIce
   ]);
   assert.deepEqual(byId['at-contour-labels'].paint['text-halo-color'], [
     'interpolate', ['linear'], eleInput,
-    1850, 'rgba(248, 245, 236, 0.90)',
-    2250, 'rgba(244, 244, 242, 0.90)',
-    2850, 'rgba(244, 244, 242, 0.90)',
-    3200, 'rgba(246, 250, 255, 0.92)'
+    0, P.contourLabelHaloValley,
+    1200, P.contourLabelHalo,
+    1900, P.contourLabelHaloRock,
+    2700, P.contourLabelHaloIce
   ]);
-  assert.equal(byId['at-contour-labels'].paint['text-halo-width'], 1.6);
-  assert.equal(byId['at-contour-labels'].paint['text-halo-blur'], 0.5);
+  assert.equal(byId['at-contour-labels'].paint['text-halo-width'], 1.7);
+  assert.equal(byId['at-contour-labels'].paint['text-halo-blur'], 0.7);
 
   // Night theme produces dedicated dark contour palette without affecting default day style
   const nightById = Object.fromEntries(nightStyle.layers.map(l => [l.id, l]));
   assert.deepEqual(nightById['at-contour-minor'].paint['line-color'], [
     'interpolate', ['linear'], eleInput,
-    1850, P.contourNight.minorLow, 2250, P.contourNight.minorRock, 2850, P.contourNight.minorRock, 3200, P.contourNight.minorIce
+    0, P.contourNight.minorValley, 1200, P.contourNight.minorLow, 1900, P.contourNight.minorRock, 2700, P.contourNight.minorIce
   ]);
   assert.deepEqual(nightById['at-contour-index'].paint['line-color'], [
     'interpolate', ['linear'], eleInput,
-    1850, P.contourNight.indexLow, 2250, P.contourNight.indexRock, 2850, P.contourNight.indexRock, 3200, P.contourNight.indexIce
+    0, P.contourNight.indexValley, 1200, P.contourNight.indexLow, 1900, P.contourNight.indexRock, 2700, P.contourNight.indexIce
   ]);
   assert.notDeepEqual(nightById['at-contour-labels'].paint['text-halo-color'], byId['at-contour-labels'].paint['text-halo-color']);
   assert.ok(ids.indexOf('at-contour-minor') < ids.indexOf('at-contour-index'));
@@ -3795,13 +3800,15 @@ test('3D yellow hiking trails enforce anti-flicker LOD, layer ordering above rel
   assert.deepEqual(byId['at-trail-casing'].filter, byId['at-trail-highlight'].filter);
   assert.deepEqual(byId['at-trail-highlight'].filter, byId['at-trail-dash'].filter);
 
-  // Solid center line below Z13 (no dasharray) with minimum width >= 1.0px; crisp [3.4, 2.0] dash from Z13+
+  // Solid center line below Z13 (no dasharray) with minimum width >= 1.0px when highlighted ON for 3D stability; crisp [3.4, 2.0] dash from Z13+
+  const styleOn = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', hikingTrailsHighlight: true });
+  const byOnId = Object.fromEntries(styleOn.layers.map(l => [l.id, l]));
   assert.equal(byId['at-trail-detail-center-low'].paint['line-dasharray'], undefined);
-  assert.ok(byId['at-trail-detail-center-low'].paint['line-width'][4] >= 1.0, 'Z10 trail center width must be >= 1px for 3D stability');
+  assert.ok(byOnId['at-trail-detail-center-low'].paint['line-width'][4] >= 1.0, 'Z10 highlighted trail center width must be >= 1px for 3D stability');
   assert.deepEqual(byId['at-trail-dash'].paint['line-dasharray'], [3.4, 2.0]);
   assert.deepEqual(byId['at-trail-detail-dash'].paint['line-dasharray'], [3.4, 2.0]);
 
-  // Red road/trail segment distance symbol layer configured with alpine red + white halo + line-center from Z13+
+  // Red road/trail segment distance symbol layer configured with alpine red + soft white halo + line-center from Z13+
   const segLayer = byId['at-road-seg-dist'];
   assert.ok(segLayer);
   assert.equal(segLayer.source, 'alptopo-seg-distances');
@@ -3809,7 +3816,7 @@ test('3D yellow hiking trails enforce anti-flicker LOD, layer ordering above rel
   assert.equal(segLayer.layout['symbol-placement'], 'line-center');
   assert.equal(segLayer.layout['text-keep-upright'], true);
   assert.equal(segLayer.paint['text-color'], '#c62828');
-  assert.equal(segLayer.paint['text-halo-color'], '#ffffff');
+  assert.equal(segLayer.paint['text-halo-color'], HikeMath.ALPTOPO_QGIS_PALETTE.haloSegDist);
 });
 
 test('formatSegmentDistanceLabel and buildRoadSegmentDistanceLabels split junctions, stitch tile cuts, and cap labels', () => {
@@ -5206,11 +5213,11 @@ test('buildAlpTopoMapLibreStyle assembles sources and all modular layer groups i
     'at-trail-detail-casing', 'at-trail-dash',
     // Roads & railways (alptopo-style-roads.js)
     'at-road-minor-detail-casing', 'at-road-tertiary-fill', 'at-road-primary-fill', 'at-rail-dash',
-    // Natural & POI labels 4a–4f (alptopo-style-labels.js)
+    // Natural, minor POI, hamlet & major alpine POI labels (alptopo-style-labels.js + alptopo-style-pois.js)
     'at-contour-labels', 'at-road-seg-dist', 'at-waterway-river-label', 'at-water-label',
-    'at-place-locality', 'at-poi-detail-minor', 'at-poi-detail-major', 'at-poi-major',
-    // Peak & place labels 4g–4l (alptopo-style-labels-places.js)
-    'at-place-hamlet', 'at-peak-tier3', 'at-peak-tier2', 'at-peak-tier1',
+    'at-place-locality', 'at-poi-detail-minor', 'at-place-hamlet', 'at-poi-detail-major', 'at-poi-major',
+    // Peak & settlement labels 4h–4l (alptopo-style-labels-places.js)
+    'at-peak-tier3', 'at-peak-tier2', 'at-peak-tier1',
     'at-place-village', 'at-place-town-all', 'at-place-town-major', 'at-place-city', 'at-place-country',
     // Overlays & radius
     'overlay-trails-layer', 'hike-ov-circle', 'hike-radius-points'
@@ -5527,17 +5534,21 @@ test('Korak 3b Alpska Topo hiking trails toggle: two-mode opacity helper, dots-o
   const byNight = Object.fromEntries(styleNight.layers.map(l => [l.id, l]));
   const idxOf = (id) => styleOff.layers.findIndex(l => l.id === id);
 
-  // 1. Default OFF mode: casing & yellow highlight at 0, dark center/dashes explicitly > 0
+  // 1. Default OFF mode: casing & yellow highlight at 0, center/dashes match single-source-of-truth helper (zoom-faded soft graphite)
+  const paintsOff = HikeMath.getAlpTopoHikingTrailPaints(false, 'day');
+  const paintsOn = HikeMath.getAlpTopoHikingTrailPaints(true, 'day');
   for (const id of ['at-trail-detail-casing', 'at-trail-casing', 'at-trail-detail-highlight', 'at-trail-highlight']) {
     assert.equal(opsOff[id], 0, `${id} opacity helper must be 0 when OFF`);
     assert.equal(byOff[id].paint['line-opacity'], 0, `${id} initial style must be 0 when OFF`);
     assert.deepEqual(byOn[id].paint['line-opacity'], opsOn[id], `${id} must match shared helper when ON`);
   }
   for (const id of ['at-trail-detail-center-low', 'at-trail-detail-dash', 'at-trail-dash']) {
-    assert.ok(typeof byOff[id].paint['line-opacity'] === 'number' && byOff[id].paint['line-opacity'] > 0, `${id} must stay visible (>0) when OFF`);
-    assert.ok(typeof byOn[id].paint['line-opacity'] === 'number' && byOn[id].paint['line-opacity'] > 0, `${id} must stay visible (>0) when ON`);
-    assert.equal(byOff[id].paint['line-opacity'], opsOff[id]);
-    assert.equal(byOn[id].paint['line-opacity'], opsOn[id]);
+    assert.deepEqual(byOff[id].paint['line-opacity'], opsOff[id]);
+    assert.deepEqual(byOn[id].paint['line-opacity'], opsOn[id]);
+    assert.deepEqual(byOff[id].paint['line-width'], paintsOff[id]['line-width']);
+    assert.deepEqual(byOn[id].paint['line-width'], paintsOn[id]['line-width']);
+    assert.equal(byOff[id].paint['line-color'], paintsOff[id]['line-color']);
+    assert.equal(byOn[id].paint['line-color'], paintsOn[id]['line-color']);
   }
   assert.deepEqual(opsOn['at-trail-detail-casing'], ['interpolate', ['linear'], ['zoom'], 10, 0.80, 12, 0.72, 14, 0.62]);
   assert.equal(opsOn['at-trail-casing'], 0.62);
@@ -6434,6 +6445,91 @@ test('Perf 3: relief-protocol runs 4 concurrent I/O jobs per worker with 0 main-
   assert.equal(clearCacheMsgs, 1);
   proto.dispose();
 });
+
+test('Korak 4 Alpska Topo v2: soft halos on all symbol layers, terrain-first collision priority, softened OFF trails, MapLibre-valid contours, and full Night palette', async () => {
+  const { applyHikingTrailsHighlight } = await import('./js/bridge/map-layers.js');
+  const dayOff = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', themeId: 'day', hikingTrailsHighlight: false });
+  const dayOn = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', themeId: 'day', hikingTrailsHighlight: true });
+  const nightOff = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', themeId: 'night', hikingTrailsHighlight: false });
+
+  const byDayOff = Object.fromEntries(dayOff.layers.map(l => [l.id, l]));
+  const byNightOff = Object.fromEntries(nightOff.layers.map(l => [l.id, l]));
+  const idxOf = (id) => dayOff.layers.findIndex(l => l.id === id);
+
+  // 1) No unsupported ['pitch'] expression anywhere in line-opacity paint (MapLibre v6 compliance)
+  for (const l of dayOff.layers) {
+    if (l.paint && l.paint['line-opacity'] !== undefined) {
+      assert.equal(JSON.stringify(l.paint['line-opacity']).includes('"pitch"'), false, `${l.id} line-opacity must not use unsupported pitch expression`);
+    }
+  }
+
+  // 2) Soft halos (text-halo-color + width > 0 + blur > 0) on 100% of Alpska Topo symbol layers
+  const atSymbols = dayOff.layers.filter(l => l.type === 'symbol' && l.id.startsWith('at-'));
+  assert.ok(atSymbols.length >= 16, `expected >= 16 Alpska Topo symbol layers, got ${atSymbols.length}`);
+  const allowedFonts = new Set(HikeMath.ALPTOPO_GLYPH_FONTS);
+  for (const sl of atSymbols) {
+    assert.ok(sl.paint && sl.paint['text-halo-color'], `${sl.id} must define text-halo-color`);
+    assert.ok(sl.paint['text-halo-width'] > 0, `${sl.id} must define text-halo-width > 0`);
+    assert.ok(sl.paint['text-halo-blur'] > 0, `${sl.id} must define text-halo-blur > 0`);
+    for (const f of sl.layout['text-font']) {
+      assert.ok(allowedFonts.has(f), `${sl.id} uses disallowed font ${f}`);
+    }
+  }
+
+  // 3) Wider peak padding & strict terrain-first collision priority (higher layer index wins in MapLibre)
+  assert.ok(byDayOff['at-peak-tier1'].layout['text-padding'] >= 12);
+  assert.ok(byDayOff['at-peak-tier2'].layout['text-padding'] >= 10);
+  assert.ok(byDayOff['at-peak-tier3'].layout['text-padding'] >= 9);
+  assert.ok(idxOf('at-contour-labels') < idxOf('at-poi-minor'));
+  assert.ok(idxOf('at-poi-minor') < idxOf('at-place-hamlet'));
+  assert.ok(idxOf('at-place-hamlet') < idxOf('at-poi-major'), 'alpine huts/springs must outrank hamlets');
+  assert.ok(idxOf('at-poi-major') < idxOf('at-peak-tier3'), 'peaks must outrank POIs');
+  assert.ok(idxOf('at-peak-tier3') < idxOf('at-peak-tier2'));
+  assert.ok(idxOf('at-peak-tier2') < idxOf('at-peak-tier1'));
+
+  // 4) Runtime OFF -> ON -> OFF toggle via applyHikingTrailsHighlight restores 100% identical OFF paints with 0 setStyle
+  const trailIds = Object.keys(HikeMath.getAlpTopoHikingTrailPaints(false, 'day'));
+  const livePaints = {};
+  for (const id of trailIds) livePaints[id] = { ...byDayOff[id].paint };
+  let setStyleCalls = 0;
+  const mockAdapter = {
+    _styleReady: true,
+    _hikingTrailsHighlight: false,
+    _ml: {
+      getLayer: (id) => (livePaints[id] ? { id } : null),
+      setPaintProperty: (id, prop, val) => { livePaints[id][prop] = val; },
+      setStyle: () => { setStyleCalls++; },
+      triggerRepaint: () => {}
+    }
+  };
+  mockAdapter._hikingTrailsHighlight = true;
+  applyHikingTrailsHighlight(mockAdapter);
+  for (const id of trailIds) {
+    const byDayOn = Object.fromEntries(dayOn.layers.map(l => [l.id, l]));
+    assert.deepEqual(livePaints[id]['line-opacity'], byDayOn[id].paint['line-opacity']);
+    assert.deepEqual(livePaints[id]['line-width'], byDayOn[id].paint['line-width']);
+    assert.equal(livePaints[id]['line-color'], byDayOn[id].paint['line-color']);
+  }
+  mockAdapter._hikingTrailsHighlight = false;
+  applyHikingTrailsHighlight(mockAdapter);
+  for (const id of trailIds) {
+    assert.deepEqual(livePaints[id]['line-opacity'], byDayOff[id].paint['line-opacity'], `${id} OFF opacity drift after ON->OFF`);
+    assert.deepEqual(livePaints[id]['line-width'], byDayOff[id].paint['line-width'], `${id} OFF width drift after ON->OFF`);
+    assert.equal(livePaints[id]['line-color'], byDayOff[id].paint['line-color'], `${id} OFF color drift after ON->OFF`);
+  }
+  assert.equal(setStyleCalls, 0);
+
+  // 5) Complete Night palette propagates across background, roads, water, peaks, settlements, POIs, and halos
+  assert.equal(byNightOff['at-bg'].paint['background-color'], HikeMath.ALPTOPO_NIGHT_PALETTE.ground);
+  assert.notEqual(byNightOff['at-bg'].paint['background-color'], byDayOff['at-bg'].paint['background-color']);
+  assert.notEqual(byNightOff['at-water-fill'].paint['fill-color'], byDayOff['at-water-fill'].paint['fill-color']);
+  assert.notEqual(byNightOff['at-peak-tier1'].paint['text-color'], byDayOff['at-peak-tier1'].paint['text-color']);
+  assert.notEqual(byNightOff['at-peak-tier1'].paint['text-halo-color'], byDayOff['at-peak-tier1'].paint['text-halo-color']);
+  assert.notEqual(byNightOff['at-place-city'].paint['text-color'], byDayOff['at-place-city'].paint['text-color']);
+  assert.notEqual(byNightOff['at-trail-dash'].paint['line-color'], byDayOff['at-trail-dash'].paint['line-color']);
+  assert.notEqual(byNightOff['at-road-secondary-fill'].paint['line-color'], byDayOff['at-road-secondary-fill'].paint['line-color']);
+});
+
 
 
 

@@ -1,8 +1,9 @@
 # ViaPeak — Inženjerski i QA protokol (obavezno za svaki zadatak)
 
-## 1. Zabrana nagađanja (Read-Before-Plan)
+## 1. Zabrana nagađanja (Read-Before-Plan) i kritička provjera zahtjeva
 Prije bilo kakvog plana ili izmjene koda OBAVEZNO pročitaj stvarne fajlove sa diska i napravi grep (`--exclude-dir=.git --exclude-dir=node_modules`) za sve pozivaoce i testove.
 - NIKAD ne nagađaj potpise funkcija, povratne tipove, `window.*` globale, `maxzoom` vrijednosti, dostupne fontove ili postojeće asertacije u testovima.
+- **Kritička provjera zahtjeva (nikad slijepo izvršavanje):** Ako u korisničkom zahtjevu uočiš tehnički, arhitekturni, kartografski, performansni ili UX propust (npr. nepodržan MapLibre izraz, kršenje iOS/Safari kompatibilnosti, drift stanja ili regresija offline keša), NE izvršavaj ga slijepo — zaustavi se, navedi konkretan rizik sa dokazom iz stvarnog koda i predloži bolje rješenje (ili ga primijeni uz jasan dokaz ako ne mijenja javne ugovore na rizičan način).
 - Ako zadatak traži novu funkcionalnost ili veću izmjenu, prvo uradi kratku **Read-only analizu** i zaustavi se za odobrenje plana.
 
 ## 2. Obavezna samokritika plana (PRIJE pisanja koda)

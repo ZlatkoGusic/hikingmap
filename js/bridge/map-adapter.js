@@ -125,10 +125,11 @@ export class MapLibreAdapter {
     const contourUrl = (demSource && typeof demSource.contourProtocolUrl === 'function')
       ? demSource.contourProtocolUrl({
           thresholds: {
-            10: [100, 100],
+            10: [200, 200],
             11: [100, 100],
             12: [20, 100],
-            13: [20, 100]
+            13: [20, 100],
+            14: [10, 50]
           },
           contourLayer: 'contours',
           elevationKey: 'ele',

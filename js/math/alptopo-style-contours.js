@@ -1,57 +1,71 @@
-// ViaPeak — Alpska Topo elevation-adaptive GPU contour lines & elevation labels (Layer 0, zero imports)
+// ViaPeak — Alpska Topo elevation-adaptive GPU contour lines & engraved labels (Layer 0, zero imports)
 
 const ELE_NUM_EXPR = ['to-number', ['get', 'ele'], 0];
+const POSITIVE_ELE_FILTER = ['>', ELE_NUM_EXPR, 0];
 
 function resolveContourPalette(P, themeId) {
   if (themeId === 'night') {
     const n = (P && P.contourNight) || {};
     return {
-      minorLow: n.minorLow || '#6e5c3e',
-      minorRock: n.minorRock || '#64686e',
-      minorIce: n.minorIce || '#52789a',
-      indexLow: n.indexLow || '#9a8055',
-      indexRock: n.indexRock || '#8d9299',
-      indexIce: n.indexIce || '#7ca9d1',
-      labelLow: n.labelLow || '#b59c72',
-      labelRock: n.labelRock || '#adb2b8',
-      labelIce: n.labelIce || '#9ec4e6',
-      haloLow: n.haloLow || 'rgba(18, 22, 26, 0.90)',
-      haloRock: n.haloRock || 'rgba(18, 22, 28, 0.90)',
-      haloIce: n.haloIce || 'rgba(16, 22, 30, 0.92)'
+      minorValley: n.minorValley || '#6b553b',
+      minorMid: n.minorLow || '#7d6040',
+      minorRock: n.minorRock || '#636d7c',
+      minorIce: n.minorIce || '#567ea3',
+      indexValley: n.indexValley || '#987952',
+      indexMid: n.indexLow || '#b08657',
+      indexRock: n.indexRock || '#8d99ab',
+      indexIce: n.indexIce || '#7faed9',
+      labelValley: n.labelValley || '#b5936a',
+      labelMid: n.labelLow || '#cca170',
+      labelRock: n.labelRock || '#aeb9c9',
+      labelIce: n.labelIce || '#a3c8eb',
+      haloValley: n.haloValley || 'rgba(16, 20, 22, 0.90)',
+      haloMid: n.haloLow || 'rgba(18, 21, 24, 0.90)',
+      haloRock: n.haloRock || 'rgba(16, 20, 27, 0.90)',
+      haloIce: n.haloIce || 'rgba(15, 22, 31, 0.92)'
     };
   }
   return {
-    minorLow: (P && P.contourMinor) || '#a6864c',
-    minorRock: (P && P.contourMinorRock) || '#7d7b76',
-    minorIce: (P && P.contourMinorIce) || '#6897bf',
-    indexLow: (P && P.contourIndex) || '#785826',
-    indexRock: (P && P.contourIndexRock) || '#504f4c',
-    indexIce: (P && P.contourIndexIce) || '#386b99',
-    labelLow: (P && P.contourLabel) || '#6d4f20',
-    labelRock: (P && P.contourLabelRock) || '#464542',
-    labelIce: (P && P.contourLabelIce) || '#2f5d87',
-    haloLow: (P && P.contourLabelHalo) || 'rgba(248, 245, 236, 0.90)',
-    haloRock: (P && P.contourLabelHaloRock) || 'rgba(244, 244, 242, 0.90)',
-    haloIce: (P && P.contourLabelHaloIce) || 'rgba(246, 250, 255, 0.92)'
+    minorValley: (P && P.contourMinorValley) || '#9e8f6b',
+    minorMid: (P && P.contourMinor) || '#a6824e',
+    minorRock: (P && P.contourMinorRock) || '#7c7e80',
+    minorIce: (P && P.contourMinorIce) || '#6c99bf',
+    indexValley: (P && P.contourIndexValley) || '#746442',
+    indexMid: (P && P.contourIndex) || '#7c592a',
+    indexRock: (P && P.contourIndexRock) || '#53565a',
+    indexIce: (P && P.contourIndexIce) || '#3b6d9a',
+    labelValley: (P && P.contourLabelValley) || '#635434',
+    labelMid: (P && P.contourLabel) || '#6b4b1f',
+    labelRock: (P && P.contourLabelRock) || '#45484d',
+    labelIce: (P && P.contourLabelIce) || '#2d5c86',
+    haloValley: (P && P.contourLabelHaloValley) || 'rgba(242, 240, 224, 0.90)',
+    haloMid: (P && P.contourLabelHalo) || 'rgba(246, 239, 222, 0.90)',
+    haloRock: (P && P.contourLabelHaloRock) || 'rgba(232, 231, 228, 0.90)',
+    haloIce: (P && P.contourLabelHaloIce) || 'rgba(242, 248, 254, 0.92)'
   };
 }
 
-function buildAdaptiveContourColorExpr(lowColor, rockColor, iceColor) {
+/**
+ * Continuous 4-belt hypsometric contour color ramp aligned with `alptopo-relief-palette.js`:
+ * 0–1200 m (warm olive/earth) -> 1200–1900 m (warm sienna/ochre)
+ * -> 1900–2700 m (cool mineral slate) -> 2700 m+ (glacier ice-blue).
+ */
+function buildAdaptiveContourColorExpr(valleyColor, midColor, rockColor, iceColor) {
   return [
     'interpolate',
     ['linear'],
     ELE_NUM_EXPR,
-    1850, lowColor,
-    2250, rockColor,
-    2850, rockColor,
-    3200, iceColor
+    0, valleyColor,
+    1200, midColor,
+    1900, rockColor,
+    2700, iceColor
   ];
 }
 
 /**
  * Builds elevation-adaptive GPU contour line layers (`at-contour-minor` + `at-contour-index`)
- * transitioning smoothly from warm earth-ochre lowlands (<=1850 m) to mineral rock (2250–2850 m)
- * and glacial ice-blue snowfields (>=3200 m).
+ * with clean overview Z10–Z11.5 discipline, crisp Z12–Z15 readability, `ele > 0` filtering,
+ * and smooth zoom-only opacity/width curves (MapLibre v6 compliant, no unsupported `pitch` in paint).
  */
 export function buildAlpTopoContourLineLayers({ P, atVis, themeId = 'day' }) {
   const c = resolveContourPalette(P, themeId);
@@ -62,12 +76,12 @@ export function buildAlpTopoContourLineLayers({ P, atVis, themeId = 'day' }) {
       source: 'contours',
       'source-layer': 'contours',
       minzoom: 12,
-      filter: ['==', ['get', 'level'], 0],
+      filter: ['all', ['==', ['get', 'level'], 0], POSITIVE_ELE_FILTER],
       layout: { visibility: atVis, 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': buildAdaptiveContourColorExpr(c.minorLow, c.minorRock, c.minorIce),
-        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.55, 13.5, 0.70, 15, 0.85],
-        'line-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0.35, 13, 0.48, 14.5, 0.58]
+        'line-color': buildAdaptiveContourColorExpr(c.minorValley, c.minorMid, c.minorRock, c.minorIce),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.38, 13.5, 0.48, 15, 0.58],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0.0, 12.8, 0.21, 14.5, 0.35]
       }
     },
     {
@@ -76,20 +90,21 @@ export function buildAlpTopoContourLineLayers({ P, atVis, themeId = 'day' }) {
       source: 'contours',
       'source-layer': 'contours',
       minzoom: 10,
-      filter: ['>=', ['get', 'level'], 1],
+      filter: ['all', ['>=', ['get', 'level'], 1], POSITIVE_ELE_FILTER],
       layout: { visibility: atVis, 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': buildAdaptiveContourColorExpr(c.indexLow, c.indexRock, c.indexIce),
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.05, 12, 1.22, 13.5, 1.40, 15, 1.55],
-        'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.72, 12, 0.79, 14, 0.86]
+        'line-color': buildAdaptiveContourColorExpr(c.indexValley, c.indexMid, c.indexRock, c.indexIce),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.65, 11.5, 0.72, 12.5, 0.85, 14, 1.02, 15, 1.15],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.15, 11.5, 0.25, 12.5, 0.46, 14.5, 0.58]
       }
     }
   ];
 }
 
 /**
- * Builds elevation-adaptive index contour label layer (`at-contour-labels`) using pre-cached
- * 'Noto Sans Regular' with soft halos matched to lowland/rock/glacier terrain luminance.
+ * Builds "engraved" index contour elevation labels (`at-contour-labels`) strictly on `level >= 1`
+ * and `ele > 0`, using pre-cached 'Noto Sans Regular', tight `text-max-angle`, generous mid-zoom
+ * spacing, and elevation-matched terrain halos.
  */
 export function buildAlpTopoContourLabelLayer({ P, atVis, themeId = 'day' }) {
   const c = resolveContourPalette(P, themeId);
@@ -99,23 +114,23 @@ export function buildAlpTopoContourLabelLayer({ P, atVis, themeId = 'day' }) {
     source: 'contours',
     'source-layer': 'contours',
     minzoom: 12.5,
-    filter: ['>=', ['get', 'level'], 1],
+    filter: ['all', ['>=', ['get', 'level'], 1], POSITIVE_ELE_FILTER],
     layout: {
       visibility: atVis,
       'symbol-placement': 'line',
-      'symbol-spacing': 320,
+      'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 12.5, 420, 14.5, 340, 16, 280],
       'text-field': ['to-string', ['get', 'ele']],
       'text-font': ['Noto Sans Regular'],
-      'text-size': ['interpolate', ['linear'], ['zoom'], 12.5, 9.5, 14.5, 10.2, 16.5, 11.0],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 12.5, 9.2, 14.5, 10.0, 16.5, 10.8],
       'text-keep-upright': true,
-      'text-max-angle': 30,
-      'text-padding': 8
+      'text-max-angle': 22,
+      'text-padding': 10
     },
     paint: {
-      'text-color': buildAdaptiveContourColorExpr(c.labelLow, c.labelRock, c.labelIce),
-      'text-halo-color': buildAdaptiveContourColorExpr(c.haloLow, c.haloRock, c.haloIce),
-      'text-halo-width': 1.6,
-      'text-halo-blur': 0.5
+      'text-color': buildAdaptiveContourColorExpr(c.labelValley, c.labelMid, c.labelRock, c.labelIce),
+      'text-halo-color': buildAdaptiveContourColorExpr(c.haloValley, c.haloMid, c.haloRock, c.haloIce),
+      'text-halo-width': 1.7,
+      'text-halo-blur': 0.7
     }
   };
 }

@@ -1,24 +1,86 @@
 // ViaPeak — Alpska Topo forest track (dots-only) and two-mode hiking trail MapLibre layer specs (zero imports)
 
+const TRAIL_CENTER_LOW_WIDTH_OFF = ['interpolate', ['linear'], ['zoom'], 10, 0.85, 11.5, 0.90, 12, 0.98, 13, 1.05];
+const TRAIL_CENTER_LOW_WIDTH_ON = ['interpolate', ['linear'], ['zoom'], 10, 1.05, 11, 1.15, 12, 1.25, 13, 1.35];
+const TRAIL_DETAIL_DASH_WIDTH_OFF = ['interpolate', ['linear'], ['zoom'], 13, 1.05, 14, 1.15];
+const TRAIL_DETAIL_DASH_WIDTH_ON = ['interpolate', ['linear'], ['zoom'], 13, 1.45, 14, 1.60];
+const TRAIL_DASH_WIDTH_OFF = ['interpolate', ['linear'], ['zoom'], 13, 1.05, 14, 1.15, 16, 1.25];
+const TRAIL_DASH_WIDTH_ON = ['interpolate', ['linear'], ['zoom'], 13, 1.45, 14, 1.60, 16, 1.85];
+
+const TRAIL_CENTER_LOW_OP_OFF = ['interpolate', ['linear'], ['zoom'], 10, 0.0, 11.4, 0.08, 12, 0.30, 13, 0.44];
+const TRAIL_DETAIL_DASH_OP_OFF = ['interpolate', ['linear'], ['zoom'], 13, 0.46, 14, 0.54];
+const TRAIL_DASH_OP_OFF = ['interpolate', ['linear'], ['zoom'], 13, 0.46, 14.5, 0.58];
+
 /**
- * Single source of truth for hiking trail (`at-trail-*`) line-opacity paint values.
- * Used identically by initial style assembly and live MapLibre `setPaintProperty` toggle
- * (zero drift, zero `setStyle` rebuilds).
+ * Single source of truth for hiking trail (`at-trail-*`) paint properties (`line-opacity`,
+ * `line-width`, `line-color`) across initial style assembly and live `setPaintProperty` toggles
+ * (zero drift between initial OFF and ON -> OFF, zero `setStyle` rebuilds).
  *
- * - Default (`highlighted === false`): casing & yellow highlight at 0; clean dark center/dashes always visible.
- * - Highlighted (`highlighted === true`): full dark relief casing + bright yellow glow underneath dark dashes.
+ * - Default (`highlighted === false`): casing & yellow highlight at 0; center/dashes invisible
+ *   below Z11.5 then soft graphite (`0.30 -> 0.58` opacity, `0.85 -> 1.25 px`) so relief and
+ *   contours breathe cleanly.
+ * - Highlighted (`highlighted === true`): full field contrast dark relief casing + yellow glow
+ *   + crisp dark dashes already from Z10/Z11.
+ */
+export function getAlpTopoHikingTrailPaints(highlighted = false, themeId = 'day', P = null) {
+  const on = !!highlighted;
+  const isNight = themeId === 'night';
+  const casingColor = (P && P.trailCasing) || (isNight ? '#14110b' : '#3a2d14');
+  const highlightColor = (P && P.trailHighlight) || (isNight ? '#e8c83c' : '#ffe531');
+  const centerOnColor = (P && P.trailCenter) || (isNight ? '#12151a' : '#111111');
+  const centerOffColor = (P && P.trailCenterOff) || (isNight ? '#8e97a3' : '#3a3e42');
+  const activeCenterColor = on ? centerOnColor : centerOffColor;
+
+  return {
+    'at-trail-detail-casing': {
+      'line-color': casingColor,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3.6, 11, 4.4, 12, 5.2, 13, 5.8, 14, 6.4],
+      'line-opacity': on ? ['interpolate', ['linear'], ['zoom'], 10, 0.80, 12, 0.72, 14, 0.62] : 0
+    },
+    'at-trail-casing': {
+      'line-color': casingColor,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 13, 5.8, 14, 6.4, 16, 7.4],
+      'line-opacity': on ? 0.62 : 0
+    },
+    'at-trail-detail-highlight': {
+      'line-color': highlightColor,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.4, 11, 3.1, 12, 3.8, 13, 4.4, 14, 5.0],
+      'line-opacity': on ? ['interpolate', ['linear'], ['zoom'], 10, 0.92, 12, 0.95, 14, 0.96] : 0
+    },
+    'at-trail-highlight': {
+      'line-color': highlightColor,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 13, 4.4, 14, 5.0, 16, 5.8],
+      'line-opacity': on ? 0.96 : 0
+    },
+    'at-trail-detail-center-low': {
+      'line-color': activeCenterColor,
+      'line-width': on ? TRAIL_CENTER_LOW_WIDTH_ON : TRAIL_CENTER_LOW_WIDTH_OFF,
+      'line-opacity': on ? 0.88 : TRAIL_CENTER_LOW_OP_OFF
+    },
+    'at-trail-detail-dash': {
+      'line-color': activeCenterColor,
+      'line-width': on ? TRAIL_DETAIL_DASH_WIDTH_ON : TRAIL_DETAIL_DASH_WIDTH_OFF,
+      'line-opacity': on ? 0.98 : TRAIL_DETAIL_DASH_OP_OFF
+    },
+    'at-trail-dash': {
+      'line-color': activeCenterColor,
+      'line-width': on ? TRAIL_DASH_WIDTH_ON : TRAIL_DASH_WIDTH_OFF,
+      'line-opacity': on ? 0.98 : TRAIL_DASH_OP_OFF
+    }
+  };
+}
+
+/**
+ * Backwards-compatible opacity-only view derived directly from `getAlpTopoHikingTrailPaints`.
  */
 export function getAlpTopoHikingTrailOpacities(highlighted = false) {
-  const on = !!highlighted;
-  return {
-    'at-trail-detail-casing': on ? ['interpolate', ['linear'], ['zoom'], 10, 0.80, 12, 0.72, 14, 0.62] : 0,
-    'at-trail-casing': on ? 0.62 : 0,
-    'at-trail-detail-highlight': on ? ['interpolate', ['linear'], ['zoom'], 10, 0.92, 12, 0.95, 14, 0.96] : 0,
-    'at-trail-highlight': on ? 0.96 : 0,
-    'at-trail-detail-center-low': on ? 0.88 : 0.78,
-    'at-trail-detail-dash': on ? 0.98 : 0.86,
-    'at-trail-dash': on ? 0.98 : 0.86
-  };
+  const paints = getAlpTopoHikingTrailPaints(highlighted);
+  const out = {};
+  const ids = Object.keys(paints);
+  for (let i = 0; i < ids.length; i++) {
+    out[ids[i]] = paints[ids[i]]['line-opacity'];
+  }
+  return out;
 }
 
 /**
@@ -35,9 +97,8 @@ export function buildAlpTopoTrailLayers({
 }) {
   const isNight = themeId === 'night';
   const trackNight = (P && P.trackNight) || { dots: '#9c8c72' };
-  const dotsColor = isNight ? trackNight.dots : (P.trackDots || '#6b5a44');
-  const trailCasingColor = (P && P.trailCasing) || '#3a2d14';
-  const trailOp = getAlpTopoHikingTrailOpacities(hikingTrailsHighlight);
+  const dotsColor = isNight ? trackNight.dots : ((P && P.trackDots) || '#6b5a44');
+  const trailPaints = getAlpTopoHikingTrailPaints(hikingTrailsHighlight, themeId, P);
 
   const trackFilter = ['==', ['get', 'class'], 'track'];
   const trackDotsWidth = ['interpolate', ['linear'], ['zoom'], 12, 1.2, 14, 1.6, 16, 1.95, 18, 2.2];
@@ -77,8 +138,8 @@ export function buildAlpTopoTrailLayers({
     },
 
     // Hiking trails: continuous from Z10 (3D horizon LOD safe).
-    // Default (OFF): discrete dark center/dashes without yellow band or heavy brown casing.
-    // Highlighted (ON): reinforced dark relief casing + bright yellow glow (#ffe531) under dark dashes.
+    // Default (OFF): invisible/whisper below Z11.5, then soft graphite dashes without yellow band.
+    // Highlighted (ON): reinforced dark relief casing + bright yellow glow under crisp dark dashes.
     {
       id: 'at-trail-detail-casing',
       type: 'line',
@@ -87,11 +148,7 @@ export function buildAlpTopoTrailLayers({
       maxzoom: 14,
       filter: trailFilter,
       layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': trailCasingColor,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3.6, 11, 4.4, 12, 5.2, 13, 5.8, 14, 6.4],
-        'line-opacity': trailOp['at-trail-detail-casing']
-      }
+      paint: { ...trailPaints['at-trail-detail-casing'] }
     },
     {
       id: 'at-trail-casing',
@@ -101,11 +158,7 @@ export function buildAlpTopoTrailLayers({
       minzoom: 13,
       filter: trailFilter,
       layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': trailCasingColor,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 13, 5.8, 14, 6.4, 16, 7.4],
-        'line-opacity': trailOp['at-trail-casing']
-      }
+      paint: { ...trailPaints['at-trail-casing'] }
     },
     {
       id: 'at-trail-detail-highlight',
@@ -115,11 +168,7 @@ export function buildAlpTopoTrailLayers({
       maxzoom: 14,
       filter: trailFilter,
       layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': P.trailHighlight,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.4, 11, 3.1, 12, 3.8, 13, 4.4, 14, 5.0],
-        'line-opacity': trailOp['at-trail-detail-highlight']
-      }
+      paint: { ...trailPaints['at-trail-detail-highlight'] }
     },
     {
       id: 'at-trail-highlight',
@@ -129,11 +178,7 @@ export function buildAlpTopoTrailLayers({
       minzoom: 13,
       filter: trailFilter,
       layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': P.trailHighlight,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 13, 4.4, 14, 5.0, 16, 5.8],
-        'line-opacity': trailOp['at-trail-highlight']
-      }
+      paint: { ...trailPaints['at-trail-highlight'] }
     },
     {
       id: 'at-trail-detail-center-low',
@@ -143,11 +188,7 @@ export function buildAlpTopoTrailLayers({
       maxzoom: 13,
       filter: trailFilter,
       layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': P.trailCenter,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.05, 11, 1.15, 12, 1.25, 13, 1.35],
-        'line-opacity': trailOp['at-trail-detail-center-low']
-      }
+      paint: { ...trailPaints['at-trail-detail-center-low'] }
     },
     {
       id: 'at-trail-detail-dash',
@@ -158,10 +199,8 @@ export function buildAlpTopoTrailLayers({
       filter: trailFilter,
       layout: { visibility: atVis, 'line-cap': 'butt', 'line-join': 'round' },
       paint: {
-        'line-color': P.trailCenter,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1.45, 14, 1.60],
-        'line-dasharray': [3.4, 2.0],
-        'line-opacity': trailOp['at-trail-detail-dash']
+        ...trailPaints['at-trail-detail-dash'],
+        'line-dasharray': [3.4, 2.0]
       }
     },
     {
@@ -173,10 +212,8 @@ export function buildAlpTopoTrailLayers({
       filter: trailFilter,
       layout: { visibility: atVis, 'line-cap': 'butt', 'line-join': 'round' },
       paint: {
-        'line-color': P.trailCenter,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1.45, 14, 1.60, 16, 1.85],
-        'line-dasharray': [3.4, 2.0],
-        'line-opacity': trailOp['at-trail-dash']
+        ...trailPaints['at-trail-dash'],
+        'line-dasharray': [3.4, 2.0]
       }
     }
   ];

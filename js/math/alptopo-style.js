@@ -1,11 +1,11 @@
 // ViaPeak — Complete WebGL/GPU MapLibre GL JS style assembler for Alpska Topo & overlays
 
-import { ALPTOPO_QGIS_PALETTE, createAlpTopoStyleExpressions } from './alptopo-style-palette.js';
+import { resolveAlpTopoPalette, createAlpTopoStyleExpressions } from './alptopo-style-palette.js';
 import { buildAlpTopoStyleSources, buildBaseAndTerrainLayers } from './alptopo-style-base.js';
 import { buildAlpTopoRoadLayers } from './alptopo-style-roads.js';
 import { buildAlpTopoLabelLayers } from './alptopo-style-labels.js';
 import { getTerrain3dSkySpec } from './terrain-3d.js';
-export { getAlpTopoHikingTrailOpacities } from './alptopo-style-trails.js';
+export { getAlpTopoHikingTrailOpacities, getAlpTopoHikingTrailPaints } from './alptopo-style-trails.js';
 
 /**
  * Builds Waymarked Trails raster overlay, interactive GeoJSON vector overlays
@@ -178,11 +178,11 @@ function buildOverlayAndRadiusLayers({ trailsOn }) {
  * GeoJSON vector overlay layers (routes, tracks, ruler, markers).
  */
 export function buildAlpTopoMapLibreStyle(opts = {}) {
-  const P = ALPTOPO_QGIS_PALETTE;
+  const themeId = opts.themeId || 'day';
+  const P = resolveAlpTopoPalette(themeId);
   const vecTilesUrl = opts.vecTilesUrl || 'alptopo-vec://{z}/{x}/{y}';
   const demTilesUrl = opts.demTilesUrl || 'alptopo-dem://{z}/{x}/{y}';
   const terrainDemTilesUrl = opts.terrainDemTilesUrl || demTilesUrl;
-  const themeId = opts.themeId || 'day';
   const defaultReliefUrl = themeId === 'night'
     ? 'alptopo-relief://{z}/{x}/{y}?theme=night'
     : 'alptopo-relief://{z}/{x}/{y}';

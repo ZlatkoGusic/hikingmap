@@ -203,7 +203,7 @@ export function buildAlpTopoRoadLayers({
       filter: ['in', ['get', 'class'], ['literal', ['rail', 'transit']]],
       layout: { visibility: atVis },
       paint: {
-        'line-color': '#353535',
+        'line-color': P.railCasing || '#353535',
         'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 14, 2.6]
       }
     },
@@ -216,7 +216,7 @@ export function buildAlpTopoRoadLayers({
       filter: ['in', ['get', 'class'], ['literal', ['rail', 'transit']]],
       layout: { visibility: atVis },
       paint: {
-        'line-color': '#ffffff',
+        'line-color': P.railDash || '#ffffff',
         'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 14, 1.5],
         'line-dasharray': [3, 3]
       }

@@ -89,7 +89,7 @@ export function buildAlpTopoTerrainLayers({ P, atVis, themeId = 'day' }) {
       minzoom: 10,
       filter: ['in', ['get', 'class'], ['literal', ['residential', 'suburb', 'neighbourhood']]],
       layout: { visibility: atVis },
-      paint: { 'fill-color': '#ece4d2', 'fill-opacity': 0.58 }
+      paint: { 'fill-color': P.residentialFill || '#ece4d2', 'fill-opacity': 0.58 }
     },
     {
       id: 'at-park-fill',
@@ -107,7 +107,7 @@ export function buildAlpTopoTerrainLayers({ P, atVis, themeId = 'day' }) {
       minzoom: 9,
       layout: { visibility: atVis },
       paint: {
-        'line-color': '#4d824b',
+        'line-color': P.parkOutline || '#4d824b',
         'line-width': 1.1,
         'line-opacity': 0.55,
         'line-dasharray': [4, 3]
@@ -140,7 +140,7 @@ export function buildAlpTopoTerrainLayers({ P, atVis, themeId = 'day' }) {
       ],
       layout: { visibility: atVis },
       paint: {
-        'fill-color': '#a1d1ee',
+        'fill-color': P.lakeIntermittentFill || '#a1d1ee',
         'fill-opacity': 0.38
       }
     },
@@ -249,7 +249,7 @@ export function buildAlpTopoTerrainLayers({ P, atVis, themeId = 'day' }) {
       filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]],
       layout: { visibility: atVis, 'line-join': 'round' },
       paint: {
-        'line-color': '#786248',
+        'line-color': P.borderCountry || '#786248',
         'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1.1, 10, 2.0],
         'line-opacity': 0.72,
         'line-dasharray': [5, 2.5, 1.5, 2.5]
