@@ -5755,6 +5755,7 @@ test('Perf 1A: relief zero-PNG worker path, abort queue drop, worker.onerror rec
   const proto = registerAlpTopoReliefProtocol(null, {
     useWorker: true,
     maxWorkers: 1,
+    maxInFlightPerWorker: 1,
     workerFactory: () => {
       const w = {
         onmessage: null,
@@ -6157,6 +6158,283 @@ test('Perf 2: contour-worker.js classic worker serves offline hike-dem-v1 hits, 
   await mockSelf.onmessage({ data: { type: 'clearCache' } });
   assert.equal(clearedCaches, 3);
 });
+
+test('Perf 3: relief-worker.js runs Cache-First hike-dem-v1 offline hits (0 fetch), online misses + QuotaExceededError catch, 404 offline miss, and clearCache handle reset', async () => {
+  const { createReliefWorkerHandler } = await import('./js/bridge/relief-worker.js');
+
+  const pngBytes = new Uint8Array(80);
+  pngBytes[0] = 0x89; pngBytes[1] = 0x50; pngBytes[2] = 0x4e; pngBytes[3] = 0x47;
+
+  let activeCacheGen = 0;
+  let openCount = 0;
+  let quotaFailOnce = false;
+  let online = true;
+  let fetchCalls = 0;
+  let srcBitmapsClosed = 0;
+  let outBitmapsClosed = 0;
+  const posted = [];
+
+  function makeStore(gen) {
+    const map = new Map();
+    return {
+      gen,
+      map,
+      async match(k) {
+        return map.get(String(k)) || undefined;
+      },
+      async put(k, resp) {
+        if (quotaFailOnce) {
+          quotaFailOnce = false;
+          const err = new Error('QuotaExceededError');
+          err.name = 'QuotaExceededError';
+          throw err;
+        }
+        map.set(String(k), resp);
+      }
+    };
+  }
+
+  let currentStore = makeStore(++activeCacheGen);
+  const mockCaches = {
+    async open(name) {
+      assert.equal(name, 'hike-dem-v1');
+      openCount++;
+      return currentStore;
+    },
+    delete() {
+      currentStore = makeStore(++activeCacheGen);
+    }
+  };
+
+  let outSeq = 0;
+  const handler = createReliefWorkerHandler({
+    caches: mockCaches,
+    isOnline: () => online,
+    fetchImpl: async () => {
+      fetchCalls++;
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'cache-control': 'max-age=3600' }),
+        arrayBuffer: async () => pngBytes.slice().buffer
+      };
+    },
+    createImageBitmap: async (input) => {
+      if (input instanceof Blob) {
+        return { width: 4, height: 4, close() { srcBitmapsClosed++; } };
+      }
+      return { tag: 'out-bmp-' + (++outSeq), width: input.width, height: input.height, close() { outBitmapsClosed++; } };
+    },
+    createOffscreenCanvas: (w, h) => ({
+      width: w,
+      height: h,
+      getContext: () => ({
+        drawImage() {},
+        getImageData: (_x, _y, cw, ch) => ({ data: new Uint8ClampedArray(cw * ch * 4) })
+      })
+    }),
+    createImageData: (rgba, w, h) => ({ data: rgba, width: w, height: h }),
+    postMessage: (msg, transfer) => posted.push({ msg, transfer })
+  });
+
+  const url1 = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/2252/1496.png';
+  const canon1 = '/__alptopo_cache__/alptopo-dem/12/2252/1496';
+
+  // 1) Online cache miss -> fetches once, populates hike-dem-v1 canonical key, closes source ImageBitmap, transfers output ImageBitmap
+  await handler.handleMessage({ id: 1, url: url1, mpp: 30, themeId: 'day' });
+  assert.equal(openCount, 1);
+  assert.equal(fetchCalls, 1);
+  assert.ok(currentStore.map.has(canon1));
+  assert.equal(srcBitmapsClosed, 1);
+  assert.equal(posted[0].msg.id, 1);
+  assert.equal(posted[0].msg.bitmap.tag, 'out-bmp-1');
+  assert.equal(posted[0].msg.cacheControl, 'max-age=3600');
+  assert.equal(posted[0].transfer.length, 1);
+
+  // 2) Offline cache hit from hike-dem-v1 -> 0 network fetches!
+  online = false;
+  await handler.handleMessage({ id: 2, url: url1, mpp: 30, themeId: 'night' });
+  assert.equal(fetchCalls, 1, 'Offline hit in relief-worker must not call fetch');
+  assert.equal(srcBitmapsClosed, 2);
+  assert.equal(posted[1].msg.bitmap.tag, 'out-bmp-2');
+
+  // 3) Offline cache miss -> returns status: 404 and workerFallback: false (must not kill worker pool)
+  const urlMiss = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/2299/1499.png';
+  await handler.handleMessage({ id: 3, url: urlMiss, mpp: 30, themeId: 'day' });
+  assert.equal(fetchCalls, 1);
+  assert.equal(posted[2].msg.status, 404);
+  assert.equal(posted[2].msg.workerFallback, false);
+
+  // 4) Online miss with QuotaExceededError -> still succeeds cleanly
+  online = true;
+  quotaFailOnce = true;
+  await handler.handleMessage({ id: 4, url: urlMiss, mpp: 30, themeId: 'day' });
+  assert.equal(fetchCalls, 2);
+  assert.equal(posted[3].msg.error, undefined);
+  assert.equal(posted[3].msg.bitmap.tag, 'out-bmp-3');
+
+  // 5) Simulated offClearYes(): caches.delete('hike-dem-v1') + { type: 'clearCache' } -> opens FRESH Cache handle
+  mockCaches.delete();
+  await handler.handleMessage({ type: 'clearCache' });
+  await handler.handleMessage({ id: 5, url: url1, mpp: 30, themeId: 'day' });
+  assert.equal(openCount, 2, 'clearCache must reset cached hike-dem-v1 handle so next tile opens fresh Cache');
+  assert.equal(fetchCalls, 3);
+  assert.ok(currentStore.map.has(canon1), 'Fresh hike-dem-v1 Cache handle must receive newly fetched tile');
+  assert.equal(outBitmapsClosed, 0);
+});
+
+test('Perf 3: relief-protocol runs 4 concurrent I/O jobs per worker with 0 main-thread getDemTile, ref-counted abort/cancel, and late bitmap cleanup', async () => {
+  const { registerAlpTopoReliefProtocol } = await import('./js/bridge/relief-protocol.js');
+  const { createReliefWorkerHandler } = await import('./js/bridge/relief-worker.js');
+  const { canUseReliefWorker } = await import('./js/bridge/relief-worker-client.js');
+
+  // Safari < 16.4 probe: OffscreenCanvas exists but getContext('2d') returns null -> false
+  assert.equal(canUseReliefWorker({
+    Worker: function MockW() {},
+    OffscreenCanvas: class { getContext() { return null; } },
+    createImageBitmap: () => {},
+    ImageData: function MockID() {},
+    document: {}
+  }), false);
+
+  const pngBytes = new Uint8Array(80);
+  pngBytes[0] = 0x89; pngBytes[1] = 0x50; pngBytes[2] = 0x4e; pngBytes[3] = 0x47;
+
+  let mainDemCalls = 0;
+  let fetchAborts = 0;
+  let cancelMsgs = 0;
+  let clearCacheMsgs = 0;
+  const pendingFetches = new Map();
+
+  // Wire a real relief-worker handler behind a mock Worker transport
+  let workerAdapter = null;
+  const proto = registerAlpTopoReliefProtocol(null, {
+    useWorker: true,
+    maxWorkers: 1,
+    getDemTile: async () => {
+      mainDemCalls++;
+      throw new Error('Main-thread getDemTile must not be called when worker is active');
+    },
+    workerFactory: () => {
+      const w = {
+        onmessage: null,
+        onerror: null,
+        onmessageerror: null,
+        terminated: false,
+        terminate() { this.terminated = true; },
+        postMessage(msg) {
+          if (msg && msg.type === 'cancel') cancelMsgs++;
+          if (msg && msg.type === 'clearCache') clearCacheMsgs++;
+          queueMicrotask(() => handler.handleMessage(msg));
+        }
+      };
+      const handler = createReliefWorkerHandler({
+        caches: null,
+        fetchImpl: (url, init) => new Promise((resolve, reject) => {
+          const sig = init && init.signal;
+          const onAbort = () => {
+            fetchAborts++;
+            pendingFetches.delete(url);
+            const err = new Error('aborted');
+            err.name = 'AbortError';
+            reject(err);
+          };
+          if (sig) sig.addEventListener('abort', onAbort, { once: true });
+          pendingFetches.set(url, () => {
+            if (sig) sig.removeEventListener('abort', onAbort);
+            pendingFetches.delete(url);
+            resolve({
+              ok: true,
+              status: 200,
+              headers: new Headers(),
+              arrayBuffer: async () => pngBytes.slice().buffer
+            });
+          });
+        }),
+        createImageBitmap: async (input) => (
+          input instanceof Blob
+            ? { width: 2, height: 2, close() {} }
+            : { tag: 'bmp-' + Math.random().toString(36).slice(2, 6), width: 2, height: 2, close() {} }
+        ),
+        createOffscreenCanvas: (w, h) => ({
+          width: w,
+          height: h,
+          getContext: () => ({
+            drawImage() {},
+            getImageData: (_x, _y, cw, ch) => ({ data: new Uint8ClampedArray(cw * ch * 4) })
+          })
+        }),
+        createImageData: (rgba, w, h) => ({ data: rgba, width: w, height: h }),
+        postMessage: (msg) => {
+          if (!w.terminated && w.onmessage) w.onmessage({ data: msg });
+        }
+      });
+      workerAdapter = w;
+      return w;
+    }
+  });
+
+  // 1) Ref-counted dedup: 2 concurrent callers for same tile share 1 worker job; aborting 1 does NOT send cancel!
+  const acA = new AbortController();
+  const acB = new AbortController();
+  const pA = proto.loadTile('alptopo-relief://12/100/200', acA);
+  const pB = proto.loadTile('alptopo-relief://12/100/200', acB);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(proto.getStats().worker.active, 1, 'Duplicate tile requests must dedup to 1 worker job');
+  assert.equal(pendingFetches.size, 1);
+
+  acA.abort();
+  await assert.rejects(pA, (e) => e && e.name === 'AbortError');
+  assert.equal(cancelMsgs, 0, 'Aborting 1 of 2 callers must NOT cancel worker job');
+  assert.equal(fetchAborts, 0);
+
+  // Resolve the shared fetch -> caller B succeeds with 0 main-thread getDemTile calls
+  for (const finish of [...pendingFetches.values()]) finish();
+  const resB = await pB;
+  assert.ok(resB && resB.data && resB.data.width === 2);
+  assert.equal(mainDemCalls, 0);
+
+  // 2) Concurrent I/O capacity: default 4 in-flight per worker + 5th queued; aborting both callers of an in-flight tile aborts worker fetch!
+  const ac1 = new AbortController();
+  const ac1b = new AbortController();
+  const q1a = proto.loadTile('alptopo-relief://12/101/200', ac1);
+  const q1b = proto.loadTile('alptopo-relief://12/101/200', ac1b);
+  const q2 = proto.loadTile('alptopo-relief://12/102/200');
+  const q3 = proto.loadTile('alptopo-relief://12/103/200');
+  const q4 = proto.loadTile('alptopo-relief://12/104/200');
+  const q5 = proto.loadTile('alptopo-relief://12/105/200');
+  await new Promise((r) => setTimeout(r, 15));
+
+  assert.equal(proto.getStats().worker.active, 4, 'Worker must run 4 concurrent async I/O jobs');
+  assert.equal(proto.getStats().worker.queued, 1, '5th job must wait in queue until a slot frees');
+
+  // Abort both callers for tile 101 -> sends { type: 'cancel' }, aborts fetch, and pumps 5th job immediately!
+  ac1.abort();
+  ac1b.abort();
+  await assert.rejects(q1a, (e) => e && e.name === 'AbortError');
+  await assert.rejects(q1b, (e) => e && e.name === 'AbortError');
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(cancelMsgs, 1, 'Aborting all callers must send cancel message to worker');
+  assert.equal(fetchAborts, 1, 'Worker cancel must abort in-flight DEM fetch');
+  assert.equal(proto.getStats().worker.queued, 0, 'Cancelling in-flight job must pump queued 5th job immediately');
+
+  // Complete remaining 4 tiles
+  for (const finish of [...pendingFetches.values()]) finish();
+  const results = await Promise.all([q2, q3, q4, q5]);
+  assert.equal(results.length, 4);
+  assert.equal(mainDemCalls, 0);
+
+  // 3) Late bitmap delivered for an unknown/cancelled id must be closed immediately (0 leaks)
+  let lateClosed = 0;
+  workerAdapter.onmessage({ data: { id: 99999, bitmap: { close() { lateClosed++; } } } });
+  assert.equal(lateClosed, 1, 'Late bitmap for cancelled job must be closed immediately');
+
+  // 4) clearCache() propagates { type: 'clearCache' } to worker slots
+  proto.clearCache();
+  assert.equal(clearCacheMsgs, 1);
+  proto.dispose();
+});
+
 
 
 

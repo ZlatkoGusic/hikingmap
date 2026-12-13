@@ -172,6 +172,10 @@ export function getDemSource() {
 }
 
 export function clearDemSourceCaches() {
+  _demCachePromise = null;
+  _mvtCachePromise = null;
+  _mvtSuffixReady = false;
+  _mvtSuffixMap.clear();
   clearDemSourceMemoryCaches(_demSource);
 }
 

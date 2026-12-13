@@ -168,6 +168,7 @@
   }
 
   function clearAllManagerCaches() {
+    demCachePromise = null;
     for (const id in managers) {
       const m = managers[id];
       if (!m) continue;

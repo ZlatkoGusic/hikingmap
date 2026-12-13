@@ -1,5 +1,8 @@
 // ViaPeak — Lazy Web Worker pool client for Alpska Topo relief tiles (Level 0, zero internal imports)
-// Caps pool at <= 2 workers, drops aborted queued jobs in O(1), recycles cleanly on error with fallback signal.
+// Caps pool at <= 2 workers with bounded per-worker async I/O concurrency (default 4/worker = 8 total),
+// cancels in-flight worker fetches on abort, resets worker cache handles on clearCache, and falls back cleanly on error.
+
+const DEFAULT_MAX_IN_FLIGHT_PER_WORKER = 4;
 
 function makeAbortError() {
   const err = new Error('Relief tile request aborted');
@@ -19,14 +22,27 @@ function closeBitmapSafe(bmp) {
   }
 }
 
-export function canUseReliefWorker() {
-  return (
-    typeof Worker !== 'undefined' &&
-    typeof OffscreenCanvas !== 'undefined' &&
-    typeof createImageBitmap === 'function' &&
-    typeof ImageData !== 'undefined' &&
-    typeof document !== 'undefined'
-  );
+export function canUseReliefWorker(env = globalThis) {
+  if (
+    !env ||
+    typeof env.Worker !== 'function' ||
+    typeof env.OffscreenCanvas === 'undefined' ||
+    typeof env.createImageBitmap !== 'function' ||
+    typeof env.ImageData === 'undefined' ||
+    typeof env.document === 'undefined'
+  ) {
+    return false;
+  }
+  // Safari < 16.4 exposes OffscreenCanvas for WebGL but returns null for '2d' context
+  try {
+    const probe = new env.OffscreenCanvas(1, 1);
+    if (!probe || typeof probe.getContext !== 'function' || !probe.getContext('2d')) {
+      return false;
+    }
+  } catch (e) {
+    return false;
+  }
+  return true;
 }
 
 export function resolveReliefWorkerUrl() {
@@ -42,6 +58,10 @@ export function resolveReliefWorkerUrl() {
 export function createReliefWorkerPool(opts = {}) {
   const hw = (typeof navigator !== 'undefined' && Number(navigator.hardwareConcurrency)) || 2;
   const maxWorkers = Math.max(1, Math.min(2, Number(opts.maxWorkers) || hw));
+  const rawPerWorker = Number(opts.maxInFlightPerWorker);
+  const maxInFlightPerWorker = Number.isFinite(rawPerWorker) && rawPerWorker >= 1
+    ? Math.min(8, Math.floor(rawPerWorker))
+    : DEFAULT_MAX_IN_FLIGHT_PER_WORKER;
   const workerFactory = typeof opts.workerFactory === 'function' ? opts.workerFactory : null;
   const enabled = opts.enabled !== undefined ? !!opts.enabled : (workerFactory !== null || canUseReliefWorker());
 
@@ -55,15 +75,14 @@ export function createReliefWorkerPool(opts = {}) {
     broken = true;
     while (slots.length > 0) {
       const slot = slots.pop();
-      const job = slot.job;
-      slot.job = null;
-      if (job) {
+      for (const job of slot.jobs.values()) {
         if (job.cleanup) job.cleanup();
         if (!job.settled) {
           job.settled = true;
-          job.reject(makeFallbackError(reason));
+          job.reject(job.signal && job.signal.aborted ? makeAbortError() : makeFallbackError(reason));
         }
       }
+      slot.jobs.clear();
       try { if (slot.worker && typeof slot.worker.terminate === 'function') slot.worker.terminate(); } catch (e) {}
     }
     while (queue.length > 0) {
@@ -90,17 +109,23 @@ export function createReliefWorkerPool(opts = {}) {
       return null;
     }
 
-    const slot = { worker, job: null };
+    const slot = { worker, jobs: new Map() };
 
     worker.onmessage = (ev) => {
       const msg = ev && ev.data;
-      const job = slot.job;
-      if (!msg || !job || msg.id !== job.id) {
+      if (!msg || msg.id == null) {
         if (msg && msg.bitmap) closeBitmapSafe(msg.bitmap);
         return;
       }
-      slot.job = null;
+      const job = slot.jobs.get(msg.id);
+      if (!job) {
+        if (msg.bitmap) closeBitmapSafe(msg.bitmap);
+        return;
+      }
+      slot.jobs.delete(msg.id);
+      job.slot = null;
       if (job.cleanup) job.cleanup();
+
       if (job.settled || (job.signal && job.signal.aborted)) {
         if (msg.bitmap) closeBitmapSafe(msg.bitmap);
         if (!job.settled) {
@@ -109,10 +134,21 @@ export function createReliefWorkerPool(opts = {}) {
         }
       } else if (msg.error) {
         job.settled = true;
-        job.reject(new Error(msg.error));
+        if (msg.workerFallback) {
+          failPool(msg.error);
+          job.reject(makeFallbackError(msg.error));
+          return;
+        }
+        const err = new Error(msg.error);
+        if (typeof msg.status === 'number') err.status = msg.status;
+        job.reject(err);
       } else if (msg.bitmap) {
         job.settled = true;
-        job.resolve(msg.bitmap);
+        job.resolve({
+          bitmap: msg.bitmap,
+          cacheControl: msg.cacheControl,
+          expires: msg.expires
+        });
       } else {
         job.settled = true;
         job.reject(makeFallbackError('Relief worker returned empty payload'));
@@ -131,14 +167,24 @@ export function createReliefWorkerPool(opts = {}) {
     return slot;
   }
 
-  function pickIdleSlot() {
+  function pickSlot() {
+    // Spread across up to maxWorkers CPU cores before stacking multiple concurrent jobs on one worker
+    if (slots.length === 0) {
+      return (!broken && !disposed) ? spawnSlot() : null;
+    }
+    let best = null;
     for (let i = 0; i < slots.length; i++) {
-      if (!slots[i].job) return slots[i];
+      const s = slots[i];
+      if (s.jobs.size < maxInFlightPerWorker) {
+        if (!best || s.jobs.size < best.jobs.size) best = s;
+      }
     }
+    if (best && best.jobs.size === 0) return best;
     if (slots.length < maxWorkers && !broken && !disposed) {
-      return spawnSlot();
+      const spawned = spawnSlot();
+      if (spawned) return spawned;
     }
-    return null;
+    return best;
   }
 
   function pump() {
@@ -154,19 +200,21 @@ export function createReliefWorkerPool(opts = {}) {
         }
         continue;
       }
-      const slot = pickIdleSlot();
+      const slot = pickSlot();
       if (!slot) return;
       queue.shift();
-      slot.job = next;
+      next.slot = slot;
+      slot.jobs.set(next.id, next);
       try {
         slot.worker.postMessage({
           id: next.id,
-          blob: next.blob,
+          url: next.url,
           mpp: next.mpp,
           themeId: next.themeId
         });
       } catch (err) {
-        slot.job = null;
+        slot.jobs.delete(next.id);
+        next.slot = null;
         failPool(err && err.message ? err.message : 'Relief worker postMessage failed');
         if (!next.settled) {
           if (next.cleanup) next.cleanup();
@@ -178,17 +226,18 @@ export function createReliefWorkerPool(opts = {}) {
     }
   }
 
-  function render(blob, mpp, themeId, signal) {
+  function render(req, signal) {
     if (signal && signal.aborted) return Promise.reject(makeAbortError());
     if (broken || disposed) return Promise.reject(makeFallbackError('Relief worker pool unavailable'));
 
     return new Promise((resolve, reject) => {
       const item = {
         id: nextId++,
-        blob,
-        mpp,
-        themeId,
+        url: req && req.url,
+        mpp: req && req.mpp,
+        themeId: (req && req.themeId) || 'day',
         signal,
+        slot: null,
         resolve,
         reject,
         settled: false,
@@ -201,8 +250,19 @@ export function createReliefWorkerPool(opts = {}) {
           item.settled = true;
           const qIdx = queue.indexOf(item);
           if (qIdx >= 0) queue.splice(qIdx, 1);
+          const activeSlot = item.slot;
+          if (activeSlot) {
+            item.slot = null;
+            activeSlot.jobs.delete(item.id);
+            try {
+              if (activeSlot.worker && typeof activeSlot.worker.postMessage === 'function') {
+                activeSlot.worker.postMessage({ type: 'cancel', id: item.id });
+              }
+            } catch (e) {}
+          }
           if (item.cleanup) item.cleanup();
           reject(makeAbortError());
+          if (activeSlot) pump();
         };
         signal.addEventListener('abort', onAbort, { once: true });
         item.cleanup = () => {
@@ -216,6 +276,16 @@ export function createReliefWorkerPool(opts = {}) {
     });
   }
 
+  function clearCache() {
+    for (let i = 0; i < slots.length; i++) {
+      try {
+        if (slots[i].worker && typeof slots[i].worker.postMessage === 'function') {
+          slots[i].worker.postMessage({ type: 'clearCache' });
+        }
+      } catch (e) {}
+    }
+  }
+
   function dispose() {
     disposed = true;
     failPool('Relief worker pool disposed');
@@ -223,12 +293,19 @@ export function createReliefWorkerPool(opts = {}) {
 
   return {
     render,
+    clearCache,
     dispose,
     isAvailable: () => !broken && !disposed,
-    getStats: () => ({
-      workers: slots.length,
-      queued: queue.length,
-      broken
-    })
+    getStats: () => {
+      let active = 0;
+      for (let i = 0; i < slots.length; i++) active += slots[i].jobs.size;
+      return {
+        workers: slots.length,
+        active,
+        queued: queue.length,
+        maxInFlightPerWorker,
+        broken
+      };
+    }
   };
 }
