@@ -719,7 +719,10 @@ Object.assign(window, {
 });
 
 bindTouchModeHandlers({ onMenuRender: () => gMenuRender() });
-bindMenuItemsHandlers({ onMenuRender: () => gMenuRender() });
+bindMenuItemsHandlers({
+  onMenuRender: () => gMenuRender(),
+  onApplyTheme: (id, save) => gApplyTheme(id, save)
+});
 initPlatform({ onMenuRender: () => gMenuRender() });
 initUiLayers();
 initSheetObservers();

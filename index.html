@@ -29,7 +29,7 @@
 <link rel="stylesheet" href="./css/theme-views.css">
 </head>
 <body data-theme="day" class="g-touch">
-<script>try{if(localStorage.getItem('hike_touch')==='0'){document.body.classList.remove('g-touch');document.body.classList.add('g-glove');}}catch(e){}</script>
+<script>try{if(localStorage.getItem('hike_touch')==='0'){document.body.classList.remove('g-touch');document.body.classList.add('g-glove');}if(localStorage.getItem('hike_theme')==='night'){document.body.dataset.theme='night';document.body.classList.add('g-night');var tc=document.querySelector('meta[name="theme-color"]');if(tc)tc.setAttribute('content','#0f1419');var isb=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(isb)isb.setAttribute('content','black-translucent');}}catch(e){}</script>
 <div id="gTop">
   <span class="altL"><span id="gAlt">▲ — m</span></span>
   <span class="mid"><span id="gHdgTop">—°</span></span>

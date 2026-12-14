@@ -111,9 +111,9 @@ export const APP_THEMES = [
   },
   {
     id: 'night',
-    name: 'Noćni režim (Crna)',
-    desc: 'Prvobitna crna tema · ugodno za noćnu vožnju i hod',
-    themeColor: '#101315',
+    name: 'Noćni režim',
+    desc: 'Alpski škriljac · ugodno za oči u mraku',
+    themeColor: '#0f1419',
     tone: 'slate'
   }
 ];

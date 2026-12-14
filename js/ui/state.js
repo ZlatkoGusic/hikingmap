@@ -118,14 +118,19 @@ let persistedInitDone = false;
 export function initUiPersistedState() {
   if (persistedInitDone) return;
   persistedInitDone = true;
-  uiState.gThemeId = 'day';
   try {
-    const savedTouch = localStorage.getItem('hike_touch');
     const hm = globalThis.HikeMath;
+    const savedTheme = localStorage.getItem('hike_theme');
+    uiState.gThemeId = (hm && typeof hm.resolveInitialThemeId === 'function')
+      ? hm.resolveInitialThemeId(savedTheme)
+      : (savedTheme === 'night' ? 'night' : 'day');
+    const savedTouch = localStorage.getItem('hike_touch');
     uiState.gTouchMode = (hm && typeof hm.resolveInitialGloveMode === 'function')
       ? !hm.resolveInitialGloveMode(savedTouch)
       : savedTouch !== '0';
-  } catch (e) {}
+  } catch (e) {
+    uiState.gThemeId = 'day';
+  }
 }
 
 export function gHaptic(mode = 'tap') {

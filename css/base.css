@@ -354,5 +354,6 @@
   .gSos.hold { box-shadow: 0 0 18px rgba(255,95,40,.9), inset 0 0 0 2px #fff; filter: brightness(1.12); }
   .gSos.hold::after { opacity: 1; transform: scaleY(1); transition: transform 1s linear, opacity .06s; }
   body.g-sun #map { filter: contrast(1.18) saturate(1.15); }
-  body.g-night #map { filter: invert(1) hue-rotate(180deg) brightness(.72) contrast(1.15); }
+  body.g-night.night-invert-base #map { filter: invert(1) hue-rotate(180deg) brightness(.78) contrast(1.08); }
+  body.g-night.sat-on #map { filter: brightness(.82) contrast(1.04); }
 

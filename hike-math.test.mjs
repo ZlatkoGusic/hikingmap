@@ -2407,14 +2407,15 @@ test('calcHorizonZoomFov, stepHorizonZoom, and 1800-ray high-resolution Horizon 
   assert.ok(dt < 400, `1800-ray horizon profile took too long: ${dt}ms`);
 });
 
-test('APP_THEMES provides only Alpski Dan (default) and original black Noćni režim with safe fallback and cycling', () => {
+test('APP_THEMES provides only Alpski Dan (default) and Alpine Slate Noćni režim with safe fallback and cycling', () => {
   assert.equal(HikeMath.APP_THEMES.length, 2);
   assert.deepEqual(
     HikeMath.APP_THEMES.map(t => t.id),
     ['day', 'night']
   );
   assert.equal(HikeMath.resolveAppTheme('day').name, 'Alpski Dan');
-  assert.equal(HikeMath.resolveAppTheme('night').name, 'Noćni režim (Crna)');
+  assert.equal(HikeMath.resolveAppTheme('night').name, 'Noćni režim');
+  assert.equal(HikeMath.resolveAppTheme('night').themeColor, '#0f1419');
   assert.equal(HikeMath.resolveAppTheme('pine').id, 'day');
   assert.equal(HikeMath.resolveAppTheme('slate').id, 'day');
   assert.equal(HikeMath.resolveAppTheme('unknown').id, 'day');
@@ -6907,6 +6908,58 @@ test('Global local-first Latin naming & international sea atlas labels (hike-v15
   assert.equal(detail.pois[0].properties['name:en'], 'Mt. Fuji Hut');
   assert.equal(detail.pois[0].properties['name:bs'], undefined);
 });
+
+test('Alpine Slate Night Mode (hike-v151): persisted theme resolver and night Alpska Topo style contract', () => {
+  assert.equal(HikeMath.resolveInitialThemeId('night'), 'night');
+  assert.equal(HikeMath.resolveInitialThemeId(' NIGHT '), 'night');
+  assert.equal(HikeMath.resolveInitialThemeId('day'), 'day');
+  assert.equal(HikeMath.resolveInitialThemeId(''), 'day');
+  assert.equal(HikeMath.resolveInitialThemeId(null), 'day');
+  assert.equal(HikeMath.resolveInitialThemeId(undefined), 'day');
+  assert.equal(HikeMath.resolveInitialThemeId('invalid'), 'day');
+
+  const nightStyle = HikeMath.buildAlpTopoMapLibreStyle({
+    activeBase: 'alptopo',
+    themeId: 'night',
+    hikingTrailsHighlight: true
+  });
+  assert.ok(
+    nightStyle.sources['alptopo-relief'].tiles[0].includes('theme=night'),
+    'Night Alpska Topo relief source must request ?theme=night worker tiles'
+  );
+  const byId = Object.fromEntries(nightStyle.layers.map(l => [l.id, l]));
+  assert.equal(byId['at-water-fill'].paint['fill-color'], '#183b59');
+  assert.equal(byId['at-water-label'].paint['text-color'], '#8ec7f2');
+  assert.equal(byId['at-mountain-ranges-t2'].paint['text-color'], '#cbbda6');
+
+  const dayStyle = HikeMath.buildAlpTopoMapLibreStyle({
+    activeBase: 'alptopo',
+    themeId: 'day',
+    hikingTrailsHighlight: true
+  });
+  assert.ok(
+    !dayStyle.sources['alptopo-relief'].tiles[0].includes('theme=night'),
+    'Day Alpska Topo relief source must not include theme=night'
+  );
+  const dayById = Object.fromEntries(dayStyle.layers.map(l => [l.id, l]));
+  assert.equal(dayById['at-water-fill'].paint['fill-color'], '#9ccce8');
+
+  const fonts = new Set();
+  for (const l of nightStyle.layers) {
+    const tf = l.layout && l.layout['text-font'];
+    if (Array.isArray(tf)) {
+      for (const f of tf) {
+        if (typeof f === 'string') fonts.add(f);
+      }
+    }
+  }
+  assert.deepEqual(
+    [...fonts].sort(),
+    ['Noto Sans Bold', 'Noto Sans Italic', 'Noto Sans Regular'],
+    'Night style must use strictly the 3 offline Noto Sans fonts'
+  );
+});
+
 
 
 

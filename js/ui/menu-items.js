@@ -10,9 +10,11 @@ import { gOpenWeather } from './weather-open.js';
 import { gSetTouchMode } from './touch-mode.js';
 
 let onMenuRender = () => {};
+let onApplyTheme = () => {};
 
 export function bindMenuItemsHandlers(handlers = {}) {
   if (typeof handlers.onMenuRender === 'function') onMenuRender = handlers.onMenuRender;
+  if (typeof handlers.onApplyTheme === 'function') onApplyTheme = handlers.onApplyTheme;
 }
 
 export function gRecMenuItems() {
@@ -223,9 +225,21 @@ export function gSubItems(id) {
     return items;
   }
   if (id === 'tools') {
+    const isNight = uiState.gThemeId === 'night';
     const items = [
       { ico: 'globe', tone: 'sky', t: 'Offline mape', s: offMenuSubtitle(), fn: () => { gMenuClose(true); offOpen(); } },
-      { ico: 'layers', tone: 'sky', t: 'Sloj karte: ' + gLayers[uiState.gLayIdx].name, s: 'Osnovna karta i planinarske staze', sub: 'layers' }
+      { ico: 'layers', tone: 'sky', t: 'Sloj karte: ' + gLayers[uiState.gLayIdx].name, s: 'Osnovna karta i planinarske staze', sub: 'layers' },
+      {
+        ico: isNight ? 'moon' : 'sun',
+        tone: isNight ? 'amber' : 'sky',
+        t: 'Tema prikaza: ' + (isNight ? 'Noć ✓' : 'Dan'),
+        s: isNight ? 'Alpski škriljac · prebaci na Dan' : 'Alpski Dan · prebaci na Noć',
+        cls: isNight ? 'mkAct' : '',
+        fn: () => {
+          onApplyTheme(isNight ? 'day' : 'night', true);
+          onMenuRender();
+        }
+      }
     ];
     items.push(
       { ico: 'compass', tone: 'sky', t: 'Kompas i orijentacija', s: (mapRot ? 'Po smjeru' : 'Po sjeveru') + (hdgOff ? ' · ' + fmtSign(hdgOff) : ''), sub: 'cal' },
@@ -233,7 +247,6 @@ export function gSubItems(id) {
       { ico: 'sun', tone: 'amber', t: 'Ekran karte: ' + gDispNames[uiState.gDispMode], s: 'Standard / Sunce (kontrast)', fn: () => {
           uiState.gDispMode = (uiState.gDispMode + 1) % gDispNames.length;
           document.body.classList.toggle('g-sun', uiState.gDispMode === 1);
-          document.body.classList.remove('g-night');
           onMenuRender();
         } },
       { ico: 'bulb', tone: 'amber', t: 'Ekran uvijek upaljen: ' + (gKeepAwake ? 'DA ✓' : 'NE'), s: 'Ne gasi ekran tokom hoda / rute', fn: () => { toggleKeepAwake(); onMenuRender(); } },

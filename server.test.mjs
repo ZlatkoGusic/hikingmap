@@ -56,8 +56,8 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /const C = 'hike-v150'/);
-    assert.doesNotMatch(body, /hike-v149/);
+    assert.match(body, /const C = 'hike-v151'/);
+    assert.doesNotMatch(body, /hike-v150/);
     assert.match(body, /tile-fetch\.js/);
     assert.match(body, /tile-recovery\.js/);
     for (const mod of [
@@ -171,13 +171,13 @@ test('Express production dist server routes', async (t) => {
   const baseUrl = `http://127.0.0.1:${port}`;
   let precacheEntries = [];
 
-  await t.test('GET /sw.js serves dist service worker with 21 PRECACHE entries and hike-v150', async () => {
+  await t.test('GET /sw.js serves dist service worker with 21 PRECACHE entries and hike-v151', async () => {
     const res = await fetch(`${baseUrl}/sw.js`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
-    assert.match(body, /const C = 'hike-v150'/);
-    assert.doesNotMatch(body, /hike-v149/);
+    assert.match(body, /const C = 'hike-v151'/);
+    assert.doesNotMatch(body, /hike-v150/);
     assert.doesNotMatch(body, /js\/math\//);
     const m = body.match(/const PRECACHE = \[([\s\S]*?)\];/);
     assert.ok(m, 'Expected PRECACHE array in dist/sw.js');

@@ -59,59 +59,61 @@
     --ui-nav-eta: #15803d;
   }
 
-  /* --- 2. Night Theme: Noćni režim (Original Classic Black) --- */
+  /* --- 2. Night Theme: Alpski škriljac i topli pergament (Alpine Slate & Warm Parchment) --- */
   body[data-theme="night"] {
-    --ui-shell: #0b0d0e;
-    --ui-topbar: #101315;
-    --ui-topbar-bdr: #23282b;
-    --ui-topbar-ink: #eef2ef;
-    --ui-topbar-sub: #9aa59f;
-    --ui-surface: rgba(16, 19, 21, .96);
-    --ui-surface-solid: #121517;
-    --ui-surface-2: #1a1f22;
-    --ui-surface-3: #23292d;
-    --ui-input: #0d1012;
-    --ui-border: #2e3539;
-    --ui-border-soft: rgba(220, 230, 225, .13);
-    --ui-text: #f2f5f3;
-    --ui-text-sub: #a0aba5;
-    --ui-text-dim: #7b8680;
-    --ui-pri: #1f6d42;
-    --ui-pri-top: #268250;
-    --ui-pri-bdr: #4ade80;
-    --ui-pri-ink: #ffffff;
-    --ui-pri-soft: rgba(34, 197, 94, .16);
-    --ui-pri-text: #86efac;
-    --ui-accent: #f59e0b;
-    --ui-btn-sec: #1d2226;
-    --ui-btn-sec-bdr: #343c41;
-    --ui-btn-sec-ink: #e8eeea;
-    --ui-btn-red: #b91c1c;
-    --ui-btn-red-top: #dc2626;
-    --ui-btn-red-bdr: #f87171;
-    --ui-btn-red-ink: #ffffff;
-    --ui-fab-bg: rgba(16, 19, 21, .94);
-    --ui-fab-bdr: #31383c;
-    --ui-fab-ink: #f0f4f1;
-    --ui-shadow: 0 12px 34px rgba(0, 0, 0, .58);
-    --ui-row-bg: linear-gradient(180deg, #1b2023 0%, #15191c 100%);
-    --ui-row-hover: #22282c;
-    --ui-row-focus-bg: #20262b;
-    --ui-row-focus-bdr: rgba(255, 255, 255, .28);
-    --ui-menu-rail: #ffffff;
-    --ui-row-sel: linear-gradient(180deg, #1d442e 0%, #153423 100%);
-    --ui-row-sel-bdr: #4ade80;
-    --ui-row-sel-ink: #ffffff;
-    --ui-row-sel-sub: #c9f9da;
-    --ui-grip: rgba(160, 171, 165, .34);
-    --ui-sign-bg: rgba(15, 18, 20, .96);
-    --ui-sign-ink: #ffffff;
-    --ui-sign-sub: #b3beb8;
-    --ui-nav-bg: rgba(15, 18, 20, .96);
-    --ui-nav-ink: #ffffff;
-    --ui-nav-sub: #bcc7c1;
-    --ui-nav-lbl: #8b9690;
-    --ui-nav-eta: #86efac;
+    --ui-shell: #0f1419;
+    --ui-topbar: #0f1419;
+    --ui-topbar-bdr: rgba(203, 189, 166, .15);
+    --ui-topbar-ink: #e7e1d6;
+    --ui-topbar-sub: #9aa6b2;
+    --ui-surface: rgba(20, 27, 34, .92);
+    --ui-surface-solid: #141b22;
+    --ui-surface-2: #1c2630;
+    --ui-surface-3: #24313e;
+    --ui-input: #1c2630;
+    --ui-border: rgba(203, 189, 166, .18);
+    --ui-border-soft: rgba(203, 189, 166, .15);
+    --ui-text: #e7e1d6;
+    --ui-text-sub: #9aa6b2;
+    --ui-text-dim: #6c7a89;
+    --ui-pri: #235c3e;
+    --ui-pri-top: #2b6f4b;
+    --ui-pri-bdr: #6dbb8a;
+    --ui-pri-ink: #e7e1d6;
+    --ui-pri-soft: rgba(109, 187, 138, .16);
+    --ui-pri-text: #6dbb8a;
+    --ui-accent: #e0a458;
+    --ui-accent-soft: rgba(224, 164, 88, .16);
+    --ui-info: #64aee3;
+    --ui-btn-sec: #1c2630;
+    --ui-btn-sec-bdr: rgba(203, 189, 166, .18);
+    --ui-btn-sec-ink: #e7e1d6;
+    --ui-btn-red: #992626;
+    --ui-btn-red-top: #b33030;
+    --ui-btn-red-bdr: rgba(248, 113, 113, .52);
+    --ui-btn-red-ink: #f4ece6;
+    --ui-fab-bg: rgba(20, 27, 34, .92);
+    --ui-fab-bdr: rgba(203, 189, 166, .20);
+    --ui-fab-ink: #e7e1d6;
+    --ui-shadow: 0 12px 32px rgba(5, 9, 13, .62);
+    --ui-row-bg: #1c2630;
+    --ui-row-hover: #24313e;
+    --ui-row-focus-bg: rgba(224, 164, 88, .16);
+    --ui-row-focus-bdr: rgba(224, 164, 88, .48);
+    --ui-menu-rail: #e0a458;
+    --ui-row-sel: rgba(224, 164, 88, .16);
+    --ui-row-sel-bdr: rgba(224, 164, 88, .50);
+    --ui-row-sel-ink: #e7e1d6;
+    --ui-row-sel-sub: #cbbda6;
+    --ui-grip: rgba(203, 189, 166, .28);
+    --ui-sign-bg: rgba(20, 27, 34, .94);
+    --ui-sign-ink: #e7e1d6;
+    --ui-sign-sub: #9aa6b2;
+    --ui-nav-bg: rgba(20, 27, 34, .94);
+    --ui-nav-ink: #e7e1d6;
+    --ui-nav-sub: #9aa6b2;
+    --ui-nav-lbl: #6c7a89;
+    --ui-nav-eta: #6dbb8a;
   }
 
   /* --- Shell, Topbar & Floating Map Controls bound to Theme Tokens --- */
@@ -862,4 +864,127 @@
     background: linear-gradient(180deg, #15803d 0%, #166534 100%) !important;
     border-color: #4ade80 !important;
   }
+
+  /* --- Alpine Slate Night Mode Polish (Zero harsh #000 / #fff, frosted depth) --- */
+  body[data-theme="night"] #map {
+    background: #0f1419 !important;
+  }
+  body[data-theme="night"] #gMenu,
+  body[data-theme="night"] #gScreen #sheet,
+  body[data-theme="night"] #gScreen #sb,
+  body[data-theme="night"] #gScreen #ip,
+  body[data-theme="night"] #gScreen #calBar,
+  body[data-theme="night"] #gStatus,
+  body[data-theme="night"] #gScaleBar,
+  body[data-theme="night"] #gScreen #calPill,
+  body[data-theme="night"] .tFab,
+  body[data-theme="night"] #tZoomStack button,
+  body[data-theme="night"] #tLayersBtn,
+  body[data-theme="night"] #tCarViewBtn[data-mode="2d"] {
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  body[data-theme="night"] .gItem.mkAct {
+    background: rgba(224, 164, 88, .15) !important;
+    border-color: rgba(224, 164, 88, .44) !important;
+    border-left: 2.5px solid #e0a458 !important;
+  }
+  body[data-theme="night"] .gItem.mkAct .mIco {
+    color: #e0a458 !important;
+  }
+  body[data-theme="night"] .tFab.active,
+  body[data-theme="night"] .tFab.pri,
+  body[data-theme="night"] .tFab.okBtn[data-kind="plus"],
+  body[data-theme="night"] .tFab.okBtn[data-kind="check"],
+  body[data-theme="night"] #tLocBtn[data-state="follow-north"],
+  body[data-theme="night"] #tLocBtn[data-state="follow-heading"],
+  body[data-theme="night"] #tZoomStack button.active,
+  body[data-theme="night"] #tLayersBtn.active,
+  body[data-theme="night"] #tCarViewBtn[data-mode="3d"],
+  body[data-theme="night"].g-touch #gQuickCats button.catOn,
+  body[data-theme="night"] #gQuickCats button.catOn,
+  body[data-theme="night"] #gScreen #sheet .icb.sel,
+  body[data-theme="night"] #gScreen #sheet .optBtn.sel,
+  body[data-theme="night"] #gScreen #sheet .optBtn.active,
+  body[data-theme="night"] #gScreen #ip .rtAlts button.rtAlt.rtSel,
+  body[data-theme="night"] #gScreen #ip .rtAlts button.rtSel {
+    background: linear-gradient(180deg, #2b6f4b 0%, #235c3e 100%) !important;
+    border-color: #6dbb8a !important;
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"].g-touch #gQuickCats button.catOn *,
+  body[data-theme="night"] #gQuickCats button.catOn *,
+  body[data-theme="night"] #gScreen #sheet .icb.sel *,
+  body[data-theme="night"] #gScreen #sheet .optBtn.sel *,
+  body[data-theme="night"] #gScreen #sheet .optBtn.active *,
+  body[data-theme="night"] #gScreen #ip .rtAlts button.rtAlt.rtSel span,
+  body[data-theme="night"] #gScreen #ip .rtAlts button.rtSel span,
+  body[data-theme="night"] #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.ohPresetOpt):not(.gray):not(.red),
+  body[data-theme="night"] #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.ohPresetOpt):not(.gray) *,
+  body[data-theme="night"] #gScreen #ip button:not(.x):not(.rtUndo):not(.gray):not(.red):not(.rtAlt):not(.rtVia):not(.radOn):not(.radStep):not(.off),
+  body[data-theme="night"] #gScreen #ip button:not(.x):not(.rtUndo):not(.gray):not(.rtAlt):not(.rtVia) *,
+  body[data-theme="night"] #calAlignSkyBtn {
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"] #gScreen #ip .rtActPrimary button.rtGo,
+  body[data-theme="night"] #calAlignSkyBtn {
+    background: linear-gradient(180deg, #2b6f4b 0%, #235c3e 100%) !important;
+    border-color: #6dbb8a !important;
+  }
+  body[data-theme="night"] #gScreen #sb input::placeholder,
+  body[data-theme="night"] #gScreen #sheet input::placeholder {
+    color: #6c7a89 !important;
+  }
+  body[data-theme="night"] #gKbd i {
+    background: #1c2630 !important;
+    color: #e7e1d6 !important;
+    border-color: rgba(203, 189, 166, .18) !important;
+  }
+  body[data-theme="night"] #gKbd i.act {
+    background: #24313e !important;
+    color: #cbbda6 !important;
+  }
+  body[data-theme="night"] #gKbd i.kSel {
+    background: #e0a458 !important;
+    color: #0f1419 !important;
+    border-color: #e0a458 !important;
+  }
+  body[data-theme="night"] #gDeck {
+    background: #0f1419 !important;
+    border-top: 1px solid rgba(203, 189, 166, .15) !important;
+  }
+  body[data-theme="night"] #gDeck button,
+  body[data-theme="night"] #gDeck .gk {
+    background: #1c2630 !important;
+    color: #e7e1d6 !important;
+    border-color: rgba(203, 189, 166, .18) !important;
+  }
+  body[data-theme="night"] #gDeck button:active,
+  body[data-theme="night"] #gDeck .gk:active {
+    background: #24313e !important;
+  }
+  body[data-theme="night"] #gDeck .gk.ok,
+  body[data-theme="night"] #gDeck button.ok {
+    background: rgba(224, 164, 88, .20) !important;
+    border-color: rgba(224, 164, 88, .50) !important;
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"] .maplibregl-popup-content {
+    background: #141b22 !important;
+    color: #e7e1d6 !important;
+    border: 1px solid rgba(203, 189, 166, .20) !important;
+    box-shadow: 0 10px 26px rgba(5, 9, 13, .62) !important;
+  }
+  body[data-theme="night"] .maplibregl-popup-tip {
+    border-top-color: #141b22 !important;
+    border-bottom-color: #141b22 !important;
+  }
+  body[data-theme="night"] .maplibregl-ctrl-attrib {
+    background: rgba(20, 27, 34, .82) !important;
+    color: #9aa6b2 !important;
+  }
+  body[data-theme="night"] .maplibregl-ctrl-attrib a {
+    color: #64aee3 !important;
+  }
+
 

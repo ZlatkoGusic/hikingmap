@@ -11,20 +11,30 @@ let themeInitDone = false;
 export function initTheme() {
   if (themeInitDone) return;
   themeInitDone = true;
-  try { localStorage.setItem('hike_theme', 'day'); } catch (e) {}
+  try {
+    const saved = localStorage.getItem('hike_theme');
+    const id = (typeof HikeMath !== 'undefined' && typeof HikeMath.resolveInitialThemeId === 'function')
+      ? HikeMath.resolveInitialThemeId(saved)
+      : (saved === 'night' ? 'night' : 'day');
+    uiState.gThemeId = id;
+  } catch (e) {
+    uiState.gThemeId = 'day';
+  }
 }
 
-export function gApplyTheme(_id, save = true) {
-  // Temporarily lock standard daylight theme across all loads (Night Mode disabled for now)
-  const th = HikeMath.resolveAppTheme('day');
+export function gApplyTheme(id, save = true) {
+  const th = HikeMath.resolveAppTheme(id);
   uiState.gThemeId = th.id;
   document.body.dataset.theme = th.id;
-  document.body.classList.remove('g-night');
+  document.body.classList.toggle('g-night', th.id === 'night');
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', th.themeColor);
   const iosMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-  if (iosMeta) iosMeta.setAttribute('content', 'default');
-  if (save) { try { localStorage.setItem('hike_theme', 'day'); } catch (e) {} }
+  if (iosMeta) iosMeta.setAttribute('content', th.id === 'night' ? 'black-translucent' : 'default');
+  if (save) { try { localStorage.setItem('hike_theme', th.id); } catch (e) {} }
+  if (typeof map !== 'undefined' && map && typeof map.setTheme === 'function') {
+    map.setTheme(th.id);
+  }
   if (uiState.gWxOn && uiState.gWxRaw && typeof wxRenderChart === 'function') wxRenderChart();
   if (typeof lastProfData !== 'undefined' && lastProfData && prof && prof.style.display === 'block' && typeof drawProfile === 'function') {
     drawProfile(lastProfData.el, lastProfData.totalDistM);

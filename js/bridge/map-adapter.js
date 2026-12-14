@@ -89,6 +89,10 @@ export class MapLibreAdapter {
     this._activeBase = 'alptopo';
     this._trailsVisible = false;
     this._hikingTrailsHighlight = !!opts.hikingTrailsHighlight;
+    this._themeId = (opts.themeId === 'night' || (!opts.themeId && typeof document !== 'undefined' && document.body && document.body.dataset && document.body.dataset.theme === 'night'))
+      ? 'night'
+      : 'day';
+    this._restoreTerrainOnStyleLoad = false;
     this._zoomAnimTarget = null;
     this._zoomAnimUntil = 0;
     this._followEaseUntil = 0;
@@ -144,17 +148,9 @@ export class MapLibreAdapter {
       ? demSource.sharedDemProtocolUrl
       : 'alptopo-terrain-dem://{z}/{x}/{y}';
 
-    const styleSpec = hm.buildAlpTopoMapLibreStyle({
-      vecTilesUrl: 'alptopo-vec://{z}/{x}/{y}',
-      demTilesUrl: demUrl,
-      terrainDemTilesUrl: demUrl,
-      reliefTilesUrl: 'alptopo-relief://{z}/{x}/{y}',
-      contourTilesUrl: contourUrl,
-      glyphsUrl: 'alptopo-glyph://{fontstack}/{range}.pbf',
-      activeBase: this._activeBase,
-      trailsOn: this._trailsVisible,
-      hikingTrailsHighlight: this._hikingTrailsHighlight
-    });
+    this._contourUrl = contourUrl;
+    this._demUrl = demUrl;
+    const styleSpec = this._buildStyleSpec(this._themeId);
 
     this._ml = new ml.Map({
       container: this._container,
@@ -188,6 +184,53 @@ export class MapLibreAdapter {
 
     this._syncBodyClass();
     bindMapEvents(this);
+  }
+
+  _buildStyleSpec(themeId) {
+    const hm = globalThis.HikeMath;
+    const th = themeId === 'night' ? 'night' : 'day';
+    return hm.buildAlpTopoMapLibreStyle({
+      themeId: th,
+      vecTilesUrl: 'alptopo-vec://{z}/{x}/{y}',
+      demTilesUrl: this._demUrl,
+      terrainDemTilesUrl: this._demUrl,
+      contourTilesUrl: this._contourUrl,
+      glyphsUrl: 'alptopo-glyph://{fontstack}/{range}.pbf',
+      activeBase: this._activeBase,
+      trailsOn: this._trailsVisible,
+      hikingTrailsHighlight: this._hikingTrailsHighlight
+    });
+  }
+
+  getTheme() { return this._themeId || 'day'; }
+
+  setTheme(themeId) {
+    const nextTheme = themeId === 'night' ? 'night' : 'day';
+    if (this._themeId === nextTheme) return this;
+    this._themeId = nextTheme;
+    if (!this._ml) return this;
+    let curTerrain = null;
+    try { curTerrain = (this._ml.getTerrain && this._ml.getTerrain()) || null; } catch (err) {}
+    const wantTerrain = Boolean(curTerrain || this._terrain3dActive);
+    this._restoreTerrainOnStyleLoad = wantTerrain;
+    try {
+      const nextStyle = this._buildStyleSpec(nextTheme);
+      if (wantTerrain) {
+        nextStyle.terrain = curTerrain || { source: 'terrain-dem', exaggeration: 1.3 };
+      }
+      this._ml.setStyle(nextStyle, { diff: true });
+      if (this._styleReady) {
+        this._applyLayerVisibilities();
+        if (wantTerrain && !this._ml.getTerrain() && this._ml.getSource('terrain-dem')) {
+          this._ml.setTerrain(curTerrain || { source: 'terrain-dem', exaggeration: 1.3 });
+        }
+        if (typeof globalThis.gTerrain3dRedrawTheme === 'function') {
+          try { globalThis.gTerrain3dRedrawTheme(); } catch (err) {}
+        }
+        if (typeof this._ml.triggerRepaint === 'function') this._ml.triggerRepaint();
+      }
+    } catch (err) {}
+    return this;
   }
 
   _syncBodyClass() { return syncBodyClass(this); }

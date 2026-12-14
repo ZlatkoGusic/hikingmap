@@ -137,6 +137,10 @@ export function resolveAppTheme(id) {
   return APP_THEMES.find(t => t.id === key) || APP_THEMES[0];
 }
 
+export function resolveInitialThemeId(savedThemeVal) {
+  return String(savedThemeVal ?? '').trim().toLowerCase() === 'night' ? 'night' : 'day';
+}
+
 export function nextAppTheme(id) {
   const cur = resolveAppTheme(id);
   const idx = APP_THEMES.findIndex(t => t.id === cur.id);

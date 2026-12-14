@@ -20,7 +20,10 @@ export function bindMapEvents(adapter) {
     adapter._flushOverlays();
     adapter._flushRadius();
     adapter._scheduleDetailSync();
-    if ((adapter._terrain3dActive || adapter._ml.getPitch() > 10) && adapter._ml.getSource('terrain-dem')) {
+    adapter._scheduleSegDistSync();
+    const wantTerrain = Boolean(adapter._restoreTerrainOnStyleLoad || adapter._terrain3dActive || adapter._ml.getPitch() > 10);
+    adapter._restoreTerrainOnStyleLoad = false;
+    if (wantTerrain && adapter._ml.getSource('terrain-dem')) {
       try {
         adapter._ml.setTerrain({ source: 'terrain-dem', exaggeration: 1.3 });
       } catch (err) {}

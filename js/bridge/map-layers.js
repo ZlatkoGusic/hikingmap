@@ -38,7 +38,10 @@ export const LAYER_GROUPS = {
 
 export function syncBodyClass(adapter) {
   if (typeof document !== 'undefined' && document.body) {
-    document.body.classList.toggle('alptopo-on', adapter._activeBase === 'alptopo');
+    const base = adapter._activeBase;
+    document.body.classList.toggle('alptopo-on', base === 'alptopo');
+    document.body.classList.toggle('sat-on', base === 'sat');
+    document.body.classList.toggle('night-invert-base', base !== 'alptopo' && base !== 'sat');
   }
 }
 
@@ -47,9 +50,10 @@ export function applyHikingTrailsHighlight(adapter) {
   const hm = globalThis.HikeMath;
   if (!hm) return;
   const on = !!adapter._hikingTrailsHighlight;
-  const themeId = (typeof document !== 'undefined' && document.body && document.body.dataset && document.body.dataset.theme === 'night')
-    ? 'night'
-    : 'day';
+  const themeId = adapter._themeId
+    || ((typeof document !== 'undefined' && document.body && document.body.dataset && document.body.dataset.theme === 'night')
+      ? 'night'
+      : 'day');
   if (typeof hm.getAlpTopoHikingTrailPaints === 'function') {
     const paints = hm.getAlpTopoHikingTrailPaints(on, themeId);
     const ids = Object.keys(paints);
@@ -108,7 +112,10 @@ export function applyLayerVisibilities(adapter) {
   } catch (err) {}
   try {
     if (adapter._ml.getLayer('app-bg')) {
-      const bg = adapter._activeBase === 'alptopo' ? '#f3efdc' : (adapter._activeBase === 'vec' ? '#eef1e9' : '#e2e6ea');
+      const isNight = adapter._themeId === 'night';
+      const bg = isNight
+        ? (adapter._activeBase === 'alptopo' ? '#0f1419' : '#121820')
+        : (adapter._activeBase === 'alptopo' ? '#f3efdc' : (adapter._activeBase === 'vec' ? '#eef1e9' : '#e2e6ea'));
       adapter._ml.setPaintProperty('app-bg', 'background-color', bg);
     }
   } catch (err) {}
