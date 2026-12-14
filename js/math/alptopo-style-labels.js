@@ -1,6 +1,7 @@
 // ViaPeak — Alpska Topo symbol label MapLibre layer specs (contours, roads, waterways, POIs, peaks, settlements)
 
 import { buildAlpTopoContourLabelLayer } from './alptopo-style-contours.js';
+import { buildAlpTopoWaterLabelLayers } from './alptopo-style-water.js';
 import { buildAlpTopoMountainRangeLayers } from './alptopo-style-ranges.js';
 import { buildAlpTopoMinorPoiLayers, buildAlpTopoMajorPoiLayers } from './alptopo-style-pois.js';
 import { buildAlpTopoHamletLabelLayer, buildAlpTopoPlaceLabelLayers } from './alptopo-style-labels-places.js';
@@ -27,7 +28,6 @@ export function buildAlpTopoLabelLayers({ P, atVis, exprs, themeId = 'day' }) {
   } = exprs;
 
   const haloLight = (P && P.haloLight) || 'rgba(250, 247, 238, 0.90)';
-  const haloWater = (P && P.haloWater) || 'rgba(238, 247, 253, 0.90)';
   const haloSegDist = (P && P.haloSegDist) || 'rgba(255, 255, 255, 0.94)';
   const textSegDist = (P && P.textSegDist) || '#c62828';
 
@@ -64,83 +64,8 @@ export function buildAlpTopoLabelLayers({ P, atVis, exprs, themeId = 'day' }) {
       }
     },
 
-    // 4b) Rivers (<= 2 km scale: Z_ML >= 10.5) & Streams (<= 500 m scale: Z_ML >= 12.6)
-    {
-      id: 'at-waterway-river-label',
-      type: 'symbol',
-      source: 'openmaptiles',
-      'source-layer': 'waterway',
-      minzoom: 10.5,
-      filter: ['all', ['in', ['get', 'class'], ['literal', ['river', 'canal']]], hasNameExpr],
-      layout: {
-        visibility: atVis,
-        'symbol-placement': 'line',
-        'symbol-spacing': 360,
-        'text-field': nameExpr,
-        'text-font': ['Noto Sans Italic'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 10.5, 10.4, 13, 11.4, 16, 12.8],
-        'text-keep-upright': true,
-        'text-max-angle': 30,
-        'text-padding': 12
-      },
-      paint: {
-        'text-color': P.textRiver,
-        'text-halo-color': haloWater,
-        'text-halo-width': 1.5,
-        'text-halo-blur': 0.65
-      }
-    },
-    {
-      id: 'at-waterway-stream-label',
-      type: 'symbol',
-      source: 'openmaptiles',
-      'source-layer': 'waterway',
-      minzoom: 12.6,
-      filter: ['all', ['==', ['get', 'class'], 'stream'], hasNameExpr],
-      layout: {
-        visibility: atVis,
-        'symbol-placement': 'line',
-        'symbol-spacing': 380,
-        'text-field': nameExpr,
-        'text-font': ['Noto Sans Italic'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 12.6, 9.6, 15, 10.8],
-        'text-keep-upright': true,
-        'text-max-angle': 30,
-        'text-padding': 12
-      },
-      paint: {
-        'text-color': P.textStream,
-        'text-halo-color': haloWater,
-        'text-halo-width': 1.4,
-        'text-halo-blur': 0.6
-      }
-    },
-
-    // 4c) Lakes (<= 5 km scale: Z_ML >= 9.5)
-    {
-      id: 'at-water-label',
-      type: 'symbol',
-      source: 'openmaptiles',
-      'source-layer': 'water_name',
-      minzoom: 9.5,
-      filter: ['all', hasNameExpr, ['!=', nameExpr, 'Bačevo']],
-      layout: {
-        visibility: atVis,
-        'text-field': nameExpr,
-        'text-font': ['Noto Sans Italic'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 9.5, 11.4, 12, 12.8, 15, 14.6],
-        'text-max-width': 8,
-        'text-rotation-alignment': 'viewport',
-        'text-pitch-alignment': 'viewport',
-        'text-padding': 14
-      },
-      paint: {
-        'text-color': P.textLake,
-        'text-halo-color': haloWater,
-        'text-halo-width': 1.6,
-        'text-halo-blur': 0.7
-      }
-    },
+    // 4b–4c) Hydrography v2 labels (streams < rivers < seas/oceans < lake points < lake centerlines)
+    ...buildAlpTopoWaterLabelLayers({ atVis, exprs, themeId }),
 
     // 4c2) Global Atlas Curved Mountain Ranges (Tier 1 Z4–9.2, Tier 2 Z7.5–13.0; strictly below POIs, peaks & settlements)
     ...buildAlpTopoMountainRangeLayers({ P, atVis, themeId }),

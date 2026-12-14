@@ -3939,7 +3939,7 @@ test('buildAlpTopoMapLibreStyle sets icon-pitch-alignment: viewport on every sym
   }
 });
 
-test('buildAlpTopoMapLibreStyle renders permanent water above terrain, subtle wetlands below hillshade/contours, and distinct intermittent water', () => {
+test('buildAlpTopoMapLibreStyle renders permanent water above terrain/waterways, subtle wetlands below hillshade/contours, and distinct opaque intermittent water without tile-seam outlines', () => {
   const style = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', trailsOn: false });
   const ids = style.layers.map(l => l.id);
   const idx = (id) => ids.indexOf(id);
@@ -3952,15 +3952,17 @@ test('buildAlpTopoMapLibreStyle renders permanent water above terrain, subtle we
   const wetlandOutline = style.layers.find(l => l.id === 'at-landcover-wetland-outline');
   const waterBasin = style.layers.find(l => l.id === 'at-landuse-water-basin');
   const waterLabel = style.layers.find(l => l.id === 'at-water-label');
+  const waterPointLabel = style.layers.find(l => l.id === 'at-water-label-point');
 
   assert.ok(waterFill, 'at-water-fill layer must exist');
-  assert.ok(waterOutline, 'at-water-outline layer must exist');
+  assert.equal(waterOutline, undefined, 'at-water-outline must be omitted to prevent MVT polygon tile seams');
   assert.ok(interFill, 'at-water-intermittent-fill layer must exist');
-  assert.ok(interOutline, 'at-water-intermittent-outline layer must exist');
+  assert.equal(interOutline, undefined, 'at-water-intermittent-outline must be omitted to prevent MVT polygon tile seams');
   assert.ok(wetlandFill, 'at-landcover-wetland layer must exist');
   assert.equal(wetlandOutline, undefined, 'at-landcover-wetland-outline must be removed for clean topo rendering');
   assert.ok(waterBasin, 'at-landuse-water-basin layer must exist');
   assert.ok(waterLabel, 'at-water-label layer must exist');
+  assert.ok(waterPointLabel, 'at-water-label-point layer must exist');
 
   // Subtle topo wetland fill sits below contours (next to forest)
   assert.equal(wetlandFill.paint['fill-color'], '#cfe0d4');
@@ -3968,42 +3970,37 @@ test('buildAlpTopoMapLibreStyle renders permanent water above terrain, subtle we
   assert.ok(idx('at-landcover-wetland') > idx('at-forest'), 'at-landcover-wetland sits right after at-forest');
   assert.ok(idx('at-landcover-wetland') < idx('at-contour-minor'), 'at-landcover-wetland must sit below contours');
 
-  // Landuse water basin includes only reservoir (excludes dry/infiltration basin)
+  // Landuse water basin includes only reservoir and is 100% opaque to mask submerged waterways & contours
   assert.deepEqual(waterBasin.filter, ['==', ['get', 'class'], 'reservoir']);
+  assert.equal(waterBasin.paint['fill-opacity'], 1);
 
-  // Permanent water keeps full lake fill/outline, excludes intermittent=1 and erroneous Bačevo 1223774057 (both get/id and top-level id)
+  // Permanent water keeps full lake fill, excludes intermittent=1 and erroneous Bačevo 1223774057 (both get/id and top-level id)
   const wfStr = JSON.stringify(waterFill.filter);
-  const woStr = JSON.stringify(waterOutline.filter);
   const ifStr = JSON.stringify(interFill.filter);
-  const ioStr = JSON.stringify(interOutline.filter);
   assert.equal(waterFill['source-layer'], 'water');
-  assert.equal(waterFill.paint['fill-color'], '#92c8eb');
+  assert.equal(waterFill.paint['fill-color'], HikeMath.ALPTOPO_WATER_PALETTE.day.lakeFill);
   assert.equal(waterFill.paint['fill-opacity'], 1);
   assert.ok(wfStr.includes('["!=",["get","intermittent"],1]'), 'at-water-fill excludes intermittent water');
   assert.ok(wfStr.includes('["!=",["get","id"],1223774057]') && wfStr.includes('["!=",["id"],1223774057]'), 'at-water-fill excludes Bačevo 1223774057');
-  assert.ok(woStr.includes('["!=",["get","intermittent"],1]'), 'at-water-outline excludes intermittent water');
-  assert.ok(woStr.includes('swimming_pool') && woStr.includes('dock'), 'at-water-outline excludes swimming_pool and dock');
-  assert.ok(woStr.includes('["!=",["get","id"],1223774057]') && woStr.includes('["!=",["id"],1223774057]'), 'at-water-outline excludes Bačevo 1223774057');
 
-  // Intermittent water has subtle fill (0.38) and dashed outline [3, 2], and excludes Bačevo 1223774057
-  assert.equal(interFill.paint['fill-opacity'], 0.38);
-  assert.deepEqual(interOutline.paint['line-dasharray'], [3, 2]);
+  // Intermittent water is opaque desaturated water tint (masks submerged wires & contours cleanly) and excludes Bačevo 1223774057
+  assert.equal(interFill.paint['fill-color'], HikeMath.ALPTOPO_WATER_PALETTE.day.lakeIntermittentFill);
+  assert.equal(interFill.paint['fill-opacity'], 1);
+  assert.notEqual(interFill.paint['fill-color'], waterFill.paint['fill-color']);
   assert.ok(ifStr.includes('["==",["get","intermittent"],1]'), 'at-water-intermittent-fill matches intermittent=1');
   assert.ok(ifStr.includes('["!=",["get","id"],1223774057]') && ifStr.includes('["!=",["id"],1223774057]'), 'at-water-intermittent-fill excludes Bačevo 1223774057');
-  assert.ok(ioStr.includes('["==",["get","intermittent"],1]'), 'at-water-intermittent-outline matches intermittent=1');
-  assert.ok(ioStr.includes('["!=",["get","id"],1223774057]') && ioStr.includes('["!=",["id"],1223774057]'), 'at-water-intermittent-outline excludes Bačevo 1223774057');
 
-  // Water label hides erroneous Bačevo label
+  // Both lake label layers hide erroneous Bačevo label
   assert.ok(JSON.stringify(waterLabel.filter).includes('"Bačevo"'), 'at-water-label must exclude Bačevo');
+  assert.ok(JSON.stringify(waterPointLabel.filter).includes('"Bačevo"'), 'at-water-label-point must exclude Bačevo');
 
-  // Permanent & intermittent water and reservoirs still sit strictly ABOVE relief, forest, grass, park, and contours
-  for (const terrainId of ['at-relief', 'at-landcover-grass', 'at-forest', 'at-landcover-wetland', 'at-park-fill', 'at-contour-minor', 'at-contour-index']) {
+  // Permanent & intermittent water and reservoirs sit strictly ABOVE relief, forest, grass, park, contours & waterways
+  for (const terrainId of ['at-relief', 'at-landcover-grass', 'at-forest', 'at-landcover-wetland', 'at-park-fill', 'at-contour-minor', 'at-contour-index', 'at-waterway-stream', 'at-waterway-river']) {
     assert.ok(idx('at-landuse-water-basin') > idx(terrainId), `at-landuse-water-basin must be above ${terrainId}`);
     assert.ok(idx('at-water-intermittent-fill') > idx(terrainId), `at-water-intermittent-fill must be above ${terrainId}`);
     assert.ok(idx('at-water-fill') > idx(terrainId), `at-water-fill must be above ${terrainId}`);
   }
   assert.ok(idx('at-water-fill') > idx('at-water-intermittent-fill'), 'permanent water fill sits on top of intermittent water fill');
-  assert.ok(idx('at-water-outline') > idx('at-water-fill'), 'water outline sits above water fill');
 });
 
 test('buildAlpTopoMapLibreStyle includes dedicated hike-radius GeoJSON source and fill/line/half/spoke/point layers', () => {
@@ -5205,16 +5202,16 @@ test('buildAlpTopoMapLibreStyle assembles sources and all modular layer groups i
   const orderedMilestones = [
     // Base & raster/vector
     'app-bg', 'base-topo-layer', 'vec-bg', 'vec-places',
-    // Terrain, hypsometric relief, contours, water, buildings, borders (alptopo-style-terrain.js)
+    // Terrain, hypsometric relief, contours, water, buildings, borders (alptopo-style-terrain.js + alptopo-style-water.js)
     'at-bg', 'at-relief', 'at-forest', 'at-contour-minor', 'at-contour-index',
-    'at-water-fill', 'at-waterway-river', 'at-buildings', 'at-boundary-country',
+    'at-waterway-river', 'at-water-fill', 'at-buildings', 'at-boundary-country',
     // Forest tracks (dots-only) below hiking trails (alptopo-style-trails.js)
     'at-track-detail-dots', 'at-track-dots',
     'at-trail-detail-casing', 'at-trail-dash',
     // Roads & railways (alptopo-style-roads.js)
     'at-road-minor-detail-casing', 'at-road-tertiary-fill', 'at-road-primary-fill', 'at-rail-dash',
-    // Natural, minor POI, hamlet & major alpine POI labels (alptopo-style-labels.js + alptopo-style-pois.js)
-    'at-contour-labels', 'at-road-seg-dist', 'at-waterway-river-label', 'at-water-label',
+    // Natural, minor POI, hamlet & major alpine POI labels (alptopo-style-labels.js + alptopo-style-water.js + alptopo-style-pois.js)
+    'at-contour-labels', 'at-road-seg-dist', 'at-waterway-stream-label', 'at-waterway-river-label', 'at-water-sea-label', 'at-water-label-point', 'at-water-label',
     'at-place-locality', 'at-poi-detail-minor', 'at-place-hamlet', 'at-poi-detail-major', 'at-poi-major',
     // Peak & settlement labels 4h–4l (alptopo-style-labels-places.js)
     'at-peak-tier3', 'at-peak-tier2', 'at-peak-tier1',
@@ -6748,6 +6745,170 @@ test('Anti-duplication theorem: all 190 mountain range curves fit strictly insid
     assert.ok(lon >= 168.2, `Southern Alps point lon=${lon} must stay NE of Lake Te Anau`);
   }
 });
+
+test('Hydrography v2: waterways sit below opaque seam-free water polygons, handle intermittent/tunnel/bridge, render Noto Sans Italic lakes & seas, support Day/Night, and sync LAYER_GROUPS.alptopo', async () => {
+  const { LAYER_GROUPS } = await import('./js/bridge/map-layers.js');
+  const dayStyle = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', themeId: 'day' });
+  const nightStyle = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', themeId: 'night' });
+
+  const byDay = Object.fromEntries(dayStyle.layers.map(l => [l.id, l]));
+  const byNight = Object.fromEntries(nightStyle.layers.map(l => [l.id, l]));
+  const idx = (id) => dayStyle.layers.findIndex(l => l.id === id);
+
+  // 1) Zero line layers on source-layer 'water' (mathematically prevents MVT polygon tile-seam grid lines)
+  const waterLineLayers = dayStyle.layers.filter(l => l['source-layer'] === 'water' && l.type === 'line');
+  assert.equal(waterLineLayers.length, 0, `Found tile-seam water line layers: ${waterLineLayers.map(l => l.id).join(', ')}`);
+
+  // 2) Exact geometry stacking order: contours < tunnels < streams < rivers < opaque water polygons < bridges < buildings/trails/roads
+  const geomChain = [
+    'at-relief',
+    'at-contour-minor',
+    'at-contour-index',
+    ...HikeMath.ALPTOPO_WATER_GEOMETRY_LAYER_IDS,
+    'at-buildings',
+    'at-trail-dash',
+    'at-road-primary-fill'
+  ];
+  for (let i = 1; i < geomChain.length; i++) {
+    assert.ok(idx(geomChain[i - 1]) >= 0, `Missing layer ${geomChain[i - 1]}`);
+    assert.ok(idx(geomChain[i]) > idx(geomChain[i - 1]), `Expected ${geomChain[i]} above ${geomChain[i - 1]}`);
+  }
+
+  // 3) All 3 water polygon layers are 100% opaque so submerged wires & contours never bleed through
+  for (const id of ['at-landuse-water-basin', 'at-water-intermittent-fill', 'at-water-fill']) {
+    assert.equal(byDay[id].paint['fill-opacity'], 1, `${id} Day must have fill-opacity === 1`);
+    assert.equal(byNight[id].paint['fill-opacity'], 1, `${id} Night must have fill-opacity === 1`);
+    assert.notEqual(byDay[id].paint['fill-color'], byNight[id].paint['fill-color'], `${id} must differentiate Day vs Night`);
+  }
+
+  // 4) Intermittent waterways and tunnels are dashed and properly filtered
+  for (const id of ['at-waterway-tunnel', 'at-waterway-stream-intermittent', 'at-waterway-river-intermittent']) {
+    assert.ok(Array.isArray(byDay[id].paint['line-dasharray']), `${id} must be dashed`);
+    assert.notEqual(byDay[id].paint['line-color'], byNight[id].paint['line-color'], `${id} must differentiate Day vs Night`);
+  }
+  assert.ok(JSON.stringify(byDay['at-waterway-tunnel'].filter).includes('"tunnel"'));
+  assert.ok(JSON.stringify(byDay['at-waterway-bridge'].filter).includes('"bridge"'));
+  assert.ok(JSON.stringify(byDay['at-waterway-river'].filter).includes('["!=",["get","brunnel"],"tunnel"]'));
+  assert.ok(JSON.stringify(byDay['at-waterway-stream'].filter).includes('["!=",["get","intermittent"],1]'));
+
+  // 5) Water label stacking, strictly offline Noto Sans Italic, Day/Night palette & geometry-type coverage
+  const labelChain = [
+    'at-contour-labels',
+    'at-road-seg-dist',
+    ...HikeMath.ALPTOPO_WATER_LABEL_LAYER_IDS,
+    'at-mountain-ranges-t1'
+  ];
+  for (let i = 1; i < labelChain.length; i++) {
+    assert.ok(idx(labelChain[i - 1]) >= 0, `Missing label layer ${labelChain[i - 1]}`);
+    assert.ok(idx(labelChain[i]) > idx(labelChain[i - 1]), `Expected ${labelChain[i]} above ${labelChain[i - 1]}`);
+  }
+
+  for (const id of HikeMath.ALPTOPO_WATER_LABEL_LAYER_IDS) {
+    const d = byDay[id];
+    const n = byNight[id];
+    assert.equal(d.type, 'symbol');
+    assert.deepEqual(d.layout['text-font'], ['Noto Sans Italic'], `${id} must use strictly offline Noto Sans Italic`);
+    assert.notEqual(d.paint['text-color'], n.paint['text-color'], `${id} text-color must differ Day vs Night`);
+    assert.notEqual(d.paint['text-halo-color'], n.paint['text-halo-color'], `${id} text-halo-color must differ Day vs Night`);
+    assert.ok(d.paint['text-halo-blur'] >= 1.0, `${id} must have soft water halo blur >= 1.0`);
+  }
+
+  // Lakes support both OpenFreeMap LineString centerlines (line with wide spacing) and Point lakes
+  assert.equal(byDay['at-water-label'].layout['symbol-placement'], 'line');
+  assert.ok(byDay['at-water-label'].layout['symbol-spacing'] >= 360);
+  assert.ok(JSON.stringify(byDay['at-water-label'].filter).includes('"LineString"'));
+  assert.equal(byDay['at-water-label-point'].layout['symbol-placement'], 'point');
+  assert.ok(JSON.stringify(byDay['at-water-label-point'].filter).includes('"Point"'));
+
+  // Seas/oceans use uppercase wide-spaced italic and fade cleanly to 0 by Z11.5
+  const sea = byDay['at-water-sea-label'];
+  assert.equal(sea['source-layer'], 'water_name');
+  assert.equal(sea.layout['text-transform'], 'uppercase');
+  assert.equal(sea.minzoom, 3);
+  assert.equal(sea.maxzoom, 12);
+  const seaOp = sea.paint['text-opacity'];
+  assert.ok(Array.isArray(seaOp) && seaOp[0] === 'interpolate');
+  assert.equal(seaOp[seaOp.length - 1], 0, 'Sea/ocean labels must fade out cleanly to 0 at high zoom');
+
+  // River/stream labels exclude underground tunnels and submerged canals from primary river labels
+  assert.ok(JSON.stringify(byDay['at-waterway-river-label'].filter).includes('["!=",["get","brunnel"],"tunnel"]'));
+  assert.ok(JSON.stringify(byDay['at-waterway-stream-label'].filter).includes('["!=",["get","brunnel"],"tunnel"]'));
+  assert.ok(byDay['at-waterway-river-label'].layout['symbol-spacing'] >= 420);
+
+  // 6) Every at-* layer in style is synced 1:1 with LAYER_GROUPS.alptopo (no missing or stale layer IDs)
+  const styleAtIds = dayStyle.layers.filter(l => l.id.startsWith('at-')).map(l => l.id);
+  const groupSet = new Set(LAYER_GROUPS.alptopo);
+  const styleSet = new Set(styleAtIds);
+  for (const id of styleAtIds) {
+    assert.ok(groupSet.has(id), `Style layer ${id} missing from LAYER_GROUPS.alptopo`);
+  }
+  for (const id of LAYER_GROUPS.alptopo) {
+    assert.ok(styleSet.has(id), `Stale layer ${id} in LAYER_GROUPS.alptopo not present in style`);
+  }
+});
+
+test('Global local-first Latin naming & international sea atlas labels (hike-v150): zero hardcoded Balkan exonyms in Alpska Topo style and detail POIs', () => {
+  const exprs = HikeMath.createAlpTopoStyleExpressions();
+  const expectedNameExpr = [
+    'coalesce',
+    ['get', 'name:latin'],
+    ['get', 'name_int'],
+    ['get', 'name:en'],
+    ['get', 'name'],
+    ''
+  ];
+  assert.deepEqual(exprs.nameExpr, expectedNameExpr, 'nameExpr must follow global local-first Latin priority');
+
+  const style = HikeMath.buildAlpTopoMapLibreStyle({ activeBase: 'alptopo', themeId: 'day' });
+  const styleJson = JSON.stringify(style.layers);
+  assert.ok(!styleJson.includes('name:bs'), 'Alpska Topo style must not hardcode name:bs');
+  assert.ok(!styleJson.includes('name:hr'), 'Alpska Topo style must not hardcode name:hr');
+  assert.ok(!styleJson.includes('name:sr-Latn'), 'Alpska Topo style must not hardcode name:sr-Latn');
+
+  const byId = Object.fromEntries(style.layers.map(l => [l.id, l]));
+  assert.deepEqual(byId['at-water-label'].layout['text-field'], expectedNameExpr);
+  assert.deepEqual(byId['at-water-label-point'].layout['text-field'], expectedNameExpr);
+  assert.deepEqual(byId['at-place-city'].layout['text-field'], expectedNameExpr);
+  assert.ok(JSON.stringify(byId['at-water-label'].filter).includes('"Bačevo"'));
+  assert.ok(JSON.stringify(byId['at-water-label-point'].filter).includes('"Bačevo"'));
+
+  const expectedSeaExpr = [
+    'coalesce',
+    ['get', 'name:en'],
+    ['get', 'name_int'],
+    ['get', 'name:latin'],
+    ['get', 'name'],
+    ''
+  ];
+  assert.deepEqual(byId['at-water-sea-label'].layout['text-field'], expectedSeaExpr, 'at-water-sea-label must use clean international sea coalesce');
+
+  // Mid-zoom detail POI extractor forwards global Latin tags (not Balkan-only overrides)
+  const encV = (n) => { const o = []; let v = n >>> 0; while (v >= 0x80) { o.push((v & 0x7f) | 0x80); v >>>= 7; } o.push(v); return o; };
+  const encZZ = (n) => ((n << 1) ^ (n >> 31)) >>> 0;
+  const encB = (f, b) => [...encV((f << 3) | 2), ...encV(b.length), ...b];
+  const encS = (f, s) => encB(f, [...new TextEncoder().encode(s)]);
+  const encP = (f, a) => encB(f, a.flatMap(encV));
+  const poiFeat = [
+    ...encP(2, [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]),
+    ...encV((3 << 3) | 0), ...encV(1),
+    ...encP(4, [(1 << 3) | 1, encZZ(1024), encZZ(1024)])
+  ];
+  const poiLayer = [
+    ...encS(1, 'poi'),
+    ...encB(2, poiFeat),
+    ...encS(3, 'class'), ...encS(3, 'name'), ...encS(3, 'name:latin'), ...encS(3, 'name_int'), ...encS(3, 'name:en'), ...encS(3, 'name:bs'),
+    ...encB(4, encS(1, 'alpine_hut')), ...encB(4, encS(1, '富士山頂上')), ...encB(4, encS(1, 'Fujisan Hut')),
+    ...encB(4, encS(1, 'Fuji Summit Hut')), ...encB(4, encS(1, 'Mt. Fuji Hut')), ...encB(4, encS(1, 'Fudži Dom'))
+  ];
+  const detail = HikeMath.extractAlpTopoDetailGeoJson(new Uint8Array(encB(3, poiLayer)), 14, 14500, 6450);
+  assert.equal(detail.pois.length, 1);
+  assert.equal(detail.pois[0].properties['name:latin'], 'Fujisan Hut');
+  assert.equal(detail.pois[0].properties.name_int, 'Fuji Summit Hut');
+  assert.equal(detail.pois[0].properties['name:en'], 'Mt. Fuji Hut');
+  assert.equal(detail.pois[0].properties['name:bs'], undefined);
+});
+
+
 
 
 

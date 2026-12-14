@@ -75,10 +75,9 @@ export function extractAlpTopoDetailGeoJson(rawBytes, z, x, y) {
         class: p.class || '',
         subclass: p.subclass || ''
       };
-      if (p['name:bs']) props['name:bs'] = p['name:bs'];
-      if (p['name:hr']) props['name:hr'] = p['name:hr'];
-      if (p['name:sr-Latn']) props['name:sr-Latn'] = p['name:sr-Latn'];
       if (p['name:latin']) props['name:latin'] = p['name:latin'];
+      if (p.name_int) props.name_int = p.name_int;
+      if (p['name:en']) props['name:en'] = p['name:en'];
       if (p.name) props.name = p.name;
       for (let r = 0; r < f.rings.length; r++) {
         const pt = f.rings[r];

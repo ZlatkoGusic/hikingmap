@@ -205,10 +205,9 @@ export function enumerateAlpTopoGlyphUrls(
 export function createAlpTopoStyleExpressions(P = ALPTOPO_QGIS_PALETTE) {
   const nameExpr = [
     'coalesce',
-    ['get', 'name:bs'],
-    ['get', 'name:hr'],
-    ['get', 'name:sr-Latn'],
     ['get', 'name:latin'],
+    ['get', 'name_int'],
+    ['get', 'name:en'],
     ['get', 'name'],
     ''
   ];

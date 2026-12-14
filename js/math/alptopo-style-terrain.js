@@ -1,6 +1,7 @@
 // ViaPeak — Alpska Topo GPU terrain, hillshade, contour, water, building, and border layers
 
 import { buildAlpTopoContourLineLayers } from './alptopo-style-contours.js';
+import { buildAlpTopoWaterLayers } from './alptopo-style-water.js';
 
 /**
  * Builds Alpska Topo section 3 layers (landcover, parks, hillshade, contours,
@@ -117,113 +118,8 @@ export function buildAlpTopoTerrainLayers({ P, atVis, themeId = 'day' }) {
     // Elevation-adaptive GPU contours from maplibre-contour (20m minor + 100m index)
     ...buildAlpTopoContourLineLayers({ P, atVis, themeId }),
 
-    // Permanent & intermittent water bodies, reservoirs & waterways — strictly ABOVE all landcover/landuse/forest/hillshade/contours
-    {
-      id: 'at-landuse-water-basin',
-      type: 'fill',
-      source: 'openmaptiles',
-      'source-layer': 'landuse',
-      filter: ['==', ['get', 'class'], 'reservoir'],
-      layout: { visibility: atVis },
-      paint: { 'fill-color': P.lakeFill, 'fill-opacity': 0.92 }
-    },
-    {
-      id: 'at-water-intermittent-fill',
-      type: 'fill',
-      source: 'openmaptiles',
-      'source-layer': 'water',
-      filter: [
-        'all',
-        ['==', ['get', 'intermittent'], 1],
-        ['!=', ['get', 'id'], 1223774057],
-        ['!=', ['id'], 1223774057]
-      ],
-      layout: { visibility: atVis },
-      paint: {
-        'fill-color': P.lakeIntermittentFill || '#a1d1ee',
-        'fill-opacity': 0.38
-      }
-    },
-    {
-      id: 'at-water-intermittent-outline',
-      type: 'line',
-      source: 'openmaptiles',
-      'source-layer': 'water',
-      minzoom: 7,
-      filter: [
-        'all',
-        ['==', ['get', 'intermittent'], 1],
-        ['!', ['in', ['get', 'class'], ['literal', ['swimming_pool', 'dock']]]],
-        ['!=', ['get', 'id'], 1223774057],
-        ['!=', ['id'], 1223774057]
-      ],
-      layout: { visibility: atVis },
-      paint: {
-        'line-color': P.lakeOutline,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 13, 1.05],
-        'line-opacity': 0.72,
-        'line-dasharray': [3, 2]
-      }
-    },
-    {
-      id: 'at-water-fill',
-      type: 'fill',
-      source: 'openmaptiles',
-      'source-layer': 'water',
-      filter: [
-        'all',
-        ['!=', ['get', 'intermittent'], 1],
-        ['!=', ['get', 'id'], 1223774057],
-        ['!=', ['id'], 1223774057]
-      ],
-      layout: { visibility: atVis },
-      paint: {
-        'fill-color': P.lakeFill,
-        'fill-opacity': 1
-      }
-    },
-    {
-      id: 'at-water-outline',
-      type: 'line',
-      source: 'openmaptiles',
-      'source-layer': 'water',
-      minzoom: 7,
-      filter: [
-        'all',
-        ['!=', ['get', 'intermittent'], 1],
-        ['!', ['in', ['get', 'class'], ['literal', ['swimming_pool', 'dock']]]],
-        ['!=', ['get', 'id'], 1223774057],
-        ['!=', ['id'], 1223774057]
-      ],
-      layout: { visibility: atVis },
-      paint: { 'line-color': P.lakeOutline, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.55, 13, 1.25] }
-    },
-    {
-      id: 'at-waterway-stream',
-      type: 'line',
-      source: 'openmaptiles',
-      'source-layer': 'waterway',
-      minzoom: 11.5,
-      filter: ['in', ['get', 'class'], ['literal', ['stream', 'ditch', 'drain']]],
-      layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': P.riverMinor,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11.5, 0.65, 14, 1.25, 16, 1.7]
-      }
-    },
-    {
-      id: 'at-waterway-river',
-      type: 'line',
-      source: 'openmaptiles',
-      'source-layer': 'waterway',
-      minzoom: 8,
-      filter: ['in', ['get', 'class'], ['literal', ['river', 'canal']]],
-      layout: { visibility: atVis, 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': P.riverMajor,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.8, 11, 1.5, 14, 2.6, 16, 3.6]
-      }
-    },
+    // Hydrography v2: waterways strictly below opaque reservoirs, intermittent lakes & permanent water bodies
+    ...buildAlpTopoWaterLayers({ atVis, themeId }),
 
     // Buildings (skripta_v6.py OSM_C)
     {
