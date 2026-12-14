@@ -54,7 +54,7 @@ export function setPitchDragging(adapter, on) {
   if (!adapter._pitchDragging && adapter._pendingBearing != null && !adapter._mlPitching && !adapter._mlRotating) {
     const pb = adapter._pendingBearing;
     adapter._pendingBearing = null;
-    try { adapter._ml.setBearing(pb); } catch (err) {}
+    try { adapter._ml.setBearing(pb, { compassTick: true }); } catch (err) {}
   }
   return adapter;
 }
@@ -252,7 +252,7 @@ export function setBearing(adapter, deg, smooth = false) {
   } else {
     const cur = ((adapter._ml.getBearing() % 360) + 360) % 360;
     const diff = Math.abs((((b - cur + 540) % 360) - 180));
-    if (diff >= 0.05) adapter._ml.setBearing(b);
+    if (diff >= 0.05) adapter._ml.setBearing(b, { compassTick: true });
   }
   return adapter;
 }

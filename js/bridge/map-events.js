@@ -54,7 +54,10 @@ export function bindMapEvents(adapter) {
     adapter._checkVectorTileRecovery(false);
     adapter._fire('moveend', e);
   });
-  adapter._ml.on('idle', () => adapter._checkVectorTileRecovery(false));
+  adapter._ml.on('idle', () => {
+    adapter._checkVectorTileRecovery(false);
+    adapter._fire('idle', {});
+  });
   if (typeof globalThis.addEventListener === 'function') {
     globalThis.addEventListener('online', () => adapter._checkVectorTileRecovery(true));
   }
@@ -68,7 +71,7 @@ export function bindMapEvents(adapter) {
     if (adapter._pendingBearing != null && !adapter._pitchDragging && !adapter._mlRotating) {
       const pb = adapter._pendingBearing;
       adapter._pendingBearing = null;
-      try { adapter._ml.setBearing(pb); } catch (err) {}
+      try { adapter._ml.setBearing(pb, { compassTick: true }); } catch (err) {}
     }
     if (!adapter._pitchDragging && !adapter._mlRotating) {
       adapter._scheduleDetailSync();
@@ -103,7 +106,7 @@ export function bindMapEvents(adapter) {
     if (adapter._pendingBearing != null) {
       const pb = adapter._pendingBearing;
       adapter._pendingBearing = null;
-      try { adapter._ml.setBearing(pb); } catch (err) {}
+      try { adapter._ml.setBearing(pb, { compassTick: true }); } catch (err) {}
     }
     adapter._fire('zoomend', e);
   });

@@ -11,6 +11,35 @@ import { gCheckSnap } from './snap.js';
 
 let _init = false;
 let _hudRaf = 0;
+let _crossMotion = null;
+
+function setCrossMovingClass(moving) {
+  const cr = $('gCross');
+  if (cr) cr.classList.toggle('is-moving', !!moving);
+}
+
+function getCrossMotion() {
+  if (_crossMotion) return _crossMotion;
+  if (typeof HikeMath !== 'undefined' && typeof HikeMath.createCrosshairMotionController === 'function') {
+    _crossMotion = HikeMath.createCrosshairMotionController({
+      onMovingChange: setCrossMovingClass
+    });
+  } else {
+    let tid = 0, active = false;
+    _crossMotion = {
+      onMoveStart() {
+        if (tid) { clearTimeout(tid); tid = 0; }
+        if (!active) { active = true; setCrossMovingClass(true); }
+      },
+      onMoveEnd() {
+        if (tid) { clearTimeout(tid); tid = 0; }
+        if (!active) return;
+        tid = setTimeout(() => { tid = 0; active = false; setCrossMovingClass(false); }, 500);
+      }
+    };
+  }
+  return _crossMotion;
+}
 
 function scheduleHudTick() {
   if (locLock && !gAimActive()) return;
@@ -36,8 +65,18 @@ function flushHudTick() {
 export function initHudMapListeners() {
   if (_init) return;
   _init = true;
+  const cm = getCrossMotion();
+  map.on('movestart zoomstart', (e) => cm.onMoveStart(e));
   map.on('move zoom', scheduleHudTick);
-  map.on('moveend zoomend', flushHudTick);
+  map.on('moveend zoomend', (e) => {
+    cm.onMoveEnd(e);
+    flushHudTick();
+  });
+  map.on('idle', () => {
+    if (typeof cm.ensureIdleScheduled === 'function' && !(map._ml && typeof map._ml.isMoving === 'function' && map._ml.isMoving())) {
+      cm.ensureIdleScheduled();
+    }
+  });
 }
 
 export function gMenuClose(keepReturn = false) {

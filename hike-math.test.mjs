@@ -6909,7 +6909,7 @@ test('Global local-first Latin naming & international sea atlas labels (hike-v15
   assert.equal(detail.pois[0].properties['name:bs'], undefined);
 });
 
-test('Alpine Slate Night Mode (hike-v151): persisted theme resolver and night Alpska Topo style contract', () => {
+test('Alpine Slate Night Mode: persisted theme resolver and night Alpska Topo style contract', () => {
   assert.equal(HikeMath.resolveInitialThemeId('night'), 'night');
   assert.equal(HikeMath.resolveInitialThemeId(' NIGHT '), 'night');
   assert.equal(HikeMath.resolveInitialThemeId('day'), 'day');
@@ -6960,12 +6960,87 @@ test('Alpine Slate Night Mode (hike-v151): persisted theme resolver and night Al
   );
 });
 
+test('Swiss Hairline crosshair motion controller (hike-v152): debounced moving-to-idle transitions without redundant writes', () => {
+  assert.equal(HikeMath.CROSSHAIR_IDLE_DELAY_MS, 500);
 
+  const changes = [];
+  let nextId = 1;
+  const timers = new Map();
+  let clearedCount = 0;
 
+  const ctrl = HikeMath.createCrosshairMotionController({
+    onMovingChange: (moving) => changes.push(moving),
+    setTimer: (fn, ms) => {
+      const id = nextId++;
+      timers.set(id, { fn, ms });
+      return id;
+    },
+    clearTimer: (id) => {
+      if (timers.delete(id)) clearedCount++;
+    }
+  });
 
+  // Idle initially; moveEnd when already idle does nothing
+  assert.equal(ctrl.isMoving(), false);
+  ctrl.onMoveEnd();
+  assert.deepEqual(changes, []);
+  assert.equal(timers.size, 0);
 
+  // Move start fires exactly one true transition (repeated starts are no-ops)
+  ctrl.onMoveStart();
+  ctrl.onMoveStart();
+  assert.equal(ctrl.isMoving(), true);
+  assert.deepEqual(changes, [true]);
 
+  // Move end schedules a 500ms idle debounce timer
+  ctrl.onMoveEnd();
+  assert.equal(timers.size, 1);
+  const [firstId, firstTimer] = [...timers.entries()][0];
+  assert.equal(firstTimer.ms, 500);
+  assert.equal(ctrl.isMoving(), true);
 
+  // Continuing to pan before 500ms cancels the pending idle timer without flickering
+  ctrl.onMoveStart();
+  assert.equal(clearedCount, 1);
+  assert.equal(timers.size, 0);
+  assert.deepEqual(changes, [true]);
 
+  // Final moveEnd fires idle transition when timer elapses
+  ctrl.onMoveEnd();
+  assert.equal(timers.size, 1);
+  const [secondId, secondTimer] = [...timers.entries()][0];
+  assert.notEqual(secondId, firstId);
+  timers.delete(secondId);
+  secondTimer.fn();
+  assert.equal(ctrl.isMoving(), false);
+  assert.deepEqual(changes, [true, false]);
 
+  // Non-interactive compassTick bearing updates must not wake crosshair from idle
+  ctrl.onMoveStart({ compassTick: true });
+  ctrl.onMoveEnd({ compassTick: true });
+  assert.equal(ctrl.isMoving(), false);
+  assert.deepEqual(changes, [true, false]);
 
+  // ensureIdleScheduled recovers a missed moveend without resetting an already pending timer
+  ctrl.onMoveStart();
+  assert.equal(timers.size, 0);
+  ctrl.ensureIdleScheduled();
+  assert.equal(timers.size, 1);
+  const [idleGuardId] = [...timers.keys()];
+  ctrl.ensureIdleScheduled(); // must be a no-op while timer is already pending
+  assert.equal(timers.size, 1);
+  assert.equal([...timers.keys()][0], idleGuardId);
+  const idleGuardTimer = timers.get(idleGuardId);
+  timers.delete(idleGuardId);
+  idleGuardTimer.fn();
+  assert.equal(ctrl.isMoving(), false);
+
+  // Dispose clears active timer and resets moving cleanly
+  ctrl.onMoveStart();
+  ctrl.onMoveEnd();
+  assert.equal(timers.size, 1);
+  ctrl.dispose();
+  assert.equal(timers.size, 0);
+  assert.equal(ctrl.isMoving(), false);
+  assert.deepEqual(changes, [true, false, true, false, true, false]);
+});

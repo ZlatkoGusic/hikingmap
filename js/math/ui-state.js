@@ -263,3 +263,76 @@ export function buildTrailNavSunDisplay(opts = {}) {
   const darkMs = hasDusk ? duskMs : sunsetMs;
   return { text: 'Mrak ' + format(darkMs), tone: 'info' };
 }
+
+/**
+ * Default debounce delay (ms) before the Swiss Hairline center crosshair fades back
+ * from moving opacity (0.84) to calm idle opacity (0.35) after pan/zoom finishes.
+ */
+export const CROSSHAIR_IDLE_DELAY_MS = 500;
+
+/**
+ * Pure state machine driving the crosshair `is-moving` state from `movestart`/`zoomstart`
+ * and `moveend`/`zoomend` events with zero per-frame work and zero redundant DOM writes.
+ */
+export function createCrosshairMotionController(opts = {}) {
+  const onMovingChange = typeof opts.onMovingChange === 'function' ? opts.onMovingChange : () => {};
+  const setTimer = typeof opts.setTimer === 'function' ? opts.setTimer : (fn, ms) => setTimeout(fn, ms);
+  const clearTimer = typeof opts.clearTimer === 'function' ? opts.clearTimer : (id) => clearTimeout(id);
+  const idleDelayMs = Number.isFinite(opts.idleDelayMs) && opts.idleDelayMs >= 0
+    ? opts.idleDelayMs
+    : CROSSHAIR_IDLE_DELAY_MS;
+  let moving = false;
+  let timerId = null;
+
+  function cancelPending() {
+    if (timerId !== null) {
+      clearTimer(timerId);
+      timerId = null;
+    }
+  }
+
+  return {
+    onMoveStart(meta) {
+      if (meta && meta.compassTick) return;
+      cancelPending();
+      if (!moving) {
+        moving = true;
+        onMovingChange(true);
+      }
+    },
+    onMoveEnd(meta) {
+      if (meta && meta.compassTick) return;
+      cancelPending();
+      if (!moving) return;
+      timerId = setTimer(() => {
+        timerId = null;
+        if (moving) {
+          moving = false;
+          onMovingChange(false);
+        }
+      }, idleDelayMs);
+    },
+    ensureIdleScheduled() {
+      if (moving && timerId === null) {
+        timerId = setTimer(() => {
+          timerId = null;
+          if (moving) {
+            moving = false;
+            onMovingChange(false);
+          }
+        }, idleDelayMs);
+      }
+    },
+    isMoving() {
+      return moving;
+    },
+    dispose() {
+      cancelPending();
+      if (moving) {
+        moving = false;
+        onMovingChange(false);
+      }
+    }
+  };
+}
+
