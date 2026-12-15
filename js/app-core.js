@@ -50,6 +50,17 @@ import {
   drawRadius
 } from './core/radius.js';
 import {
+  openMeasureStandby,
+  addMeasurePoint,
+  undoMeasurePoint,
+  clearMeasurePoints,
+  toggleMeasureAreaMode,
+  setMeasureScrubRatio,
+  redrawMeasureOverlay,
+  closeMeasureTool,
+  getMeasureSnapshot
+} from './core/measure-tool.js';
+import {
   initToolsMapClick,
   setMode,
   resetTools,
@@ -162,5 +173,14 @@ Object.assign(window, {
   toggleRadiusFollow,
   clearRadius,
   radiusClick,
-  drawRadius
+  drawRadius,
+  gOpenMeasureStandby: openMeasureStandby,
+  gAddMeasurePoint: addMeasurePoint,
+  gUndoMeasurePoint: undoMeasurePoint,
+  gClearMeasurePoints: clearMeasurePoints,
+  gToggleMeasureAreaMode: toggleMeasureAreaMode,
+  gSetMeasureScrubRatio: setMeasureScrubRatio,
+  gRedrawMeasureOverlay: redrawMeasureOverlay,
+  gCloseMeasureTool: closeMeasureTool,
+  gGetMeasureSnapshot: getMeasureSnapshot
 });

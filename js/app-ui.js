@@ -44,6 +44,11 @@ import {
   hasBearingStart
 } from './ui/bearing-card.js';
 import {
+  renderMeasureCard,
+  closeMeasureCard,
+  handleMeasureBack
+} from './ui/measure-card.js';
+import {
   gRadTap,
   gRadRender,
   gRadPress,
@@ -232,7 +237,7 @@ function gKey(k, fast = false) {
       }
       return;
     }
-    if ($('ip').classList.contains('vp-host') && (handlePointInfoBack() || handleBearingBack())) {
+    if ($('ip').classList.contains('vp-host') && (handlePointInfoBack() || handleBearingBack() || handleMeasureBack())) {
       uiState.gVpMovedSincePick = false;
       gSheetHighlight(0); gUpdateCross(); gTickHud(); return;
     }
@@ -750,7 +755,10 @@ Object.assign(window, {
   gHandleBearingBack: handleBearingBack,
   gRedrawBearingOverlay: redrawBearingOverlay,
   gLastBearingResult: getLastBearingResult,
-  gHasBearingStart: hasBearingStart
+  gHasBearingStart: hasBearingStart,
+  gRenderMeasureCard: renderMeasureCard,
+  gCloseMeasureCard: closeMeasureCard,
+  gHandleMeasureBack: handleMeasureBack
 });
 
 bindTouchModeHandlers({ onMenuRender: () => gMenuRender() });

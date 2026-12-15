@@ -1,10 +1,8 @@
 // ViaPeak — Core Tools: mjerenje, azimut, visina i klik-dispečer karte (Nivo 4)
-import { coreState, dist, bearing, brg, fmtD, fmtLL, asc, stats } from './state.js';
+import { coreState, dist, bearing, brg, fmtD, fmtLL } from './state.js';
 import { dot, label, sheet } from './map-init.js';
-import { safeElev, drawProfile } from './profile.js';
 import { clearRadius, radiusClick } from './radius.js';
-
-let mPts = [], mLine = null;
+import { addMeasurePoint, closeMeasureTool } from './measure-tool.js';
 
 export function setMode(m, force = false) {
   coreState.mode = (!force && coreState.mode === m) ? null : m;
@@ -23,10 +21,11 @@ export function setMode(m, force = false) {
 export function resetTools() {
   if (typeof gClosePointInfo === 'function') gClosePointInfo();
   if (typeof gCloseBearingCard === 'function') gCloseBearingCard();
+  closeMeasureTool();
   if (typeof gVpMovedSincePick !== 'undefined') gVpMovedSincePick = false;
   coreState.tools.clearLayers();
   if (typeof clearRadius === 'function') clearRadius(true);
-  rPts = []; rSegs = []; mPts = []; mLine = coreState.rCenter = coreState.bStart = null;
+  rPts = []; rSegs = []; coreState.rCenter = coreState.bStart = null;
   routeDestName = ''; routeViaMode = false;
   if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null;
   if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null;
@@ -50,7 +49,8 @@ export function initToolsMapClick() {
     const ipEl = typeof document !== 'undefined' ? document.getElementById('ip') : null;
     if (ipEl && ipEl.classList.contains('vp-host') && ipEl.classList.contains('vp-expanded')) {
       if ((typeof gHandlePointInfoBack === 'function' && gHandlePointInfoBack()) ||
-          (typeof gHandleBearingBack === 'function' && gHandleBearingBack())) {
+          (typeof gHandleBearingBack === 'function' && gHandleBearingBack()) ||
+          (typeof gHandleMeasureBack === 'function' && gHandleMeasureBack())) {
         if (typeof gUpdateCross === 'function') gUpdateCross();
         if (typeof gTickHud === 'function') gTickHud();
         return;
@@ -100,34 +100,8 @@ export function initToolsMapClick() {
 }
 
 export function measureAdd(p) {
-  mPts.push(p); dot(p);
-  if (mLine) mLine.setLatLngs(mPts);
-  else mLine = L.polyline(mPts, { color: '#e8710a', weight: 4 }).addTo(coreState.tools);
-  const total = stats(mPts).d;
-  let html = '<b class="big">Ukupno: ' + fmtD(total) + '</b>';
-  if (mPts.length < 2) { coreState.info.innerHTML = html + '<br>Dodaj još tačaka.'; return; }
-  const a = mPts[mPts.length - 2], d = dist(a, p), b = bearing(a, p);
-  label(L.latLng((a.lat + p.lat) / 2, (a.lng + p.lng) / 2), fmtD(d) + ' · ' + brg(b));
-  html += '<br>Zadnji dio: ' + fmtD(d) + ' · bearing <b>' + brg(b) + '</b><br>Start→kraj: ' + fmtD(dist(mPts[0], p)) + ' · ' + brg(bearing(mPts[0], p));
-  coreState.info.innerHTML = html + '<br><i>Računam visine…</i>';
-  profile(total, html);
-}
-
-async function profile(total, html) {
-  const my = ++coreState.token, n = Math.min(100, Math.max(2, Math.ceil(total / 50) + 1)), step = total / (n - 1), S = [];
-  let seg = 0, s0 = 0, sl = dist(mPts[0], mPts[1]);
-  for (let i = 0; i < n; i++) {
-    const t = i * step;
-    while (seg < mPts.length - 2 && t > s0 + sl) { s0 += sl; seg++; sl = dist(mPts[seg], mPts[seg + 1]); }
-    const f = sl ? Math.min(1, (t - s0) / sl) : 0, a = mPts[seg], b = mPts[seg + 1];
-    S.push({ lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f });
-  }
-  const el = await safeElev(S);
-  if (my !== coreState.token) return;
-  if (!el) { coreState.info.innerHTML = html + '<br>Visine nedostupne (treba internet).'; return; }
-  const [up, dn] = asc(el), profM = HikeMath.computeElevationProfile(el);
-  coreState.info.innerHTML = html + '<br>Uspon: <b>+' + Math.round(up) + ' m</b> · Spust: <b>−' + Math.round(dn) + ' m</b>' + (profM ? '<br>Min/Max: ' + Math.round(profM.min) + ' / ' + Math.round(profM.max) + ' m' : '');
-  drawProfile(el, total);
+  if (typeof gVpMovedSincePick !== 'undefined') gVpMovedSincePick = false;
+  return addMeasurePoint(p);
 }
 
 export async function bearingTo(p) {

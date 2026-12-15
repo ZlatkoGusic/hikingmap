@@ -36,6 +36,7 @@ export function gSelectLayerById(id, save = true) {
     if (trailsOn) trails.bringToFront();
     if (typeof gRedrawBearingOverlay === 'function') gRedrawBearingOverlay();
     if (typeof gRedrawPointInfoPin === 'function') gRedrawPointInfoPin();
+    if (typeof gRedrawMeasureOverlay === 'function') gRedrawMeasureOverlay();
   }
   if (save) {
     try {

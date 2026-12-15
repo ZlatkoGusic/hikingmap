@@ -7299,3 +7299,118 @@ test('v154 wmmDecl: dynamic WMM-2025 global declination across 4 regions (2026) 
   assert.ok(declSydney >= 12.0 && declSydney <= 13.5, `Sydney 2026 expected [+12.0, +13.5], got ${declSydney}`);
   assert.ok(declZenica2028 > declZenica2025, `Secular drift expected decl2028 (${declZenica2028}) > decl2025 (${declZenica2025})`);
 });
+
+test('v155 measure-calc: computePolylineMetrics, computeGeodesicAreaM2, hasSelfIntersection & formatters', () => {
+  // 1) Polyline metrics & edge cases (0, 1, identical points)
+  const p0 = { lat: 44.2000, lng: 17.9000 };
+  const p1 = HikeMath.destinationPoint(p0.lat, p0.lng, 1000, 90);  // 1 km East
+  const p2 = HikeMath.destinationPoint(p1.lat, p1.lng, 1000, 0);   // 1 km North
+  const p3 = HikeMath.destinationPoint(p2.lat, p2.lng, 1000, 270); // 1 km West
+
+  assert.equal(HikeMath.computePolylineMetrics([]).dist2DM, 0);
+  assert.equal(HikeMath.computePolylineMetrics([p0]).dist2DM, 0);
+  assert.equal(HikeMath.computePolylineMetrics([p0, { lat: p0.lat, lng: p0.lng }]).dist2DM, 0);
+
+  const mPoly = HikeMath.computePolylineMetrics([p0, p1, p2]);
+  assert.equal(mPoly.count, 3);
+  assert.equal(mPoly.segDistsM.length, 2);
+  assert.ok(Math.abs(mPoly.dist2DM - 2000) < 5, `expected ~2000m, got ${mPoly.dist2DM}`);
+  assert.ok(Math.abs(mPoly.directDistM - Math.SQRT2 * 1000) < 10);
+
+  // 2) Geodesic area: ~1 km x 1 km square at 44.2 deg N -> ~1,000,000 m^2, CW === CCW, <3 pts === 0
+  assert.equal(HikeMath.computeGeodesicAreaM2([]), 0);
+  assert.equal(HikeMath.computeGeodesicAreaM2([p0, p1]), 0);
+  const sqCCW = [p0, p1, p2, p3];
+  const sqCW = [p0, p3, p2, p1];
+  const areaCCW = HikeMath.computeGeodesicAreaM2(sqCCW);
+  const areaCW = HikeMath.computeGeodesicAreaM2(sqCW);
+  assert.ok(Math.abs(areaCCW - 1000000) < 8000, `expected ~1 km^2, got ${areaCCW}`);
+  assert.ok(Math.abs(areaCCW - areaCW) < 1e-6, 'CW and CCW polygon area must be identical');
+
+  // 3) Self-intersection check: simple square false, figure-8/bowtie true, triangle false
+  assert.equal(HikeMath.hasSelfIntersection([p0, p1, p2]), false);
+  assert.equal(HikeMath.hasSelfIntersection(sqCCW), false);
+  assert.equal(HikeMath.hasSelfIntersection([p0, p2, p1, p3]), true);
+
+  const polyM = HikeMath.computePolygonMetrics(sqCCW);
+  assert.ok(Math.abs(polyM.perimeterM - 4000) < 15);
+  assert.equal(polyM.selfIntersects, false);
+
+  // 4) Area, distance & duration formatting
+  assert.equal(HikeMath.formatAreaM2(850), '850 m²');
+  assert.equal(HikeMath.formatAreaM2(142000), '14.2 ha');
+  assert.equal(HikeMath.formatAreaM2(2350000), '2.35 km²');
+  assert.equal(HikeMath.formatMeasureDist(420), '420 m');
+  assert.equal(HikeMath.formatMeasureDist(2840), '2.84 km');
+  assert.equal(HikeMath.formatMeasureDist(14250), '14.3 km');
+  assert.equal(HikeMath.formatDurationMin(54), '54 min');
+  assert.equal(HikeMath.formatDurationMin(85), '1h 25m');
+});
+
+test('v155 measure-calc: samplePolylinePoints, analyzeElevationProfile (3D & 3m deadband), Tobler & SVG profile', () => {
+  const a = { lat: 44.200, lng: 17.900 };
+  const b = HikeMath.destinationPoint(a.lat, a.lng, 1000, 90);
+  const c = HikeMath.destinationPoint(b.lat, b.lng, 1000, 0);
+
+  // 1) Sampling includes vertices & supports closed polygon perimeter
+  const openSamples = HikeMath.samplePolylinePoints([a, b, c], { closed: false });
+  assert.ok(openSamples.length >= 24 && openSamples.length <= 68);
+  assert.ok(openSamples.some(s => s.isVertex && Math.abs(s.distM - 0) < 0.1));
+  assert.ok(openSamples.some(s => s.isVertex && Math.abs(s.distM - openSamples[openSamples.length - 1].distM) < 0.1));
+
+  const closedSamples = HikeMath.samplePolylinePoints([a, b, c], { closed: true });
+  const openTotal = openSamples[openSamples.length - 1].distM;
+  const closedTotal = closedSamples[closedSamples.length - 1].distM;
+  assert.ok(closedTotal > openTotal + 1300, 'closed sampling must cover closing segment');
+
+  // 2) Hysteresis deadband (3 m) suppresses ±2 m noise while preserving real climbs/descents + 3D relief
+  const noisyFlat = Array.from({ length: 20 }, (_, i) => ({
+    lat: a.lat, lng: a.lng + i * 0.0005, distM: i * 50, elevM: 500 + (i % 2 === 0 ? 0 : 2)
+  }));
+  const flatProf = HikeMath.analyzeElevationProfile(noisyFlat);
+  assert.equal(flatProf.hasDem, true);
+  assert.equal(flatProf.gainM, 0);
+  assert.equal(flatProf.lossM, 0);
+
+  // 1000 m horizontal + 300 m climb -> 3D distance = hypot(1000, 300) ≈ 1044.03 m, grade 30%
+  const climbSamples = Array.from({ length: 11 }, (_, i) => ({
+    lat: a.lat, lng: a.lng + i * 0.001, distM: i * 100, elevM: 500 + i * 30
+  }));
+  const climbProf = HikeMath.analyzeElevationProfile(climbSamples);
+  assert.equal(climbProf.hasDem, true);
+  assert.ok(Math.abs(climbProf.dist3DM - Math.hypot(1000, 300)) < 0.5);
+  assert.equal(climbProf.gainM, 300);
+  assert.equal(climbProf.lossM, 0);
+  assert.ok(Math.abs(climbProf.maxGradePct - 30) < 0.2);
+
+  // 3) Tobler hiking function: uphill > flat > gentle downhill (-5%)
+  const flat1km = [{ distM: 0, elevM: 500 }, { distM: 1000, elevM: 500 }];
+  const down1km = [{ distM: 0, elevM: 550 }, { distM: 1000, elevM: 500 }]; // -5% optimal speed = 6 km/h = 10 min
+  const up1km = [{ distM: 0, elevM: 500 }, { distM: 1000, elevM: 700 }];   // +20% climb
+  const tFlat = HikeMath.estimateToblerMinutes(flat1km);
+  const tDown = HikeMath.estimateToblerMinutes(down1km);
+  const tUp = HikeMath.estimateToblerMinutes(up1km);
+  assert.ok(Math.abs(tDown - 10) < 0.05, `Tobler -5% 1km expected 10 min, got ${tDown}`);
+  assert.ok(tUp > tFlat && tFlat > tDown);
+
+  // 4) Scrubbing interpolation & SVG chart geometry (zero NaN even on flat terrain or missing DEM)
+  const midHit = HikeMath.interpolateProfileAtRatio(climbSamples, 0.5);
+  assert.ok(Math.abs(midHit.distM - 500) < 0.1);
+  assert.ok(Math.abs(midHit.remainM - 500) < 0.1);
+  assert.ok(Math.abs(midHit.elevM - 650) < 0.1);
+  assert.ok(Math.abs(midHit.gradePct - 30) < 0.2);
+
+  const geom = HikeMath.buildProfileChartGeometry(climbSamples, 320, 92);
+  assert.equal(geom.hasData, true);
+  assert.ok(geom.linePath.startsWith('M') && !geom.linePath.includes('NaN'));
+  assert.ok(geom.areaPath.endsWith('Z') && !geom.areaPath.includes('NaN'));
+
+  const flatGeom = HikeMath.buildProfileChartGeometry(flat1km, 320, 92);
+  assert.equal(flatGeom.hasData, true);
+  assert.ok(!flatGeom.linePath.includes('NaN'));
+
+  const noDem = HikeMath.analyzeElevationProfile([{ distM: 0, elevM: null }, { distM: 500, elevM: null }]);
+  assert.equal(noDem.hasDem, false);
+  assert.equal(noDem.dist3DM, null);
+});
+

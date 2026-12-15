@@ -57,7 +57,9 @@ export const G_ICO_PATHS = {
   bell: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   swap: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
-  chevDown: '<polyline points="6 9 12 15 18 9"/>'
+  chevDown: '<polyline points="6 9 12 15 18 9"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  polygon: '<polygon points="12 3 20.5 8.5 17.5 19.5 6.5 19.5 3.5 8.5"/>'
 };
 
 export function gIco(name, cls = '') {
