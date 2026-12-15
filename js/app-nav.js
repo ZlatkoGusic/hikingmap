@@ -74,6 +74,7 @@ import {
 } from './nav/route-view.js';
 import {
   rtProfNext,
+  setRouteProfile,
   routeAdd,
   routeStartVia,
   routeInsertVia,
@@ -182,8 +183,9 @@ Object.assign(window, {
   calTick,
   toggleNavSound,
   turnSvg,
-  // Route planner (11)
+  // Route planner (12)
   rtProfNext,
+  setRouteProfile,
   routePickAlt,
   routeDraw,
   routeAdd,

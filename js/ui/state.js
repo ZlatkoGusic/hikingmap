@@ -110,7 +110,8 @@ export const uiState = {
   gMenuPinMk: null,
   gLastOkDownPt: null,
   gLastMenuKey: '',
-  gSlideHoverIdx: -1
+  gSlideHoverIdx: -1,
+  gVpMovedSincePick: false
 };
 
 let persistedInitDone = false;
@@ -195,7 +196,11 @@ export function gSheetItems() {
   if ($('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block') return gSrItems();
   if ($('sheet').style.display === 'block') return [...$('sheet').querySelectorAll($('mkC') ? 'button:not(.icb)' : 'button')].filter(el => el.offsetParent !== null);
   if ($('ip').style.display === 'block') {
-    if ($('ip').classList.contains('vp-host') && !$('ip').classList.contains('vp-expanded')) return [];
+    if ($('ip').classList.contains('vp-host')) {
+      if (!$('ip').classList.contains('vp-expanded')) return [];
+      const btns = [...$('info').querySelectorAll('button:not(.vp-head)')].filter(el => el.offsetParent !== null);
+      return [...btns.filter(b => b.classList.contains('vp-act')), ...btns.filter(b => !b.classList.contains('vp-act'))];
+    }
     const btns = [...$('info').querySelectorAll('button')].filter(el => el.offsetParent !== null);
     return [...btns.filter(b => !b.classList.contains('rtUndo')), ...btns.filter(b => b.classList.contains('rtUndo'))];
   }
@@ -214,8 +219,30 @@ export function gSheetHighlight(delta = 0) {
   el.classList.add('gFocus');
   const box = el.closest('#sheet, #sr, #ip');
   if (box) {
+    if (box.id === 'ip' && box.classList.contains('vp-host') && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
     const br = box.getBoundingClientRect(), er = el.getBoundingClientRect();
     if (er.top < br.top) box.scrollTop -= (br.top - er.top) + 6;
     else if (er.bottom > br.bottom) box.scrollTop += (er.bottom - br.bottom) + 6;
   }
+}
+
+export function gVpMarkGloveMoved() {
+  const ipEl = $('ip');
+  if (!uiState.gTouchMode && ipEl && ipEl.style.display === 'block' && ipEl.classList.contains('vp-host') && !ipEl.classList.contains('vp-expanded')) {
+    uiState.gVpMovedSincePick = true;
+  }
+}
+
+export function gVpTryGloveExpand() {
+  if (uiState.gTouchMode || uiState.gVpMovedSincePick) return false;
+  const ipEl = $('ip');
+  if (!ipEl || ipEl.style.display !== 'block' || !ipEl.classList.contains('vp-host') || ipEl.classList.contains('vp-expanded')) return false;
+  const headBtn = $('info') ? $('info').querySelector('button.vp-head') : null;
+  if (!headBtn) return false;
+  uiState.gSheetIdx = 0;
+  headBtn.click();
+  gSheetHighlight(0);
+  return true;
 }

@@ -11,6 +11,15 @@ export function rtProfNext(recalc = false) {
   if (recalc && navState.rPts.length >= 2) routeRecalcAll();
 }
 
+export function setRouteProfile(id, recalc = false) {
+  const hit = HikeMath.ROUTE_PROFILES.find(p => p.id === id);
+  if (!hit) return navState.rtProfVal;
+  navState.rtProfVal = hit.id;
+  try { localStorage.setItem('hike_rtProf', navState.rtProfVal); } catch (e) {}
+  if (recalc && navState.rPts.length >= 2) routeRecalcAll();
+  return navState.rtProfVal;
+}
+
 export async function routeRecalcAll() {
   if (navState.busy || navState.rPts.length < 2) return;
   navState.busy = true; navState.rSegs = [];

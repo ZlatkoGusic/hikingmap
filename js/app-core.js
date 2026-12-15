@@ -56,6 +56,7 @@ import {
   clearDrawings,
   measureAdd,
   bearingTo,
+  startTrailRouteAB,
   elevAt
 } from './core/tools.js';
 
@@ -145,6 +146,7 @@ Object.assign(window, {
   clearDrawings,
   measureAdd,
   bearingTo,
+  startTrailRouteAB,
   elevAt,
   updateProtractorHeading,
   drawBearingMapOverlay,

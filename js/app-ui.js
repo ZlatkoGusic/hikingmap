@@ -13,7 +13,9 @@ import {
   gSrItems,
   gQuickCatBtns,
   gSheetItems,
-  gSheetHighlight
+  gSheetHighlight,
+  gVpMarkGloveMoved,
+  gVpTryGloveExpand
 } from './ui/state.js';
 import { HikePlatform, initPlatform } from './ui/platform.js';
 import { gSelectLayerById, initUiLayers } from './ui/layers.js';
@@ -107,7 +109,7 @@ const UI_WINDOW_STATE_KEYS = [
   'gReturnMenu', 'gSearchZone', 'gSearchPrevZone', 'gActiveQuickCat',
   'gMkKbdOn', 'gMkKr', 'gMkKc', 'gRadStr',
   'gWxOn', 'gWxUnbindWin', 'gWxSearchTimer',
-  'gThemeId', 'gMarkMode', 'gMarkDraftPaused', 'gNavRulerMode'
+  'gThemeId', 'gMarkMode', 'gMarkDraftPaused', 'gNavRulerMode', 'gVpMovedSincePick'
 ];
 for (const key of UI_WINDOW_STATE_KEYS) {
   Object.defineProperty(window, key, {
@@ -231,6 +233,7 @@ function gKey(k, fast = false) {
       return;
     }
     if ($('ip').classList.contains('vp-host') && (handlePointInfoBack() || handleBearingBack())) {
+      uiState.gVpMovedSincePick = false;
       gSheetHighlight(0); gUpdateCross(); gTickHud(); return;
     }
     if (info.textContent.trim() && (!mode || $('ip').classList.contains('route-dock'))) {
@@ -387,16 +390,17 @@ function gKey(k, fast = false) {
     }
     return;
   }
-  if (k === 'up') { gBeep(false); gPanDir(0, -1, fast); }
-  else if (k === 'down') { gBeep(false); gPanDir(0, 1, fast); }
-  else if (k === 'left') { gBeep(false); gPanDir(-1, 0, fast); }
-  else if (k === 'right') { gBeep(false); gPanDir(1, 0, fast); }
+  if (k === 'up') { gBeep(false); gVpMarkGloveMoved(); gPanDir(0, -1, fast); }
+  else if (k === 'down') { gBeep(false); gVpMarkGloveMoved(); gPanDir(0, 1, fast); }
+  else if (k === 'left') { gBeep(false); gVpMarkGloveMoved(); gPanDir(-1, 0, fast); }
+  else if (k === 'right') { gBeep(false); gVpMarkGloveMoved(); gPanDir(1, 0, fast); }
   else if (k === 'ok') {
-    if (mode === 'route' && routeViaMode) { gBeep(true); gPickCenter(); }
+    if (gVpTryGloveExpand()) { gBeep(true); gUpdateCross(); gTickHud(); }
+    else if (mode === 'route' && routeViaMode) { gBeep(true); gPickCenter(); }
     else if (uiState.gSnapRtIdx !== null && rPts[uiState.gSnapRtIdx]) { gBeep(true); routePtDelAsk(uiState.gSnapRtIdx); }
     else if (uiState.gSnapAltIdx !== null) { gBeep(true); routePickAlt(uiState.gSnapAltIdx); }
     else if (uiState.gSnapRouteOpen && rSegs.length > 0) { gBeep(true); uiState.gSnapRouteOpen = false; routeDraw(); routeInfo(); }
-    else if (gAimActive()) { gBeep(true); gPickCenter(); }
+    else if (gAimActive()) { uiState.gVpMovedSincePick = false; gBeep(true); gPickCenter(); }
     else if (uiState.gSnapMk) { gBeep(true); markInfo(uiState.gSnapMk.id); }
     else if (uiState.gSnapTrk) { gBeep(true); trkCard(uiState.gSnapTrk); }
     else {

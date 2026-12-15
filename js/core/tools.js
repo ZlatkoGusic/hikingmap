@@ -23,6 +23,7 @@ export function setMode(m, force = false) {
 export function resetTools() {
   if (typeof gClosePointInfo === 'function') gClosePointInfo();
   if (typeof gCloseBearingCard === 'function') gCloseBearingCard();
+  if (typeof gVpMovedSincePick !== 'undefined') gVpMovedSincePick = false;
   coreState.tools.clearLayers();
   if (typeof clearRadius === 'function') clearRadius(true);
   rPts = []; rSegs = []; mPts = []; mLine = coreState.rCenter = coreState.bStart = null;
@@ -130,6 +131,7 @@ async function profile(total, html) {
 }
 
 export async function bearingTo(p) {
+  if (typeof gVpMovedSincePick !== 'undefined') gVpMovedSincePick = false;
   if (typeof gPickBearingPoint === 'function') {
     return gPickBearingPoint(p);
   }
@@ -145,7 +147,23 @@ export async function bearingTo(p) {
   return null;
 }
 
+export async function startTrailRouteAB(a, b) {
+  if (!a || !b || typeof L === 'undefined' || typeof routeAdd !== 'function') return;
+  if (typeof setRouteProfile === 'function') setRouteProfile('trail', false);
+  else if (typeof rtProfVal !== 'undefined') {
+    rtProfVal = 'trail';
+    try { localStorage.setItem('hike_rtProf', 'trail'); } catch (e) {}
+  }
+  coreState.locLock = false;
+  setMode('route', true);
+  await routeAdd(L.latLng(a.lat, a.lng));
+  await routeAdd(L.latLng(b.lat, b.lng));
+  if (typeof gUpdateCross === 'function') gUpdateCross();
+  if (typeof gTickHud === 'function') gTickHud();
+}
+
 export async function elevAt(p) {
+  if (typeof gVpMovedSincePick !== 'undefined') gVpMovedSincePick = false;
   if (typeof gOpenPointInfo === 'function') {
     return gOpenPointInfo(p);
   }

@@ -243,14 +243,7 @@ async function handleAction(act) {
   } else if (act === 'route' && ptA && ptB) {
     const a = { lat: ptA.lat, lng: ptA.lng }, b = { lat: ptB.lat, lng: ptB.lng };
     closeBearingCard();
-    if (typeof setMode === 'function' && typeof routeAdd === 'function' && typeof L !== 'undefined') {
-      if (typeof locLock !== 'undefined') locLock = false;
-      setMode('route', true);
-      await routeAdd(L.latLng(a.lat, a.lng));
-      await routeAdd(L.latLng(b.lat, b.lng));
-    }
-    if (typeof gUpdateCross === 'function') gUpdateCross();
-    if (typeof gTickHud === 'function') gTickHud();
+    if (typeof startTrailRouteAB === 'function') await startTrailRouteAB(a, b);
   } else if (act === 'copy' && globalThis.HikeMath && metrics) {
     const txt = globalThis.HikeMath.formatBearingCopyText(metrics, ptA, ptB, losRes);
     const done = () => {

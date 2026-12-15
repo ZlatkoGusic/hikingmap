@@ -127,11 +127,16 @@ export function gUpdateCross() {
 export function initSheetObservers() {
   if (_init) return;
   _init = true;
+  let wasVpHost = false;
   new MutationObserver(() => {
     uiState.gSheetIdx = $('mkC') ? 1 : 0;
     setTimeout(() => { gSheetHighlight(0); gUpdateCross(); }, 25);
   }).observe($('sheet'), { childList: true, attributes: true, attributeFilter: ['style'] });
   new MutationObserver(() => {
+    const ipEl = $('ip');
+    const isVpHost = Boolean(ipEl && ipEl.classList.contains('vp-host') && ipEl.style.display === 'block');
+    if (isVpHost && !wasVpHost) uiState.gVpMovedSincePick = false;
+    wasVpHost = isVpHost;
     if ($('sheet').style.display !== 'block' && $('sb').style.display !== 'block') {
       const keep = gRouteKeepFocus;
       uiState.gSheetIdx = keep != null ? keep : 0;
