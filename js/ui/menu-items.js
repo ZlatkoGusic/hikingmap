@@ -117,7 +117,7 @@ export function gSubItems(id) {
       { ico: 'routeTo', tone: 'green', t: 'Ruta do ovdje', s: me ? 'Od tebe · ' + subPt : 'Od moje lokacije (GPS)', fn: () => { routeToPoint(p, nearNm); } },
       { ico: 'routePlan', tone: 'sky', t: 'Planiraj rutu odavde', s: 'Postavlja tačku A · Po sjeveru', fn: () => { gMenuClose(); locLock = false; setMode('route', true); routeAdd(p); gUpdateCross(); gTickHud(); } },
       { ico: 'nav', tone: 'sky', t: 'Vrati me do ove tačke', s: 'Navigacija strelicom', fn: () => { gMenuClose(); navTo(p, nearNm || 'Tačka s karte'); gUpdateCross(); gTickHud(); } },
-      { ico: 'elevation', tone: 'green', t: 'Nadmorska visina', s: 'Visina tačke pod krstićem', fn: () => { gMenuClose(); locLock = false; setMode('elev', true); elevAt(p); gUpdateCross(); gTickHud(); } },
+      { ico: 'elevation', tone: 'green', t: 'Info tačke', s: 'Visina, nagib, sunce i koordinate (offline)', fn: () => { gMenuClose(); locLock = false; setMode('elev', true); elevAt(p); gUpdateCross(); gTickHud(); } },
       { ico: 'ruler', tone: 'sky', t: 'Mjeri udaljenost odavde', s: 'Početna tačka mjerenja', fn: () => { gMenuClose(); locLock = false; setMode('measure', true); measureAdd(p); gUpdateCross(); gTickHud(); } },
       { ico: 'compass', tone: 'sky', t: 'Azimut do ove tačke', s: subPt, fn: () => { gMenuClose(); locLock = false; setMode('bearing', true); bearingTo(p); gUpdateCross(); gTickHud(); } },
       { ico: 'circleDot', tone: 'amber', t: 'Radius (uglomjer) odavde', s: 'Krug sa stepenima i smjerom iz ove tačke', fn: () => { gMenuClose(true); gOpenRadius(p); } },
@@ -131,7 +131,7 @@ export function gSubItems(id) {
     return [
       { ico: 'ruler', tone: 'sky', t: 'Mjeri udaljenost', s: uiState.gTouchMode ? 'Dodirni tačke na karti' : 'Krstić + OK', fn: () => { gMenuClose(); locLock = false; setMode('measure', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } },
       { ico: 'compass', tone: 'sky', t: 'Azimut', s: uiState.gTouchMode ? 'Dodirni tačku na karti' : 'Linija na mapi', fn: () => { gMenuClose(); locLock = false; setMode('bearing', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } },
-      { ico: 'mountain', tone: 'green', t: 'Nadmorska visina', s: uiState.gTouchMode ? 'Dodirni tačku na karti' : 'Krstić + OK', fn: () => { gMenuClose(); locLock = false; setMode('elev', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } },
+      { ico: 'mountain', tone: 'green', t: 'Info tačke', s: uiState.gTouchMode ? 'Dodirni tačku na karti' : 'Krstić + OK · Offline DEM', fn: () => { gMenuClose(); locLock = false; setMode('elev', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } },
       { ico: 'circleDot', tone: 'amber', t: 'Radius (krug)' + (typeof gRadProt !== 'undefined' && gRadProt ? ' · ' + fmtD(gRadProt.radiusM) : ''), s: (typeof gRadProt !== 'undefined' && gRadProt) ? (gRadProt.followMe ? 'Aktivan · Prati moju lokaciju' : 'Aktivan · Promijeni ili ugasi') : 'Od moje lokacije (m)', fn: () => { gMenuClose(true); gOpenRadius(); } },
       { ico: 'sliders', tone: 'slate', t: 'Profil rute: ' + pi.short, s: 'Staza / Pješke / Auto', fn: () => { rtProfNext(false); onMenuRender(); } },
       { ico: 'route', tone: 'green', t: 'Planiraj rutu (' + pi.short + ')', s: 'A→B opcije · C+ vlastita ruta', fn: () => { gMenuClose(); locLock = false; setMode('route', true); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); } }

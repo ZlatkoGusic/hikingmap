@@ -183,4 +183,7 @@ export function offClearAlpMemoryCaches() {
   if (bridge && typeof bridge.clearDemSourceCaches === 'function') {
     try { bridge.clearDemSourceCaches(); } catch (e) {}
   }
+  if (typeof globalThis.clearDemQueryCache === 'function') {
+    try { globalThis.clearDemQueryCache(); } catch (e) {}
+  }
 }

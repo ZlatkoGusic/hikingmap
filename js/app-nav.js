@@ -19,6 +19,8 @@ import {
   updScale,
   initScaleBar,
   sunOpen,
+  utm,
+  dms,
   sosTick,
   sosOpen,
   sosCopy,
@@ -229,9 +231,11 @@ Object.assign(window, {
   navConfirmStop,
   navCancelStop,
   navUpdate,
-  // Scale, sun & SOS (7)
+  // Scale, sun, coords & SOS (9)
   updScale,
   sunOpen,
+  utm,
+  dms,
   sosTick,
   sosOpen,
   sosCopy,

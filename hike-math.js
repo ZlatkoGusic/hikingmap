@@ -52,6 +52,8 @@ import * as terrain3dCamera from './js/math/terrain-3d-camera.js';
 import * as uiState from './js/math/ui-state.js';
 import * as uiControls from './js/math/ui-controls.js';
 import * as mapViewport from './js/math/map-viewport.js';
+import * as demTerrain from './js/math/dem-terrain.js';
+import * as solarHorizon from './js/math/solar-horizon.js';
 
 const api = {
   ...constants, ...geo, ...compass, ...protractor,
@@ -62,7 +64,8 @@ const api = {
   ...horizonCatalog, ...horizonProfile, ...horizonRenderMath, ...horizonTargets, ...horizonLayout,
   ...alptopoReliefPalette, ...alptopoRelief, ...alptopoContours, ...alptopoClassify, ...alptopoLabels,
   ...alptopoStylePalette, ...alptopoRangesWorld, ...alptopoRangesEurope, ...alptopoRangesGlobal, ...alptopoStyleRanges, ...alptopoStyleWater,
-  ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport
+  ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport,
+  ...demTerrain, ...solarHorizon
 };
 
 if (typeof globalThis !== 'undefined') {
@@ -120,6 +123,8 @@ export * from './js/math/terrain-3d-camera.js';
 export * from './js/math/ui-state.js';
 export * from './js/math/ui-controls.js';
 export * from './js/math/map-viewport.js';
+export * from './js/math/dem-terrain.js';
+export * from './js/math/solar-horizon.js';
 
 export const HikeMath = api;
 export default api;

@@ -25,6 +25,12 @@ import { initCoreDb, idb, dbGet, dbSet, dbDel } from './core/idb.js';
 import { gVecDecodedCache, gMvtTrackPut, gMvtTrackDelete, gMvtMatchCached } from './core/mvt-cache.js';
 import { initCoreMap, dot, label, sheet } from './core/map-init.js';
 import { safeElev, drawProfile } from './core/profile.js';
+import {
+  queryElevationOfflineFirst,
+  queryElevationsBatch,
+  queryPointTerrain,
+  clearDemQueryCache
+} from './core/dem-query.js';
 import { gHideTravelPlace, gResetTravelPlace, gPositionPlaceSign } from './core/travel-place.js';
 import { bindGpsHandlers, initGpsAutoZoomListeners, centerOnMe, maybeRestartWatch, startWatch, locGo } from './core/gps.js';
 import { updateProtractorHeading } from './core/protractor.js';
@@ -121,6 +127,10 @@ Object.assign(window, {
   stats,
   safeElev,
   drawProfile,
+  queryElevationOfflineFirst,
+  queryElevationsBatch,
+  queryPointTerrain,
+  clearDemQueryCache,
   markAutoZoom,
   toggleAutoZoom,
   centerOnMe,

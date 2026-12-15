@@ -15,12 +15,13 @@ export function setMode(m, force = false) {
     measure: 'Označi tačke za mjerenje putanje.',
     bearing: coreState.me ? 'Označi tačku – azimut od tvoje lokacije.' : 'Označi početnu tačku, pa odredište.',
     radius: 'Označi centar, pa drugu tačku.',
-    elev: 'Označi tačku za nadmorsku visinu (treba internet).',
+    elev: 'Dodirni tačku na karti za Info tačke.',
     route: 'Planiraj rutu: označi A, pa B (' + HikeMath.getRouteProfile(rtProfVal).label + ').'
   })[coreState.mode] : 'Alat isključen.';
 }
 
 export function resetTools() {
+  if (typeof gClosePointInfo === 'function') gClosePointInfo();
   coreState.tools.clearLayers();
   if (typeof clearRadius === 'function') clearRadius(true);
   rPts = []; rSegs = []; mPts = []; mLine = coreState.rCenter = coreState.bStart = null;
@@ -134,9 +135,15 @@ export async function bearingTo(p) {
 }
 
 export async function elevAt(p) {
+  if (typeof gOpenPointInfo === 'function') {
+    return gOpenPointInfo(p);
+  }
   coreState.tools.clearLayers(); dot(p);
   coreState.info.innerHTML = '<b>' + fmtLL(p) + '</b><br><i>Računam visinu…</i>';
-  const my = ++coreState.token, el = await safeElev([p]);
-  if (my !== coreState.token) return;
-  coreState.info.innerHTML = '<b>' + fmtLL(p) + '</b><br>' + (el ? 'Nadmorska visina: <b class="big">' + Math.round(el[0]) + ' m</b>' : 'Visina nedostupna (treba internet).') + (coreState.me ? '<br>Od tebe: ' + fmtD(dist(coreState.me, p)) + ' · ' + brg(bearing(coreState.me, p)) : '');
+  const my = ++coreState.token;
+  const q = typeof queryElevationOfflineFirst === 'function' ? await queryElevationOfflineFirst(p.lat, p.lng) : null;
+  if (my !== coreState.token) return null;
+  const elevM = q && Number.isFinite(q.elevM) ? q.elevM : null;
+  coreState.info.innerHTML = '<b>' + fmtLL(p) + '</b><br>' + (elevM != null ? 'Nadmorska visina: <b class="big">' + Math.round(elevM) + ' m</b>' : 'Visina nije u offline kešu.') + (coreState.me ? '<br>Od tebe: ' + fmtD(dist(coreState.me, p)) + ' · ' + brg(bearing(coreState.me, p)) : '');
+  return q;
 }

@@ -447,7 +447,7 @@
 
   /* Unified 3-Tier Modern Buttons (NO full-width stretched bricks!) */
   #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.ohPresetOpt),
-  #gScreen #ip button:not(.x):not(.rtUndo) {
+  #gScreen #ip:not(.vp-host) button:not(.x):not(.rtUndo) {
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     width: auto; flex: 0 1 auto;
     min-height: 42px; padding: 0 16px !important;
@@ -456,14 +456,14 @@
     transition: transform .12s cubic-bezier(.16, 1, .3, 1), filter .12s;
   }
   #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.ohPresetOpt):not(.gray):not(.red),
-  #gScreen #ip button:not(.x):not(.rtUndo):not(.gray):not(.red):not(.rtAlt):not(.rtVia):not(.radOn):not(.radStep):not(.off) {
+  #gScreen #ip:not(.vp-host) button:not(.x):not(.rtUndo):not(.gray):not(.red):not(.rtAlt):not(.rtVia):not(.radOn):not(.radStep):not(.off) {
     background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
     color: #ffffff !important;
     border: 1px solid var(--ui-pri-bdr) !important;
     box-shadow: 0 2px 8px rgba(0, 0, 0, .14);
   }
   #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.ohPresetOpt):not(.gray) *,
-  #gScreen #ip button:not(.x):not(.rtUndo):not(.gray):not(.rtAlt):not(.rtVia) * {
+  #gScreen #ip:not(.vp-host) button:not(.x):not(.rtUndo):not(.gray):not(.rtAlt):not(.rtVia) * {
     color: #ffffff !important;
   }
   #gScreen #sheet button:active,
@@ -941,8 +941,8 @@
   body[data-theme="night"] #gScreen #ip .rtAlts button.rtSel span,
   body[data-theme="night"] #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.ohPresetOpt):not(.gray):not(.red),
   body[data-theme="night"] #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.ohPresetOpt):not(.gray) *,
-  body[data-theme="night"] #gScreen #ip button:not(.x):not(.rtUndo):not(.gray):not(.red):not(.rtAlt):not(.rtVia):not(.radOn):not(.radStep):not(.off),
-  body[data-theme="night"] #gScreen #ip button:not(.x):not(.rtUndo):not(.gray):not(.rtAlt):not(.rtVia) *,
+  body[data-theme="night"] #gScreen #ip:not(.vp-host) button:not(.x):not(.rtUndo):not(.gray):not(.red):not(.rtAlt):not(.rtVia):not(.radOn):not(.radStep):not(.off),
+  body[data-theme="night"] #gScreen #ip:not(.vp-host) button:not(.x):not(.rtUndo):not(.gray):not(.rtAlt):not(.rtVia) *,
   body[data-theme="night"] #calAlignSkyBtn {
     color: #e7e1d6 !important;
   }
@@ -1006,5 +1006,469 @@
   body[data-theme="night"] .maplibregl-ctrl-attrib a {
     color: #64aee3 !important;
   }
+
+  /* =========================================================================
+   * Unified .vp-card Instrument UI Kit (v153+ — Quiet Swiss Instrument)
+   * Alpine Day (#1e242b / #d96b1f) & Alpine Night (#0f1419 / #141b22 / #e7e1d6 / #e0a458)
+   * ========================================================================= */
+  :root {
+    --vp-bg: rgba(252, 251, 248, .96);
+    --vp-surface: #f2f0ea;
+    --vp-ink: #1e242b;
+    --vp-ink-2: #525d69;
+    --vp-ink-3: #717d8a;
+    --vp-bdr: rgba(30, 36, 43, .14);
+    --vp-accent: #d96b1f;
+    --vp-accent-bg: rgba(217, 107, 31, .12);
+    --vp-accent-bdr: rgba(217, 107, 31, .36);
+    --vp-ok: #1d7548;
+    --vp-ok-bg: rgba(29, 117, 72, .12);
+    --vp-warn: #b45309;
+    --vp-warn-bg: rgba(180, 83, 9, .14);
+    --vp-danger: #c62828;
+    --vp-danger-bg: rgba(198, 40, 40, .14);
+    --vp-extreme: #7e22ce;
+    --vp-extreme-bg: rgba(126, 34, 206, .14);
+    --vp-ridge-fill: rgba(30, 36, 43, .14);
+    --vp-ridge-stroke: rgba(30, 36, 43, .36);
+    --vp-shadow: 0 10px 28px rgba(15, 23, 32, .18), 0 1px 3px rgba(15, 23, 32, .08);
+  }
+  body[data-theme="night"] {
+    --vp-bg: rgba(20, 27, 34, .97);
+    --vp-surface: #1b242e;
+    --vp-ink: #e7e1d6;
+    --vp-ink-2: #b2bcc6;
+    --vp-ink-3: #83909c;
+    --vp-bdr: rgba(203, 189, 166, .18);
+    --vp-accent: #e0a458;
+    --vp-accent-bg: rgba(224, 164, 88, .16);
+    --vp-accent-bdr: rgba(224, 164, 88, .44);
+    --vp-ok: #6dbb8a;
+    --vp-ok-bg: rgba(109, 187, 138, .16);
+    --vp-warn: #f0b45e;
+    --vp-warn-bg: rgba(240, 180, 94, .18);
+    --vp-danger: #f07b72;
+    --vp-danger-bg: rgba(240, 123, 114, .20);
+    --vp-extreme: #c084fc;
+    --vp-extreme-bg: rgba(192, 132, 252, .20);
+    --vp-ridge-fill: rgba(231, 225, 214, .14);
+    --vp-ridge-stroke: rgba(231, 225, 214, .34);
+    --vp-shadow: 0 12px 32px rgba(5, 9, 13, .64), 0 1px 0 rgba(203, 189, 166, .10);
+  }
+
+  #gScreen #ip.vp-host,
+  body.nav-on #gScreen #ip.vp-host {
+    position: fixed !important;
+    left: 10px !important;
+    right: 10px !important;
+    top: auto !important;
+    bottom: calc(66px + var(--safe-b, 0px)) !important;
+    width: auto !important;
+    max-width: 440px !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    max-height: min(68vh, 520px) !important;
+    overflow-y: auto !important;
+    z-index: 990 !important;
+  }
+  body.g-glove #gScreen #ip.vp-host,
+  body.g-glove.nav-on #gScreen #ip.vp-host {
+    bottom: 10px !important;
+    max-height: min(64vh, 420px) !important;
+  }
+  #gScreen #ip.vp-host::before,
+  #gScreen #ip.vp-host > .x {
+    display: none !important;
+  }
+  #gScreen #ip.vp-host #info {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .vp-card {
+    background: var(--vp-bg);
+    color: var(--vp-ink);
+    border: 1px solid var(--vp-bdr);
+    border-radius: 16px;
+    box-shadow: var(--vp-shadow);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    padding: 10px 12px 11px;
+    font-variant-numeric: tabular-nums;
+    transition: transform .18s cubic-bezier(.16, 1, .3, 1), opacity .18s ease;
+  }
+  .vp-head-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  #gScreen #ip.vp-host button.vp-btn,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+    background: transparent !important;
+    color: var(--vp-ink) !important;
+    border: 1px solid transparent !important;
+    box-shadow: none !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-radius: 10px !important;
+    font: 600 12.5px/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
+    font-variant-numeric: tabular-nums !important;
+    transition: transform .12s cubic-bezier(.16, 1, .3, 1), opacity .12s ease !important;
+  }
+  #gScreen #ip.vp-host button.vp-btn *,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-btn * {
+    color: inherit !important;
+  }
+  #gScreen #ip.vp-host button.vp-btn.gFocus,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-btn.gFocus {
+    outline: 2px solid var(--vp-accent) !important;
+    outline-offset: 1px !important;
+  }
+
+  #gScreen #ip.vp-host button.vp-head,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-head {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    padding: 2px 4px !important;
+    text-align: left !important;
+  }
+  .vp-hero-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+  }
+  .vp-hero {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+    color: var(--vp-ink);
+  }
+  .vp-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+  #gScreen #ip.vp-host .vp-b-dem,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-b-dem {
+    background: var(--vp-ok-bg) !important;
+    color: var(--vp-ok) !important;
+  }
+  #gScreen #ip.vp-host .vp-b-on,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-b-on {
+    background: var(--vp-accent-bg) !important;
+    color: var(--vp-accent) !important;
+  }
+  #gScreen #ip.vp-host .vp-b-miss,
+  #gScreen #ip.vp-host .vp-b-wait,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-b-miss,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-b-wait {
+    background: var(--vp-surface) !important;
+    color: var(--vp-ink-2) !important;
+  }
+  .vp-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    background: var(--vp-surface);
+    color: var(--vp-ink);
+  }
+  #gScreen #ip.vp-host .vp-pill.vp-z-gentle,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-pill.vp-z-gentle {
+    background: var(--vp-ok-bg) !important;
+    color: var(--vp-ok) !important;
+  }
+  #gScreen #ip.vp-host .vp-pill.vp-z-steep,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-pill.vp-z-steep {
+    background: var(--vp-warn-bg) !important;
+    color: var(--vp-warn) !important;
+  }
+  #gScreen #ip.vp-host .vp-pill.vp-z-avalanche,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-pill.vp-z-avalanche {
+    background: var(--vp-danger-bg) !important;
+    color: var(--vp-danger) !important;
+  }
+  #gScreen #ip.vp-host .vp-pill.vp-z-extreme,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-pill.vp-z-extreme {
+    background: var(--vp-extreme-bg) !important;
+    color: var(--vp-extreme) !important;
+  }
+
+  .vp-chev {
+    font-size: 14px;
+    color: var(--vp-ink-2);
+    transition: transform .18s cubic-bezier(.16, 1, .3, 1);
+    flex: none;
+  }
+  .vp-card.is-expanded .vp-chev {
+    transform: rotate(180deg);
+  }
+  #gScreen #ip.vp-host button.vp-close,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-close {
+    width: 30px !important;
+    height: 30px !important;
+    flex: none !important;
+    border-radius: 9px !important;
+    background: var(--vp-surface) !important;
+    border: 1px solid var(--vp-bdr) !important;
+    color: var(--vp-ink-2) !important;
+    font-size: 13px !important;
+  }
+
+  .vp-sub {
+    margin-top: 5px;
+    padding: 0 4px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--vp-ink-2);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .vp-coord-txt {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--vp-ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #gScreen #ip.vp-host button.vp-mini,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-mini {
+    padding: 4px 9px !important;
+    background: var(--vp-surface) !important;
+    border: 1px solid var(--vp-bdr) !important;
+    color: var(--vp-ink) !important;
+    font-size: 11.5px !important;
+    flex: none !important;
+  }
+
+  .vp-body {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--vp-bdr);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .vp-sec-t .uiIco {
+    width: 13px;
+    height: 13px;
+    flex: none;
+  }
+  .vp-act .uiIco {
+    width: 15px;
+    height: 15px;
+    flex: none;
+  }
+
+  .vp-solar {
+    background: var(--vp-surface);
+    border: 1px solid var(--vp-bdr);
+    border-radius: 12px;
+    padding: 8px 10px 7px;
+  }
+  .vp-sec-hd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    margin-bottom: 4px;
+  }
+  .vp-sec-t {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 700;
+    color: var(--vp-ink-2);
+  }
+  .vp-sec-v {
+    font-weight: 700;
+    color: var(--vp-ink);
+    text-align: right;
+  }
+  .vp-solar-svg {
+    display: block;
+    width: 100%;
+    height: 54px;
+  }
+  .vp-svg-base {
+    stroke: var(--vp-bdr);
+    stroke-width: 1.2;
+  }
+  .vp-svg-ridge {
+    fill: var(--vp-ridge-fill);
+    stroke: var(--vp-ridge-stroke);
+    stroke-width: 1;
+  }
+  .vp-svg-astro {
+    fill: none;
+    stroke: var(--vp-ink-3);
+    stroke-width: 1.4;
+    stroke-dasharray: 3 3;
+  }
+  .vp-svg-lit {
+    fill: none;
+    stroke: var(--vp-accent);
+    stroke-width: 2.6;
+    stroke-linecap: round;
+  }
+  .vp-svg-sun.is-lit {
+    fill: var(--vp-accent);
+    stroke: var(--vp-bg);
+    stroke-width: 1.5;
+  }
+  .vp-svg-sun.is-shade {
+    fill: var(--vp-ink-3);
+    stroke: var(--vp-bg);
+    stroke-width: 1.5;
+  }
+  .vp-solar-meta {
+    margin-top: 2px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--vp-ink-2);
+  }
+
+  .vp-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .vp-cell {
+    background: var(--vp-surface);
+    border: 1px solid var(--vp-bdr);
+    border-radius: 11px;
+    padding: 7px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .vp-cell.vp-z-avalanche { border-color: var(--vp-danger-bg); }
+  .vp-cell.vp-z-extreme { border-color: var(--vp-extreme-bg); }
+  .vp-k {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--vp-ink-3);
+  }
+  .vp-v {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--vp-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .vp-m {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--vp-ink-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .vp-coords {
+    background: var(--vp-surface);
+    border: 1px solid var(--vp-bdr);
+    border-radius: 11px;
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .vp-coords-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .vp-segs {
+    display: flex;
+    gap: 5px;
+  }
+  #gScreen #ip.vp-host button.vp-seg,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-seg {
+    flex: 1 1 0 !important;
+    padding: 5px 6px !important;
+    background: var(--vp-bg) !important;
+    border: 1px solid var(--vp-bdr) !important;
+    color: var(--vp-ink-2) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+  }
+  #gScreen #ip.vp-host button.vp-seg.is-on,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-seg.is-on {
+    background: var(--vp-accent-bg) !important;
+    border-color: var(--vp-accent-bdr) !important;
+    color: var(--vp-accent) !important;
+  }
+  #gScreen #ip.vp-host button.vp-copy,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-copy {
+    padding: 4px 10px !important;
+    background: var(--vp-bg) !important;
+    border: 1px solid var(--vp-bdr) !important;
+    color: var(--vp-ink) !important;
+    font-size: 11.5px !important;
+    flex: none !important;
+  }
+  #gScreen #ip.vp-host button.vp-copy.is-ok,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-copy.is-ok {
+    background: var(--vp-ok-bg) !important;
+    border-color: var(--vp-ok) !important;
+    color: var(--vp-ok) !important;
+  }
+
+  .vp-acts {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+  }
+  #gScreen #ip.vp-host button.vp-act,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-act {
+    flex-direction: column !important;
+    gap: 3px !important;
+    padding: 7px 3px !important;
+    min-height: 46px !important;
+    background: var(--vp-surface) !important;
+    border: 1px solid var(--vp-bdr) !important;
+    color: var(--vp-ink) !important;
+    font-size: 10.5px !important;
+    font-weight: 700 !important;
+  }
+  #gScreen #ip.vp-host button.vp-act:active,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-act:active {
+    background: var(--vp-accent-bg) !important;
+    border-color: var(--vp-accent-bdr) !important;
+  }
+
 
 

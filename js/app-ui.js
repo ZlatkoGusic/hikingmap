@@ -26,6 +26,12 @@ import {
   initHudMapListeners
 } from './ui/hud.js';
 import {
+  openPointInfo,
+  closePointInfo,
+  handlePointInfoBack,
+  getLastPointInfoResult
+} from './ui/point-info.js';
+import {
   gRadTap,
   gRadRender,
   gRadPress,
@@ -213,6 +219,9 @@ function gKey(k, fast = false) {
         $('gMenu').classList.add('on'); gMenuRender(); gUpdateCross();
       }
       return;
+    }
+    if ($('ip').classList.contains('vp-host') && handlePointInfoBack()) {
+      gSheetHighlight(0); gUpdateCross(); gTickHud(); return;
     }
     if (info.textContent.trim() && (!mode || $('ip').classList.contains('route-dock'))) {
       if (info.querySelector('.radPanel') && typeof closeRadiusPanel === 'function') {
@@ -715,7 +724,11 @@ Object.assign(window, {
   wxOnSearchKey,
   wxClearSearch,
   wxUseMyLoc,
-  wxResetNow
+  wxResetNow,
+  gOpenPointInfo: openPointInfo,
+  gClosePointInfo: closePointInfo,
+  gHandlePointInfoBack: handlePointInfoBack,
+  gLastPointInfoResult: getLastPointInfoResult
 });
 
 bindTouchModeHandlers({ onMenuRender: () => gMenuRender() });

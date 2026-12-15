@@ -172,7 +172,7 @@ export function gOverlayBlocksStatus() {
     || $('sheet').style.display === 'block'
     || $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block'
     || calOn
-    || (ip.style.display === 'block' && ip.classList.contains('route-dock'));
+    || (ip.style.display === 'block' && (ip.classList.contains('route-dock') || ip.classList.contains('vp-host')));
 }
 
 export function gClearMenuPin() {
@@ -195,6 +195,7 @@ export function gSheetItems() {
   if ($('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block') return gSrItems();
   if ($('sheet').style.display === 'block') return [...$('sheet').querySelectorAll($('mkC') ? 'button:not(.icb)' : 'button')].filter(el => el.offsetParent !== null);
   if ($('ip').style.display === 'block') {
+    if ($('ip').classList.contains('vp-host') && !$('ip').classList.contains('vp-expanded')) return [];
     const btns = [...$('info').querySelectorAll('button')].filter(el => el.offsetParent !== null);
     return [...btns.filter(b => !b.classList.contains('rtUndo')), ...btns.filter(b => b.classList.contains('rtUndo'))];
   }

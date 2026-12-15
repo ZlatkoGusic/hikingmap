@@ -7044,3 +7044,139 @@ test('Swiss Hairline crosshair motion controller (hike-v152): debounced moving-t
   assert.equal(ctrl.isMoving(), false);
   assert.deepEqual(changes, [true, false, true, false, true, false]);
 });
+
+test('v153 dem-terrain: Terrarium decode, bilinear, Horn 3x3 slope/aspect, 4 zones, TPI, ISA, lapse, 72-az horizon', () => {
+  // Terrarium pixel decode: (133*256 + 150 + 128/256) - 32768 = 1430.5 m
+  assert.equal(HikeMath.decodeTerrariumPixel(133, 150, 128), 1430.5);
+  assert.equal(Number.isNaN(HikeMath.decodeTerrariumPixel(NaN, 0, 0)), true);
+
+  // Bilinear interpolation on 2x2 grid
+  const grid = new Float32Array([100, 200, 300, 400]);
+  assert.equal(HikeMath.sampleBilinear(grid, 2, 2, 0.5, 0.5), 250);
+  assert.equal(HikeMath.sampleBilinear(grid, 2, 2, 0, 0), 100);
+  assert.equal(HikeMath.sampleBilinear(grid, 2, 2, 1, 1), 400);
+
+  // 4 slope zones exact boundaries
+  assert.equal(HikeMath.classifySlopeZone(24.9).id, 'gentle');
+  assert.equal(HikeMath.classifySlopeZone(25).id, 'steep');
+  assert.equal(HikeMath.classifySlopeZone(29.9).id, 'steep');
+  assert.equal(HikeMath.classifySlopeZone(30).id, 'avalanche');
+  assert.equal(HikeMath.classifySlopeZone(44.9).id, 'avalanche');
+  assert.equal(HikeMath.classifySlopeZone(45).id, 'extreme');
+
+  // Horn 3x3: North row = 130m, Mid = 100m, South = 70m at cell=30m -> 45° facing South (180°)
+  const southFace = HikeMath.computeSlopeAspectHorn([130, 130, 130, 100, 100, 100, 70, 70, 70], 30);
+  assert.ok(Math.abs(southFace.slopeDeg - 45) < 0.01);
+  assert.ok(Math.abs(southFace.slopePct - 100) < 0.01);
+  assert.ok(Math.abs(southFace.aspectDeg - 180) < 0.01);
+  assert.equal(southFace.aspectCompass, 'S');
+  assert.equal(southFace.zone.id, 'extreme');
+
+  // East higher -> downhill faces West (270°), 30m cell, 20m rise over 2 cells -> ~18.4° gentle
+  const westFace = HikeMath.computeSlopeAspectHorn([90, 100, 110, 90, 100, 110, 90, 100, 110], 30);
+  assert.ok(Math.abs(westFace.aspectDeg - 270) < 0.01);
+  assert.equal(westFace.aspectCompass, 'W');
+  assert.equal(westFace.zone.id, 'gentle');
+
+  // TPI classes
+  assert.equal(HikeMath.computeTpiAndClass(1500, [1450, 1460, 1470]).id, 'ridge');
+  assert.equal(HikeMath.computeTpiAndClass(1200, [1250, 1260, 1270]).id, 'valley');
+  assert.equal(HikeMath.computeTpiAndClass(1300, [1295, 1305, 1302]).id, 'slope');
+
+  // ISA barometric pressure & lapse rate
+  assert.ok(Math.abs(HikeMath.stdPressureHpa(0) - 1013.25) < 0.1);
+  assert.ok(Math.abs(HikeMath.stdPressureHpa(2000) - 795.0) < 1.0);
+  assert.ok(Math.abs(HikeMath.tempDeltaC(1000) - (-6.5)) < 1e-6);
+  assert.ok(Math.abs(HikeMath.tempDeltaC(-500) - 3.25) < 1e-6);
+
+  // 72-azimuth horizon profile with Earth curvature
+  const flatProfile = HikeMath.computeDemHorizonProfile(1000, () => 1000, { maxDistM: 10000 });
+  assert.equal(flatProfile.count, 72);
+  assert.equal(flatProfile.validCount, 72);
+  assert.ok(flatProfile.maxAltDeg < 0, 'Flat ground at same elevation drops below 0° due to eye height + Earth curvature');
+
+  // High ridge to the East (90°)
+  const ridgeProfile = HikeMath.computeDemHorizonProfile(1000, (az, d) => (az >= 75 && az <= 105 && d === 1000 ? 1500 : 1000), {
+    distancesM: [500, 1000, 5000]
+  });
+  const eastAlt = HikeMath.interpolateHorizonAlt(ridgeProfile, 90);
+  assert.ok(eastAlt > 25 && eastAlt < 27, `Expected ~26.5° ridge to East, got ${eastAlt}`);
+});
+
+test('v153 solar-horizon: astronomical fallback vs topographic shadow loss', () => {
+  const summerDate = new Date(Date.UTC(2026, 5, 21, 10, 0, 0)); // June 21, 12:00 CEST (UTC+120)
+  const astroOnly = HikeMath.computeSolarHorizon(43.856, 18.413, summerDate, null, { tzOffsetMin: 120 });
+  assert.equal(astroOnly.hasTopo, false);
+  assert.equal(astroOnly.astroStatus, 'normal');
+  assert.ok(astroOnly.astroDaylightMin > 880 && astroOnly.astroDaylightMin < 960);
+  assert.equal(astroOnly.shadowLossMin, 0);
+  assert.equal(astroOnly.isSunUpAstro, true);
+  assert.ok(astroOnly.arcPoints.length >= 20);
+
+  // Steep canyon wall (22° all around) must delay sunrise, hasten sunset, and produce measurable shadowLossMin
+  const angles = new Float32Array(72).fill(22);
+  const canyon = HikeMath.computeSolarHorizon(43.856, 18.413, summerDate, { stepDeg: 5, count: 72, validCount: 72, anglesDeg: angles }, { tzOffsetMin: 120 });
+  assert.equal(canyon.hasTopo, true);
+  assert.ok(canyon.topoSunriseMs > canyon.astroSunriseMs, 'Topo sunrise must be later than astro sunrise');
+  assert.ok(canyon.topoSunsetMs < canyon.astroSunsetMs, 'Topo sunset must be earlier than astro sunset');
+  assert.ok(canyon.shadowLossMin > 120, `Expected >120 min shadow loss in 22° canyon, got ${canyon.shadowLossMin}`);
+  assert.ok(canyon.directSunMin < canyon.astroDaylightMin);
+});
+
+test('v153 relief-worker decodeDem: cache-only Float32Array transfer + cache miss without network', async () => {
+  const { createReliefWorkerHandler } = await import('./js/bridge/relief-worker.js');
+  const posted = [];
+  let fetchCalls = 0;
+  let closedCount = 0;
+
+  // 2x2 synthetic Terrarium tile: (132, 16, 0) -> 1040 m
+  const rgba = new Uint8ClampedArray([
+    132, 16, 0, 255,
+    132, 16, 0, 255,
+    132, 16, 0, 255,
+    132, 16, 0, 255
+  ]);
+  const fakeBlob = new Blob([new Uint8Array(128).fill(1)], { type: 'image/png' });
+  const fakeCache = {
+    async match(key) {
+      if (String(key) === '/__alptopo_cache__/alptopo-dem/12/2257/1480') {
+        return { status: 200, async blob() { return fakeBlob; } };
+      }
+      return null;
+    }
+  };
+
+  const handler = createReliefWorkerHandler({
+    postMessage: (msg, transfer) => posted.push({ msg, transfer }),
+    openCache: async () => fakeCache,
+    fetchImpl: async () => { fetchCalls++; throw new Error('Network should not be called'); },
+    createImageBitmap: async () => ({ width: 2, height: 2, close() { closedCount++; } }),
+    createOffscreenCanvas: (w, h) => ({
+      width: w,
+      height: h,
+      getContext: () => ({
+        drawImage() {},
+        getImageData: () => ({ data: rgba })
+      })
+    })
+  });
+
+  // 1) Cache hit -> decodes to Float32Array(4) = 1040 m, transfers buffer, closes bitmap, 0 network
+  await handler.handleMessage({ type: 'decodeDem', id: 1, z: 12, x: 2257, y: 1480, cacheOnly: true });
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].msg.w, 2);
+  assert.equal(posted[0].msg.h, 2);
+  assert.ok(posted[0].msg.buffer instanceof ArrayBuffer);
+  assert.equal(posted[0].transfer.length, 1);
+  const grid = new Float32Array(posted[0].msg.buffer);
+  assert.equal(grid[0], 1040);
+  assert.equal(closedCount, 1);
+  assert.equal(fetchCalls, 0);
+
+  // 2) Cache miss with cacheOnly: true -> returns { id: 2, miss: true } with 0 network
+  await handler.handleMessage({ type: 'decodeDem', id: 2, z: 12, x: 999, y: 999, cacheOnly: true });
+  assert.equal(posted.length, 2);
+  assert.equal(posted[1].msg.miss, true);
+  assert.equal(fetchCalls, 0);
+});
+

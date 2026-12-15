@@ -2,7 +2,7 @@
 // Runs 100% of 2D DEM Cache-First ('hike-dem-v1') + network fetch + decoding + relief shading
 // off the main thread, returning a transferred ImageBitmap with zero PNG re-encoding.
 import { computeAlpTopoReliefRgba } from '../math/alptopo-relief.js';
-import { DEM_CACHE_NAME, createCachedDemFetcher } from './dem-cache-core.js';
+import { DEM_CACHE_NAME, toDemCanonicalKey, createCachedDemFetcher } from './dem-cache-core.js';
 import { makeAbortError } from './dem-dedup.js';
 
 function closeBitmapSafe(bmp) {
@@ -120,6 +120,84 @@ export function createReliefWorkerHandler(deps = {}) {
     return outBmp;
   }
 
+  async function decodeDemGridFromBlob(blob, signal) {
+    if (signal && signal.aborted) throw makeAbortError('DEM decode aborted');
+    const srcBmp = await createBitmap(blob);
+    let w = 256;
+    let h = 256;
+    let out;
+    try {
+      if (signal && signal.aborted) throw makeAbortError('DEM decode aborted');
+      w = srcBmp.width || 256;
+      h = srcBmp.height || 256;
+      const scratch = ensureScratch(w, h);
+      scratch.ctx.drawImage(srcBmp, 0, 0, w, h);
+      const px = scratch.ctx.getImageData(0, 0, w, h).data;
+      const count = w * h;
+      out = new Float32Array(count);
+      for (let i = 0, p = 0; i < count; i++, p += 4) {
+        out[i] = (px[p] * 256 + px[p + 1] + px[p + 2] * (1 / 256)) - 32768;
+      }
+    } finally {
+      closeBitmapSafe(srcBmp);
+    }
+    return { grid: out, w, h };
+  }
+
+  async function handleDecodeDem(msg) {
+    if (msg.id == null) return;
+    const ac = new AbortController();
+    activeJobs.set(msg.id, ac);
+    try {
+      let srcBlob = msg.blob || null;
+      if (!srcBlob) {
+        const z = Number(msg.z);
+        const x = Number(msg.x);
+        const y = Number(msg.y);
+        const hasCoords = Number.isInteger(z) && Number.isInteger(x) && Number.isInteger(y);
+        const canonKey = hasCoords
+          ? '/__alptopo_cache__/alptopo-dem/' + z + '/' + x + '/' + y
+          : toDemCanonicalKey(msg.url);
+        const rawUrl = msg.url || (hasCoords
+          ? 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + z + '/' + x + '/' + y + '.png'
+          : '');
+        const cache = await openDemCache();
+        if (ac.signal.aborted) return;
+        if (cache) {
+          let hit = canonKey ? await cache.match(canonKey) : null;
+          if ((!hit || hit.status !== 200) && rawUrl) hit = await cache.match(rawUrl);
+          if (ac.signal.aborted) return;
+          if (hit && hit.status === 200) {
+            const b = await hit.blob();
+            if (b && b.size >= 64) srcBlob = b;
+          }
+        }
+        if (!srcBlob && !msg.cacheOnly && rawUrl) {
+          const res = await getDemTile(rawUrl, ac);
+          if (ac.signal.aborted) return;
+          const raw = res && res.data;
+          srcBlob = raw instanceof Blob ? raw : (raw ? new Blob([raw], { type: 'image/png' }) : null);
+        }
+      }
+      if (!srcBlob || srcBlob.size < 64) {
+        post({ id: msg.id, miss: true });
+        return;
+      }
+      const decoded = await decodeDemGridFromBlob(srcBlob, ac.signal);
+      if (ac.signal.aborted) return;
+      post({ id: msg.id, w: decoded.w, h: decoded.h, buffer: decoded.grid.buffer }, [decoded.grid.buffer]);
+    } catch (err) {
+      if (ac.signal.aborted || (err && err.name === 'AbortError')) return;
+      post({
+        id: msg.id,
+        error: (err && err.message) ? err.message : 'DEM decode failed',
+        workerFallback: Boolean(err && err.workerFallback)
+      });
+    } finally {
+      if (activeJobs.get(msg.id) === ac) activeJobs.delete(msg.id);
+    }
+  }
+
   async function handleMessage(msg) {
     if (!msg || typeof msg !== 'object') return;
 
@@ -134,6 +212,11 @@ export function createReliefWorkerHandler(deps = {}) {
         activeJobs.delete(msg.id);
         try { ac.abort(); } catch (e) {}
       }
+      return;
+    }
+
+    if (msg.type === 'decodeDem') {
+      await handleDecodeDem(msg);
       return;
     }
 
