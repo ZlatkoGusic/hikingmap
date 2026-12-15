@@ -13,7 +13,7 @@ export function setMode(m, force = false) {
   if (typeof syncWakeLock === 'function') syncWakeLock();
   coreState.info.textContent = coreState.mode ? ({
     measure: 'Označi tačke za mjerenje putanje.',
-    bearing: coreState.me ? 'Označi tačku – azimut od tvoje lokacije.' : 'Označi početnu tačku, pa odredište.',
+    bearing: coreState.me ? 'GPS → Tačka: označi cilj B (dodir ili nišan + OK).' : 'Označi tačku A (dodir ili nišan + OK).',
     radius: 'Označi centar, pa drugu tačku.',
     elev: 'Dodirni tačku na karti za Info tačke.',
     route: 'Planiraj rutu: označi A, pa B (' + HikeMath.getRouteProfile(rtProfVal).label + ').'
@@ -22,6 +22,7 @@ export function setMode(m, force = false) {
 
 export function resetTools() {
   if (typeof gClosePointInfo === 'function') gClosePointInfo();
+  if (typeof gCloseBearingCard === 'function') gCloseBearingCard();
   coreState.tools.clearLayers();
   if (typeof clearRadius === 'function') clearRadius(true);
   rPts = []; rSegs = []; mPts = []; mLine = coreState.rCenter = coreState.bStart = null;
@@ -45,6 +46,15 @@ export function initToolsMapClick() {
   coreState.map.on('click', async e => {
     if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
     if (typeof gRouteTapBlockUntil !== 'undefined' && Date.now() < gRouteTapBlockUntil) return;
+    const ipEl = typeof document !== 'undefined' ? document.getElementById('ip') : null;
+    if (ipEl && ipEl.classList.contains('vp-host') && ipEl.classList.contains('vp-expanded')) {
+      if ((typeof gHandlePointInfoBack === 'function' && gHandlePointInfoBack()) ||
+          (typeof gHandleBearingBack === 'function' && gHandleBearingBack())) {
+        if (typeof gUpdateCross === 'function') gUpdateCross();
+        if (typeof gTickHud === 'function') gTickHud();
+        return;
+      }
+    }
     const p = e.latlng;
     if (pickCb) { const f = pickCb; pickCb = null; coreState.info.innerHTML = ''; f(p); gUpdateCross(); gTickHud(); return; }
     sheet();
@@ -120,18 +130,19 @@ async function profile(total, html) {
 }
 
 export async function bearingTo(p) {
-  let from = coreState.me;
-  if (!from) {
-    if (!coreState.bStart) {
-      coreState.bStart = p; coreState.tools.clearLayers(); dot(p, '#2e7d32'); label(p, 'A'); coreState.info.innerHTML = ''; return;
-    }
-    from = coreState.bStart; coreState.bStart = null;
+  if (typeof gPickBearingPoint === 'function') {
+    return gPickBearingPoint(p);
   }
-  coreState.tools.clearLayers(); dot(from, '#2e7d32'); dot(p, '#f0622b');
-  L.polyline([from, p], { color: '#f0622b', weight: 3.5, dashArray: '8 6' }).addTo(coreState.tools);
+  if (!coreState.bStart) {
+    coreState.bStart = p; coreState.tools.clearLayers(); dot(p, '#2e7d32'); label(p, 'A'); coreState.info.innerHTML = ''; return null;
+  }
+  const from = coreState.bStart;
+  coreState.tools.clearLayers(); dot(from, '#2e7d32'); dot(p, '#d96b1f');
+  L.polyline([from, p], { color: '#d96b1f', weight: 3.5, dashArray: '8 6' }).addTo(coreState.tools);
   const d = dist(from, p), b = bearing(from, p);
   label(L.latLng((from.lat + p.lat) / 2, (from.lng + p.lng) / 2), 'Azimut ' + brg(b) + ' · ' + fmtD(d));
   coreState.info.innerHTML = ''; coreState.prof.style.display = 'none';
+  return null;
 }
 
 export async function elevAt(p) {

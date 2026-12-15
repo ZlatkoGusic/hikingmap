@@ -54,10 +54,13 @@ export const G_ICO_PATHS = {
   elevation: '<path d="m2.5 19.5 5.8-10.5 4.2 6.8 2.8-4.3 5.2 8H2.5Z"/><path d="M18.5 3v6.5M16 5.5 18.5 3 21 5.5"/>',
   horizon: '<path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.6"/><path d="M3.5 19.5c2.7-1.4 5.5-2.1 8.5-2.1s5.8.7 8.5 2.1"/>',
   palette: '<circle cx="13.5" cy="6.5" r=".9" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".9" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".9" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".9" fill="currentColor"/><path d="M12 2a10 10 0 0 0 0 20c1.4 0 2.2-.8 2.2-1.8 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a5 5 0 0 0 5-5c0-4.9-4.5-8.8-10-8.8Z"/>',
-  bell: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>'
+  bell: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  swap: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
+  chevDown: '<polyline points="6 9 12 15 18 9"/>'
 };
 
 export function gIco(name, cls = '') {
   const p = G_ICO_PATHS[name] || G_ICO_PATHS.circleDot;
-  return '<svg class="uiIco' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + p + '</svg>';
+  return '<svg class="uiIco' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' + p + '</svg>';
 }

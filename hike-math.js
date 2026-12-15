@@ -54,6 +54,7 @@ import * as uiControls from './js/math/ui-controls.js';
 import * as mapViewport from './js/math/map-viewport.js';
 import * as demTerrain from './js/math/dem-terrain.js';
 import * as solarHorizon from './js/math/solar-horizon.js';
+import * as bearingCalc from './js/math/bearing-calc.js';
 
 const api = {
   ...constants, ...geo, ...compass, ...protractor,
@@ -65,7 +66,7 @@ const api = {
   ...alptopoReliefPalette, ...alptopoRelief, ...alptopoContours, ...alptopoClassify, ...alptopoLabels,
   ...alptopoStylePalette, ...alptopoRangesWorld, ...alptopoRangesEurope, ...alptopoRangesGlobal, ...alptopoStyleRanges, ...alptopoStyleWater,
   ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport,
-  ...demTerrain, ...solarHorizon
+  ...demTerrain, ...solarHorizon, ...bearingCalc
 };
 
 if (typeof globalThis !== 'undefined') {
@@ -125,6 +126,7 @@ export * from './js/math/ui-controls.js';
 export * from './js/math/map-viewport.js';
 export * from './js/math/dem-terrain.js';
 export * from './js/math/solar-horizon.js';
+export * from './js/math/bearing-calc.js';
 
 export const HikeMath = api;
 export default api;

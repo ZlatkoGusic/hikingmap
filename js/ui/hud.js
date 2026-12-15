@@ -240,7 +240,7 @@ export function gTickHud() {
     const c = gCrossLatLng();
     const nextLbl = String.fromCharCode(65 + (rPts.length % 26));
     const nextRt = routeViaMode ? 'MEĐUTAČKA' : 'RUTA → ' + nextLbl;
-    const tName = uiState.gObjPick ? 'OBJEKAT' : pickCb ? (uiState.gMarkMode ? 'MARKER' : 'TAČKA') : ({ measure: 'MJERI', bearing: (!me && bStart ? 'AZIMUT → B' : 'AZIMUT'), elev: 'VISINA', radius: rCenter ? 'RADIUS → RUB' : 'RADIUS → CENTAR', route: nextRt }[mode] || 'KRSTIĆ');
+    const tName = uiState.gObjPick ? 'OBJEKAT' : pickCb ? (uiState.gMarkMode ? 'MARKER' : 'TAČKA') : ({ measure: 'MJERI', bearing: (bStart ? 'AZIMUT → B' : (me ? 'GPS → B' : 'AZIMUT → A')), elev: 'VISINA', radius: rCenter ? 'RADIUS → RUB' : 'RADIUS → CENTAR', route: nextRt }[mode] || 'KRSTIĆ');
     st.classList.remove('rec'); tag.textContent = tName;
     if (mode === 'route' && routeViaMode) {
       txt.textContent = uiState.gTouchMode
@@ -251,8 +251,8 @@ export function gTickHud() {
       txt.textContent = uiState.gTouchMode
         ? (hasAlts ? 'Dodirni kartu ili ＋ za ' + nextLbl + ' · staza Opcije' : 'Dodirni kartu ili ＋ za ' + nextLbl + ' · staza Opcije')
         : (hasAlts ? 'Krstić na stazu · OK tačka ' + nextLbl : 'OK tačka ' + nextLbl + ' · Krstić na rutu');
-    } else if (mode === 'bearing' && !me && bStart) {
-      txt.textContent = uiState.gTouchMode ? 'Pomjeri krstić + ✓ ili dodirni tačku B' : 'Pomjeri krstić na tačku B + OK';
+    } else if (mode === 'bearing' && bStart) {
+      txt.textContent = uiState.gTouchMode ? 'Dodirni cilj B ili krstić + ✓' : 'Pomjeri krstić na cilj B + OK';
     } else {
       const addHint = (mode === 'measure' || mode === 'route' || mode === 'radius' || uiState.gMarkMode) ? ' · Dodirni kartu ili ＋' : ' · Dodirni kartu ili ✓';
       txt.textContent = (me ? fmtD(dist(me, c)) + ' · ' + brg(bearing(me, c)) : c.lat.toFixed(4) + ', ' + c.lng.toFixed(4)) + (uiState.gTouchMode ? addHint : ' · OK / NAZAD');

@@ -7,6 +7,8 @@ const COORD_LABELS = { dd: 'DD', dms: 'DMS', utm: 'UTM' };
 const PIN_DAY = '#d96b1f';
 const PIN_NIGHT = '#e0a458';
 
+const PIN_SAT = '#f09b42';
+
 let reqId = 0;
 let activePt = null;
 let activeNearNm = '';
@@ -33,14 +35,20 @@ function removePin() {
 function setPin(p) {
   removePin();
   if (!p || typeof L === 'undefined' || typeof tools === 'undefined' || !tools) return;
-  const isNight = typeof document !== 'undefined' && document.body && document.body.getAttribute('data-theme') === 'night';
+  const body = typeof document !== 'undefined' ? document.body : null;
+  const isNight = Boolean(body && (body.getAttribute('data-theme') === 'night' || body.classList.contains('g-night')));
+  const isSatDay = Boolean(!isNight && body && body.classList.contains('sat-on'));
   pinLayer = L.circleMarker([p.lat, p.lng], {
     radius: 7,
-    color: isNight ? '#0f1419' : '#ffffff',
+    color: (isNight || isSatDay) ? '#0f1419' : '#ffffff',
     weight: 2.5,
-    fillColor: isNight ? PIN_NIGHT : PIN_DAY,
+    fillColor: isNight ? PIN_NIGHT : (isSatDay ? PIN_SAT : PIN_DAY),
     fillOpacity: 1
   }).addTo(tools);
+}
+
+export function redrawPointInfoPin() {
+  if (activePt) setPin(activePt);
 }
 
 function formatCoords(p, fmt) {
@@ -129,7 +137,7 @@ function buildSolarSectionHtml(solar) {
     headline = 'Astronomski ' + astroTxt + ' · ' + hm.formatDurationHm(solar.astroDaylightMin);
     sub = 'Bez offline DEM horizonta';
   }
-  return '<div class="vp-sec vp-solar"><div class="vp-sec-hd"><span class="vp-sec-t">' + ic('sun', 13) +
+  return '<div class="vp-sec vp-solar"><div class="vp-sec-hd"><span class="vp-sec-t">' + ic('sun') +
     ' Sunce na tački</span><span class="vp-sec-v">' + escHtml(headline) + '</span></div>' +
     buildSolarSvg(solar) + '<div class="vp-solar-meta">' + escHtml(sub) + '</div></div>';
 }
@@ -179,11 +187,11 @@ function buildCardHtml(p, data, loading) {
         '<button type="button" class="vp-btn vp-copy' + (copiedOn ? ' is-ok' : '') + '" data-vp-act="copy">' + escHtml(copyTxt) + '</button></div>' +
         '<div class="vp-segs">' + fmtBtns + '</div></div>' +
         '<div class="vp-acts">' +
-          '<button type="button" class="vp-btn vp-act" data-vp-act="marker">' + ic('pin', 15) + '<span>Marker</span></button>' +
-          '<button type="button" class="vp-btn vp-act" data-vp-act="route">' + ic('routeTo', 15) + '<span>Ruta</span></button>' +
-          '<button type="button" class="vp-btn vp-act" data-vp-act="bearing">' + ic('compass', 15) + '<span>Azimut</span></button>' +
-          '<button type="button" class="vp-btn vp-act" data-vp-act="horizon">' + ic('horizon', 15) + '<span>Horizont</span></button>' +
-          '<button type="button" class="vp-btn vp-act" data-vp-act="weather">' + ic('cloudSun', 15) + '<span>Vrijeme</span></button>' +
+          '<button type="button" class="vp-btn vp-act" data-vp-act="marker">' + ic('pin') + '<span>Marker</span></button>' +
+          '<button type="button" class="vp-btn vp-act" data-vp-act="route">' + ic('routeTo') + '<span>Ruta</span></button>' +
+          '<button type="button" class="vp-btn vp-act" data-vp-act="bearing">' + ic('compass') + '<span>Azimut</span></button>' +
+          '<button type="button" class="vp-btn vp-act" data-vp-act="horizon">' + ic('horizon') + '<span>Horizont</span></button>' +
+          '<button type="button" class="vp-btn vp-act" data-vp-act="weather">' + ic('cloudSun') + '<span>Vrijeme</span></button>' +
         '</div></div>'
     : '';
 
@@ -192,8 +200,7 @@ function buildCardHtml(p, data, loading) {
       '<button type="button" class="vp-btn vp-head" data-vp-act="toggle" aria-expanded="' + (expanded ? 'true' : 'false') + '">' +
         '<span class="vp-hero-row"><strong class="vp-hero">' + escHtml(elevTxt) + '</strong>' +
         '<span class="vp-badge ' + badge.cls + '">' + escHtml(badge.text) + '</span>' + slopePill + '</span>' +
-        '<span class="vp-chev" aria-hidden="true">▾</span></button>' +
-      '<button type="button" class="vp-btn vp-close" data-vp-act="close" aria-label="Zatvori Info tačke">✕</button>' +
+        '<span class="vp-chev" aria-hidden="true">' + ic('chevDown') + '</span></button>' +
     '</div>' + (gpsLine || glanceCoords || nameHint) + deepHtml + '</div>';
 }
 
@@ -247,11 +254,6 @@ function bindCardEvents(root) {
       expanded = !expanded;
       renderCard(false);
       if (typeof gSheetHighlight === 'function') gSheetHighlight(0);
-    } else if (act === 'close') {
-      closePointInfo();
-      if (typeof mode !== 'undefined' && mode === 'elev') { mode = null; if (typeof resetTools === 'function') resetTools(); }
-      if (typeof gUpdateCross === 'function') gUpdateCross();
-      if (typeof gTickHud === 'function') gTickHud();
     } else if (act === 'copy') copyActiveCoords();
     else if (act) runQuickAction(act);
   };

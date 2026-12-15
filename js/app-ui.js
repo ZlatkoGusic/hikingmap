@@ -29,8 +29,18 @@ import {
   openPointInfo,
   closePointInfo,
   handlePointInfoBack,
+  redrawPointInfoPin,
   getLastPointInfoResult
 } from './ui/point-info.js';
+import {
+  openBearingStandby,
+  pickBearingPoint,
+  closeBearingCard,
+  handleBearingBack,
+  redrawBearingOverlay,
+  getLastBearingResult,
+  hasBearingStart
+} from './ui/bearing-card.js';
 import {
   gRadTap,
   gRadRender,
@@ -220,7 +230,7 @@ function gKey(k, fast = false) {
       }
       return;
     }
-    if ($('ip').classList.contains('vp-host') && handlePointInfoBack()) {
+    if ($('ip').classList.contains('vp-host') && (handlePointInfoBack() || handleBearingBack())) {
       gSheetHighlight(0); gUpdateCross(); gTickHud(); return;
     }
     if (info.textContent.trim() && (!mode || $('ip').classList.contains('route-dock'))) {
@@ -728,7 +738,15 @@ Object.assign(window, {
   gOpenPointInfo: openPointInfo,
   gClosePointInfo: closePointInfo,
   gHandlePointInfoBack: handlePointInfoBack,
-  gLastPointInfoResult: getLastPointInfoResult
+  gRedrawPointInfoPin: redrawPointInfoPin,
+  gLastPointInfoResult: getLastPointInfoResult,
+  gOpenBearingStandby: openBearingStandby,
+  gPickBearingPoint: pickBearingPoint,
+  gCloseBearingCard: closeBearingCard,
+  gHandleBearingBack: handleBearingBack,
+  gRedrawBearingOverlay: redrawBearingOverlay,
+  gLastBearingResult: getLastBearingResult,
+  gHasBearingStart: hasBearingStart
 });
 
 bindTouchModeHandlers({ onMenuRender: () => gMenuRender() });

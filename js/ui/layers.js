@@ -34,6 +34,8 @@ export function gSelectLayerById(id, save = true) {
     uiState.gLayIdx = targetIdx;
     map.addLayer(gLayers[uiState.gLayIdx].layer);
     if (trailsOn) trails.bringToFront();
+    if (typeof gRedrawBearingOverlay === 'function') gRedrawBearingOverlay();
+    if (typeof gRedrawPointInfoPin === 'function') gRedrawPointInfoPin();
   }
   if (save) {
     try {

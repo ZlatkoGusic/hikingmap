@@ -33,7 +33,7 @@ import {
 } from './core/dem-query.js';
 import { gHideTravelPlace, gResetTravelPlace, gPositionPlaceSign } from './core/travel-place.js';
 import { bindGpsHandlers, initGpsAutoZoomListeners, centerOnMe, maybeRestartWatch, startWatch, locGo } from './core/gps.js';
-import { updateProtractorHeading } from './core/protractor.js';
+import { updateProtractorHeading, drawBearingMapOverlay, clearBearingMapOverlay } from './core/protractor.js';
 import {
   initRadiusListeners,
   isRadiusPanelOpen,
@@ -147,6 +147,8 @@ Object.assign(window, {
   bearingTo,
   elevAt,
   updateProtractorHeading,
+  drawBearingMapOverlay,
+  clearBearingMapOverlay,
   isRadiusPanelOpen,
   closeRadiusPanel,
   renderRadiusInfoCard,

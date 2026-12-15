@@ -41,6 +41,8 @@ export function gApplyTheme(id, save = true) {
   }
   if (typeof gHorizOn !== 'undefined' && gHorizOn && typeof gHorizDraw === 'function') gHorizDraw(false);
   if (typeof gTerrain3dRedrawTheme === 'function') gTerrain3dRedrawTheme();
+  if (typeof gRedrawBearingOverlay === 'function') gRedrawBearingOverlay();
+  if (typeof gRedrawPointInfoPin === 'function') gRedrawPointInfoPin();
   if ($('gMenu') && $('gMenu').classList.contains('on')) gMenuRender();
 }
 

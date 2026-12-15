@@ -6,14 +6,8 @@ export const MPP0 = 156543.03392;
 export const CSSPX = 0.0254 / 96;
 export const gScalePresets = [10000, 25000, 50000, 100000];
 
-/* --- magnetna deklinacija (WMM-2025), radi offline --- */
-export const WMM = {
-  e: 2025,
-  g: [0,-29351.8,-1410.8,-2556.6,2951.1,1649.3,1361,-2404.1,1243.8,453.6,895,799.5,55.7,-281.1,12.1,-233.2,368.9,187.2,-138.7,-142,20.9,64.4,63.8,76.9,-115.7,-40.9,14.9,-60.7,79.5,-77,-8.8,59.3,15.8,2.5,-11.1,14.2,23.2,10.8,-17.5,2,-21.7,16.9,15,-16.8,0.9,4.6,7.8,3,-0.2,-2.5,-13.1,2.4,8.6,-8.7,-12.9,-1.3,-6.4,0.2,2,-1,-0.6,-0.9,1.5,0.9,-2.7,-3.9,2.9,-1.5,-2.5,2.4,-0.6,-0.1,-0.6,-0.1,1.1,-1,-0.2,2.6,-2,-0.2,0.3,1.2,-1.3,0.6,0.6,0.5,-0.1,-0.4,-0.2,-1.3,-0.7],
-  h: [0,0,4545.4,0,-3133.6,-815.1,0,-56.6,237.5,-549.5,0,278.6,-133.9,212,-375.6,0,45.4,220.2,-122.9,43,106.1,0,-18.4,16.8,48.8,-59.8,10.9,72.7,0,-48.9,-14.4,-1,23.4,-7.4,-25.1,-2.3,0,7.1,-12.6,11.4,-9.7,12.7,0.7,-5.2,3.9,0,-24.8,12.2,8.3,-3.3,-5.2,7.2,-0.6,0.8,10,0,3.3,0,2.4,5.3,-9.1,0.4,-4.2,-3.8,0.9,-9.1,0,0,2.9,-0.6,0.2,0.5,-0.3,-1.2,-1.7,-2.9,-1.8,-2.3,0,-1.3,0.7,1,-1.4,0,0.6,-0.1,0.8,0.1,-1,0.1,0.2],
-  sg: [0,12,9.7,-11.6,-5.2,-8,-1.3,-4.2,0.4,-15.6,-1.6,-2.4,-6,5.6,-7,0.6,1.4,0,0.6,2.2,0.9,-0.2,-0.4,0.9,1.2,-0.9,0.3,0.9,0,-0.1,-0.1,0.5,-0.1,-0.8,-0.8,0.8,-0.1,0.2,0,0.5,-0.1,0.3,0.2,0,0.2,0,-0.1,0.1,0.3,-0.3,0,0.3,-0.1,0.1,-0.1,0.1,0,0.1,0.1,0,-0.3,0,-0.1,-0.1,0,0,0,0,0,0,0,-0.1,0,0,-0.1,-0.1,-0.1,-0.1,0,0,0,0,0,0,0.1,0,0,0,-0.1,0,-0.1],
-  sh: [0,0,-21.5,0,-27.7,-12.1,0,4,-0.3,-4.1,0,-1.1,4.1,1.6,-4.4,0,-0.5,2.2,0.4,1.7,1.9,0,0.3,-1.6,-0.4,0.9,0.7,0.9,0,0.6,0.5,-0.8,0,-1,0.6,-0.2,0,-0.2,0.5,-0.4,0.4,-0.5,-0.6,0.3,0.2,0,-0.3,0.3,-0.3,0.3,0.2,-0.1,-0.2,0.4,0.1,0,0,0,-0.2,0.1,-0.1,0.1,0,-0.1,0.2,0,0,0,0.1,0,0.1,0,0,0.1,0,0,0,0,0,0,0,-0.1,0.1,0,0,0,0,0,0,0,-0.1]
-};
+/* --- magnetna deklinacija (WMM-2025), zajednički izvor u js/math/bearing-calc.js --- */
+export const WMM = globalThis.HikeMath ? globalThis.HikeMath.WMM : null;
 
 export const MI = {
   parking: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 16V8h3a2.5 2.5 0 0 1 0 5h-3"/>',
@@ -136,19 +130,10 @@ export const navState = {
 
 let persistedInitDone = false;
 
-export function wmmDecl(lat, lng, date) {   // magnetna deklinacija (stepeni, istok +) po WMM-2025, radi offline
-  const dt = date || new Date(), y = dt.getUTCFullYear(), dy = y + (dt - Date.UTC(y, 0, 1)) / (365 * 864e5) - WMM.e, N = 12, a = 6378.137, es = 0.00669437999014, re = 6371.2, R = Math.PI / 180;
-  const sl = Math.sin(lat * R), cl = Math.cos(lat * R), rc = a / Math.sqrt(1 - es * sl * sl), xp = rc * cl, zp = rc * (1 - es) * sl, r = Math.hypot(xp, zp), pg = Math.asin(zp / r), x = Math.sin(pg), z = Math.sqrt((1 - x) * (1 + x));
-  const P = [1], dP = [0], q = [1];
-  for (let n = 1; n <= N; n++) for (let m = 0; m <= n; m++) { const i = n * (n + 1) / 2 + m;
-    if (n === m) { const i1 = (n - 1) * n / 2 + m - 1; P[i] = z * P[i1]; dP[i] = z * dP[i1] + x * P[i1]; }
-    else if (n === 1 && m === 0) { P[i] = x * P[0]; dP[i] = x * dP[0] - z * P[0]; }
-    else { const i1 = (n - 2) * (n - 1) / 2 + m, i2 = (n - 1) * n / 2 + m; if (m > n - 2) { P[i] = x * P[i2]; dP[i] = x * dP[i2] - z * P[i2]; } else { const k = ((n - 1) * (n - 1) - m * m) / ((2 * n - 1) * (2 * n - 3)); P[i] = x * P[i2] - k * P[i1]; dP[i] = x * dP[i2] - z * P[i2] - k * dP[i1]; } } }
-  for (let n = 1; n <= N; n++) { let i = n * (n + 1) / 2; q[i] = q[(n - 1) * n / 2] * (2 * n - 1) / n; for (let m = 1; m <= n; m++) { i = n * (n + 1) / 2 + m; q[i] = q[i - 1] * Math.sqrt((n - m + 1) * (m === 1 ? 2 : 1) / (n + m)); } }
-  let bx = 0, by = 0, bz = 0; const lam = lng * R;
-  for (let n = 1; n <= N; n++) { const rp = Math.pow(re / r, n + 2); for (let m = 0; m <= n; m++) { const i = n * (n + 1) / 2 + m, g = WMM.g[i] + dy * WMM.sg[i], h = WMM.h[i] + dy * WMM.sh[i], c = Math.cos(m * lam), s = Math.sin(m * lam), p = P[i] * q[i], d = -dP[i] * q[i];
-    bz -= rp * (g * c + h * s) * (n + 1) * p; by += rp * (g * s - h * c) * m * p; bx -= rp * (g * c + h * s) * d; } }
-  by /= Math.cos(pg); const psi = pg - lat * R, X = bx * Math.cos(psi) - bz * Math.sin(psi); return Math.atan2(by, X) / R;
+export function wmmDecl(lat, lng, date) {
+  return globalThis.HikeMath && typeof globalThis.HikeMath.wmmDecl === 'function'
+    ? globalThis.HikeMath.wmmDecl(lat, lng, date)
+    : 0;
 }
 
 export const norm180 = a => ((((a + 180) % 360) + 360) % 360) - 180;

@@ -7180,3 +7180,122 @@ test('v153 relief-worker decodeDem: cache-only Float32Array transfer + cache mis
   assert.equal(fetchCalls, 0);
 });
 
+test('v154 bearing-calc: true/back azimuth, WMM-2025 East-is-least/West-is-best sign convention, 0°/360° wrap, and slope/grade metrics', () => {
+  // 1) WMM-2025 offline declination sanity: BiH (+4.5°..+6° E), New York (-14°..-11° W)
+  const d2026 = new Date(Date.UTC(2026, 5, 15));
+  const decBih = HikeMath.wmmDecl(43.856, 18.413, d2026);
+  const decNyc = HikeMath.wmmDecl(40.713, -74.006, d2026);
+  assert.ok(decBih > 4.0 && decBih < 6.5, `Expected BiH East declination +4..+6.5°, got ${decBih}`);
+  assert.ok(decNyc < -10 && decNyc > -15, `Expected NYC West declination -15..-10°, got ${decNyc}`);
+
+  // 2) East declination ("East is least"): true 084°, decl +4.8° E -> mag 079.2° ('079°'), back 264°, magBack 259°
+  const a = { lat: 43.856, lng: 18.413 };
+  const b = HikeMath.destinationPoint(a.lat, a.lng, 1420, 84);
+  const mEast = HikeMath.computeBearingMetrics(a, b, { declDeg: 4.8, elevA: 1150, elevB: 1390 });
+  assert.equal(mEast.trueAzText, '084°');
+  assert.equal(mEast.cardinal, 'E');
+  assert.equal(mEast.backAzText, '264°');
+  assert.equal(mEast.backCardinal, 'W');
+  assert.equal(mEast.declText, '+4.8° E');
+  assert.equal(mEast.magAzText, '079°');
+  assert.equal(mEast.magBackAzText, '259°');
+  assert.equal(mEast.distText, '1.42 km');
+  assert.equal(mEast.deltaElevM, 240);
+  assert.ok(Math.abs(mEast.slopeDistM - Math.hypot(mEast.distM, 240)) < 0.1);
+  assert.ok(mEast.gradePct > 16.5 && mEast.gradePct < 17.5);
+  assert.ok(mEast.gradeDeg > 9.4 && mEast.gradeDeg < 9.8);
+  assert.equal(HikeMath.formatBearingGlance(mEast), '084° E · 1.42 km · ↔ 264°');
+
+  // 3) West declination ("West is best") + 0°/360° wrap: true 358°, decl -12° W -> mag 010°, back 178°, magBack 190°
+  const bNorth = HikeMath.destinationPoint(a.lat, a.lng, 800, 358);
+  const mWest = HikeMath.computeBearingMetrics(a, bNorth, { declDeg: -12 });
+  assert.equal(mWest.trueAzText, '358°');
+  assert.equal(mWest.backAzText, '178°');
+  assert.equal(mWest.declText, '−12.0° W');
+  assert.equal(mWest.magAzText, '010°');
+  assert.equal(mWest.magBackAzText, '190°');
+  assert.equal(mWest.distText, '800 m');
+  assert.equal(mWest.deltaElevM, null);
+  assert.equal(mWest.slopeDistM, null);
+  assert.equal(mWest.gradePct, null);
+  assert.equal(mWest.gradeDeg, null);
+
+  // 4) Wrap across 0° with East declination: true 002°, decl +5° E -> mag 357°
+  const bWrap = HikeMath.destinationPoint(a.lat, a.lng, 500, 2);
+  const mWrap = HikeMath.computeBearingMetrics(a, bWrap, { declDeg: 5 });
+  assert.equal(mWrap.trueAzText, '002°');
+  assert.equal(mWrap.magAzText, '357°');
+  assert.equal(mWrap.magBackAzText, '177°');
+
+  // 5) Edge case A ≈ B (dist < 0.5 m): 0 NaN, 0 Infinity
+  const mSame = HikeMath.computeBearingMetrics(a, { lat: a.lat, lng: a.lng }, { declDeg: 4.8, elevA: 1000, elevB: 1000 });
+  assert.equal(Number.isFinite(mSame.trueAzDeg), true);
+  assert.equal(Number.isFinite(mSame.distM), true);
+  assert.equal(mSame.gradePct, null);
+  assert.equal(mSame.gradeDeg, null);
+  assert.equal(mSame.slopeDistM, 0);
+
+  // 6) Copy text includes core telemetry
+  const copyTxt = HikeMath.formatBearingCopyText(mEast, a, b, { visible: true });
+  assert.ok(copyTxt.includes('084° E') && copyTxt.includes('Mag 079°') && copyTxt.includes('↔ 264°') && copyTxt.includes('LOS: Vidljivo'));
+});
+
+test('v154 bearing-calc: buildLosSamplePoints and analyzeLineOfSight (clear, ridge-obstructed, Earth curvature, missing sample)', () => {
+  const a = { lat: 43.856, lng: 18.413 };
+  const b = HikeMath.destinationPoint(a.lat, a.lng, 2000, 90);
+
+  // Sample clamping to [16, 32]
+  assert.equal(HikeMath.buildLosSamplePoints(a, b, 5).length, 16);
+  assert.equal(HikeMath.buildLosSamplePoints(a, b, 24).length, 24);
+  assert.equal(HikeMath.buildLosSamplePoints(a, b, 99).length, 32);
+
+  // 1) Clear valley between two 1200 m ridges -> visible: true
+  const pts = HikeMath.buildLosSamplePoints(a, b, 24);
+  const valleySamples = pts.map(p => ({ ...p, elevM: 1000 }));
+  const losClear = HikeMath.analyzeLineOfSight(valleySamples, 1200, 1200, { totalDistM: 2000 });
+  assert.equal(losClear.visible, true);
+  assert.equal(losClear.maxObstructionM, 0);
+  assert.equal(losClear.obstructionDistM, null);
+  assert.ok(losClear.clearanceMinM > 195);
+
+  // 2) Blocking ridge (+60 m above sightline) at ~640 m from A -> visible: false with accurate obstructionDistM
+  const ridgeSamples = pts.map(p => ({
+    ...p,
+    elevM: Math.abs(p.distM - 640) < 60 ? 1265 : 1000
+  }));
+  const losBlocked = HikeMath.analyzeLineOfSight(ridgeSamples, 1200, 1200, { totalDistM: 2000 });
+  assert.equal(losBlocked.visible, false);
+  assert.ok(losBlocked.maxObstructionM > 60 && losBlocked.maxObstructionM < 66);
+  assert.ok(Math.abs(losBlocked.obstructionDistM - 640) < 60);
+
+  // 3) Earth curvature + refraction over 20 km flat sea (0 m): midpoint bulge ~6.83 m blocks 1.7 m eye -> visible: false
+  const farPts = HikeMath.buildLosSamplePoints(a, HikeMath.destinationPoint(a.lat, a.lng, 20000, 90), 20);
+  const seaSamples = farPts.map(p => ({ ...p, elevM: 0 }));
+  const losCurv = HikeMath.analyzeLineOfSight(seaSamples, 0, 0, { totalDistM: 20000, eyeHeightM: 1.7, targetHeightM: 0 });
+  assert.equal(losCurv.visible, false);
+  assert.ok(losCurv.maxObstructionM > 5 && losCurv.maxObstructionM < 7, `Expected ~6m curvature obstruction at 20km, got ${losCurv.maxObstructionM}`);
+
+  // 4) Missing / non-finite sample -> honest null (never guesses!)
+  const partialSamples = valleySamples.map((s, idx) => idx === 10 ? { ...s, elevM: NaN } : s);
+  assert.equal(HikeMath.analyzeLineOfSight(partialSamples, 1200, 1200, { totalDistM: 2000 }), null);
+  assert.equal(HikeMath.analyzeLineOfSight(valleySamples, null, 1200, { totalDistM: 2000 }), null);
+});
+
+test('v154 wmmDecl: dynamic WMM-2025 global declination across 4 regions (2026) and secular variation (2025 -> 2028)', () => {
+  const d2026 = new Date('2026-06-15T12:00:00Z');
+  const d2025 = new Date('2025-06-15T12:00:00Z');
+  const d2028 = new Date('2028-06-15T12:00:00Z');
+
+  const declZenica = HikeMath.wmmDecl(44.20, 17.91, d2026);
+  const declNy = HikeMath.wmmDecl(40.71, -74.01, d2026);
+  const declTokio = HikeMath.wmmDecl(35.68, 139.65, d2026);
+  const declSydney = HikeMath.wmmDecl(-33.87, 151.21, d2026);
+  const declZenica2025 = HikeMath.wmmDecl(44.20, 17.91, d2025);
+  const declZenica2028 = HikeMath.wmmDecl(44.20, 17.91, d2028);
+
+  assert.ok(declZenica >= 5.0 && declZenica <= 5.5, `Zenica 2026 expected [+5.0, +5.5], got ${declZenica}`);
+  assert.ok(declNy >= -13.5 && declNy <= -12.0, `New York 2026 expected [-13.5, -12.0], got ${declNy}`);
+  assert.ok(declTokio >= -8.8 && declTokio <= -7.2, `Tokio 2026 expected [-8.8, -7.2], got ${declTokio}`);
+  assert.ok(declSydney >= 12.0 && declSydney <= 13.5, `Sydney 2026 expected [+12.0, +13.5], got ${declSydney}`);
+  assert.ok(declZenica2028 > declZenica2025, `Secular drift expected decl2028 (${declZenica2028}) > decl2025 (${declZenica2025})`);
+});
