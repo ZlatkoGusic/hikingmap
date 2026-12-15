@@ -49,6 +49,11 @@ import {
   handleMeasureBack
 } from './ui/measure-card.js';
 import {
+  renderRadiusCard,
+  closeRadiusCard,
+  handleRadiusBack
+} from './ui/radius-card.js';
+import {
   gRadTap,
   gRadRender,
   gRadPress,
@@ -237,7 +242,7 @@ function gKey(k, fast = false) {
       }
       return;
     }
-    if ($('ip').classList.contains('vp-host') && (handlePointInfoBack() || handleBearingBack() || handleMeasureBack())) {
+    if ($('ip').classList.contains('vp-host') && (handlePointInfoBack() || handleBearingBack() || handleMeasureBack() || handleRadiusBack())) {
       uiState.gVpMovedSincePick = false;
       gSheetHighlight(0); gUpdateCross(); gTickHud(); return;
     }
@@ -758,7 +763,10 @@ Object.assign(window, {
   gHasBearingStart: hasBearingStart,
   gRenderMeasureCard: renderMeasureCard,
   gCloseMeasureCard: closeMeasureCard,
-  gHandleMeasureBack: handleMeasureBack
+  gHandleMeasureBack: handleMeasureBack,
+  gRenderRadiusCard: renderRadiusCard,
+  gCloseRadiusCard: closeRadiusCard,
+  gHandleRadiusBack: handleRadiusBack
 });
 
 bindTouchModeHandlers({ onMenuRender: () => gMenuRender() });

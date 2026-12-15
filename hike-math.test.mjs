@@ -7414,3 +7414,166 @@ test('v155 measure-calc: samplePolylinePoints, analyzeElevationProfile (3D & 3m 
   assert.equal(noDem.dist3DM, null);
 });
 
+test('v156 radius-calc: geodesic circle ring @ 44° N & 65° N, bounds, spherical cap metrics & step clamping', () => {
+  // 1) Geodesic circle ring accuracy (< 1 m error) at both mid-latitude (44° N) and high-latitude (65° N)
+  for (const center of [{ lat: 44.203, lng: 17.908 }, { lat: 65.0, lng: 25.47 }]) {
+    const ring = HikeMath.buildGeodesicCircleRing(center, 2000, 72);
+    assert.equal(ring.length, 73);
+    assert.equal(ring[0][0], ring[72][0]);
+    assert.equal(ring[0][1], ring[72][1]);
+    for (let i = 0; i < ring.length; i++) {
+      const d = HikeMath.haversineApproxM(center.lat, center.lng, ring[i][1], ring[i][0]);
+      assert.ok(Math.abs(d - 2000) < 1, `Expected 2000m ± 1m at lat ${center.lat}, got ${d}`);
+    }
+    const b = HikeMath.computeGeodesicBounds(center, 2000);
+    assert.ok(Array.isArray(b) && b.length === 2);
+    assert.ok(b[0][0] < center.lng && b[1][0] > center.lng);
+    assert.ok(b[0][1] < center.lat && b[1][1] > center.lat);
+    // At 65° N, longitude span in degrees must be noticeably wider than latitude span (1/cos(65°) ≈ 2.366)
+    if (center.lat === 65.0) {
+      const latSpan = b[1][1] - b[0][1];
+      const lngSpan = b[1][0] - b[0][0];
+      assert.ok(lngSpan / latSpan > 2.2, `Expected Mercator-free geodesic aspect at 65° N, got ${lngSpan / latSpan}`);
+    }
+  }
+
+  // Invalid center returns empty ring & null bounds
+  assert.deepEqual(HikeMath.buildGeodesicCircleRing(null, 1000), []);
+  assert.equal(HikeMath.computeGeodesicBounds({ lat: NaN, lng: 17 }, 1000), null);
+
+  // 2) Spherical cap metrics & clamping [50 m .. 50 km]
+  const m1k = HikeMath.computeRadiusMetrics(1000);
+  assert.equal(m1k.radiusM, 1000);
+  assert.ok(Math.abs(m1k.areaM2 - Math.PI * 1e6) < 200, `Expected ~pi km^2, got ${m1k.areaM2}`);
+  assert.ok(Math.abs(m1k.circumferenceM - 2 * Math.PI * 1000) < 1, `Expected ~6283.2m, got ${m1k.circumferenceM}`);
+  assert.equal(m1k.diameterM, 2000);
+  assert.equal(m1k.radiusText, '1.00 km');
+  assert.equal(m1k.areaText, '3.14 km²');
+  assert.equal(m1k.circumferenceText, '6.28 km');
+  assert.ok(m1k.flatWalkMin > 11 && m1k.flatWalkMin < 13);
+
+  assert.equal(HikeMath.clampRadiusM(10), 50);
+  assert.equal(HikeMath.clampRadiusM(999999), 50000);
+  assert.equal(HikeMath.clampRadiusM(NaN), 1000);
+  assert.equal(HikeMath.computeRadiusMetrics(5).radiusM, 50);
+  assert.equal(HikeMath.computeRadiusMetrics(100000).radiusM, 50000);
+
+  // 3) Step progression & bounds
+  assert.equal(HikeMath.stepRadiusM(1000, 1), 2000);
+  assert.equal(HikeMath.stepRadiusM(1000, -1), 500);
+  assert.equal(HikeMath.stepRadiusM(1500, 1), 2000);
+  assert.equal(HikeMath.stepRadiusM(1500, -1), 1000);
+  assert.equal(HikeMath.stepRadiusM(50, -1), 50);
+  assert.equal(HikeMath.stepRadiusM(50000, 1), 50000);
+});
+
+test('v156 radius-calc: 25-point radial DEM sampling, analyzeRadiusTerrain & formatRadiusCopyText', () => {
+  const center = { lat: 44.200, lng: 17.900 };
+  const pts = HikeMath.buildRadiusSamplePoints(center, 1000);
+  assert.equal(pts.length, 25);
+  assert.equal(pts[0].distM, 0);
+  assert.equal(pts[0].lat, center.lat);
+  assert.equal(pts[0].lng, center.lng);
+
+  let halfCount = 0, fullCount = 0;
+  for (let i = 0; i < pts.length; i++) {
+    assert.ok(Number.isFinite(pts[i].lat) && Number.isFinite(pts[i].lng) && Number.isFinite(pts[i].distM) && Number.isFinite(pts[i].azDeg));
+    if (i >= 1 && i <= 8) {
+      halfCount++;
+      const d = HikeMath.haversineApproxM(center.lat, center.lng, pts[i].lat, pts[i].lng);
+      assert.ok(Math.abs(d - 500) < 1);
+    } else if (i >= 9) {
+      fullCount++;
+      const d = HikeMath.haversineApproxM(center.lat, center.lng, pts[i].lat, pts[i].lng);
+      assert.ok(Math.abs(d - 1000) < 1);
+    }
+  }
+  assert.equal(halfCount, 8);
+  assert.equal(fullCount, 16);
+
+  // Synthetic terrain with peak at index 2 (0.5*R, az 45° = NE -> 1482 m) and valley at index 9 (338 m)
+  const samples = pts.map((p, idx) => ({
+    ...p,
+    elevM: idx === 0 ? 520 : (idx === 2 ? 1482 : (idx === 9 ? 338 : 600))
+  }));
+  const terrain = HikeMath.analyzeRadiusTerrain(samples);
+  assert.ok(terrain);
+  assert.equal(terrain.validCount, 25);
+  assert.equal(terrain.centerElevM, 520);
+  assert.equal(terrain.minElevM, 338);
+  assert.equal(terrain.maxElevM, 1482);
+  assert.equal(terrain.reliefSpanM, 1144);
+  assert.equal(terrain.deltaToMaxM, 962);
+  assert.equal(terrain.highestPoint.elevM, 1482);
+  assert.equal(terrain.highestPoint.cardinal, 'NE');
+  assert.equal(terrain.highestPoint.azDeg, 45);
+  assert.equal(terrain.highestPoint.distM, 500);
+
+  // No valid DEM samples -> clean null (zero NaN)
+  assert.equal(HikeMath.analyzeRadiusTerrain(pts.map(p => ({ ...p, elevM: null }))), null);
+  assert.equal(HikeMath.analyzeRadiusTerrain([]), null);
+
+  // Copy text includes key metrics, relief, highest point & marker count
+  const m1k = HikeMath.computeRadiusMetrics(1000);
+  const copyTxt = HikeMath.formatRadiusCopyText(center, m1k, terrain, 3);
+  assert.match(copyTxt, /ViaPeak Radius: R 1\.00 km · 3\.14 km²/);
+  assert.match(copyTxt, /Markeri: 3/);
+  assert.match(copyTxt, /338–1482 m/);
+  assert.match(copyTxt, /NE · 500 m/);
+});
+
+test('v156 radius-calc: buildRadiusCompassFeatures produces 24 geodesic ticks & 12 cardinal/30-deg labels with zero NaN', () => {
+  const center = { lat: 44.203, lng: 17.908 };
+  const fc = HikeMath.buildRadiusCompassFeatures(center, 2000);
+  assert.equal(fc.type, 'FeatureCollection');
+  const ticks = fc.features.filter((f) => f.properties.kind === 'tick');
+  const labels = fc.features.filter((f) => f.properties.kind === 'label');
+  assert.equal(ticks.length, 24);
+  assert.equal(labels.length, 12);
+
+  // Verify cardinal labels N 0°, E 90°, S 180°, W 270° and shortLabels
+  const byDeg = Object.fromEntries(labels.map((f) => [f.properties.deg, f.properties]));
+  assert.equal(byDeg[0].label, 'N 0°');
+  assert.equal(byDeg[0].shortLabel, 'N');
+  assert.equal(byDeg[90].label, 'E 90°');
+  assert.equal(byDeg[90].shortLabel, 'E');
+  assert.equal(byDeg[180].label, 'S 180°');
+  assert.equal(byDeg[180].shortLabel, 'S');
+  assert.equal(byDeg[270].label, 'W 270°');
+  assert.equal(byDeg[270].shortLabel, 'W');
+  assert.equal(byDeg[30].label, '30°');
+  assert.equal(byDeg[330].label, '330°');
+
+  // Verify tick tiers (4 cardinal, 8 major, 12 minor) & zero NaN/Infinity on all coordinates
+  assert.equal(ticks.filter((t) => t.properties.tier === 'cardinal').length, 4);
+  assert.equal(ticks.filter((t) => t.properties.tier === 'major').length, 8);
+  assert.equal(ticks.filter((t) => t.properties.tier === 'minor').length, 12);
+  for (const t of ticks) {
+    assert.equal(t.geometry.type, 'LineString');
+    assert.equal(t.geometry.coordinates.length, 2);
+    for (const [lng, lat] of t.geometry.coordinates) {
+      assert.ok(Number.isFinite(lng) && Number.isFinite(lat));
+    }
+    const [inLng, inLat] = t.geometry.coordinates[0];
+    const [outLng, outLat] = t.geometry.coordinates[1];
+    const dOut = HikeMath.haversineApproxM(center.lat, center.lng, outLat, outLng);
+    const dIn = HikeMath.haversineApproxM(center.lat, center.lng, inLat, inLng);
+    assert.ok(Math.abs(dOut - 2000) < 1);
+    assert.ok(dIn < dOut);
+  }
+  for (const l of labels) {
+    assert.equal(l.geometry.type, 'Point');
+    const [lng, lat] = l.geometry.coordinates;
+    assert.ok(Number.isFinite(lng) && Number.isFinite(lat));
+    const dLbl = HikeMath.haversineApproxM(center.lat, center.lng, lat, lng);
+    assert.ok(dLbl > 2080 && dLbl < 2180, `Expected label slightly outside 2000m ring, got ${dLbl}`);
+  }
+
+  // Invalid center returns empty FeatureCollection
+  const empty = HikeMath.buildRadiusCompassFeatures(null, 1000);
+  assert.equal(empty.type, 'FeatureCollection');
+  assert.deepEqual(empty.features, []);
+});
+
+
+

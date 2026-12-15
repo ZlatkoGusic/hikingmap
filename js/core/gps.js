@@ -114,7 +114,7 @@ function onPos(pos) {
   if (walk) walkSample(c);
   if (!coreState.meMarker) { coreState.meCircle = L.circle(coreState.me, { radius: c.accuracy, weight: 1, color: '#d93025' }).addTo(coreState.map); coreState.meMarker = L.marker(coreState.me, { icon: ARROW, zIndexOffset: 1000, isUserLocation: true }).addTo(coreState.map); applyHdg(true); }
   else if (!isCarNavNow) { coreState.meMarker.setLatLng(coreState.me); coreState.meCircle.setLatLng(coreState.me).setRadius(c.accuracy); }
-  if (coreState.gRadProt && coreState.gRadProt.followMe && coreState.me && typeof onUpdateRadiusCenter === 'function') onUpdateRadiusCenter(coreState.me);
+  if (coreState.me && typeof onUpdateRadiusCenter === 'function') onUpdateRadiusCenter(coreState.me);
   if (isCarNavNow && typeof gCarNavOnGps === 'function') {
     if (firstFix) { coreState.locLock = true; firstFix = false; }
     const curZ = coreState.map.getZoom(), tz = computeCarAutoZoom(pos);

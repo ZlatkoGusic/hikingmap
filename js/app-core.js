@@ -46,7 +46,6 @@ import {
   applyRadiusInput,
   toggleRadiusFollow,
   clearRadius,
-  radiusClick,
   drawRadius
 } from './core/radius.js';
 import {
@@ -61,11 +60,27 @@ import {
   getMeasureSnapshot
 } from './core/measure-tool.js';
 import {
+  openRadiusTool,
+  handleRadiusMapTap,
+  setRadiusToolMeters,
+  stepRadiusTool,
+  startRadiusPickCenter,
+  cancelRadiusPickCenter,
+  recenterRadiusToGps,
+  fitRadiusBounds,
+  updateRadiusFromGps,
+  redrawRadiusOverlay,
+  closeRadiusTool,
+  isRadiusToolActive,
+  getRadiusSnapshot
+} from './core/radius-tool.js';
+import {
   initToolsMapClick,
   setMode,
   resetTools,
   clearDrawings,
   measureAdd,
+  radiusClick,
   bearingTo,
   startTrailRouteAB,
   elevAt
@@ -91,7 +106,12 @@ for (const key of [
 
 initCoreDb();
 initCoreMap();
-bindGpsHandlers({ onUpdateRadiusCenter: updateRadiusCenter });
+bindGpsHandlers({
+  onUpdateRadiusCenter: (ll) => {
+    if (coreState.gRadProt && coreState.gRadProt.followMe) updateRadiusCenter(ll);
+    updateRadiusFromGps(ll);
+  }
+});
 initGpsAutoZoomListeners();
 initRadiusListeners();
 initToolsMapClick();
@@ -182,5 +202,17 @@ Object.assign(window, {
   gSetMeasureScrubRatio: setMeasureScrubRatio,
   gRedrawMeasureOverlay: redrawMeasureOverlay,
   gCloseMeasureTool: closeMeasureTool,
-  gGetMeasureSnapshot: getMeasureSnapshot
+  gGetMeasureSnapshot: getMeasureSnapshot,
+  gOpenRadiusTool: openRadiusTool,
+  gHandleRadiusMapTap: handleRadiusMapTap,
+  gSetRadiusToolMeters: setRadiusToolMeters,
+  gStepRadiusTool: stepRadiusTool,
+  gStartRadiusPickCenter: startRadiusPickCenter,
+  gCancelRadiusPickCenter: cancelRadiusPickCenter,
+  gRecenterRadiusToGps: recenterRadiusToGps,
+  gFitRadiusBounds: fitRadiusBounds,
+  gRedrawRadiusOverlay: redrawRadiusOverlay,
+  gCloseRadiusTool: closeRadiusTool,
+  gIsRadiusToolActive: isRadiusToolActive,
+  gGetRadiusSnapshot: getRadiusSnapshot
 });

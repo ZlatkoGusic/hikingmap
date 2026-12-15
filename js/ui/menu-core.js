@@ -44,6 +44,7 @@ export function gApplyTheme(id, save = true) {
   if (typeof gRedrawBearingOverlay === 'function') gRedrawBearingOverlay();
   if (typeof gRedrawPointInfoPin === 'function') gRedrawPointInfoPin();
   if (typeof gRedrawMeasureOverlay === 'function') gRedrawMeasureOverlay();
+  if (typeof gRedrawRadiusOverlay === 'function') gRedrawRadiusOverlay();
   if ($('gMenu') && $('gMenu').classList.contains('on')) gMenuRender();
 }
 

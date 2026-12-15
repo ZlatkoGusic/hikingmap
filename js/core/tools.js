@@ -1,8 +1,9 @@
 // ViaPeak — Core Tools: mjerenje, azimut, visina i klik-dispečer karte (Nivo 4)
 import { coreState, dist, bearing, brg, fmtD, fmtLL } from './state.js';
 import { dot, label, sheet } from './map-init.js';
-import { clearRadius, radiusClick } from './radius.js';
+import { clearRadius } from './radius.js';
 import { addMeasurePoint, closeMeasureTool } from './measure-tool.js';
+import { handleRadiusMapTap, closeRadiusTool } from './radius-tool.js';
 
 export function setMode(m, force = false) {
   coreState.mode = (!force && coreState.mode === m) ? null : m;
@@ -12,7 +13,7 @@ export function setMode(m, force = false) {
   coreState.info.textContent = coreState.mode ? ({
     measure: 'Označi tačke za mjerenje putanje.',
     bearing: coreState.me ? 'GPS → Tačka: označi cilj B (dodir ili nišan + OK).' : 'Označi tačku A (dodir ili nišan + OK).',
-    radius: 'Označi centar, pa drugu tačku.',
+    radius: 'Dodirni kartu za promjenu radijusa (ili krstić + OK).',
     elev: 'Dodirni tačku na karti za Info tačke.',
     route: 'Planiraj rutu: označi A, pa B (' + HikeMath.getRouteProfile(rtProfVal).label + ').'
   })[coreState.mode] : 'Alat isključen.';
@@ -22,6 +23,7 @@ export function resetTools() {
   if (typeof gClosePointInfo === 'function') gClosePointInfo();
   if (typeof gCloseBearingCard === 'function') gCloseBearingCard();
   closeMeasureTool();
+  closeRadiusTool();
   if (typeof gVpMovedSincePick !== 'undefined') gVpMovedSincePick = false;
   coreState.tools.clearLayers();
   if (typeof clearRadius === 'function') clearRadius(true);
@@ -50,7 +52,8 @@ export function initToolsMapClick() {
     if (ipEl && ipEl.classList.contains('vp-host') && ipEl.classList.contains('vp-expanded')) {
       if ((typeof gHandlePointInfoBack === 'function' && gHandlePointInfoBack()) ||
           (typeof gHandleBearingBack === 'function' && gHandleBearingBack()) ||
-          (typeof gHandleMeasureBack === 'function' && gHandleMeasureBack())) {
+          (typeof gHandleMeasureBack === 'function' && gHandleMeasureBack()) ||
+          (typeof gHandleRadiusBack === 'function' && gHandleRadiusBack())) {
         if (typeof gUpdateCross === 'function') gUpdateCross();
         if (typeof gTickHud === 'function') gTickHud();
         return;
@@ -102,6 +105,11 @@ export function initToolsMapClick() {
 export function measureAdd(p) {
   if (typeof gVpMovedSincePick !== 'undefined') gVpMovedSincePick = false;
   return addMeasurePoint(p);
+}
+
+export function radiusClick(p) {
+  if (typeof gVpMovedSincePick !== 'undefined') gVpMovedSincePick = false;
+  return handleRadiusMapTap(p);
 }
 
 export async function bearingTo(p) {

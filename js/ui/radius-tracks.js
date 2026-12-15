@@ -10,19 +10,19 @@ import { gTickHud } from './hud.js';
 
 export function gOpenRadius(centerPt = null) {
   if (calOn) calToggle(false);
-  mode = null; pickCb = null; uiState.gObjPick = false;
+  pickCb = null; uiState.gObjPick = false;
   uiState.gRadOn = false; uiState.gRadCenter = null; uiState.gReturnMenu = null;
   sheet();
-  const r = HikeMath.resolveInitialRadiusMeters(uiState.gRadStr, (typeof gRadProt !== 'undefined' && gRadProt) ? gRadProt.radiusM : null);
-  uiState.gRadStr = String(r);
-  const hadCustomCenter = !!centerPt;
-  const c = hadCustomCenter
-    ? L.latLng(centerPt.lat, centerPt.lng)
-    : ((typeof gRadProt !== 'undefined' && gRadProt && !gRadProt.followMe) ? gRadProt.center : (me || gCrossLatLng()));
-  const followMe = hadCustomCenter
-    ? false
-    : ((typeof gRadProt !== 'undefined' && gRadProt) ? !!gRadProt.followMe : !!me);
-  drawRadius(c, r, null, { followMe });
+  if (centerPt) locLock = false;
+  setMode('radius', true);
+  prof.style.display = 'none';
+  if (typeof gOpenRadiusTool === 'function') {
+    gOpenRadiusTool(centerPt ? { lat: centerPt.lat, lng: centerPt.lng } : null);
+  } else {
+    const r = HikeMath.resolveInitialRadiusMeters(uiState.gRadStr, (typeof gRadProt !== 'undefined' && gRadProt) ? gRadProt.radiusM : null);
+    const c = centerPt ? L.latLng(centerPt.lat, centerPt.lng) : (me || gCrossLatLng());
+    drawRadius(c, r, null, { followMe: !centerPt && !!me });
+  }
   gUpdateCross(); gTickHud();
 }
 

@@ -198,7 +198,8 @@ export function gSheetItems() {
   if ($('ip').style.display === 'block') {
     if ($('ip').classList.contains('vp-host')) {
       if (!$('ip').classList.contains('vp-expanded')) return [];
-      const btns = [...$('info').querySelectorAll('button:not(.vp-head)')].filter(el => el.offsetParent !== null);
+      const btns = [...$('info').querySelectorAll('button:not(.vp-head)')].filter(el => el.offsetParent !== null && !el.disabled);
+      if ($('info').querySelector('[data-vp-tool="radius"]')) return btns;
       return [...btns.filter(b => b.classList.contains('vp-act')), ...btns.filter(b => !b.classList.contains('vp-act'))];
     }
     const btns = [...$('info').querySelectorAll('button')].filter(el => el.offsetParent !== null);
