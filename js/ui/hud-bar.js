@@ -103,6 +103,15 @@ export function gSyncTouchBar() {
     carViewBtn.classList.toggle('show', showCarView);
     if (showCarView && typeof gSyncCarViewBtn === 'function') gSyncCarViewBtn();
   }
+  syncVpCardBodyClasses();
+}
+
+function syncVpCardBodyClasses() {
+  const ipEl = $('ip');
+  const open = Boolean(ipEl && ipEl.classList.contains('vp-host') && ipEl.style.display === 'block');
+  const deep = Boolean(open && (ipEl.classList.contains('vp-expanded') || ipEl.querySelector('.vp-card.is-expanded')));
+  document.body.classList.toggle('vp-card-open', open);
+  document.body.classList.toggle('vp-card-deep', deep);
 }
 
 export function gUpdateCross() {
@@ -124,19 +133,115 @@ export function gUpdateCross() {
   gSyncTouchBar();
 }
 
+const VP_SWIPE_SKIP_SEL = '.vp-prof-wrap, [data-vp-prof-wrap], .vp-prof-box, [data-vp-prof-svg], button[data-act], button.vp-act, button.vp-head-undo, button.vp-mini, button.vp-seg, button.vp-copy, button.vp-rad-ctl';
+
+function attachVpSwipe(ipEl) {
+  if (!ipEl) return;
+  let ptrId = null, startX = 0, startY = 0, startT = 0, fromHandle = false, pullCls = '';
+  let suppressClickUntil = 0, selfClick = false;
+
+  const clearPull = () => {
+    const c = ipEl.querySelector('.vp-card');
+    if (c && pullCls) c.classList.remove('vp-pull-up', 'vp-pull-down');
+    pullCls = '';
+  };
+  const triggerHeadToggle = (headBtn) => {
+    suppressClickUntil = Date.now() + 320;
+    selfClick = true;
+    try { headBtn.click(); } finally { selfClick = false; }
+  };
+
+  ipEl.addEventListener('click', (ev) => {
+    if (selfClick) return;
+    if (Date.now() < suppressClickUntil && ev.target && ev.target.closest && ev.target.closest('.vp-head, .vp-grab')) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+  }, true);
+
+  ipEl.addEventListener('pointerdown', (ev) => {
+    if (document.body.classList.contains('g-glove')) return;
+    if (!ipEl.classList.contains('vp-host') || ipEl.style.display !== 'block') return;
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    const card = ipEl.querySelector('.vp-card');
+    const headBtn = card ? card.querySelector('button.vp-head') : null;
+    if (!card || !headBtn) return;
+    const t = ev.target;
+    if (t && t.closest) {
+      if (t.closest(VP_SWIPE_SKIP_SEL)) return;
+      if (t.closest('svg') && !t.closest('.vp-head, .vp-grab')) return;
+    }
+    ptrId = ev.pointerId;
+    startX = ev.clientX;
+    startY = ev.clientY;
+    startT = Date.now();
+    fromHandle = Boolean(t && t.closest && t.closest('.vp-grab, .vp-head, .vp-head-row'));
+    pullCls = '';
+  });
+
+  window.addEventListener('pointermove', (ev) => {
+    if (ptrId === null || ev.pointerId !== ptrId) return;
+    const card = ipEl.querySelector('.vp-card');
+    if (!card) { ptrId = null; pullCls = ''; return; }
+    const dx = ev.clientX - startX, dy = ev.clientY - startY;
+    const isExp = card.classList.contains('is-expanded');
+    const vert = Math.abs(dy) > Math.abs(dx) * 1.3 && Math.abs(dy) >= 12;
+    let nextCls = '';
+    if (vert && !isExp && dy < 0) nextCls = 'vp-pull-up';
+    else if (vert && isExp && dy > 0 && (fromHandle || ipEl.scrollTop <= 0)) nextCls = 'vp-pull-down';
+    if (nextCls !== pullCls) {
+      card.classList.remove('vp-pull-up', 'vp-pull-down');
+      if (nextCls) card.classList.add(nextCls);
+      pullCls = nextCls;
+    }
+  });
+
+  const finishSwipe = (ev, cancelled) => {
+    if (ptrId === null || ev.pointerId !== ptrId) return;
+    ptrId = null;
+    const dx = ev.clientX - startX, dy = ev.clientY - startY, dt = Math.max(1, Date.now() - startT);
+    clearPull();
+    if (cancelled || document.body.classList.contains('g-glove')) return;
+    const card = ipEl.querySelector('.vp-card');
+    const headBtn = card ? card.querySelector('button.vp-head') : null;
+    if (!card || !headBtn) return;
+    const vert = Math.abs(dy) > Math.abs(dx) * 1.3;
+    const isExp = card.classList.contains('is-expanded');
+    const isUp = vert && (dy <= -28 || (dy <= -18 && dt < 250));
+    const isDown = vert && (dy >= 28 || (dy >= 18 && dt < 250));
+    if (!isExp && isUp) {
+      triggerHeadToggle(headBtn);
+    } else if (isExp && isDown && (fromHandle || ipEl.scrollTop <= 0)) {
+      triggerHeadToggle(headBtn);
+    } else if (Math.abs(dy) >= 12) {
+      suppressClickUntil = Date.now() + 320;
+    }
+  };
+
+  window.addEventListener('pointerup', (ev) => finishSwipe(ev, false));
+  window.addEventListener('pointercancel', (ev) => finishSwipe(ev, true));
+}
+
 export function initSheetObservers() {
   if (_init) return;
   _init = true;
   let wasVpHost = false;
+  const ipElRoot = $('ip');
+  syncVpCardBodyClasses();
+  attachVpSwipe(ipElRoot);
   new MutationObserver(() => {
     uiState.gSheetIdx = $('mkC') ? 1 : 0;
     setTimeout(() => { gSheetHighlight(0); gUpdateCross(); }, 25);
   }).observe($('sheet'), { childList: true, attributes: true, attributeFilter: ['style'] });
   new MutationObserver(() => {
+    syncVpCardBodyClasses();
+  }).observe(ipElRoot, { attributes: true, attributeFilter: ['class', 'style'] });
+  new MutationObserver(() => {
     const ipEl = $('ip');
     const isVpHost = Boolean(ipEl && ipEl.classList.contains('vp-host') && ipEl.style.display === 'block');
     if (isVpHost && !wasVpHost) uiState.gVpMovedSincePick = false;
     wasVpHost = isVpHost;
+    syncVpCardBodyClasses();
     if ($('sheet').style.display !== 'block' && $('sb').style.display !== 'block') {
       const keep = gRouteKeepFocus;
       uiState.gSheetIdx = keep != null ? keep : 0;

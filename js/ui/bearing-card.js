@@ -107,10 +107,10 @@ function buildCardHtml() {
   const hero = globalThis.HikeMath ? globalThis.HikeMath.formatBearingGlance(metrics) : metrics.trueAzText;
   const badge = getSourceSummary();
   return '<div class="vp-card' + (expanded ? ' is-expanded' : '') + '" data-vp-tool="bearing" data-vp-stage="ready" data-vp-origin="' + (originMode === 'gps' ? 'gps' : 'manual') + '" data-vp-source="' + escHtml(badge.id) + '">' +
+    '<div class="vp-grab" data-vp-brg="toggle" aria-hidden="true"><span></span></div>' +
     '<div class="vp-head-row"><button type="button" class="vp-btn vp-head" data-vp-brg="toggle" aria-expanded="' + (expanded ? 'true' : 'false') + '">' +
       '<span class="vp-hero-row"><strong class="vp-hero vp-hero-brg">' + escHtml(hero) + '</strong>' +
-      '<span class="vp-badge ' + badge.cls + '">' + escHtml(badge.text) + '</span></span>' +
-      '<span class="vp-chev" aria-hidden="true">' + ic('chevDown') + '</span></button>' +
+      '<span class="vp-badge ' + badge.cls + '">' + escHtml(badge.text) + '</span></span></button>' +
     '</div>' + buildSubGlanceHtml() + buildDeepHtml() + '</div>';
 }
 

@@ -196,11 +196,11 @@ function buildCardHtml(p, data, loading) {
     : '';
 
   return '<div class="vp-card' + (expanded ? ' is-expanded' : '') + '" data-vp-source="' + escHtml(data ? data.source : 'loading') + '">' +
+    '<div class="vp-grab" data-vp-act="toggle" aria-hidden="true"><span></span></div>' +
     '<div class="vp-head-row">' +
       '<button type="button" class="vp-btn vp-head" data-vp-act="toggle" aria-expanded="' + (expanded ? 'true' : 'false') + '">' +
         '<span class="vp-hero-row"><strong class="vp-hero">' + escHtml(elevTxt) + '</strong>' +
-        '<span class="vp-badge ' + badge.cls + '">' + escHtml(badge.text) + '</span>' + slopePill + '</span>' +
-        '<span class="vp-chev" aria-hidden="true">' + ic('chevDown') + '</span></button>' +
+        '<span class="vp-badge ' + badge.cls + '">' + escHtml(badge.text) + '</span>' + slopePill + '</span></button>' +
     '</div>' + (gpsLine || glanceCoords || nameHint) + deepHtml + '</div>';
 }
 

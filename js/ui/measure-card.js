@@ -124,10 +124,10 @@ function buildCardHtml(snap) {
       '<div class="vp-sub"><span>' + escHtml(info.sub) + '</span></div></div>';
   }
   return '<div class="vp-card' + (expanded ? ' is-expanded' : '') + '" data-vp-tool="measure" data-vp-mode="' + modeAttr + '" data-vp-pts="' + n + '" data-vp-source="' + escHtml(badge.id) + '">' +
+    '<div class="vp-grab" data-vp-msr="toggle" aria-hidden="true"><span></span></div>' +
     '<div class="vp-head-row"><button type="button" class="vp-btn vp-head" data-vp-msr="toggle" aria-expanded="' + (expanded ? 'true' : 'false') + '">' +
       '<span class="vp-hero-row"><strong class="vp-hero vp-hero-msr">' + escHtml(info.hero) + '</strong>' +
-      '<span class="vp-badge ' + badge.cls + '">' + escHtml(badge.text) + '</span></span>' +
-      '<span class="vp-chev" aria-hidden="true">' + ic('chevDown') + '</span></button>' + undoHdrBtn + '</div>' +
+      '<span class="vp-badge ' + badge.cls + '">' + escHtml(badge.text) + '</span></span></button>' + undoHdrBtn + '</div>' +
     '<div class="vp-sub"><span>' + escHtml(info.sub) + '</span></div>' + buildDeepHtml(snap) + '</div>';
 }
 
