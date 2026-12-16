@@ -133,12 +133,16 @@ export function gUpdateCross() {
   gSyncTouchBar();
 }
 
-const VP_SWIPE_SKIP_SEL = '.vp-prof-wrap, [data-vp-prof-wrap], .vp-prof-box, [data-vp-prof-svg], button[data-act], button.vp-act, button.vp-head-undo, button.vp-mini, button.vp-seg, button.vp-copy, button.vp-rad-ctl';
+const VP_SWIPE_SKIP_SEL = '.vp-prof-wrap, [data-vp-prof-wrap], .vp-prof-box, [data-vp-prof-svg], .vp-coord-val, button[data-act], button.vp-act, button.vp-head-undo, button.vp-mini, button.vp-seg, button.vp-copy, button.vp-fmt-btn, button.vp-copy-ico, button.vp-rad-ctl';
 
 function attachVpSwipe(ipEl) {
   if (!ipEl) return;
   let ptrId = null, startX = 0, startY = 0, startT = 0, fromHandle = false, pullCls = '';
   let suppressClickUntil = 0, selfClick = false;
+  const atScrollTop = () => {
+    const body = ipEl.querySelector('.vp-body');
+    return ipEl.scrollTop <= 0 && (!body || body.scrollTop <= 0);
+  };
 
   const clearPull = () => {
     const c = ipEl.querySelector('.vp-card');
@@ -188,7 +192,7 @@ function attachVpSwipe(ipEl) {
     const vert = Math.abs(dy) > Math.abs(dx) * 1.3 && Math.abs(dy) >= 12;
     let nextCls = '';
     if (vert && !isExp && dy < 0) nextCls = 'vp-pull-up';
-    else if (vert && isExp && dy > 0 && (fromHandle || ipEl.scrollTop <= 0)) nextCls = 'vp-pull-down';
+    else if (vert && isExp && dy > 0 && (fromHandle || atScrollTop())) nextCls = 'vp-pull-down';
     if (nextCls !== pullCls) {
       card.classList.remove('vp-pull-up', 'vp-pull-down');
       if (nextCls) card.classList.add(nextCls);
@@ -211,7 +215,7 @@ function attachVpSwipe(ipEl) {
     const isDown = vert && (dy >= 28 || (dy >= 18 && dt < 250));
     if (!isExp && isUp) {
       triggerHeadToggle(headBtn);
-    } else if (isExp && isDown && (fromHandle || ipEl.scrollTop <= 0)) {
+    } else if (isExp && isDown && (fromHandle || atScrollTop())) {
       triggerHeadToggle(headBtn);
     } else if (Math.abs(dy) >= 12) {
       suppressClickUntil = Date.now() + 320;

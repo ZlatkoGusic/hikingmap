@@ -29,6 +29,11 @@ function fmtIntSpace(n) {
   return String(r).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 }
 
+function fmtMarkerCount(n) {
+  const c = Math.max(0, Math.round(Number(n) || 0));
+  return c + ((c % 10 === 1 && c % 100 !== 11) ? ' marker' : ' markera');
+}
+
 function getDemBadge(snap) {
   if (!snap || snap.demStatus === 'loading') return { id: 'loading', cls: 'vp-b-wait', text: 'DEM…' };
   if (snap.demStatus === 'dem') return { id: 'dem', cls: 'vp-b-dem', text: snap.demZoom ? 'DEM Z' + snap.demZoom : 'DEM' };
@@ -77,6 +82,13 @@ function buildDeepHtml(snap, badge) {
   const hasDem = Boolean(snap.terrain && snap.terrain.validCount > 0);
   const relVal = hasDem ? ('Δ ' + Math.round(snap.terrain.reliefSpanM) + ' m') : '—';
   const relSub = hasDem ? (Math.round(snap.terrain.minElevM) + '–' + Math.round(snap.terrain.maxElevM) + ' m') : 'Bez DEM';
+  const hasCtr = Boolean(snap.terrain && Number.isFinite(snap.terrain.centerElevM));
+  const ctrVal = hasCtr ? (Math.round(snap.terrain.centerElevM) + ' m') : '—';
+  const ctrSub = hasCtr
+    ? (Number.isFinite(snap.terrain.deltaToMaxM) && snap.terrain.deltaToMaxM >= 1
+      ? ('▲ +' + Math.round(snap.terrain.deltaToMaxM) + ' m')
+      : '▲ Najviši')
+    : 'Bez DEM';
   const isGps = snap.originMode === 'gps';
 
   return '<div class="vp-body">' +
@@ -84,7 +96,7 @@ function buildDeepHtml(snap, badge) {
     '<div class="vp-grid">' +
       '<div class="vp-cell"><span class="vp-k">Krug</span><strong class="vp-v">' + escHtml(m.areaText) + '</strong><span class="vp-m">O ' + escHtml(m.circumferenceText) + '</span></div>' +
       '<div class="vp-cell"><span class="vp-k">Reljef</span><strong class="vp-v">' + escHtml(relVal) + '</strong><span class="vp-m">' + escHtml(relSub) + '</span></div>' +
-      '<div class="vp-cell"><span class="vp-k">Okolina</span><strong class="vp-v">' + escHtml(m.walkText) + '</strong><span class="vp-m">Markeri: ' + snap.markersInCount + '</span></div>' +
+      '<div class="vp-cell"><span class="vp-k">Centar</span><strong class="vp-v">' + escHtml(ctrVal) + '</strong><span class="vp-m">' + escHtml(ctrSub) + '</span></div>' +
     '</div>' +
     buildPeakStripHtml(snap, badge) +
     '<div class="vp-acts vp-acts-4">' +
@@ -110,7 +122,11 @@ function buildCardHtml(snap) {
 
   const m = snap.metrics;
   const hero = m ? ('R ' + m.radiusText + ' · ' + m.areaText) : 'Radius';
-  const sub = m ? ('Obim ' + m.circumferenceText + ' · ' + m.walkText + ' · ' + originLbl) : '';
+  const sub = m
+    ? (snap.markersInCount > 0
+      ? ('Ø ' + m.diameterText + ' · O ' + m.circumferenceText + ' · ' + fmtMarkerCount(snap.markersInCount))
+      : ('Ø ' + m.diameterText + ' · Obim ' + m.circumferenceText + ' · ' + originLbl))
+    : '';
 
   return '<div class="vp-card' + (expanded ? ' is-expanded' : '') + '" data-vp-tool="radius" data-vp-stage="active" data-vp-origin="' + escHtml(snap.originMode) + '" data-vp-source="' + escHtml(badge.id) + '">' +
     '<div class="vp-grab" data-vp-rad="toggle" aria-hidden="true"><span></span></div>' +

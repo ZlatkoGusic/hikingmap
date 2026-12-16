@@ -1,29 +1,21 @@
 // ViaPeak — Alat #1: Info tačke (.vp-card Glance -> Deep Dive, 0 inline styles, Alpine Day/Night + Glove safe)
-// Renders offline-first DEM elevation, Horn slope/aspect/zone, TPI, ISA pressure, 72-az solar horizon SVG,
-// DD/DMS/UTM coordinates with copy feedback, Alpine Amber map pin, and 5 point-preserving quick actions.
+// Offline-first DEM elevation, Horn slope/aspect/zone, TPI, ISA pressure, compact 72-az solar SVG, 1-row DD/DMS/UTM coords.
+import { uiState, gSheetItems, gSheetHighlight } from './state.js';
 
 const COORD_MODES = ['dd', 'dms', 'utm'];
 const COORD_LABELS = { dd: 'DD', dms: 'DMS', utm: 'UTM' };
-const PIN_DAY = '#d96b1f';
-const PIN_NIGHT = '#e0a458';
+const PIN_DAY = '#d96b1f', PIN_NIGHT = '#e0a458', PIN_SAT = '#f09b42';
 
-const PIN_SAT = '#f09b42';
+let reqId = 0, activePt = null, activeNearNm = '', activeData = null;
+let expanded = false, coordFmt = 'dd', copiedTimer = null, copiedOn = false, pinLayer = null;
 
-let reqId = 0;
-let activePt = null;
-let activeNearNm = '';
-let activeData = null;
-let expanded = false;
-let coordFmt = 'dd';
-let copiedTimer = null;
-let copiedOn = false;
-let pinLayer = null;
-
-const escHtml = (s) => typeof esc === 'function'
-  ? esc(s)
-  : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
+const escHtml = (s) => (typeof esc === 'function' ? esc(s)
+  : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
 const ic = (name) => (typeof gIco === 'function' ? gIco(name) : '');
+const getEls = () => ({
+  ipEl: typeof $ === 'function' ? $('ip') : document.getElementById('ip'),
+  infoEl: typeof $ === 'function' ? $('info') : document.getElementById('info')
+});
 
 function removePin() {
   if (!pinLayer) return;
@@ -47,13 +39,11 @@ function setPin(p) {
   }).addTo(tools);
 }
 
-export function redrawPointInfoPin() {
-  if (activePt) setPin(activePt);
-}
+export const redrawPointInfoPin = () => { if (activePt) setPin(activePt); };
 
 function formatCoords(p, fmt) {
   if (!p) return '—';
-  if (fmt === 'dms' && typeof dms === 'function') return dms(p.lat, 'N', 'S') + '  ' + dms(p.lng, 'E', 'W');
+  if (fmt === 'dms' && typeof dms === 'function') return dms(p.lat, 'N', 'S') + ' ' + dms(p.lng, 'E', 'W');
   if (fmt === 'utm' && typeof utm === 'function') return utm(p.lat, p.lng);
   return p.lat.toFixed(5) + ', ' + p.lng.toFixed(5);
 }
@@ -93,7 +83,7 @@ function buildGpsLineHtml(p, data) {
 
 function buildSolarSvg(solar) {
   if (!solar || !Array.isArray(solar.arcPoints) || solar.arcPoints.length < 2) return '';
-  const padX = 8, baseY = 54, topY = 8, spanX = 244;
+  const padX = 8, baseY = 33, topY = 5, spanX = 244;
   const maxAlt = Math.max(30, Math.min(90, Math.ceil((solar.maxSunAltDeg || 45) / 10) * 10 + 10));
   const xOf = (f) => padX + f * spanX;
   const yOf = (alt) => baseY - (Math.max(0, Math.min(maxAlt, alt)) / maxAlt) * (baseY - topY);
@@ -112,9 +102,9 @@ function buildSolarSvg(solar) {
       pts.map(pt => xOf(pt.frac).toFixed(1) + ',' + yOf(pt.horizonAlt).toFixed(1)).join(' ') + ' ' + xOf(1).toFixed(1) + ',' + baseY + '"/>'
     : '';
   const sunDot = (solar.isSunUpAstro && Number.isFinite(solar.nowFrac))
-    ? '<circle class="vp-svg-sun ' + (solar.isSunUpTopo ? 'is-lit' : 'is-shade') + '" cx="' + xOf(solar.nowFrac).toFixed(1) + '" cy="' + yOf(Math.max(0, solar.nowSunAlt)).toFixed(1) + '" r="4"/>'
+    ? '<circle class="vp-svg-sun ' + (solar.isSunUpTopo ? 'is-lit' : 'is-shade') + '" cx="' + xOf(solar.nowFrac).toFixed(1) + '" cy="' + yOf(Math.max(0, solar.nowSunAlt)).toFixed(1) + '" r="3.5"/>'
     : '';
-  return '<svg class="vp-solar-svg" viewBox="0 0 260 64" aria-hidden="true"><line class="vp-svg-base" x1="8" y1="54" x2="252" y2="54"/>' +
+  return '<svg class="vp-solar-svg" viewBox="0 0 260 38" aria-hidden="true"><line class="vp-svg-base" x1="8" y1="33" x2="252" y2="33"/>' +
     ridgePoly + '<path class="vp-svg-astro" d="' + astroD + '"/>' +
     (litD ? '<path class="vp-svg-lit" d="' + litD.trim() + '"/>' : '') + sunDot + '</svg>';
 }
@@ -150,10 +140,9 @@ function buildTerrainGridHtml(data) {
     ? (data.slope.zone.short + (data.slope.aspectCompass && data.slope.aspectCompass !== '—' ? ' · ' + data.slope.aspectCompass : ''))
     : 'Bez DEM';
   const hasTpi = Boolean(data && data.tpi);
-  const demRes = data && data.demZoom && Number.isFinite(data.mpp)
-    ? ('Z' + data.demZoom + ' · ~' + Math.round(data.mpp) + 'm')
+  const tpiSub = hasTpi
+    ? ('TPI ' + (data.tpi.tpiM >= 0 ? '+' : '−') + Math.round(Math.abs(data.tpi.tpiM)) + ' m')
     : (data && data.source === 'online' ? 'Open-Meteo' : 'Bez DEM');
-  const tpiSub = hasTpi ? ((data.tpi.tpiM >= 0 ? '+' : '−') + Math.round(Math.abs(data.tpi.tpiM)) + 'm · ' + demRes) : demRes;
   const hasPres = Boolean(data && Number.isFinite(data.pressureHpa));
   return '<div class="vp-grid">' +
     '<div class="vp-cell' + (hasSlope ? ' vp-z-' + data.slope.zone.id : '') + '"><span class="vp-k">Nagib</span><strong class="vp-v">' + escHtml(slopeMain) + '</strong><span class="vp-m">' + escHtml(slopeSub) + '</span></div>' +
@@ -178,14 +167,14 @@ function buildCardHtml(p, data, loading) {
       '<button type="button" class="vp-btn vp-mini" data-vp-act="copy">' + escHtml(copyTxt) + '</button></div>'
     : '';
   const nameHint = activeNearNm && !gpsLine && expanded ? '<div class="vp-sub vp-sub-name">' + escHtml(activeNearNm) + '</div>' : '';
-  const fmtBtns = COORD_MODES.map(m =>
-    '<button type="button" class="vp-btn vp-seg' + (coordFmt === m ? ' is-on' : '') + '" data-vp-fmt="' + m + '">' + COORD_LABELS[m] + '</button>'
-  ).join('');
   const deepHtml = expanded
     ? '<div class="vp-body">' + buildSolarSectionHtml(data && data.solar) + buildTerrainGridHtml(data) +
-        '<div class="vp-coords" data-vp-coords-row="deep"><div class="vp-coords-top"><span class="vp-coord-txt">' + escHtml(coordTxt) + '</span>' +
-        '<button type="button" class="vp-btn vp-copy' + (copiedOn ? ' is-ok' : '') + '" data-vp-act="copy">' + escHtml(copyTxt) + '</button></div>' +
-        '<div class="vp-segs">' + fmtBtns + '</div></div>' +
+        '<div class="vp-coords" data-vp-coords-row="deep">' +
+          '<span class="vp-coord-txt vp-coord-val' + (copiedOn ? ' is-copied' : '') + '" data-vp-act="copy" role="button" tabindex="0">' + escHtml(copiedOn ? 'Kopirano ✓' : coordTxt) + '</span>' +
+          '<div class="vp-coords-ctls">' +
+            '<button type="button" class="vp-btn vp-fmt-btn" data-vp-fmt="cycle" aria-label="Format koordinata">' + COORD_LABELS[coordFmt] + '</button>' +
+            '<button type="button" class="vp-btn vp-copy-ico' + (copiedOn ? ' is-ok' : '') + '" data-vp-act="copy" aria-label="Kopiraj koordinate">' + ic(copiedOn ? 'check' : 'copy') + '</button>' +
+          '</div></div>' +
         '<div class="vp-acts">' +
           '<button type="button" class="vp-btn vp-act" data-vp-act="marker">' + ic('pin') + '<span>Marker</span></button>' +
           '<button type="button" class="vp-btn vp-act" data-vp-act="route">' + ic('routeTo') + '<span>Ruta</span></button>' +
@@ -204,6 +193,16 @@ function buildCardHtml(p, data, loading) {
     '</div>' + (gpsLine || glanceCoords || nameHint) + deepHtml + '</div>';
 }
 
+function restoreGloveFocus(attr, val) {
+  if (!expanded || typeof document === 'undefined' || !document.body || !document.body.classList.contains('g-glove')) return;
+  const items = gSheetItems();
+  const idx = items.findIndex((el) => el.getAttribute(attr) === val);
+  if (idx < 0) return;
+  uiState.gSheetIdx = idx;
+  if (typeof gRouteKeepFocus !== 'undefined') gRouteKeepFocus = idx;
+  gSheetHighlight(0);
+}
+
 function copyActiveCoords() {
   if (!activePt) return;
   const txt = formatCoords(activePt, coordFmt);
@@ -211,7 +210,8 @@ function copyActiveCoords() {
     copiedOn = true;
     clearTimeout(copiedTimer);
     renderCard(false);
-    copiedTimer = setTimeout(() => { copiedOn = false; renderCard(false); }, 1600);
+    restoreGloveFocus('data-vp-act', 'copy');
+    copiedTimer = setTimeout(() => { copiedOn = false; if (activePt) renderCard(false); }, 1200);
   };
   if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
     navigator.clipboard.writeText(txt).then(done).catch(done);
@@ -248,7 +248,13 @@ function bindCardEvents(root) {
     if (!btn) return;
     ev.stopPropagation();
     const fmt = btn.getAttribute('data-vp-fmt');
-    if (fmt && COORD_LABELS[fmt]) { coordFmt = fmt; copiedOn = false; renderCard(false); return; }
+    if (fmt === 'cycle') {
+      coordFmt = COORD_MODES[(COORD_MODES.indexOf(coordFmt) + 1) % COORD_MODES.length];
+      copiedOn = false;
+      renderCard(false);
+      restoreGloveFocus('data-vp-fmt', 'cycle');
+      return;
+    }
     const act = btn.getAttribute('data-vp-act');
     if (act === 'toggle') {
       expanded = !expanded;
@@ -260,8 +266,7 @@ function bindCardEvents(root) {
 }
 
 function renderCard(loading) {
-  const ipEl = typeof $ === 'function' ? $('ip') : document.getElementById('ip');
-  const infoEl = typeof $ === 'function' ? $('info') : document.getElementById('info');
+  const { ipEl, infoEl } = getEls();
   if (!ipEl || !infoEl || !activePt) return;
   ipEl.classList.remove('route-dock', 'rad-panel');
   ipEl.classList.add('vp-host');
@@ -274,16 +279,10 @@ function renderCard(loading) {
 }
 
 export function closePointInfo() {
-  reqId++;
-  clearTimeout(copiedTimer);
-  copiedOn = false;
-  expanded = false;
-  activePt = null;
-  activeData = null;
-  activeNearNm = '';
+  reqId++; clearTimeout(copiedTimer);
+  copiedOn = false; expanded = false; activePt = null; activeData = null; activeNearNm = '';
   removePin();
-  const ipEl = typeof $ === 'function' ? $('ip') : document.getElementById('ip');
-  const infoEl = typeof $ === 'function' ? $('info') : document.getElementById('info');
+  const { ipEl, infoEl } = getEls();
   if (infoEl) {
     infoEl.onclick = null;
     if (ipEl && ipEl.classList.contains('vp-host')) infoEl.innerHTML = '';
@@ -298,7 +297,7 @@ export function closePointInfo() {
 }
 
 export function handlePointInfoBack() {
-  const ipEl = typeof $ === 'function' ? $('ip') : document.getElementById('ip');
+  const { ipEl } = getEls();
   if (!ipEl || !ipEl.classList.contains('vp-host') || !activePt) return false;
   if (expanded) { expanded = false; renderCard(false); return true; }
   closePointInfo();
@@ -311,8 +310,7 @@ export async function openPointInfo(p) {
   const myReq = ++reqId;
   activePt = { lat: Number(p.lat), lng: Number(p.lng) };
   activeNearNm = resolveNearName(activePt);
-  activeData = null;
-  copiedOn = false;
+  activeData = null; copiedOn = false;
   setPin(activePt);
   renderCard(true);
 

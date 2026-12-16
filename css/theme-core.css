@@ -1013,6 +1013,7 @@
    * ========================================================================= */
   :root {
     --vp-bg: rgba(252, 251, 248, .96);
+    --vp-bg-solid: #fcfbf8;
     --vp-surface: #f2f0ea;
     --vp-ink: #1e242b;
     --vp-ink-2: #525d69;
@@ -1036,6 +1037,7 @@
   body[data-theme="night"],
   body.g-night {
     --vp-bg: rgba(20, 27, 34, .97);
+    --vp-bg-solid: #141b22;
     --vp-surface: #1b242e;
     --vp-ink: #e7e1d6;
     --vp-ink-2: #b2bcc6;
@@ -1078,10 +1080,19 @@
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
-    max-height: min(calc(100vh - 276px - var(--safe-t, 0px) - var(--safe-b, 0px)), 490px) !important;
-    max-height: min(calc(100dvh - 276px - var(--safe-t, 0px) - var(--safe-b, 0px)), 490px) !important;
-    overflow-y: auto !important;
+    --vp-max-h: min(calc(100vh - 294px - var(--safe-t, 0px) - var(--safe-b, 0px)), 550px);
+    --vp-max-h: min(calc(100dvh - 294px - var(--safe-t, 0px) - var(--safe-b, 0px)), 550px);
+    max-height: var(--vp-max-h) !important;
+    overflow: hidden !important;
     z-index: 990 !important;
+  }
+  body.g-touch.nav-on #gScreen #ip.vp-host {
+    --vp-max-h: min(calc(100vh - 436px - var(--safe-t, 0px) - var(--safe-b, 0px)), 420px);
+    --vp-max-h: min(calc(100dvh - 436px - var(--safe-t, 0px) - var(--safe-b, 0px)), 420px);
+  }
+  body.vp-card-open #gScreen #ip.vp-host {
+    display: flex !important;
+    flex-direction: column !important;
   }
   body.g-touch #gScreen #tZoomStack {
     transition: bottom .18s cubic-bezier(.16, 1, .3, 1);
@@ -1117,8 +1128,9 @@
     width: auto !important;
     max-width: none !important;
     margin: 0 !important;
+    --vp-max-h: 100%;
     max-height: calc(100% - 16px) !important;
-    overflow-y: auto !important;
+    overflow: hidden !important;
     z-index: 1050 !important;
     pointer-events: none !important;
   }
@@ -1199,6 +1211,11 @@
     display: none !important;
   }
   #gScreen #ip.vp-host #info {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 0 1 auto !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
     padding: 0 !important;
     margin: 0 !important;
     line-height: 1.3 !important;
@@ -1207,7 +1224,11 @@
   .vp-card {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: var(--vp-max-h, 100%);
+    overflow: hidden;
+    gap: 7px;
     box-sizing: border-box;
     background: var(--vp-bg);
     color: var(--vp-ink);
@@ -1216,7 +1237,7 @@
     box-shadow: var(--vp-shadow);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    padding: 12px 14px;
+    padding: 11px 14px;
     line-height: 1.3;
     font-variant-numeric: tabular-nums;
     transition: transform .18s cubic-bezier(.16, 1, .3, 1), opacity .18s ease;
@@ -1227,6 +1248,7 @@
   .vp-head-row {
     display: flex;
     align-items: center;
+    flex-shrink: 0;
     gap: 8px;
     min-height: 32px;
   }
@@ -1356,6 +1378,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
     width: 100%;
     padding: 2px 0 4px;
     margin: -4px 0 -2px;
@@ -1396,16 +1419,28 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-shrink: 0;
     gap: 8px;
   }
   .vp-coord-txt {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
+    letter-spacing: -0.015em;
     color: var(--vp-ink);
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .vp-coord-val {
+    flex: 1 1 auto;
+    cursor: pointer;
+    user-select: none;
+    line-height: 1.25;
+  }
+  .vp-coord-val.is-copied {
+    color: var(--vp-ok);
+    font-weight: 700;
   }
   #gScreen #ip.vp-host button.vp-mini,
   body[data-theme="night"] #gScreen #ip.vp-host button.vp-mini {
@@ -1421,11 +1456,19 @@
 
   .vp-body {
     margin-top: 2px;
-    padding-top: 10px;
+    padding-top: 8px;
     border-top: 1px solid var(--vp-bdr);
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    gap: 8px;
+  }
+  .vp-body::-webkit-scrollbar {
+    display: none;
   }
   #gScreen #ip.vp-host .vp-sec-t .uiIco {
     width: 14px !important;
@@ -1439,7 +1482,8 @@
     flex-shrink: 0 !important;
     padding: 0 !important;
   }
-  #gScreen #ip.vp-host .vp-act .uiIco {
+  #gScreen #ip.vp-host .vp-act .uiIco,
+  #gScreen #ip.vp-host .vp-copy-ico .uiIco {
     width: 18px !important;
     height: 18px !important;
     min-width: 18px !important;
@@ -1455,8 +1499,9 @@
   .vp-solar {
     background: var(--vp-surface);
     border: 1px solid var(--vp-bdr);
-    border-radius: 12px;
-    padding: 8px 10px 7px;
+    border-radius: 11px;
+    padding: 6px 9px 5px;
+    flex-shrink: 0;
   }
   .vp-sec-hd {
     display: flex;
@@ -1464,7 +1509,7 @@
     justify-content: space-between;
     gap: 8px;
     font-size: 11.5px;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
   }
   .vp-sec-t {
     display: inline-flex;
@@ -1481,7 +1526,7 @@
   .vp-solar-svg {
     display: block;
     width: 100%;
-    height: 54px;
+    height: 29px;
   }
   .vp-svg-base {
     stroke: var(--vp-bdr);
@@ -1515,8 +1560,8 @@
     stroke-width: 1.5;
   }
   .vp-solar-meta {
-    margin-top: 2px;
-    font-size: 11px;
+    margin-top: 1px;
+    font-size: 10.5px;
     font-weight: 600;
     color: var(--vp-ink-2);
   }
@@ -1525,15 +1570,16 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 7px;
+    flex-shrink: 0;
   }
   .vp-cell {
     background: var(--vp-surface);
     border: 1px solid var(--vp-bdr);
     border-radius: 11px;
-    padding: 8px 9px;
+    padding: 7px 8px;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
     line-height: 1.25;
   }
@@ -1567,52 +1613,52 @@
     background: var(--vp-surface);
     border: 1px solid var(--vp-bdr);
     border-radius: 11px;
-    padding: 8px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-  }
-  .vp-coords-top {
+    padding: 5px 6px 5px 9px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    flex-shrink: 0;
+    gap: 6px;
   }
-  .vp-segs {
+  .vp-coords-ctls {
     display: flex;
+    align-items: center;
     gap: 5px;
+    flex-shrink: 0;
   }
-  #gScreen #ip.vp-host button.vp-seg,
-  body[data-theme="night"] #gScreen #ip.vp-host button.vp-seg {
-    flex: 1 1 0 !important;
-    min-height: 30px !important;
-    padding: 5px 6px !important;
-    background: var(--vp-bg) !important;
-    border: 1px solid var(--vp-bdr) !important;
-    color: var(--vp-ink-2) !important;
-    font-size: 11px !important;
-    font-weight: 700 !important;
-    white-space: nowrap !important;
-  }
-  #gScreen #ip.vp-host button.vp-seg.is-on,
-  body[data-theme="night"] #gScreen #ip.vp-host button.vp-seg.is-on {
+  #gScreen #ip.vp-host button.vp-fmt-btn,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-fmt-btn {
+    min-width: 40px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    padding: 0 7px !important;
+    border-radius: 8px !important;
     background: var(--vp-accent-bg) !important;
-    border-color: var(--vp-accent-bdr) !important;
+    border: 1px solid var(--vp-accent-bdr) !important;
     color: var(--vp-accent) !important;
-  }
-  #gScreen #ip.vp-host button.vp-copy,
-  body[data-theme="night"] #gScreen #ip.vp-host button.vp-copy {
-    min-height: 30px !important;
-    padding: 5px 10px !important;
-    background: var(--vp-bg) !important;
-    border: 1px solid var(--vp-bdr) !important;
-    color: var(--vp-ink) !important;
-    font-size: 11.5px !important;
+    font-size: 11px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.02em !important;
     white-space: nowrap !important;
     flex-shrink: 0 !important;
   }
-  #gScreen #ip.vp-host button.vp-copy.is-ok,
-  body[data-theme="night"] #gScreen #ip.vp-host button.vp-copy.is-ok {
+  #gScreen #ip.vp-host button.vp-copy-ico,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-copy-ico {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    min-height: 32px !important;
+    max-width: 32px !important;
+    max-height: 32px !important;
+    padding: 0 !important;
+    border-radius: 8px !important;
+    background: var(--vp-bg) !important;
+    border: 1px solid var(--vp-bdr) !important;
+    color: var(--vp-ink) !important;
+    flex-shrink: 0 !important;
+  }
+  #gScreen #ip.vp-host button.vp-copy-ico.is-ok,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-copy-ico.is-ok {
     background: var(--vp-ok-bg) !important;
     border-color: var(--vp-ok) !important;
     color: var(--vp-ok) !important;
@@ -1622,6 +1668,13 @@
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 6px;
+    flex-shrink: 0;
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: var(--vp-bg-solid);
+    padding-top: 6px;
+    margin-top: -6px;
   }
   #gScreen #ip.vp-host button.vp-act,
   body[data-theme="night"] #gScreen #ip.vp-host button.vp-act {

@@ -7450,7 +7450,9 @@ test('v156 radius-calc: geodesic circle ring @ 44° N & 65° N, bounds, spherica
   assert.equal(m1k.radiusText, '1.00 km');
   assert.equal(m1k.areaText, '3.14 km²');
   assert.equal(m1k.circumferenceText, '6.28 km');
-  assert.ok(m1k.flatWalkMin > 11 && m1k.flatWalkMin < 13);
+  assert.equal(m1k.diameterText, '2.00 km');
+  assert.equal('flatWalkMin' in m1k, false);
+  assert.equal('walkText' in m1k, false);
 
   assert.equal(HikeMath.clampRadiusM(10), 50);
   assert.equal(HikeMath.clampRadiusM(999999), 50000);
@@ -7467,38 +7469,43 @@ test('v156 radius-calc: geodesic circle ring @ 44° N & 65° N, bounds, spherica
   assert.equal(HikeMath.stepRadiusM(50000, 1), 50000);
 });
 
-test('v156 radius-calc: 25-point radial DEM sampling, analyzeRadiusTerrain & formatRadiusCopyText', () => {
+test('v156 radius-calc: 64-point Vogel disk + rim DEM sampling, analyzeRadiusTerrain & honest formatRadiusCopyText', () => {
   const center = { lat: 44.200, lng: 17.900 };
   const pts = HikeMath.buildRadiusSamplePoints(center, 1000);
-  assert.equal(pts.length, 25);
+  assert.equal(pts.length, 64);
   assert.equal(pts[0].distM, 0);
   assert.equal(pts[0].lat, center.lat);
   assert.equal(pts[0].lng, center.lng);
 
-  let halfCount = 0, fullCount = 0;
+  let interiorCount = 0, rimCount = 0, prevDist = 0;
   for (let i = 0; i < pts.length; i++) {
     assert.ok(Number.isFinite(pts[i].lat) && Number.isFinite(pts[i].lng) && Number.isFinite(pts[i].distM) && Number.isFinite(pts[i].azDeg));
-    if (i >= 1 && i <= 8) {
-      halfCount++;
+    assert.ok(pts[i].azDeg >= 0 && pts[i].azDeg < 360);
+    if (i >= 1 && i <= 47) {
+      interiorCount++;
+      assert.ok(pts[i].distM > prevDist && pts[i].distM < 1000, `Expected strictly increasing interior distM at ${i}`);
+      prevDist = pts[i].distM;
       const d = HikeMath.haversineApproxM(center.lat, center.lng, pts[i].lat, pts[i].lng);
-      assert.ok(Math.abs(d - 500) < 1);
-    } else if (i >= 9) {
-      fullCount++;
+      assert.ok(Math.abs(d - pts[i].distM) < 1, `Expected geodesic distance match at interior index ${i}`);
+    } else if (i >= 48) {
+      rimCount++;
+      assert.equal(pts[i].distM, 1000);
+      assert.equal(pts[i].azDeg, (i - 48) * 22.5);
       const d = HikeMath.haversineApproxM(center.lat, center.lng, pts[i].lat, pts[i].lng);
-      assert.ok(Math.abs(d - 1000) < 1);
+      assert.ok(Math.abs(d - 1000) < 1, `Expected 1000m rim distance at index ${i}`);
     }
   }
-  assert.equal(halfCount, 8);
-  assert.equal(fullCount, 16);
+  assert.equal(interiorCount, 47);
+  assert.equal(rimCount, 16);
 
-  // Synthetic terrain with peak at index 2 (0.5*R, az 45° = NE -> 1482 m) and valley at index 9 (338 m)
+  // Synthetic terrain with peak at rim index 50 (az 45° = NE, dist 1000 m -> 1482 m) and valley at index 10 (338 m)
   const samples = pts.map((p, idx) => ({
     ...p,
-    elevM: idx === 0 ? 520 : (idx === 2 ? 1482 : (idx === 9 ? 338 : 600))
+    elevM: idx === 0 ? 520 : (idx === 50 ? 1482 : (idx === 10 ? 338 : 600))
   }));
   const terrain = HikeMath.analyzeRadiusTerrain(samples);
   assert.ok(terrain);
-  assert.equal(terrain.validCount, 25);
+  assert.equal(terrain.validCount, 64);
   assert.equal(terrain.centerElevM, 520);
   assert.equal(terrain.minElevM, 338);
   assert.equal(terrain.maxElevM, 1482);
@@ -7507,19 +7514,30 @@ test('v156 radius-calc: 25-point radial DEM sampling, analyzeRadiusTerrain & for
   assert.equal(terrain.highestPoint.elevM, 1482);
   assert.equal(terrain.highestPoint.cardinal, 'NE');
   assert.equal(terrain.highestPoint.azDeg, 45);
-  assert.equal(terrain.highestPoint.distM, 500);
+  assert.equal(terrain.highestPoint.distM, 1000);
 
   // No valid DEM samples -> clean null (zero NaN)
   assert.equal(HikeMath.analyzeRadiusTerrain(pts.map(p => ({ ...p, elevM: null }))), null);
   assert.equal(HikeMath.analyzeRadiusTerrain([]), null);
 
-  // Copy text includes key metrics, relief, highest point & marker count
+  // Full DEM copy text includes diameter, circumference, area, markers, 64/64 samples and zero flat walk time
   const m1k = HikeMath.computeRadiusMetrics(1000);
   const copyTxt = HikeMath.formatRadiusCopyText(center, m1k, terrain, 3);
-  assert.match(copyTxt, /ViaPeak Radius: R 1\.00 km · 3\.14 km²/);
-  assert.match(copyTxt, /Markeri: 3/);
+  assert.match(copyTxt, /ViaPeak Radius: R 1\.00 km · Ø 2\.00 km · Obim 6\.28 km · 3\.14 km²/);
+  assert.match(copyTxt, /Markeri u krugu: 3/);
   assert.match(copyTxt, /338–1482 m/);
-  assert.match(copyTxt, /NE · 500 m/);
+  assert.match(copyTxt, /NE · 1\.00 km/);
+  assert.match(copyTxt, /64\/64 uzoraka/);
+  assert.doesNotMatch(copyTxt, /~\s*\d+\s*min\b/i);
+  assert.doesNotMatch(copyTxt, /\b\d+\s*min\b/i);
+
+  // Partial DEM (20 valid samples) MUST report actual 20/64 uzoraka (never hardcoded 64/64)
+  const partialSamples = pts.map((p, idx) => ({ ...p, elevM: idx < 20 ? 500 + idx * 10 : null }));
+  const partialTerrain = HikeMath.analyzeRadiusTerrain(partialSamples);
+  assert.equal(partialTerrain.validCount, 20);
+  const partialCopy = HikeMath.formatRadiusCopyText(center, m1k, partialTerrain, 1);
+  assert.match(partialCopy, /20\/64 uzoraka/);
+  assert.doesNotMatch(partialCopy, /64\/64 uzoraka/);
 });
 
 test('v156 radius-calc: buildRadiusCompassFeatures produces 24 geodesic ticks & 12 cardinal/30-deg labels with zero NaN', () => {

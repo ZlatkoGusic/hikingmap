@@ -2,10 +2,10 @@
 // Pure ESM math module: zero globals, zero DOM, zero top-level await, zero NaN/Infinity on edge cases.
 
 import { destinationPoint } from './geo.js';
-import { formatAreaM2, formatMeasureDist, formatDurationMin } from './measure-calc.js';
+import { formatAreaM2, formatMeasureDist } from './measure-calc.js';
 
 const EARTH_R_M = 6371008.8;
-const TOBLER_FLAT_KMH = 6 * Math.exp(-3.5 * 0.05); // ~5.0367 km/h on level terrain
+const GOLDEN_ANGLE_RAD = Math.PI * (3 - Math.sqrt(5));
 const CARDINAL_8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
 export const RADIUS_MIN_M = 50;
@@ -86,7 +86,7 @@ export function computeGeodesicBounds(center, radiusM) {
 }
 
 /**
- * Exact spherical-cap area, circumference, diameter and flat Tobler walk time.
+ * Exact spherical-cap area, circumference and diameter.
  * Uses 4*pi*R^2*sin^2(r / 2R) = 2*pi*R^2*(1 - cos(r/R)) for full precision at small radii.
  */
 export function computeRadiusMetrics(radiusM) {
@@ -96,34 +96,32 @@ export function computeRadiusMetrics(radiusM) {
   const areaM2 = 4 * Math.PI * EARTH_R_M * EARTH_R_M * sinHalf * sinHalf;
   const circumferenceM = 2 * Math.PI * EARTH_R_M * Math.sin(theta);
   const diameterM = 2 * r;
-  const flatWalkMin = ((r / 1000) / TOBLER_FLAT_KMH) * 60;
   return {
     radiusM: r,
     areaM2,
     circumferenceM,
     diameterM,
-    flatWalkMin,
     radiusText: formatMeasureDist(r),
     areaText: formatAreaM2(areaM2),
     circumferenceText: formatMeasureDist(circumferenceM),
-    diameterText: formatMeasureDist(diameterM),
-    walkText: '~' + formatDurationMin(flatWalkMin)
+    diameterText: formatMeasureDist(diameterM)
   };
 }
 
 /**
- * Deterministic 25-point radial sampling grid inside/on the geodesic circle:
- * 1 center + 8 points at 0.5*R (every 45 deg) + 16 points at 1.0*R (every 22.5 deg).
+ * Deterministic 64-point equal-density Vogel/Fibonacci disk + rim sampling grid:
+ * index 0: center (1) + indices 1..47: golden-angle Vogel interior (47) + indices 48..63: rim every 22.5 deg (16).
  */
 export function buildRadiusSamplePoints(center, radiusM) {
   const c = validCenter(center);
   if (!c) return [];
   const r = clampRadiusM(radiusM);
   const pts = [{ lat: c.lat, lng: c.lng, distM: 0, azDeg: 0 }];
-  for (let i = 0; i < 8; i++) {
-    const azDeg = i * 45;
-    const p = destinationPoint(c.lat, c.lng, r * 0.5, azDeg);
-    pts.push({ lat: p.lat, lng: p.lng, distM: r * 0.5, azDeg });
+  for (let k = 0; k < 47; k++) {
+    const distM = r * Math.sqrt((k + 0.5) / 55);
+    const azDeg = ((((k * GOLDEN_ANGLE_RAD * 180) / Math.PI) % 360) + 360) % 360;
+    const p = destinationPoint(c.lat, c.lng, distM, azDeg);
+    pts.push({ lat: p.lat, lng: p.lng, distM, azDeg });
   }
   for (let i = 0; i < 16; i++) {
     const azDeg = i * 22.5;
@@ -200,17 +198,18 @@ export function formatRadiusCopyText(center, metrics, terrain, markersInCount) {
   if (!c || !metrics) return '';
   const mCount = Math.max(0, Math.round(Number(markersInCount) || 0));
   const lines = [
-    'ViaPeak Radius: R ' + metrics.radiusText + ' · ' + metrics.areaText + ' · Obim ' + metrics.circumferenceText,
-    'Centar: ' + c.lat.toFixed(5) + '°, ' + c.lng.toFixed(5) + '° · Hod ' + metrics.walkText + ' · Markeri: ' + mCount
+    'ViaPeak Radius: R ' + metrics.radiusText + ' · Ø ' + metrics.diameterText + ' · Obim ' + metrics.circumferenceText + ' · ' + metrics.areaText,
+    'Centar: ' + c.lat.toFixed(5) + '°, ' + c.lng.toFixed(5) + '° · Markeri u krugu: ' + mCount
   ];
   if (terrain && terrain.highestPoint) {
     const hp = terrain.highestPoint;
     const peakWhere = hp.distM < 40
       ? 'Centar'
       : (hp.cardinal + ' · ' + formatMeasureDist(hp.distM));
+    const validN = Math.max(0, Math.round(Number(terrain.validCount) || 0));
     lines.push(
-      'Reljef: ' + Math.round(terrain.minElevM) + '–' + Math.round(terrain.maxElevM) + ' m (Δ ' + Math.round(terrain.reliefSpanM) + ' m) · ' +
-      'Najviša ▲ ' + Math.round(hp.elevM) + ' m (' + peakWhere + ')'
+      'DEM reljef: ' + Math.round(terrain.minElevM) + '–' + Math.round(terrain.maxElevM) + ' m (Δ ' + Math.round(terrain.reliefSpanM) + ' m) · ' +
+      'Najviša ▲ ' + Math.round(hp.elevM) + ' m (' + peakWhere + ') · ' + validN + '/64 uzoraka'
     );
   }
   return lines.join('\n');
