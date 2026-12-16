@@ -45,6 +45,7 @@ export function gApplyTheme(id, save = true) {
   if (typeof gRedrawPointInfoPin === 'function') gRedrawPointInfoPin();
   if (typeof gRedrawMeasureOverlay === 'function') gRedrawMeasureOverlay();
   if (typeof gRedrawRadiusOverlay === 'function') gRedrawRadiusOverlay();
+  if (typeof gRedrawMarkerLayer === 'function') gRedrawMarkerLayer();
   if ($('gMenu') && $('gMenu').classList.contains('on')) gMenuRender();
 }
 
@@ -60,6 +61,7 @@ export function gOpenFolderMenu() {
   uiState.gStack = [{ id: 'folder', title: 'MOJA FASCIKLA', prevIdx: 0, root: true }];
   uiState.gIdx = 0; uiState.gObjPick = false;
   sheet(); closeSearch();
+  if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
   el.classList.add('on');
@@ -80,6 +82,7 @@ export function gOpenLayersMenu() {
   uiState.gStack = [{ id: 'layers', title: 'SLOJEVI KARTE', prevIdx: 0, root: true }];
   uiState.gIdx = uiState.gLayIdx; uiState.gObjPick = false;
   sheet(); closeSearch();
+  if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
   el.classList.add('on');
@@ -101,6 +104,7 @@ export function gOpenCrossMenu(frozenPt = null) {
   uiState.gStack = [{ id: 'cross', title: 'ALATI · TAČKA', prevIdx: 0, pt: uiState.gMenuCrossPt, root: true }];
   uiState.gIdx = 0; uiState.gObjPick = false;
   sheet(); closeSearch();
+  if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
   $('gMenu').classList.add('on');
@@ -209,6 +213,7 @@ export function gMenuToggle(force) {
     uiState.gMenuCrossPt = L.latLng(curPt.lat, curPt.lng);
     uiState.gStack = []; uiState.gIdx = 0; uiState.gObjPick = false;
     sheet(); closeSearch();
+    if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
     token++; info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
     if (calOn) calToggle(false);
     el.classList.add('on'); gMenuRender(true);

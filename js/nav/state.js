@@ -149,9 +149,23 @@ export function calErr() {
 
 export const fmtS = S => Number(S).toLocaleString('en').replace(/,/g, ' ');
 export const nfd = (x, n) => x.toFixed(n).replace('.', ',');
-export const catOf = k => MCAT.find(c => c.k === k) || MCAT[MCAT.length - 1];
-export const mkSvg = (k, sz) => '<svg viewBox="0 0 24 24" width="' + sz + '" height="' + sz + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (MI[k] || MI.other) + '</svg>';
-export const mkIc = k => '<span class="mki" style="background:' + catOf(k).c + '">' + mkSvg(k, 13) + '</span>';
+export const catOf = k => {
+  const hm = globalThis.HikeMath;
+  if (hm && typeof hm.getMarkerCategory === 'function' && typeof hm.getMarkerColor === 'function') {
+    const c = hm.getMarkerCategory(k);
+    const col = hm.getMarkerColor(c.defaultColor, c.id);
+    return { k: c.id, n: c.label, c: col.day, colorId: c.defaultColor };
+  }
+  return MCAT.find(c => c.k === k) || MCAT[MCAT.length - 1];
+};
+export const mkSvg = (k, sz) => {
+  const key = k === 'hazard' ? 'danger' : (k === 'junction' ? 'fork' : (k === 'pin' ? 'other' : k));
+  return '<svg viewBox="0 0 24 24" width="' + sz + '" height="' + sz + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (MI[key] || MI.other) + '</svg>';
+};
+export const mkIc = k => {
+  const c = catOf(k);
+  return '<span class="mki" data-mcolor="' + (c.colorId || 'amber') + '">' + mkSvg(c.k, 13) + '</span>';
+};
 
 export function gIsCarNavActive() {
   return !!(navState.navT && navState.navT.rt && navState.navT.prof === 'car');

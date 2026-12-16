@@ -22,6 +22,7 @@ export function setMode(m, force = false) {
 export function resetTools() {
   if (typeof gClosePointInfo === 'function') gClosePointInfo();
   if (typeof gCloseBearingCard === 'function') gCloseBearingCard();
+  if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
   closeMeasureTool();
   closeRadiusTool();
   if (typeof gVpMovedSincePick !== 'undefined') gVpMovedSincePick = false;
@@ -53,12 +54,14 @@ export function initToolsMapClick() {
       if ((typeof gHandlePointInfoBack === 'function' && gHandlePointInfoBack()) ||
           (typeof gHandleBearingBack === 'function' && gHandleBearingBack()) ||
           (typeof gHandleMeasureBack === 'function' && gHandleMeasureBack()) ||
-          (typeof gHandleRadiusBack === 'function' && gHandleRadiusBack())) {
+          (typeof gHandleRadiusBack === 'function' && gHandleRadiusBack()) ||
+          (typeof gHandleMarkerBack === 'function' && gHandleMarkerBack(true))) {
         if (typeof gUpdateCross === 'function') gUpdateCross();
         if (typeof gTickHud === 'function') gTickHud();
         return;
       }
     }
+    if (typeof gIsMarkerRelocating === 'function' && gIsMarkerRelocating()) return;
     const p = e.latlng;
     if (pickCb) { const f = pickCb; pickCb = null; coreState.info.innerHTML = ''; f(p); gUpdateCross(); gTickHud(); return; }
     sheet();
@@ -91,12 +94,11 @@ export function initToolsMapClick() {
       }
       if (routeViaMode) await routeInsertVia(targetPt);
       else await routeAdd(targetPt);
-    } else if (!coreState.mode && MK.length > 0 && e.containerPoint) {
-      const mkPts = MK.map(m => coreState.map.latLngToContainerPoint(L.latLng(m.lat, m.lng)));
-      const hitMk = HikeMath.findNearestPointIdx(e.containerPoint, mkPts, 26);
-      if (hitMk >= 0) {
+    } else if (!coreState.mode && !(typeof gIsRadiusToolActive === 'function' && gIsRadiusToolActive()) && !(typeof gIsMeasureToolActive === 'function' && gIsMeasureToolActive()) && MK.length > 0 && e.containerPoint) {
+      const hit = typeof gQueryMarkerAtPoint === 'function' ? gQueryMarkerAtPoint(e.containerPoint, MK) : null;
+      if (hit) {
         if (typeof gBeep === 'function') gBeep(true);
-        markInfo(MK[hitMk].id);
+        markInfo(hit.id);
       }
     }
   });

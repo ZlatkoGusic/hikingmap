@@ -136,7 +136,10 @@ export function initTrackInputListeners() {
         let addedMk = 0, addedTrk = 0;
         if (Array.isArray(data.marks)) {
           const seen = new Set(MK.map(m => m.id));
-          for (const m of data.marks) {
+          for (const raw of data.marks) {
+            const m = (typeof HikeMath !== 'undefined' && typeof HikeMath.normalizeMarker === 'function')
+              ? HikeMath.normalizeMarker(raw, { nowMs: Date.now() })
+              : raw;
             if (m && m.id && typeof m.lat === 'number' && typeof m.lng === 'number' && !seen.has(m.id)) {
               MK.push(m);
               seen.add(m.id);

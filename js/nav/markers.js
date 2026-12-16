@@ -1,27 +1,26 @@
-// ViaPeak — Terrain markers CRUD, layer rendering, list UI and GPX export (Level 4)
-import { navState, MCAT, catOf, mkSvg, mkIc } from './state.js';
+// ViaPeak — Tactical Field Markers Bridge, Upgraded Folder List & GPX 1.1 Export (<= 350 lines)
+import { navState, catOf } from './state.js';
 import { routeToPoint } from './route-planner.js';
+import { markerIconSvg } from '../ui/marker-icons.js';
 
 let markersBound = false;
+let listFilterCat = 'all';
 
-export const saveMarks = () => dbSet('meta', 'marks', navState.MK);
+const escHtml = (s) => (typeof esc === 'function' ? esc(s)
+  : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+
+export const saveMarks = () => {
+  if (typeof globalThis.gPersistMarkers === 'function') return globalThis.gPersistMarkers();
+  return dbSet('meta', 'marks', navState.MK);
+};
 
 export function drawMarks() {
-  navState.mkLayer.clearLayers();
-  const perm = map.getZoom() >= 13;
-  navState.MK.forEach(m => {
-    const c = catOf(m.cat), isSnap = typeof gSnapMk !== 'undefined' && gSnapMk && gSnapMk.id === m.id;
-    const mk = L.marker([m.lat, m.lng], { zIndexOffset: isSnap ? 520 : 0, icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15], html: '<div class="mkp' + (isSnap ? ' mk-snap' : '') + '" style="background:' + c.c + '">' + mkSvg(m.cat, 17) + '</div>' }) }).addTo(navState.mkLayer);
-    mk.bindTooltip('<span class="cr">' + esc(m.name) + '</span>', { permanent: perm, direction: 'top', className: 'lbl', offset: [0, -16] });
-    mk.on('click', e => {
-      if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
-      if (typeof gAimActive === 'function' && gAimActive()) return;
-      L.DomEvent.stopPropagation(e);
-      navState.gRouteTapBlockUntil = Date.now() + 350;
-      if (typeof gBeep === 'function') gBeep(true);
-      markInfo(m.id);
-    });
-  });
+  if (navState.mkLayer && typeof navState.mkLayer.clearLayers === 'function') {
+    navState.mkLayer.clearLayers();
+  }
+  if (typeof globalThis.gSyncMarkerMapLayer === 'function') {
+    globalThis.gSyncMarkerMapLayer();
+  }
 }
 
 export function markHere() {
@@ -30,118 +29,196 @@ export function markHere() {
 }
 
 export function markPick() {
-  gMarkMode = true; gMarkDraftPaused = false; sheet(); mode = null; gObjPick = false; gSnapMk = null;
-  info.innerHTML = ''; prof.style.display = 'none';
+  gMarkMode = true;
+  gMarkDraftPaused = false;
+  sheet();
+  mode = null;
+  gObjPick = false;
+  gSnapMk = null;
+  info.innerHTML = '';
+  prof.style.display = 'none';
   navState.pickCb = p => {
+    gMarkMode = false;
     const nm = gLastPlace && dist(p, gLastPlace.ll) < 250 ? gLastPlace.name : '';
     markForm({ lat: p.lat, lng: p.lng, name: nm });
   };
-  gUpdateCross(); gTickHud();
+  gUpdateCross();
+  gTickHud();
 }
 
 export function markForm(d) {
-  gMarkMode = true; gMarkDraftPaused = false; navState.mkDraft = d; gMkKbdOn = false; gMkKr = 0; gMkKc = 0;
-  sheet('<b>' + (d.id ? 'Uredi marker' : 'Novi marker') + '</b><div class="kv" style="margin:2px 0 4px"><small>' + fmtLL(d) + (d.alt != null ? ' · ' + Math.round(d.alt) + ' m' : '') + '</small></div>' +
-    '<div class="row" style="margin:4px 0"><input id="mkN" ' + (gTouchMode ? '' : 'readonly inputmode="none"') + ' placeholder="Naziv (prazno = ime simbola)" value="' + esc(d.name || '') + '" style="flex:1;min-width:0;padding:6px 8px;font:700 12.5px ui-monospace,Menlo,monospace"></div>' +
-    '<div id="gMkKbd" aria-label="Tastatura za naziv"></div>' +
-    '<input type="hidden" id="mkC" value="' + (d.cat || 'parking') + '"><div class="icg">' + MCAT.map(c => '<button class="icb' + (c.k === (d.cat || 'parking') ? ' sel' : '') + '" data-k="' + c.k + '" onclick="mkPick(\'' + c.k + '\')"><span class="mki" style="background:' + c.c + '">' + mkSvg(c.k, 13) + '</span>' + c.n + '</button>').join('') + '</div>' +
-    '<input type="hidden" id="mkT" value="' + esc(d.note || '') + '">' +
-    '<div style="font:500 9.5px ui-monospace,Menlo,monospace;color:#87918b;margin:3px 0 2px">' + (gTouchMode ? 'Dodirni polje za tastaturu · MENU opcije markera' : '◄► Simbol · ▲▼ Dugme · OK Potvrdi') + '</div>' +
-    '<div class="row mkFormAct"><button class="gray" id="bMkName" onclick="gMkKbdToggle(true)">' + (gTouchMode ? '⌨ Tastatura' : 'Upiši naziv') + '</button><button id="bMkSave" onclick="markSave()">Spremi</button></div>');
+  if (!d) return;
+  gMarkMode = false;
+  gMarkDraftPaused = false;
+  navState.mkDraft = null;
+  if (typeof globalThis.gOpenMarkerCreate === 'function') {
+    globalThis.gOpenMarkerCreate(d);
+  }
 }
 
 export const mkPick = k => {
-  $('mkC').value = k;
-  document.querySelectorAll('.icb').forEach(b => b.classList.toggle('sel', b.dataset.k === k));
+  if (typeof globalThis.gSetMarkerDraftCategory === 'function') {
+    globalThis.gSetMarkerDraftCategory(k);
+  }
 };
 
 export async function markSave() {
-  const d = navState.mkDraft, c = $('mkC').value, m = { id: d.id || 'mk' + Date.now(), name: $('mkN').value.trim() || catOf(c).n, cat: c, note: $('mkT').value.trim(), lat: d.lat, lng: d.lng, alt: d.alt != null ? d.alt : null, t: d.t || Date.now() };
-  gMarkMode = false; gMarkDraftPaused = false; navState.mkDraft = null;
-  const i = navState.MK.findIndex(x => x.id === m.id);
-  if (i >= 0) navState.MK[i] = m; else navState.MK.push(m);
-  drawMarks(); sheet(); gUpdateCross(); gTickHud(); info.innerHTML = '✓ Marker „' + esc(m.name) + '“ spremljen.'; saveMarks();
-  if (m.alt == null) safeElev([m]).then(el => { if (el) { m.alt = Math.round(el[0]); saveMarks(); } });
+  if (typeof globalThis.gSaveMarkerDraft === 'function') {
+    return globalThis.gSaveMarkerDraft();
+  }
+  return null;
 }
 
 export function markInfo(id) {
-  const m = navState.MK.find(x => x.id === id);
-  if (!m) return;
-  const r = me || map.getCenter();
-  info.innerHTML = '<b class="big">' + mkIc(m.cat) + esc(m.name) + '</b><br>' + catOf(m.cat).n + (m.alt != null ? ' · ' + Math.round(m.alt) + ' m' : '') + '<br>' + fmtLL(m) + (m.note ? '<br>' + esc(m.note) : '') +
-    '<br>' + (me ? 'Od tebe' : 'Od centra mape') + ': ' + fmtD(dist(r, m)) + ' · ' + brg(bearing(r, m)) +
-    '<div class="mkCardAct">' +
-      '<button class="mkRoute" onclick="routeToMark(\'' + id + '\')">🥾 Ruta do ovdje</button>' +
-      '<button class="mkDir" onclick="navMark(\'' + id + '\')">🧭 Pravac</button>' +
-      '<button class="mkDir" style="grid-column:1/-1" onclick="wxForMark(\'' + id + '\')">🌤 Vrijeme za ovu lokaciju</button>' +
-      '<button class="gray" onclick="markEdit(\'' + id + '\')">Uredi</button>' +
-      '<button class="red" onclick="markDel(\'' + id + '\')">Obriši</button>' +
-    '</div>';
+  if (typeof globalThis.gOpenMarkerInspect === 'function') {
+    globalThis.gOpenMarkerInspect(id);
+  }
 }
 
 export function wxForMark(id) {
   const m = navState.MK.find(x => x.id === id);
   if (!m) return;
   gReturnMenu = null;
-  gOpenWeather(L.latLng(m.lat, m.lng), m.name || '');
+  gOpenWeather(L.latLng(m.lat, m.lng !== undefined ? m.lng : m.lon), m.name || '');
 }
 
 export async function routeToMark(id) {
   const m = navState.MK.find(x => x.id === id);
   if (!m || navState.busy) return;
-  return routeToPoint(m, m.name, id);
+  return routeToPoint(L.latLng(m.lat, m.lng !== undefined ? m.lng : m.lon), m.name, id);
 }
 
-export const markEdit = id => markForm({ ...navState.MK.find(x => x.id === id) });
+export const markEdit = id => {
+  if (typeof globalThis.gOpenMarkerEdit === 'function') {
+    globalThis.gOpenMarkerEdit(id);
+  }
+};
 
 export function markDel(id, fromList = false) {
   const m = navState.MK.find(x => x.id === id);
   if (!m) return;
-  sheet('<b>Obrisati marker?</b><div class="kv">Želite li obrisati marker <b>„' + esc(m.name) + '“</b>?</div>' +
-    '<div class="row actRow"><button class="red" onclick="markDelYes(\'' + id + '\',' + (fromList ? 'true' : 'false') + ')">Da, obriši</button><button class="gray" onclick="' + (fromList ? 'markList()' : 'sheet()') + '">Odustani</button></div>');
+  sheet('<b>Obrisati marker?</b><div class="kv">Želite li obrisati marker <b>„' + escHtml(m.name) + '“</b>?</div>' +
+    '<div class="row actRow"><button class="red" onclick="markDelYes(\'' + escHtml(id) + '\',' + (fromList ? 'true' : 'false') + ')">Da, obriši</button>' +
+    '<button class="gray" onclick="' + (fromList ? 'markList()' : 'sheet()') + '">Odustani</button></div>');
 }
 
 export async function markDelYes(id, fromList = false) {
-  navState.MK = navState.MK.filter(x => x.id !== id);
-  await saveMarks();
-  drawMarks();
-  gSnapMk = null;
-  info.innerHTML = '';
-  gUpdateCross();
-  gTickHud();
+  if (typeof globalThis.gDeleteMarkerById === 'function') {
+    await globalThis.gDeleteMarkerById(id);
+  } else {
+    navState.MK = navState.MK.filter(x => x.id !== id);
+    await saveMarks();
+    drawMarks();
+  }
   if (fromList) markList();
   else sheet();
 }
 
+export function markListFilter(catId) {
+  listFilterCat = catId || 'all';
+  markList();
+  if (typeof document !== 'undefined' && document.body && document.body.classList.contains('g-glove') && typeof gSheetItems === 'function' && typeof gSheetHighlight === 'function') {
+    const items = gSheetItems();
+    const idx = items.findIndex(el => el.getAttribute('data-ml-cat') === listFilterCat);
+    if (idx >= 0 && typeof gSheetIdx !== 'undefined') gSheetIdx = idx;
+    gSheetHighlight(0);
+  }
+}
+
+export function markListOpen(id) {
+  gReturnMenu = null;
+  sheet();
+  if (typeof globalThis.gOpenMarkerInspect === 'function') {
+    globalThis.gOpenMarkerInspect(id, { fly: true });
+  }
+}
+
 export function markList() {
-  const r = refPt(), a = navState.MK.map(m => ({ m, d: dist(r, m) })).sort((x, y) => x.d - y.d);
-  sheet('<b>MARKERI (' + navState.MK.length + ')</b>' + (a.length ? a.map(({ m, d }) =>
-    '<div class="mkRow"><div class="mkTop"><span class="mkName">' + mkIc(m.cat) + esc(m.name) + '</span><span class="mkMeta">' + fmtD(d) + '</span></div>' +
-    '<div class="mkMeta">' + catOf(m.cat).n + (m.alt != null ? ' · ' + Math.round(m.alt) + ' m' : '') + ' · ' + brg(bearing(r, m)) + '</div>' +
-    '<div class="mkAct"><button onclick="gReturnMenu=null;sheet();locLock=false;gViewAtCross(L.latLng(' + m.lat + ',' + m.lng + '),Math.max(map.getZoom(),15));markInfo(\'' + m.id + '\')">Idi</button>' +
-    '<button onclick="gReturnMenu=null;routeToMark(\'' + m.id + '\')">Ruta</button>' +
-    '<button class="gray" onclick="gReturnMenu=null;navMark(\'' + m.id + '\')">Pravac</button>' +
-    '<button class="red" onclick="markDel(\'' + m.id + '\',true)">Obriši</button></div></div>').join('') +
-    '<div class="row actRow" style="margin-top:10px"><button class="gray" onclick="exportMarks()">Izvezi GPX</button></div>' : '<p class="sheetEmpty">Nema spremljenih markera.</p>'));
+  const hm = globalThis.HikeMath;
+  const all = navState.MK || [];
+  const r = refPt();
+
+  // Keep category filter valid if markers changed
+  const presentCats = new Set(all.map(m => (hm && hm.normalizeMarkerCategory ? hm.normalizeMarkerCategory(m.cat) : m.cat)));
+  if (listFilterCat !== 'all' && !presentCats.has(listFilterCat)) listFilterCat = 'all';
+
+  const items = (hm && typeof hm.filterAndSortMarkers === 'function')
+    ? hm.filterAndSortMarkers(all, { cat: listFilterCat, sortBy: 'dist', refPt: r })
+    : all.slice();
+
+  let chipsHtml = '';
+  if (all.length > 0 && hm && Array.isArray(hm.MARKER_CATEGORIES)) {
+    chipsHtml = '<div class="vp-ml-chips" role="group" aria-label="Filter kategorije">' +
+      '<button type="button" class="vp-ml-chip' + (listFilterCat === 'all' ? ' is-active' : '') + '" data-ml-cat="all" onclick="markListFilter(\'all\')">Sve (' + all.length + ')</button>';
+    for (let i = 0; i < hm.MARKER_CATEGORIES.length; i++) {
+      const c = hm.MARKER_CATEGORIES[i];
+      if (!presentCats.has(c.id)) continue;
+      const cnt = all.filter(m => hm.normalizeMarkerCategory(m.cat) === c.id).length;
+      chipsHtml += '<button type="button" class="vp-ml-chip' + (listFilterCat === c.id ? ' is-active' : '') + '" data-ml-cat="' + c.id + '" data-mcolor="' + c.defaultColor + '" onclick="markListFilter(\'' + c.id + '\')">' +
+        markerIconSvg(c.id, 'vp-ml-chip-ico') + '<span>' + escHtml(c.label) + ' ' + cnt + '</span></button>';
+    }
+    chipsHtml += '</div>';
+  }
+
+  const rowsHtml = items.map(m => {
+    const cat = hm && hm.normalizeMarkerCategory ? hm.normalizeMarkerCategory(m.cat) : (m.cat || 'pin');
+    const col = hm && hm.normalizeMarkerColor ? hm.normalizeMarkerColor(m.color, cat) : 'amber';
+    const tel = hm && hm.computeMarkerTelemetry ? hm.computeMarkerTelemetry(m, r) : null;
+    const distTxt = tel ? tel.distText : fmtD(dist(r, m));
+    const ele = m.ele != null ? m.ele : m.alt;
+    const metaParts = [catOf(cat).n];
+    if (ele != null) metaParts.push(Math.round(ele) + ' m');
+    if (tel && tel.bearingDeg != null) metaParts.push(tel.bearingText);
+    return '<div class="vp-ml-row">' +
+      '<button type="button" class="vp-ml-main" onclick="markListOpen(\'' + escHtml(m.id) + '\')">' +
+        '<span class="vp-mk-badge vp-ml-badge" data-mcolor="' + escHtml(col) + '">' + markerIconSvg(cat) + '</span>' +
+        '<span class="vp-ml-txt">' +
+          '<strong class="vp-ml-name">' + escHtml(m.name) + '</strong>' +
+          '<span class="vp-ml-meta">' + escHtml(metaParts.join(' · ')) + '</span>' +
+        '</span>' +
+        '<span class="vp-ml-dist">' + escHtml(distTxt) + '</span>' +
+      '</button>' +
+    '</div>';
+  }).join('');
+
+  const body = all.length
+    ? chipsHtml + '<div class="vp-ml-list">' + (rowsHtml || '<p class="sheetEmpty">Nema markera u ovoj kategoriji.</p>') + '</div>' +
+      '<div class="row actRow vp-ml-foot"><button type="button" class="gray" onclick="exportMarks()">Izvezi GPX (' + items.length + ')</button></div>'
+    : '<p class="sheetEmpty">Nema spremljenih markera.</p>';
+
+  sheet('<b>MARKERI (' + all.length + ')</b>' + body);
 }
 
 export const markListRefresh = () => {
-  if ($('sheet').style.display === 'block' && $('sheet').textContent.includes('MARKERI (')) markList();
+  if ($('sheet') && $('sheet').style.display === 'block' && $('sheet').textContent.includes('MARKERI (')) {
+    markList();
+  }
 };
 
 export function exportMarks() {
-  const x = '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="ViaPeak" xmlns="http://www.topografix.com/GPX/1/1">' +
-    navState.MK.map(m => '<wpt lat="' + m.lat + '" lon="' + m.lng + '">' + (m.alt != null ? '<ele>' + m.alt + '</ele>' : '') + '<time>' + new Date(m.t).toISOString() + '</time><name>' + esc(m.name) + '</name><desc>' + esc(m.note || catOf(m.cat).n) + '</desc></wpt>').join('') + '</gpx>';
+  const hm = globalThis.HikeMath;
+  const all = navState.MK || [];
+  const toExport = (listFilterCat !== 'all' && hm && typeof hm.filterAndSortMarkers === 'function')
+    ? hm.filterAndSortMarkers(all, { cat: listFilterCat, sortBy: 'name' })
+    : all;
+  const x = (hm && typeof hm.serializeMarkersToGpx === 'function')
+    ? hm.serializeMarkersToGpx(toExport, { creator: 'ViaPeak' })
+    : '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="ViaPeak" xmlns="http://www.topografix.com/GPX/1/1"></gpx>';
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([x], { type: 'application/gpx+xml' }));
-  a.download = 'markeri.gpx';
+  a.download = 'viapeak-markeri.gpx';
   a.click();
 }
 
 export function initMarkers() {
   if (markersBound) return;
   markersBound = true;
-  navState.mkLayer = globalThis.L.layerGroup().addTo(map);
-  map.on('zoomend', () => { drawMarks(); });
-  dbGet('meta', 'marks').then(v => { navState.MK = v || []; drawMarks(); });
+  if (typeof globalThis !== 'undefined') {
+    globalThis.markListFilter = markListFilter;
+    globalThis.markListOpen = markListOpen;
+  }
+  navState.mkLayer = globalThis.L ? globalThis.L.layerGroup().addTo(map) : null;
+  if (typeof globalThis.gInitMarkerStore === 'function') {
+    globalThis.gInitMarkerStore();
+  }
 }

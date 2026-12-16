@@ -11,8 +11,8 @@ export function initInfoObserver() {
     $('ip').style.display = has ? 'block' : 'none';
     $('ip').classList.toggle('route-dock', has && !!info.querySelector('.rtDock'));
     $('ip').classList.toggle('rad-panel', has && !!info.querySelector('.radPanel'));
-    if (!has) { lastProfData = null; prof.style.display = 'none'; }
-    else if (lastProfData && prof.style.display !== 'none') {
+    if (!has) { lastProfData = null; prof.removeAttribute('style'); }
+    else if (lastProfData && prof.style.display === 'block') {
       const r = prof.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 3);
       if (r.width > 0 && (Math.abs(prof.width - Math.round(r.width * dpr)) > 2 || Math.abs(prof.height - Math.round(r.height * dpr)) > 2)) {
         drawProfile(lastProfData.el, lastProfData.totalDistM);

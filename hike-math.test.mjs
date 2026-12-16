@@ -7593,5 +7593,184 @@ test('v156 radius-calc: buildRadiusCompassFeatures produces 24 geodesic ticks & 
   assert.deepEqual(empty.features, []);
 });
 
+test('v157 marker-model: 8 hiking categories, 6 semantic colors, coordinate validation & legacy migration', () => {
+  assert.equal(HikeMath.MARKER_CATEGORIES.length, 8);
+  assert.deepEqual(
+    HikeMath.MARKER_CATEGORIES.map(c => c.id),
+    ['peak', 'water', 'shelter', 'camp', 'hazard', 'junction', 'view', 'pin']
+  );
+  assert.equal(HikeMath.MARKER_COLORS.length, 6);
+  assert.deepEqual(
+    HikeMath.MARKER_COLORS.map(c => c.id),
+    ['amber', 'blue', 'green', 'red', 'violet', 'slate']
+  );
 
+  // Coordinate validation
+  assert.equal(HikeMath.isValidMarkerCoords(44.2, 17.9), true);
+  assert.equal(HikeMath.isValidMarkerCoords(-90, 180), true);
+  assert.equal(HikeMath.isValidMarkerCoords(90.1, 17.9), false);
+  assert.equal(HikeMath.isValidMarkerCoords(44.2, -181), false);
+  assert.equal(HikeMath.isValidMarkerCoords(NaN, 17.9), false);
 
+  // Legacy MCAT + BS names + corrupted entries migration
+  const migrated = HikeMath.migrateMarkersList([
+    { id: 'old1', name: 'Stari vrh', cat: 'vrh', lat: 44.21, lng: 17.91, alt: 1642.4, t: 1700000000000 },
+    { id: 'old2', name: 'Raskrsnica kod mosta', cat: 'fork', lat: 44.22, lng: 17.92, alt: null, t: 1700000001000 },
+    { id: 'old3', name: 'Klizište', cat: 'danger', lat: 44.23, lng: 17.93, note: 'Oprez poslije kiše', t: 1700000002000 },
+    { id: 'old4', name: 'Panoramska stijena', cat: 'vidikovac', lat: 44.24, lng: 17.94, t: 1700000003000 },
+    { id: 'old5', name: '', cat: 'parking', lat: 44.25, lng: 17.95, t: 1700000004000 },
+    { id: 'old1', name: 'Duplikat ID', cat: 'peak', lat: 44.26, lng: 17.96 },
+    { id: 'bad1', name: 'Korumpiran', lat: 95, lng: 17.9 },
+    null,
+    'broken'
+  ], { nowMs: 1700000005000 });
+
+  assert.equal(migrated.length, 5);
+  assert.equal(migrated[0].cat, 'peak');
+  assert.equal(migrated[0].color, 'amber');
+  assert.equal(migrated[0].lon, 17.91);
+  assert.equal(migrated[0].lng, 17.91);
+  assert.equal(migrated[0].ele, 1642);
+  assert.equal(migrated[0].alt, 1642);
+  assert.equal(migrated[0].eleSource, 'manual');
+  assert.equal(migrated[1].cat, 'junction');
+  assert.equal(migrated[1].color, 'slate');
+  assert.equal(migrated[1].ele, null);
+  assert.equal(migrated[1].eleSource, null);
+  assert.equal(migrated[2].cat, 'hazard');
+  assert.equal(migrated[2].color, 'red');
+  assert.equal(migrated[2].note, 'Oprez poslije kiše');
+  assert.equal(migrated[3].cat, 'view');
+  assert.equal(migrated[3].color, 'violet');
+  assert.equal(migrated[4].cat, 'junction');
+  assert.equal(migrated[4].name, 'Raskrsnica');
+});
+
+test('v157 marker-model: generateMarkerAutoName produces elevation-aware unique names without duplicates', () => {
+  assert.equal(HikeMath.generateMarkerAutoName('water', 1420.4, []), 'Izvor · 1420 m');
+  assert.equal(HikeMath.generateMarkerAutoName('water', null, []), 'Izvor');
+
+  const existing = [
+    { id: 'm1', name: 'Izvor · 1420 m', cat: 'water' },
+    { id: 'm2', name: 'Izvor', cat: 'water' }
+  ];
+  assert.equal(HikeMath.generateMarkerAutoName('water', 1420, existing), 'Izvor · 1420 m #2');
+  assert.equal(HikeMath.generateMarkerAutoName('water', null, existing), 'Izvor #3');
+  assert.equal(HikeMath.generateMarkerAutoName('water', 1420, existing, 'm1'), 'Izvor · 1420 m');
+  assert.equal(HikeMath.generateMarkerAutoName('peak', 2116, existing), 'Vrh · 2116 m');
+});
+
+test('v157 marker-model: computeMarkerTelemetry, proximity <= 15m, and filterAndSortMarkers', () => {
+  const ref = { lat: 44.2000, lon: 17.9000, ele: 1000 };
+  const target = { id: 'p1', name: 'Vrh', lat: 44.2090, lon: 17.9000, ele: 1245, cat: 'peak', color: 'amber' };
+  const tel = HikeMath.computeMarkerTelemetry(target, ref, 1000);
+  assert.ok(tel.distM > 980 && tel.distM < 1020);
+  assert.equal(tel.bearingDeg, 0);
+  assert.equal(tel.bearingText, '000°');
+  assert.equal(tel.cardinal, 'N');
+  assert.equal(tel.deltaEleM, 245);
+  assert.equal(tel.deltaEleText, '+245 m');
+
+  const lower = HikeMath.computeMarkerTelemetry({ lat: 44.2000, lon: 17.9100, ele: 850 }, ref, 1000);
+  assert.equal(lower.bearingDeg, 90);
+  assert.equal(lower.bearingText, '090°');
+  assert.equal(lower.cardinal, 'E');
+  assert.equal(lower.deltaEleM, -150);
+  assert.equal(lower.deltaEleText, '−150 m');
+
+  // Proximity detection <= 15m
+  const near = HikeMath.destinationPoint(44.2000, 17.9000, 10, 45);
+  const far = HikeMath.destinationPoint(44.2000, 17.9000, 40, 45);
+  const list = [
+    { id: 'a', name: 'Blizu', lat: near.lat, lon: near.lng, ele: 1100, cat: 'water', updatedAt: 100 },
+    { id: 'b', name: 'Daleko', lat: far.lat, lon: far.lng, ele: 1500, cat: 'peak', updatedAt: 300 },
+    { id: 'c', name: 'Alfa izvor', lat: 44.25, lon: 17.95, ele: 900, cat: 'water', updatedAt: 200 }
+  ];
+  const hits = HikeMath.findNearbyMarkers(44.2000, 17.9000, list);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].marker.id, 'a');
+  assert.equal(HikeMath.findNearbyMarkers(44.2000, 17.9000, list, { excludeId: 'a' }).length, 0);
+
+  // Filter & sort modes
+  assert.deepEqual(HikeMath.filterAndSortMarkers(list, { sortBy: 'dist', refPt: ref }).map(m => m.id), ['a', 'b', 'c']);
+  assert.deepEqual(HikeMath.filterAndSortMarkers(list, { sortBy: 'recent' }).map(m => m.id), ['b', 'c', 'a']);
+  assert.deepEqual(HikeMath.filterAndSortMarkers(list, { sortBy: 'ele' }).map(m => m.id), ['b', 'a', 'c']);
+  assert.deepEqual(HikeMath.filterAndSortMarkers(list, { sortBy: 'name' }).map(m => m.id), ['c', 'a', 'b']);
+  assert.deepEqual(HikeMath.filterAndSortMarkers(list, { cat: 'water', sortBy: 'name' }).map(m => m.id), ['c', 'a']);
+});
+
+test('v157 marker-model: markersToGeoJson respects selectedId, relocatingId hiding, and 3-theme semantic fills', () => {
+  const list = [
+    { id: 'm1', name: 'Izvor', lat: 44.2, lon: 17.9, ele: 1200, cat: 'water', color: 'blue' },
+    { id: 'm2', name: 'Kamp', lat: 44.21, lon: 17.91, ele: null, cat: 'camp', color: 'green' }
+  ];
+  const fcDay = HikeMath.markersToGeoJson(list, { selectedId: 'm1', theme: 'day' });
+  assert.equal(fcDay.type, 'FeatureCollection');
+  assert.equal(fcDay.features.length, 2);
+  assert.equal(fcDay.features[0].properties.selected, 1);
+  assert.equal(fcDay.features[0].properties.icon, 'vp-mk-water');
+  assert.equal(fcDay.features[0].properties.fill, '#1f70b8');
+  assert.equal(fcDay.features[1].properties.selected, 0);
+
+  const fcNightReloc = HikeMath.markersToGeoJson(list, { selectedId: 'm2', relocatingId: 'm2', theme: 'night' });
+  assert.equal(fcNightReloc.features.length, 1);
+  assert.equal(fcNightReloc.features[0].properties.id, 'm1');
+  assert.equal(fcNightReloc.features[0].properties.fill, '#5ba8e8');
+});
+
+test('v157 marker-model: GPX 1.1 <wpt> serialize & parse round-trip preserves XML entities, category, color & elevation', () => {
+  const input = [
+    {
+      id: 'w1',
+      name: 'Izvor "Bistri" & <Kanjon> \'A\'',
+      lat: 44.212345,
+      lon: 17.923456,
+      ele: 1385,
+      eleSource: 'dem',
+      cat: 'water',
+      color: 'violet',
+      note: 'Pitka voda & hladovina < 5°C',
+      createdAt: Date.UTC(2026, 5, 10, 8, 30, 0)
+    },
+    {
+      id: 'w2',
+      name: 'Greben',
+      lat: 44.22,
+      lon: 17.93,
+      ele: null,
+      eleSource: null,
+      cat: 'hazard',
+      color: 'red',
+      note: '',
+      createdAt: Date.UTC(2026, 5, 10, 9, 0, 0)
+    }
+  ];
+
+  const gpx = HikeMath.serializeMarkersToGpx(input);
+  assert.match(gpx, /version="1\.1"/);
+  assert.match(gpx, /&amp;/);
+  assert.match(gpx, /&lt;Kanjon&gt;/);
+  assert.match(gpx, /<type>viapeak:water:violet<\/type>/);
+  assert.match(gpx, /<sym>Drinking Water<\/sym>/);
+
+  const parsed = HikeMath.parseGpxWaypoints(gpx, { nowMs: 1700000000000 });
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].name, 'Izvor "Bistri" & <Kanjon> \'A\'');
+  assert.equal(parsed[0].note, 'Pitka voda & hladovina < 5°C');
+  assert.equal(parsed[0].cat, 'water');
+  assert.equal(parsed[0].color, 'violet');
+  assert.equal(parsed[0].ele, 1385);
+  assert.equal(parsed[0].eleSource, 'gpx');
+  assert.equal(parsed[0].lat, 44.212345);
+  assert.equal(parsed[0].lon, 17.923456);
+  assert.equal(parsed[1].cat, 'hazard');
+  assert.equal(parsed[1].color, 'red');
+  assert.equal(parsed[1].ele, null);
+
+  // External GPX without viapeak:<type> falls back cleanly via <sym> and skips invalid coords
+  const extGpx = '<gpx version="1.1"><wpt lat="43.85" lon="18.41"><name>Dom</name><sym>Shelter</sym></wpt><wpt lat="999" lon="18.4"><name>Bad</name></wpt></gpx>';
+  const extParsed = HikeMath.parseGpxWaypoints(extGpx, { nowMs: 1700000000000 });
+  assert.equal(extParsed.length, 1);
+  assert.equal(extParsed[0].cat, 'shelter');
+  assert.equal(extParsed[0].color, 'amber');
+});

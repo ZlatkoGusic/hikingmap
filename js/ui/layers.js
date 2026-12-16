@@ -38,6 +38,7 @@ export function gSelectLayerById(id, save = true) {
     if (typeof gRedrawPointInfoPin === 'function') gRedrawPointInfoPin();
     if (typeof gRedrawMeasureOverlay === 'function') gRedrawMeasureOverlay();
     if (typeof gRedrawRadiusOverlay === 'function') gRedrawRadiusOverlay();
+    if (typeof gRedrawMarkerLayer === 'function') gRedrawMarkerLayer();
   }
   if (save) {
     try {

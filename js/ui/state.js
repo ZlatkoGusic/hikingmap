@@ -150,7 +150,7 @@ export function gBeep(strong = false) {
 }
 
 export function gAimActive() {
-  return !!(pickCb || mode || uiState.gObjPick);
+  return !!(pickCb || mode || uiState.gObjPick || (typeof gIsMarkerRelocating === 'function' && gIsMarkerRelocating()));
 }
 
 export function gCrossLatLng() {
@@ -192,17 +192,25 @@ export function gQuickCatBtns() {
   return [...$('gQuickCats').querySelectorAll('button')];
 }
 
+function isVisibleFocusable(el) {
+  if (!el || el.disabled) return false;
+  if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return false;
+  if (el.offsetParent === null) return false;
+  const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
+  return !cs || (cs.display !== 'none' && cs.visibility !== 'hidden');
+}
+
 export function gSheetItems() {
   if ($('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block') return gSrItems();
-  if ($('sheet').style.display === 'block') return [...$('sheet').querySelectorAll($('mkC') ? 'button:not(.icb)' : 'button')].filter(el => el.offsetParent !== null);
+  if ($('sheet').style.display === 'block') return [...$('sheet').querySelectorAll($('mkC') ? 'button:not(.icb)' : 'button')].filter(isVisibleFocusable);
   if ($('ip').style.display === 'block') {
     if ($('ip').classList.contains('vp-host')) {
       if (!$('ip').classList.contains('vp-expanded')) return [];
-      const btns = [...$('info').querySelectorAll('button:not(.vp-head)')].filter(el => el.offsetParent !== null && !el.disabled);
-      if ($('info').querySelector('[data-vp-tool="radius"]')) return btns;
+      const btns = [...$('info').querySelectorAll('button:not(.vp-head)')].filter(isVisibleFocusable);
+      if ($('info').querySelector('[data-vp-tool="radius"], [data-vp-tool="marker"]')) return btns;
       return [...btns.filter(b => b.classList.contains('vp-act')), ...btns.filter(b => !b.classList.contains('vp-act'))];
     }
-    const btns = [...$('info').querySelectorAll('button')].filter(el => el.offsetParent !== null);
+    const btns = [...$('info').querySelectorAll('button')].filter(isVisibleFocusable);
     return [...btns.filter(b => !b.classList.contains('rtUndo')), ...btns.filter(b => b.classList.contains('rtUndo'))];
   }
   return [];
@@ -218,6 +226,12 @@ export function gSheetHighlight(delta = 0) {
   uiState.gSheetIdx = (uiState.gSheetIdx + delta + items.length) % items.length;
   const el = items[uiState.gSheetIdx];
   el.classList.add('gFocus');
+  const vpBody = el.closest ? el.closest('.vp-body') : null;
+  if (vpBody) {
+    const vr = vpBody.getBoundingClientRect(), er = el.getBoundingClientRect();
+    if (er.top < vr.top) vpBody.scrollTop -= (vr.top - er.top) + 6;
+    else if (er.bottom > vr.bottom) vpBody.scrollTop += (er.bottom - vr.bottom) + 6;
+  }
   const box = el.closest('#sheet, #sr, #ip');
   if (box) {
     if (box.id === 'ip' && box.classList.contains('vp-host') && typeof el.scrollIntoView === 'function') {
@@ -237,7 +251,12 @@ export function gVpMarkGloveMoved() {
 }
 
 export function gVpTryGloveExpand() {
-  if (uiState.gTouchMode || uiState.gVpMovedSincePick) return false;
+  if (uiState.gTouchMode) return false;
+  if (typeof gIsMarkerRelocating === 'function' && gIsMarkerRelocating()) {
+    if (typeof gConfirmMarkerRelocate === 'function') gConfirmMarkerRelocate();
+    return true;
+  }
+  if (uiState.gVpMovedSincePick) return false;
   const ipEl = $('ip');
   if (!ipEl || ipEl.style.display !== 'block' || !ipEl.classList.contains('vp-host') || ipEl.classList.contains('vp-expanded')) return false;
   const headBtn = $('info') ? $('info').querySelector('button.vp-head') : null;
