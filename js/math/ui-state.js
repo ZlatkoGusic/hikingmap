@@ -16,7 +16,8 @@ export function getActiveToolLabel(state) {
     measure: 'Mjerenje',
     elev: 'Visina',
     radius: 'Radius',
-    route: 'Planiraj rutu'
+    route: 'Planiraj rutu',
+    routeplan: 'Planiraj rutu'
   };
   return (state.mode && map[state.mode]) || null;
 }

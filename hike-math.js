@@ -59,6 +59,9 @@ import * as measureCalc from './js/math/measure-calc.js';
 import * as radiusCalc from './js/math/radius-calc.js';
 import * as markerModel from './js/math/marker-model.js';
 import * as markerGpx from './js/math/marker-gpx.js';
+import * as routePlanModel from './js/math/route-plan-model.js';
+import * as routePlanCalc from './js/math/route-plan-calc.js';
+import * as routePlanGpx from './js/math/route-plan-gpx.js';
 
 const api = {
   ...constants, ...geo, ...compass, ...protractor,
@@ -70,7 +73,8 @@ const api = {
   ...alptopoReliefPalette, ...alptopoRelief, ...alptopoContours, ...alptopoClassify, ...alptopoLabels,
   ...alptopoStylePalette, ...alptopoRangesWorld, ...alptopoRangesEurope, ...alptopoRangesGlobal, ...alptopoStyleRanges, ...alptopoStyleWater,
   ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport,
-  ...demTerrain, ...solarHorizon, ...bearingCalc, ...measureCalc, ...radiusCalc, ...markerModel, ...markerGpx
+  ...demTerrain, ...solarHorizon, ...bearingCalc, ...measureCalc, ...radiusCalc, ...markerModel, ...markerGpx,
+  ...routePlanModel, ...routePlanCalc, ...routePlanGpx
 };
 
 if (typeof globalThis !== 'undefined') {
@@ -135,6 +139,9 @@ export * from './js/math/measure-calc.js';
 export * from './js/math/radius-calc.js';
 export * from './js/math/marker-model.js';
 export * from './js/math/marker-gpx.js';
+export * from './js/math/route-plan-model.js';
+export * from './js/math/route-plan-calc.js';
+export * from './js/math/route-plan-gpx.js';
 
 export const HikeMath = api;
 export default api;

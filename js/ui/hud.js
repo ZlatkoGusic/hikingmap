@@ -130,6 +130,10 @@ export async function gPickCenter() {
   else if (mode === 'bearing') { await bearingTo(p); gUpdateCross(); gTickHud(); }
   else if (mode === 'elev') { await elevAt(p); gUpdateCross(); gTickHud(); }
   else if (mode === 'radius') { radiusClick(p); gUpdateCross(); gTickHud(); }
+  else if (mode === 'routeplan' && typeof gAddRoutePlanPoint === 'function') {
+    const mk = map && typeof gQueryMarkerAtPoint === 'function' ? gQueryMarkerAtPoint(map.latLngToContainerPoint(p)) : null;
+    gAddRoutePlanPoint(mk ? { lat: mk.lat, lng: mk.lng !== undefined ? mk.lng : mk.lon, eleM: mk.eleM, label: mk.name || '', markerId: mk.id } : { lat: p.lat, lng: p.lng });
+  }
   else if (mode === 'route') {
     let targetPt = p;
     if (MK.length > 0) {
@@ -240,7 +244,7 @@ export function gTickHud() {
     const c = gCrossLatLng();
     const nextLbl = String.fromCharCode(65 + (rPts.length % 26));
     const nextRt = routeViaMode ? 'MEĐUTAČKA' : 'RUTA → ' + nextLbl;
-    const tName = uiState.gObjPick ? 'OBJEKAT' : pickCb ? (uiState.gMarkMode ? 'MARKER' : 'TAČKA') : ({ measure: 'MJERI', bearing: (bStart ? 'AZIMUT → B' : (me ? 'GPS → B' : 'AZIMUT → A')), elev: 'VISINA', radius: rCenter ? 'RADIUS → RUB' : 'RADIUS → CENTAR', route: nextRt }[mode] || 'KRSTIĆ');
+    const tName = uiState.gObjPick ? 'OBJEKAT' : pickCb ? (uiState.gMarkMode ? 'MARKER' : 'TAČKA') : ({ measure: 'MJERI', bearing: (bStart ? 'AZIMUT → B' : (me ? 'GPS → B' : 'AZIMUT → A')), elev: 'VISINA', radius: rCenter ? 'RADIUS → RUB' : 'RADIUS → CENTAR', route: nextRt, routeplan: 'PLAN RUTE' }[mode] || 'KRSTIĆ');
     st.classList.remove('rec'); tag.textContent = tName;
     if (mode === 'route' && routeViaMode) {
       txt.textContent = uiState.gTouchMode

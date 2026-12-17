@@ -59,6 +59,11 @@ import {
   handleMarkerBack
 } from './ui/marker-card.js';
 import {
+  renderRoutePlanCard,
+  closeRoutePlanCard,
+  handleRoutePlanBack
+} from './ui/route-plan-card.js';
+import {
   gRadTap,
   gRadRender,
   gRadPress,
@@ -247,7 +252,7 @@ function gKey(k, fast = false) {
       }
       return;
     }
-    if ($('ip').classList.contains('vp-host') && (handlePointInfoBack() || handleBearingBack() || handleMeasureBack() || handleRadiusBack() || handleMarkerBack())) {
+    if ($('ip').classList.contains('vp-host') && (handlePointInfoBack() || handleBearingBack() || handleMeasureBack() || handleRadiusBack() || handleMarkerBack() || handleRoutePlanBack())) {
       uiState.gVpMovedSincePick = false;
       gSheetHighlight(0); gUpdateCross(); gTickHud(); return;
     }
@@ -774,7 +779,10 @@ Object.assign(window, {
   gHandleRadiusBack: handleRadiusBack,
   gRenderMarkerCard: renderMarkerCard,
   gCloseMarkerCard: closeMarkerCard,
-  gHandleMarkerBack: handleMarkerBack
+  gHandleMarkerBack: handleMarkerBack,
+  gRenderRoutePlanCard: renderRoutePlanCard,
+  gCloseRoutePlanCard: closeRoutePlanCard,
+  gHandleRoutePlanBack: handleRoutePlanBack
 });
 
 bindTouchModeHandlers({ onMenuRender: () => gMenuRender() });

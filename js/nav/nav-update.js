@@ -229,7 +229,7 @@ export function navUpdate() {
     if (isOff) {
       $('nav').classList.add('off-trail');
       const movedSinceRe = navState.navT.lastReroutePos ? dist(me, navState.navT.lastReroutePos) : Infinity;
-      if (HikeMath.shouldTriggerReroute({
+      if (!navState.navT.noReroute && HikeMath.shouldTriggerReroute({
         isRouteNav: true,
         isOnline: typeof navigator === 'undefined' || navigator.onLine !== false,
         inFlight: navState.navT.rerouting,

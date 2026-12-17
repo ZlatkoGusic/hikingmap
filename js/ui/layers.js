@@ -39,6 +39,7 @@ export function gSelectLayerById(id, save = true) {
     if (typeof gRedrawMeasureOverlay === 'function') gRedrawMeasureOverlay();
     if (typeof gRedrawRadiusOverlay === 'function') gRedrawRadiusOverlay();
     if (typeof gRedrawMarkerLayer === 'function') gRedrawMarkerLayer();
+    if (typeof gRedrawRoutePlanOverlay === 'function') gRedrawRoutePlanOverlay();
   }
   if (save) {
     try {

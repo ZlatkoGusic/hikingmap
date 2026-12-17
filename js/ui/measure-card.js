@@ -108,7 +108,11 @@ function buildDeepHtml(snap) {
       '<button type="button" class="vp-btn vp-act' + (isArea ? ' is-active' : '') + '" data-vp-msr="area"' + (snap.points.length < 3 ? ' disabled' : '') + '>' + ic(isArea ? 'ruler' : 'polygon') + '<span>' + (isArea ? 'Dužina' : 'Površina') + '</span></button>' +
       '<button type="button" class="vp-btn vp-act" data-vp-msr="clear">' + ic('trash') + '<span>Očisti</span></button>' +
       '<button type="button" class="vp-btn vp-act' + (copiedOn ? ' is-ok' : '') + '" data-vp-msr="copy">' + ic(copiedOn ? 'check' : 'copy') + '<span>' + (copiedOn ? 'Kopirano ✓' : 'Kopiraj') + '</span></button>' +
-    '</div></div>';
+    '</div>' +
+    (!isArea && snap.points.length >= 2
+      ? '<button type="button" class="vp-btn vp-m-bridge" data-vp-msr="to-route">' + ic('routePlan') + '<span>Po stazi →</span></button>'
+      : '') +
+    '</div>';
 }
 
 function buildCardHtml(snap) {
@@ -218,6 +222,13 @@ function handleAction(act) {
     if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       navigator.clipboard.writeText(txt).then(done).catch(done);
     } else done();
+  } else if (act === 'to-route') {
+    const snap = getSnap();
+    if (!snap || !Array.isArray(snap.points) || snap.points.length < 2) return;
+    const pts = snap.points.map((p) => ({ lat: p.lat, lng: p.lng }));
+    if (typeof globalThis.gOpenRoutePlanFromPoints === 'function') {
+      globalThis.gOpenRoutePlanFromPoints(pts, { mode: 'trail' });
+    }
   }
 }
 

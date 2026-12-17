@@ -46,6 +46,7 @@ export function gApplyTheme(id, save = true) {
   if (typeof gRedrawMeasureOverlay === 'function') gRedrawMeasureOverlay();
   if (typeof gRedrawRadiusOverlay === 'function') gRedrawRadiusOverlay();
   if (typeof gRedrawMarkerLayer === 'function') gRedrawMarkerLayer();
+  if (typeof gRedrawRoutePlanOverlay === 'function') gRedrawRoutePlanOverlay();
   if ($('gMenu') && $('gMenu').classList.contains('on')) gMenuRender();
 }
 
@@ -62,6 +63,7 @@ export function gOpenFolderMenu() {
   uiState.gIdx = 0; uiState.gObjPick = false;
   sheet(); closeSearch();
   if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
+  if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
   el.classList.add('on');
@@ -83,6 +85,7 @@ export function gOpenLayersMenu() {
   uiState.gIdx = uiState.gLayIdx; uiState.gObjPick = false;
   sheet(); closeSearch();
   if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
+  if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
   el.classList.add('on');
@@ -105,6 +108,7 @@ export function gOpenCrossMenu(frozenPt = null) {
   uiState.gIdx = 0; uiState.gObjPick = false;
   sheet(); closeSearch();
   if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
+  if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
   $('gMenu').classList.add('on');
@@ -214,6 +218,7 @@ export function gMenuToggle(force) {
     uiState.gStack = []; uiState.gIdx = 0; uiState.gObjPick = false;
     sheet(); closeSearch();
     if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
+    if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
     token++; info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
     if (calOn) calToggle(false);
     el.classList.add('on'); gMenuRender(true);

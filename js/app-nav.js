@@ -72,6 +72,7 @@ import {
   routeSave,
   routeExportGpx
 } from './nav/route-view.js';
+import { routeSegAlts } from './nav/route-api.js';
 import {
   rtProfNext,
   setRouteProfile,
@@ -196,6 +197,7 @@ Object.assign(window, {
   routeInfo,
   routeSave,
   routeExportGpx,
+  routeSegAlts,
   // Markers & route-to-point (17)
   catOf,
   saveMarks,

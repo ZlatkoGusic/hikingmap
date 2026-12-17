@@ -307,6 +307,7 @@ export function handlePointInfoBack() {
 
 export async function openPointInfo(p) {
   if (!p || !Number.isFinite(Number(p.lat)) || !Number.isFinite(Number(p.lng))) return null;
+  if (typeof globalThis.gCloseRoutePlanTool === 'function') globalThis.gCloseRoutePlanTool();
   const myReq = ++reqId;
   activePt = { lat: Number(p.lat), lng: Number(p.lng) };
   activeNearNm = resolveNearName(activePt);

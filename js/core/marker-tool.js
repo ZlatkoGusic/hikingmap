@@ -46,7 +46,7 @@ export function isMarkerToolActive() { return mode !== 'closed'; }
 export function isMarkerRelocating() { return mode === 'relocate'; }
 
 function closeCompetingTools() {
-  for (const fn of ['gClosePointInfo', 'gCloseBearingCard', 'gCloseMeasureTool', 'gCloseRadiusTool', 'gClearMenuPin']) {
+  for (const fn of ['gClosePointInfo', 'gCloseBearingCard', 'gCloseMeasureTool', 'gCloseRadiusTool', 'gCloseRoutePlanTool', 'gClearMenuPin']) {
     if (typeof globalThis[fn] === 'function') globalThis[fn]();
   }
   sheet();

@@ -98,6 +98,28 @@ import {
   getMarkerSnapshot,
   setMarkersList
 } from './core/marker-tool.js';
+import { getRoutePlanGlLayerIds } from './core/route-plan-layer.js';
+import {
+  openRoutePlan,
+  openRoutePlanFromPoints,
+  addRoutePlanPoint,
+  insertRoutePlanPoint,
+  moveRoutePlanPoint,
+  undoRoutePlanPoint,
+  reverseRoutePlan,
+  returnRoutePlan,
+  clearRoutePlan,
+  setRoutePlanMode,
+  cycleRoutePlanPace,
+  setRoutePlanScrubRatio,
+  savePlannedRoute,
+  exportPlannedRouteGpx,
+  startPlannedRouteNav,
+  closeRoutePlanTool,
+  isRoutePlanToolActive,
+  redrawRoutePlanOverlay,
+  getPlannedRouteSnapshot
+} from './core/route-plan-tool.js';
 import {
   initToolsMapClick,
   setMode,
@@ -260,5 +282,25 @@ Object.assign(window, {
   gIsMarkerToolActive: isMarkerToolActive,
   gIsMarkerRelocating: isMarkerRelocating,
   gGetMarkerSnapshot: getMarkerSnapshot,
-  gSetMarkersList: setMarkersList
+  gSetMarkersList: setMarkersList,
+  gOpenRoutePlan: openRoutePlan,
+  gOpenRoutePlanFromPoints: openRoutePlanFromPoints,
+  gAddRoutePlanPoint: addRoutePlanPoint,
+  gInsertRoutePlanPoint: insertRoutePlanPoint,
+  gMoveRoutePlanPoint: moveRoutePlanPoint,
+  gUndoRoutePlanPoint: undoRoutePlanPoint,
+  gReverseRoutePlan: reverseRoutePlan,
+  gReturnRoutePlan: returnRoutePlan,
+  gClearRoutePlan: clearRoutePlan,
+  gSetRoutePlanMode: setRoutePlanMode,
+  gCycleRoutePlanPace: cycleRoutePlanPace,
+  gSetRoutePlanScrubRatio: setRoutePlanScrubRatio,
+  gSavePlannedRoute: savePlannedRoute,
+  gExportPlannedRouteGpx: exportPlannedRouteGpx,
+  gStartPlannedRouteNav: startPlannedRouteNav,
+  gCloseRoutePlanTool: closeRoutePlanTool,
+  gIsRoutePlanToolActive: isRoutePlanToolActive,
+  gRedrawRoutePlanOverlay: redrawRoutePlanOverlay,
+  gGetPlannedRouteSnapshot: getPlannedRouteSnapshot,
+  gGetRoutePlanGlLayerIds: getRoutePlanGlLayerIds
 });

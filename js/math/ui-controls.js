@@ -124,7 +124,7 @@ export function getTouchOkButtonState(opts) {
     if (o.isMarkMode) return { kind: 'plus', label: 'Postavi marker ovdje' };
     return { kind: 'check', label: 'Potvrdi odabranu tačku' };
   }
-  if (o.mode === 'route') return { kind: 'plus', label: 'Dodaj tačku rute' };
+  if (o.mode === 'route' || o.mode === 'routeplan') return { kind: 'plus', label: 'Dodaj tačku rute' };
   if (o.mode === 'measure') return { kind: 'plus', label: 'Dodaj tačku mjerenja' };
   if (o.mode === 'radius') return { kind: 'plus', label: 'Postavi tačku kruga' };
   if (o.mode === 'bearing') return { kind: 'check', label: 'Izmjeri azimut do tačke' };
@@ -176,7 +176,7 @@ export function getTouchToolButtonState(opts) {
     if (o.isMarkMode) return { kind: 'plus', action: 'confirm', label: 'Postavi marker pod krstićem' };
     return { kind: 'check', action: 'confirm', label: 'Potvrdi tačku pod krstićem' };
   }
-  if (o.mode === 'route') return { kind: 'plus', action: 'confirm', label: 'Dodaj tačku rute pod krstićem' };
+  if (o.mode === 'route' || o.mode === 'routeplan') return { kind: 'plus', action: 'confirm', label: 'Dodaj tačku rute pod krstićem' };
   if (o.mode === 'measure') return { kind: 'plus', action: 'confirm', label: 'Dodaj tačku mjerenja pod krstićem' };
   if (o.mode === 'radius') return { kind: 'plus', action: 'confirm', label: 'Postavi tačku kruga pod krstićem' };
   if (o.mode === 'bearing') return { kind: 'check', action: 'confirm', label: 'Izmjeri azimut do krstića' };

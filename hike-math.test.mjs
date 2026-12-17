@@ -7774,3 +7774,446 @@ test('v157 marker-model: GPX 1.1 <wpt> serialize & parse round-trip preserves XM
   assert.equal(extParsed[0].cat, 'shelter');
   assert.equal(extParsed[0].color, 'amber');
 });
+
+test('v158 route-plan-model: immutable add/move/insert/undo, reverse preserving segment modes, and deterministic closeOrReturnRoutePlan', () => {
+  const s0 = HikeMath.createRoutePlanState({ mode: 'trail', paceId: 'std' });
+  const a = { lat: 44.2000, lng: 17.9000, eleM: 800, label: 'Start' };
+  const b = { lat: 44.2100, lng: 17.9000, eleM: 1200, label: 'Greben' };
+  const c = { lat: 44.2100, lng: 17.9150, eleM: 1450, label: 'Vrh' };
+
+  const r1 = HikeMath.addRoutePlanWaypoint(s0, a);
+  assert.equal(s0.waypoints.length, 0, 'original state must remain immutable');
+  assert.equal(r1.changed, true);
+  assert.equal(r1.segIndex, -1);
+
+  const r2 = HikeMath.addRoutePlanWaypoint(r1.state, b, { mode: 'trail' });
+  assert.equal(r2.segIndex, 0);
+  assert.equal(r2.state.segments[0].mode, 'trail');
+
+  const r3 = HikeMath.addRoutePlanWaypoint(r2.state, c, { mode: 'offtrail' });
+  assert.equal(r3.segIndex, 1);
+  assert.equal(r3.state.segments[1].mode, 'offtrail');
+  assert.equal(r3.state.segments[1].pending, false);
+
+  // Move middle waypoint marks both adjacent segments dirty
+  const moved = HikeMath.moveRoutePlanWaypoint(r3.state, 1, { lat: 44.2110, lng: 17.9020, eleM: 1250 });
+  assert.equal(moved.changed, true);
+  assert.deepEqual(moved.dirtySegments, [0, 1]);
+  assert.equal(r3.state.waypoints[1].lat, 44.21);
+
+  // Insert waypoint into offtrail segment inherits 'offtrail'
+  const ins = HikeMath.insertRoutePlanWaypoint(r3.state, 1, { lat: 44.2100, lng: 17.9075, eleM: 1320 });
+  assert.equal(ins.changed, true);
+  assert.equal(ins.insertedIdx, 2);
+  assert.deepEqual(ins.dirtySegments, [1, 2]);
+  assert.equal(ins.state.segments[1].mode, 'offtrail');
+  assert.equal(ins.state.segments[2].mode, 'offtrail');
+
+  // Undo pops last waypoint & segment cleanly
+  const undone = HikeMath.undoRoutePlanWaypoint(ins.state);
+  assert.equal(undone.changed, true);
+  assert.equal(undone.state.waypoints.length, 3);
+  assert.equal(undone.state.segments.length, 2);
+
+  // Reverse reverses waypoints & segments while preserving each segment's mode
+  const rev = HikeMath.reverseRoutePlanState(r3.state);
+  assert.equal(rev.changed, true);
+  assert.equal(rev.state.waypoints[0].label, 'Vrh');
+  assert.equal(rev.state.waypoints[2].label, 'Start');
+  assert.equal(rev.state.segments[0].mode, 'offtrail');
+  assert.equal(rev.state.segments[1].mode, 'trail');
+
+  // Deterministic closeOrReturnRoutePlan: <2 noop, 2 pts -> A->B->A return, >=3 pts -> close loop, <=25m -> already-closed noop
+  assert.equal(HikeMath.closeOrReturnRoutePlan(r1.state).action, 'noop');
+  const ret2 = HikeMath.closeOrReturnRoutePlan(r2.state);
+  assert.equal(ret2.changed, true);
+  assert.equal(ret2.action, 'return');
+  assert.equal(ret2.state.waypoints.length, 3);
+  assert.equal(ret2.state.waypoints[2].lat, a.lat);
+
+  const closed3 = HikeMath.closeOrReturnRoutePlan(r3.state);
+  assert.equal(closed3.changed, true);
+  assert.equal(closed3.action, 'close');
+  assert.equal(closed3.segIndex, 2);
+  assert.equal(closed3.state.waypoints.length, 4);
+
+  const alreadyClosed = HikeMath.closeOrReturnRoutePlan(closed3.state);
+  assert.equal(alreadyClosed.changed, false);
+  assert.equal(alreadyClosed.action, 'already-closed');
+});
+
+test('v158 route-plan-model: projectMarkersOntoRoute corridor <=150m, anti-overlap minDx=0.075, category priority & auto-naming', () => {
+  // Straight ~2.22 km North-South route
+  const s0 = HikeMath.createRoutePlanState({ mode: 'offtrail' });
+  const s1 = HikeMath.addRoutePlanWaypoint(s0, { lat: 44.2000, lng: 17.9000 }).state;
+  const s2 = HikeMath.addRoutePlanWaypoint(s1, { lat: 44.2200, lng: 17.9000 }).state;
+  const flat = HikeMath.flattenRoutePlanPolyline(s2);
+
+  const markers = [
+    // Two markers near xRatio ~0.50: hazard must win over pin by priority!
+    { id: 'mk_pin', name: 'Kamen', lat: 44.2100, lon: 17.9001, cat: 'pin', color: 'slate', ele: 1100 },
+    { id: 'mk_haz', name: 'Odron', lat: 44.2102, lon: 17.9003, cat: 'hazard', color: 'red', ele: 1110 },
+    // Water marker well separated at xRatio ~0.25 within ~40m
+    { id: 'mk_wat', name: 'Izvor', lat: 44.2050, lon: 17.9005, cat: 'water', color: 'blue', ele: 950 },
+    // Far marker ~400m east -> outside 150m corridor, must be excluded
+    { id: 'mk_far', name: 'Daleko', lat: 44.2150, lon: 17.9050, cat: 'peak', color: 'amber', ele: 1500 }
+  ];
+
+  const proj = HikeMath.projectMarkersOntoRoute(flat.pts, markers);
+  assert.equal(proj.length, 2, 'must exclude >150m marker and suppress overlapping lower-priority pin');
+  assert.equal(proj[0].id, 'mk_wat');
+  assert.equal(proj[0].category, 'water');
+  assert.equal(proj[0].eleM, 950);
+  assert.equal(proj[1].id, 'mk_haz');
+  assert.equal(proj[1].category, 'hazard');
+  assert.ok(Math.abs(proj[1].xRatio - proj[0].xRatio) >= 0.075);
+
+  // Smart deterministic auto-naming
+  assert.equal(HikeMath.buildRoutePlanAutoName([{ label: 'Dom' }, { label: 'Vrh' }], proj, { totalDistM: 5200 }), 'Dom → Vrh');
+  assert.equal(HikeMath.buildRoutePlanAutoName([{ label: 'Dom' }, { label: 'Dom' }], proj, { totalDistM: 5200 }), 'Dom (krug)');
+  assert.equal(HikeMath.buildRoutePlanAutoName([{}, {}], proj, { totalDistM: 2200 }), 'Odron · 2.2 km');
+  assert.equal(HikeMath.buildRoutePlanAutoName([{}, {}], [], { totalDistM: 4800, gainM: 620 }), 'Ruta 4.8 km · +620 m');
+});
+
+test('v158 route-plan-model: buildRoutePlanGeoJson outputs solid/dashed lines, A/B/C pins, and scrub point', () => {
+  let st = HikeMath.createRoutePlanState({ mode: 'trail' });
+  st = HikeMath.addRoutePlanWaypoint(st, { lat: 44.20, lng: 17.90 }).state;
+  st = HikeMath.addRoutePlanWaypoint(st, { lat: 44.21, lng: 17.90 }, { mode: 'trail' }).state;
+  st = HikeMath.addRoutePlanWaypoint(st, { lat: 44.22, lng: 17.91 }, { mode: 'offtrail' }).state;
+
+  const geo = HikeMath.buildRoutePlanGeoJson(st, { dragIdx: 1, scrubPt: { lat: 44.215, lng: 17.905, slopeBand: 'steep' } });
+  assert.equal(geo.lines.features.length, 2);
+  assert.equal(geo.lines.features[0].properties.dashed, 0);
+  assert.equal(geo.lines.features[1].properties.dashed, 1);
+  assert.equal(geo.pins.features.length, 3);
+  assert.deepEqual(geo.pins.features.map(f => f.properties.label), ['A', 'B', 'C']);
+  assert.deepEqual(geo.pins.features.map(f => f.properties.kind), ['start', 'via', 'end']);
+  assert.equal(geo.pins.features[1].properties.active, 1);
+  assert.equal(geo.scrub.features.length, 1);
+  assert.equal(geo.scrub.features[0].properties.band, 'steep');
+});
+
+test('v158 route-plan-calc: adaptive sampling (48-96), 4 slope bands, Crux (long/short/no-DEM), and asymmetric Tobler 3 paces on reverse', () => {
+  // Slope band boundaries: <12 gentle, 12-22 mod, 22-30 steep, >30 crit
+  assert.equal(HikeMath.classifyRouteSlopeBand(0), 'gentle');
+  assert.equal(HikeMath.classifyRouteSlopeBand(11.9), 'gentle');
+  assert.equal(HikeMath.classifyRouteSlopeBand(12), 'mod');
+  assert.equal(HikeMath.classifyRouteSlopeBand(21.9), 'mod');
+  assert.equal(HikeMath.classifyRouteSlopeBand(22), 'steep');
+  assert.equal(HikeMath.classifyRouteSlopeBand(30), 'steep');
+  assert.equal(HikeMath.classifyRouteSlopeBand(30.5), 'crit');
+
+  // Adaptive sampling bounds: 48..96
+  const shortFlat = [
+    { lat: 44.20, lng: 17.90, eleM: 1000, distM: 0, mode: 'trail' },
+    { lat: 44.201, lng: 17.90, eleM: 1020, distM: 120, mode: 'trail' }
+  ];
+  const longFlat = [
+    { lat: 44.20, lng: 17.90, eleM: 1000, distM: 0, mode: 'trail' },
+    { lat: 44.30, lng: 17.90, eleM: 1800, distM: 12000, mode: 'trail' }
+  ];
+  assert.equal(HikeMath.sampleRoutePlanPoints(shortFlat).length, 48);
+  assert.equal(HikeMath.sampleRoutePlanPoints(longFlat).length, 96);
+
+  // Synthetic 1000m uphill route with a steep 100m crux (500m..600m rises +58m -> ~30.1 deg)
+  const uphillSamples = [];
+  for (let i = 0; i <= 50; i++) {
+    const d = i * 20;
+    let ele = 1000 + d * 0.1; // gentle ~5.7 deg
+    if (d >= 500 && d <= 600) ele = 1050 + (d - 500) * 0.58;
+    else if (d > 600) ele = 1108 + (d - 600) * 0.1;
+    uphillSamples.push({ lat: 44.2 + i * 0.0002, lng: 17.9, distM: d, eleM: ele, mode: 'trail' });
+  }
+  const upAn = HikeMath.analyzePlannedRoute(uphillSamples, { paceId: 'std' });
+  assert.equal(upAn.hasDem, true);
+  assert.ok(upAn.gainM >= 140 && upAn.lossM === 0);
+  assert.ok(upAn.crux && upAn.crux.deg >= 29 && upAn.crux.deg <= 31, `expected crux ~30 deg, got ${JSON.stringify(upAn.crux)}`);
+  assert.ok(upAn.crux.midDistM >= 500 && upAn.crux.midDistM <= 600);
+  assert.ok(upAn.pacesMs.easy > upAn.pacesMs.std && upAn.pacesMs.std > upAn.pacesMs.fast, 'easy > std > fast duration');
+
+  // Reversing the exact same elevation profile produces asymmetric downhill Tobler ETA (faster downhill than uphill!) and swaps D+/D-
+  const totalD = uphillSamples[uphillSamples.length - 1].distM;
+  const downSamples = uphillSamples.slice().reverse().map((s) => ({ ...s, distM: totalD - s.distM }));
+  const downAn = HikeMath.analyzePlannedRoute(downSamples, { paceId: 'std' });
+  assert.equal(downAn.gainM, 0);
+  assert.ok(Math.abs(downAn.lossM - upAn.gainM) <= 3, `expected reversed loss ${downAn.lossM} within 3m deadband of gain ${upAn.gainM}`);
+  assert.ok(downAn.pacesMs.std < upAn.pacesMs.std, 'downhill Tobler time must be shorter than uphill');
+
+  // Short 60m route uses adaptive crux window (>=20m) and still detects steep crux
+  const shortSteep = [
+    { lat: 44.2, lng: 17.9, distM: 0, eleM: 1000, mode: 'trail' },
+    { lat: 44.2003, lng: 17.9, distM: 30, eleM: 1015, mode: 'trail' },
+    { lat: 44.2006, lng: 17.9, distM: 60, eleM: 1030, mode: 'trail' }
+  ];
+  const shortAn = HikeMath.analyzePlannedRoute(shortSteep);
+  assert.ok(shortAn.crux && shortAn.crux.deg >= 25 && shortAn.crux.deg <= 28);
+
+  // Without DEM: crux, gainM, lossM, difficulty MUST be strict null
+  const noDem = uphillSamples.map((s) => ({ ...s, eleM: null }));
+  const noDemAn = HikeMath.analyzePlannedRoute(noDem);
+  assert.equal(noDemAn.hasDem, false);
+  assert.equal(noDemAn.crux, null);
+  assert.equal(noDemAn.gainM, null);
+  assert.equal(noDemAn.lossM, null);
+  assert.equal(noDemAn.difficulty, null);
+});
+
+test('v158 route-plan-calc: calcRouteDifficulty K1-K4 thresholds, capped +1 terrain escalation, 3.85km/+169m calibration, cache key & findRouteSampleAtRatio', () => {
+  // Strict null when validDemCount < 2
+  assert.equal(HikeMath.calcRouteDifficulty({ validDemCount: 0, distKm: 15, gainM: 900, lossM: 900, cruxDeg: 25, offtrailPct: 60 }), null);
+  assert.equal(HikeMath.calcRouteDifficulty({ validDemCount: 1, distKm: 5, gainM: 200, lossM: 200, cruxDeg: 10, offtrailPct: 0 }), null);
+
+  // Pure effort thresholds: <10 K1, 10-18 K2, >18-28 K3, >28 K4
+  assert.equal(HikeMath.calcRouteDifficulty({ validDemCount: 48, distKm: 5, gainM: 200, lossM: 200, cruxDeg: 10, offtrailPct: 0 }).code, 'K1');
+  assert.equal(HikeMath.calcRouteDifficulty({ validDemCount: 48, distKm: 8, gainM: 400, lossM: 300, cruxDeg: 15, offtrailPct: 0 }).code, 'K2');
+  assert.equal(HikeMath.calcRouteDifficulty({ validDemCount: 48, distKm: 12, gainM: 700, lossM: 600, cruxDeg: 18, offtrailPct: 0 }).code, 'K3');
+  assert.equal(HikeMath.calcRouteDifficulty({ validDemCount: 48, distKm: 18, gainM: 1000, lossM: 900, cruxDeg: 20, offtrailPct: 0 }).code, 'K4');
+
+  // Capped +1 terrain escalation (cruxDeg >= 24 or offtrailPct >= 50% raises at most +1 above base level)
+  assert.equal(HikeMath.calcRouteDifficulty({ validDemCount: 48, distKm: 3, gainM: 100, lossM: 100, cruxDeg: 23, offtrailPct: 0 }).code, 'K1');
+  assert.equal(HikeMath.calcRouteDifficulty({ validDemCount: 48, distKm: 3, gainM: 100, lossM: 100, cruxDeg: 24, offtrailPct: 0 }).code, 'K2');
+  assert.equal(HikeMath.calcRouteDifficulty({ validDemCount: 48, distKm: 3, gainM: 100, lossM: 100, cruxDeg: 10, offtrailPct: 30 }).code, 'K1');
+  assert.equal(HikeMath.calcRouteDifficulty({ validDemCount: 48, distKm: 3.85, gainM: 169, lossM: 120, cruxDeg: 35, offtrailPct: 100 }).level, 2);
+  assert.equal(HikeMath.calcRouteDifficulty({ validDemCount: 48, distKm: 3.85, gainM: 169, lossM: 120, cruxDeg: 35, offtrailPct: 0 }).label, 'Umjereno');
+  assert.equal(HikeMath.calcRouteDifficulty({ validDemCount: 48, distKm: 3.42, gainM: 389, lossM: 47, cruxDeg: 17, offtrailPct: 100 }).label, 'Umjereno');
+  assert.equal(HikeMath.calcRouteDifficulty({ validDemCount: 48, distKm: 8, gainM: 400, lossM: 300, cruxDeg: 15, offtrailPct: 55 }).label, 'Zahtjevno');
+  assert.equal(HikeMath.calcRouteDifficulty({ validDemCount: 48, distKm: 12, gainM: 700, lossM: 600, cruxDeg: 28, offtrailPct: 0 }).code, 'K4');
+
+  // Canonical LRU cache key (5 decimals, ~1.1m precision)
+  assert.equal(
+    HikeMath.buildRouteSegmentCacheKey({ lat: 44.1512345, lng: 17.9212345 }, { lat: 44.1612345, lng: 17.9312345 }, 'trail', false),
+    '44.15123,17.92123->44.16123,17.93123|trail|0'
+  );
+  assert.equal(
+    HikeMath.buildRouteSegmentCacheKey({ lat: 44.1512345, lon: 17.9212345 }, { lat: 44.1612345, lon: 17.9312345 }, 'trail', true),
+    '44.15123,17.92123->44.16123,17.93123|trail|1'
+  );
+  assert.equal(HikeMath.buildRouteSegmentCacheKey(null, { lat: 44, lng: 17 }, 'trail', false), '');
+
+  // Scrub interpolation at ratio 0.5
+  const an = HikeMath.analyzePlannedRoute([
+    { lat: 44.20, lng: 17.90, distM: 0, eleM: 1000, mode: 'trail' },
+    { lat: 44.21, lng: 17.91, distM: 1000, eleM: 1200, mode: 'trail' }
+  ]);
+  const mid = HikeMath.findRouteSampleAtRatio(an, 0.5, 'std');
+  assert.equal(mid.eleM, 1100);
+  assert.equal(mid.distM, 500);
+  assert.ok(Math.abs(mid.lat - 44.205) < 1e-6);
+  assert.ok(mid.elapsedMs > 0 && mid.elapsedMs < an.pacesMs.std);
+});
+
+test('v158 route-plan-calc: pickLeastOverlapRouteAlt picks real loop alternative over overlapping outbound path and caps detour <= 2.2x', () => {
+  const outbound = [
+    { lat: 44.2000, lng: 17.9000 },
+    { lat: 44.2050, lng: 17.9050 },
+    { lat: 44.2100, lng: 17.9100 },
+    { lat: 44.2150, lng: 17.9150 }
+  ];
+  const altSameWay = {
+    d: 2100,
+    pts: [
+      { lat: 44.2150, lng: 17.9150 },
+      { lat: 44.2100, lng: 17.9100 },
+      { lat: 44.2050, lng: 17.9050 },
+      { lat: 44.2000, lng: 17.9000 }
+    ]
+  };
+  const altRealLoop = {
+    d: 2600,
+    pts: [
+      { lat: 44.2150, lng: 17.9150 },
+      { lat: 44.2120, lng: 17.9260 },
+      { lat: 44.2030, lng: 17.9220 },
+      { lat: 44.2000, lng: 17.9000 }
+    ]
+  };
+  const altTooLongDetour = {
+    d: 5500,
+    pts: [
+      { lat: 44.2150, lng: 17.9150 },
+      { lat: 44.2250, lng: 17.9400 },
+      { lat: 44.1950, lng: 17.9400 },
+      { lat: 44.2000, lng: 17.9000 }
+    ]
+  };
+
+  // Prefers real loop (alt 1) over same-way backtrack (alt 0)
+  const picked = HikeMath.pickLeastOverlapRouteAlt([altSameWay, altRealLoop, altTooLongDetour], outbound);
+  assert.equal(picked.index, 1);
+  assert.ok(picked.overlapPct < 25, 'loop alt should have <25% overlap, got ' + picked.overlapPct);
+
+  // Rejects >2.2x detour even when it has 0% overlap, falling back to valid shorter alt
+  const capped = HikeMath.pickLeastOverlapRouteAlt([altSameWay, altTooLongDetour], outbound);
+  assert.equal(capped.index, 0);
+  assert.ok(capped.overlapPct >= 75, 'same-way alt should report >=75% overlap, got ' + capped.overlapPct);
+
+  // Edge cases
+  assert.equal(HikeMath.pickLeastOverlapRouteAlt([], outbound), null);
+});
+
+test('v158 route-plan-gpx: serializePlannedRouteGpx produces valid GPX 1.1 with deduplicated <wpt>, <trkpt><ele>, and XML escaping', () => {
+  const xml = HikeMath.serializePlannedRouteGpx({
+    name: 'Kanjon & "Greben" <A> \'1\'',
+    desc: 'Hibrid ruta & test',
+    waypoints: [
+      { lat: 44.2000, lng: 17.9000, eleM: 1050.4, label: 'Start & Dom', markerId: 'mk1' },
+      { lat: 44.2100, lng: 17.9100, eleM: 1420.0, label: 'Vrh <2>' }
+    ],
+    projectedMarkers: [
+      // Duplicate of mk1 -> must be deduplicated!
+      { id: 'mk1', lat: 44.2000, lng: 17.9000, eleM: 1050.4, name: 'Start & Dom', category: 'shelter' },
+      // Distinct corridor marker -> must be emitted as <wpt>
+      { id: 'mk2', lat: 44.2050, lng: 17.9050, eleM: 1210, name: 'Izvor "Bistri"', category: 'water' }
+    ],
+    pts: [
+      { lat: 44.2000, lng: 17.9000, alt: 1050 },
+      { lat: 44.2050, lng: 17.9050, alt: 1210 },
+      { lat: 44.2100, lng: 17.9100, alt: 1420 }
+    ]
+  });
+
+  assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+  assert.match(xml, /<gpx version="1\.1" creator="ViaPeak"/);
+  assert.match(xml, /<name>Kanjon &amp; &quot;Greben&quot; &lt;A&gt; &apos;1&apos;<\/name>/);
+  assert.match(xml, /<name>Start &amp; Dom<\/name>/);
+  assert.match(xml, /<name>Vrh &lt;2&gt;<\/name>/);
+  assert.match(xml, /<name>Izvor &quot;Bistri&quot;<\/name>/);
+  const wptMatches = xml.match(/<wpt /g) || [];
+  assert.equal(wptMatches.length, 3, '2 route waypoints + 1 deduplicated corridor marker');
+  const trkptMatches = xml.match(/<trkpt /g) || [];
+  assert.equal(trkptMatches.length, 3);
+  assert.match(xml, /<ele>1420\.0<\/ele>/);
+});
+
+test('v158 route-plan-calc: classifyRouteSlopePctBand and analyzePlannedRoute match trail-route slopeColorForPct 1:1 across all 5 bands', () => {
+  const expected = [
+    [18, '#ef4444', 'steep-up'],
+    [12, '#ef4444', 'steep-up'],
+    [11.9, '#f59e0b', 'up'],
+    [5, '#f59e0b', 'up'],
+    [4.9, '#22c55e', 'flat'],
+    [0, '#22c55e', 'flat'],
+    [-4.9, '#22c55e', 'flat'],
+    [-5, '#38bdf8', 'down'],
+    [-11.9, '#38bdf8', 'down'],
+    [-12, '#a855f7', 'steep-down'],
+    [-18, '#a855f7', 'steep-down']
+  ];
+  for (const [pct, hex, band] of expected) {
+    assert.equal(HikeMath.slopeColorForPct(pct), hex, `slopeColorForPct(${pct})`);
+    assert.equal(HikeMath.classifyRouteSlopePctBand(pct), band, `classifyRouteSlopePctBand(${pct})`);
+  }
+
+  // Build 1000m profile covering all 5 trail-route bands: steep-up (+20%), up (+8%), flat (0%), down (-8%), steep-down (-20%)
+  const samples = [];
+  let ele = 1000;
+  for (let i = 0; i <= 50; i++) {
+    const d = i * 20;
+    if (i > 0) {
+      if (d <= 200) ele += 4.0;       // +20% -> steep-up
+      else if (d <= 400) ele += 1.6;  // +8%  -> up
+      else if (d <= 600) ele += 0;    // 0%   -> flat
+      else if (d <= 800) ele -= 1.6;  // -8%  -> down
+      else ele -= 4.0;                // -20% -> steep-down
+    }
+    samples.push({ lat: 44.2 + i * 0.0002, lng: 17.9, distM: d, eleM: ele, mode: 'trail' });
+  }
+  const an = HikeMath.analyzePlannedRoute(samples);
+  const bands = new Set(an.samples.map((s) => s.slopeBand));
+  assert.ok(bands.has('steep-up'), 'expected steep-up band');
+  assert.ok(bands.has('up'), 'expected up band');
+  assert.ok(bands.has('flat'), 'expected flat band');
+  assert.ok(bands.has('down'), 'expected down band');
+  assert.ok(bands.has('steep-down'), 'expected steep-down band');
+  assert.equal(an.samples[5].slopeBand, 'steep-up');
+  assert.equal(an.samples[15].slopeBand, 'up');
+  assert.equal(an.samples[25].slopeBand, 'flat');
+  assert.equal(an.samples[35].slopeBand, 'down');
+  assert.equal(an.samples[45].slopeBand, 'steep-down');
+});
+
+test('v158 hybrid trail approach: 1000m snap radius, Case A (<=35m), Case B (120m / v157 marker >20m -> solid + dashed), Case C (V-detour guard) & GeoJSON/reverse continuity', () => {
+  const A = { lat: 43.7300, lng: 18.2000 };
+  const B = { lat: 43.7300, lng: 18.2150 }; // ~1206m east of A
+
+  // Valhalla request supports optional maxSnapRadiusM up to 1000m without changing default calls
+  const reqDefault = HikeMath.buildValhallaRequest(A, B, 'trail', { wantAlts: false });
+  assert.equal(reqDefault.locations[0].search_cutoff, undefined);
+  const reqSnap = HikeMath.buildValhallaRequest(A, B, 'trail', { wantAlts: false, maxSnapRadiusM: 1500 });
+  assert.equal(reqSnap.locations[0].search_cutoff, 1000);
+  assert.equal(reqSnap.locations[1].search_cutoff, 1000);
+
+  // Case B: endpoints ~120m north of trail (0.00108 deg lat ~= 120m) -> 2 dashed approaches + 1 solid trail, continuous pts/coords
+  const trail120 = [
+    { lat: 43.72892, lng: 18.2000 },
+    { lat: 43.72892, lng: 18.2075 },
+    { lat: 43.72892, lng: 18.2150 }
+  ];
+  const segB = HikeMath.assembleHybridTrailSegment(A, B, trail120);
+  assert.equal(segB.fallback, false);
+  assert.equal(segB.hasApproach, true);
+  assert.equal(segB.parts.length, 3);
+  assert.deepEqual(segB.parts.map((p) => p.mode), ['offtrail', 'trail', 'offtrail']);
+  assert.equal(segB.pts, segB.coords);
+  assert.equal(segB.pts.length, 5);
+  assert.equal(segB.pts[0].lat, A.lat);
+  assert.equal(segB.pts[segB.pts.length - 1].lat, B.lat);
+  assert.ok(segB.gapStartM >= 110 && segB.gapStartM <= 130, 'expected ~120m start gap, got ' + segB.gapStartM);
+  assert.ok(segB.gapEndM >= 110 && segB.gapEndM <= 130, 'expected ~120m end gap, got ' + segB.gapEndM);
+
+  // GeoJSON emits 1 solid + 2 dashed features on a single segment; flatten splits trail vs offtrail distances accurately
+  const stateB = { waypoints: [A, B], segments: [segB], mode: 'trail', paceId: 'std' };
+  const geoB = HikeMath.buildRoutePlanGeoJson(stateB);
+  const solidB = geoB.lines.features.filter((f) => f.properties.dashed === 0);
+  const dashedB = geoB.lines.features.filter((f) => f.properties.dashed === 1);
+  assert.equal(solidB.length, 1);
+  assert.equal(dashedB.length, 2);
+  assert.ok(geoB.lines.features.every((f) => f.properties.segIdx === 0));
+  const flatB = HikeMath.flattenRoutePlanPolyline(stateB);
+  assert.equal(flatB.pts[0].lat, A.lat);
+  assert.equal(flatB.pts[flatB.pts.length - 1].lat, B.lat);
+  assert.ok(flatB.offtrailDistM >= 220 && flatB.offtrailDistM <= 260);
+  assert.ok(flatB.trailDistM >= 1150);
+
+  // Reverse preserves parts order & continuity
+  const revB = HikeMath.reverseRoutePlanState(stateB).state;
+  assert.deepEqual(revB.segments[0].parts.map((p) => p.mode), ['offtrail', 'trail', 'offtrail']);
+  assert.equal(revB.segments[0].pts[0].lng, B.lng);
+  assert.equal(revB.segments[0].pts[revB.segments[0].pts.length - 1].lng, A.lng);
+
+  // Case A: gap ~25m (<= 35m) on non-marker -> quiet snap, 0 dashed approaches
+  const trail25 = [
+    { lat: 43.72978, lng: 18.2000 },
+    { lat: 43.72978, lng: 18.2150 }
+  ];
+  const segA = HikeMath.assembleHybridTrailSegment(A, B, trail25);
+  assert.equal(segA.fallback, false);
+  assert.equal(segA.hasApproach, false);
+  assert.equal(segA.parts.length, 1);
+  assert.equal(segA.parts[0].mode, 'trail');
+
+  // Case B for v157 marker with ~25m gap (> 20m threshold) -> keeps marker exact coord with dashed approach
+  const segMk = HikeMath.assembleHybridTrailSegment({ ...A, markerId: 'mk-1' }, B, trail25);
+  assert.equal(segMk.fallback, false);
+  assert.equal(segMk.hasApproach, true);
+  assert.equal(segMk.parts.length, 2);
+  assert.deepEqual(segMk.parts.map((p) => p.mode), ['offtrail', 'trail']);
+  assert.equal(segMk.pts[0].lat, A.lat);
+
+  // Case C1: gapStart + gapEnd >= dist(A, B) -> pointless V-detour guard returns direct dashed line
+  const closeB = { lat: 43.7300, lng: 18.2020 }; // ~160m from A, while trail is 120m away (120+120=240 >= 160)
+  const trailV = [
+    { lat: 43.72892, lng: 18.2000 },
+    { lat: 43.72892, lng: 18.2020 }
+  ];
+  const segC1 = HikeMath.assembleHybridTrailSegment(A, closeB, trailV);
+  assert.equal(segC1.fallback, true);
+  assert.equal(segC1.hasApproach, false);
+  assert.equal(segC1.pts.length, 2);
+
+  // Case C2: trail shorter than 15m -> direct dashed line
+  const tinyTrail = [{ lat: 43.72892, lng: 18.2070 }, { lat: 43.72892, lng: 18.2071 }]; // ~8m
+  const segC2 = HikeMath.assembleHybridTrailSegment(A, B, tinyTrail);
+  assert.equal(segC2.fallback, true);
+});
+

@@ -4,6 +4,7 @@ import { dot, label, sheet } from './map-init.js';
 import { clearRadius } from './radius.js';
 import { addMeasurePoint, closeMeasureTool } from './measure-tool.js';
 import { handleRadiusMapTap, closeRadiusTool } from './radius-tool.js';
+import { closeRoutePlanTool, handleRoutePlanMapClick, isRoutePlanToolActive } from './route-plan-tool.js';
 
 export function setMode(m, force = false) {
   coreState.mode = (!force && coreState.mode === m) ? null : m;
@@ -25,6 +26,7 @@ export function resetTools() {
   if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
   closeMeasureTool();
   closeRadiusTool();
+  closeRoutePlanTool();
   if (typeof gVpMovedSincePick !== 'undefined') gVpMovedSincePick = false;
   coreState.tools.clearLayers();
   if (typeof clearRadius === 'function') clearRadius(true);
@@ -55,7 +57,8 @@ export function initToolsMapClick() {
           (typeof gHandleBearingBack === 'function' && gHandleBearingBack()) ||
           (typeof gHandleMeasureBack === 'function' && gHandleMeasureBack()) ||
           (typeof gHandleRadiusBack === 'function' && gHandleRadiusBack()) ||
-          (typeof gHandleMarkerBack === 'function' && gHandleMarkerBack(true))) {
+          (typeof gHandleMarkerBack === 'function' && gHandleMarkerBack(true)) ||
+          (typeof gHandleRoutePlanBack === 'function' && gHandleRoutePlanBack(true))) {
         if (typeof gUpdateCross === 'function') gUpdateCross();
         if (typeof gTickHud === 'function') gTickHud();
         return;
@@ -70,6 +73,7 @@ export function initToolsMapClick() {
     else if (coreState.mode === 'bearing') { await bearingTo(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
     else if (coreState.mode === 'radius') { radiusClick(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
     else if (coreState.mode === 'elev') { await elevAt(p); if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
+    else if (coreState.mode === 'routeplan') { handleRoutePlanMapClick(e); }
     else if (coreState.mode === 'route') {
       if (rPts.length > 0 && e.containerPoint) {
         const screenPts = rPts.map(pt => coreState.map.latLngToContainerPoint(L.latLng(pt.lat, pt.lng)));
@@ -94,7 +98,7 @@ export function initToolsMapClick() {
       }
       if (routeViaMode) await routeInsertVia(targetPt);
       else await routeAdd(targetPt);
-    } else if (!coreState.mode && !(typeof gIsRadiusToolActive === 'function' && gIsRadiusToolActive()) && !(typeof gIsMeasureToolActive === 'function' && gIsMeasureToolActive()) && MK.length > 0 && e.containerPoint) {
+    } else if (!coreState.mode && !(typeof gIsRadiusToolActive === 'function' && gIsRadiusToolActive()) && !(typeof gIsMeasureToolActive === 'function' && gIsMeasureToolActive()) && !isRoutePlanToolActive() && MK.length > 0 && e.containerPoint) {
       const hit = typeof gQueryMarkerAtPoint === 'function' ? gQueryMarkerAtPoint(e.containerPoint, MK) : null;
       if (hit) {
         if (typeof gBeep === 'function') gBeep(true);
