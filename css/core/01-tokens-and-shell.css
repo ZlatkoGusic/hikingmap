@@ -1,0 +1,252 @@
+  /* ==========================================================================
+     2-THEME DESIGN SYSTEM (Alpski Dan [Default] · Noćni režim [Original Black])
+     + FULL-APP DAYLIGHT PARITY (Horizon, Weather, Car/Hike Nav, Offline, Sheets)
+     ========================================================================== */
+
+  /* --- 1. Default Theme: Alpski Dan (Alpine Daylight) --- */
+  body,
+  body[data-theme="day"] {
+    --ui-shell: #dde6ee;
+    --ui-topbar: #f7fafc;
+    --ui-topbar-bdr: #cbd5e1;
+    --ui-topbar-ink: #0f172a;
+    --ui-topbar-sub: #475569;
+    --ui-surface: rgba(250, 252, 255, .97);
+    --ui-surface-solid: #ffffff;
+    --ui-surface-2: #f1f5f9;
+    --ui-surface-3: #e2e8f0;
+    --ui-input: #ffffff;
+    --ui-border: #cbd5e1;
+    --ui-border-soft: rgba(15, 23, 42, .11);
+    --ui-text: #0f172a;
+    --ui-text-sub: #475569;
+    --ui-text-dim: #64748b;
+    --ui-pri: #15803d;
+    --ui-pri-top: #16a34a;
+    --ui-pri-bdr: #15803d;
+    --ui-pri-ink: #ffffff;
+    --ui-pri-soft: rgba(22, 163, 74, .12);
+    --ui-pri-text: #15803d;
+    --ui-accent: #d97706;
+    --ui-btn-sec: #ffffff;
+    --ui-btn-sec-bdr: #cbd5e1;
+    --ui-btn-sec-ink: #0f172a;
+    --ui-btn-red: #dc2626;
+    --ui-btn-red-top: #ef4444;
+    --ui-btn-red-bdr: #dc2626;
+    --ui-btn-red-ink: #ffffff;
+    --ui-fab-bg: #ffffff;
+    --ui-fab-bdr: #cbd5e1;
+    --ui-fab-ink: #0f172a;
+    --ui-shadow: 0 10px 30px rgba(15, 23, 42, .16);
+    --ui-row-bg: #ffffff;
+    --ui-row-hover: #f8fafc;
+    --ui-row-focus-bg: #f1f5f9;
+    --ui-row-focus-bdr: rgba(15, 23, 42, .22);
+    --ui-menu-rail: #111111;
+    --ui-row-sel: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+    --ui-row-sel-bdr: #15803d;
+    --ui-row-sel-ink: #ffffff;
+    --ui-row-sel-sub: rgba(255, 255, 255, .92);
+    --ui-grip: rgba(100, 116, 139, .36);
+    --ui-sign-bg: rgba(255, 255, 255, .97);
+    --ui-sign-ink: #0f172a;
+    --ui-sign-sub: #475569;
+    --ui-nav-bg: rgba(255, 255, 255, .97);
+    --ui-nav-ink: #0f172a;
+    --ui-nav-sub: #334155;
+    --ui-nav-lbl: #64748b;
+    --ui-nav-eta: #15803d;
+    --xh-ink: #1e242b;
+    --xh-halo: rgba(255, 255, 255, .80);
+    --xh-lock: #d96b1f;
+    --xh-lock-halo: rgba(255, 255, 255, .88);
+  }
+
+  /* --- 2. Night Theme: Alpski škriljac i topli pergament (Alpine Slate & Warm Parchment) --- */
+  body[data-theme="night"] {
+    --ui-shell: #0f1419;
+    --ui-topbar: #0f1419;
+    --ui-topbar-bdr: rgba(203, 189, 166, .15);
+    --ui-topbar-ink: #e7e1d6;
+    --ui-topbar-sub: #9aa6b2;
+    --ui-surface: rgba(20, 27, 34, .92);
+    --ui-surface-solid: #141b22;
+    --ui-surface-2: #1c2630;
+    --ui-surface-3: #24313e;
+    --ui-input: #1c2630;
+    --ui-border: rgba(203, 189, 166, .18);
+    --ui-border-soft: rgba(203, 189, 166, .15);
+    --ui-text: #e7e1d6;
+    --ui-text-sub: #9aa6b2;
+    --ui-text-dim: #6c7a89;
+    --ui-pri: #235c3e;
+    --ui-pri-top: #2b6f4b;
+    --ui-pri-bdr: #6dbb8a;
+    --ui-pri-ink: #e7e1d6;
+    --ui-pri-soft: rgba(109, 187, 138, .16);
+    --ui-pri-text: #6dbb8a;
+    --ui-accent: #e0a458;
+    --ui-accent-soft: rgba(224, 164, 88, .16);
+    --ui-info: #64aee3;
+    --ui-btn-sec: #1c2630;
+    --ui-btn-sec-bdr: rgba(203, 189, 166, .18);
+    --ui-btn-sec-ink: #e7e1d6;
+    --ui-btn-red: #992626;
+    --ui-btn-red-top: #b33030;
+    --ui-btn-red-bdr: rgba(248, 113, 113, .52);
+    --ui-btn-red-ink: #f4ece6;
+    --ui-fab-bg: rgba(20, 27, 34, .92);
+    --ui-fab-bdr: rgba(203, 189, 166, .20);
+    --ui-fab-ink: #e7e1d6;
+    --ui-shadow: 0 12px 32px rgba(5, 9, 13, .62);
+    --ui-row-bg: #1c2630;
+    --ui-row-hover: #24313e;
+    --ui-row-focus-bg: rgba(224, 164, 88, .16);
+    --ui-row-focus-bdr: rgba(224, 164, 88, .48);
+    --ui-menu-rail: #e0a458;
+    --ui-row-sel: rgba(224, 164, 88, .16);
+    --ui-row-sel-bdr: rgba(224, 164, 88, .50);
+    --ui-row-sel-ink: #e7e1d6;
+    --ui-row-sel-sub: #cbbda6;
+    --ui-grip: rgba(203, 189, 166, .28);
+    --ui-sign-bg: rgba(20, 27, 34, .94);
+    --ui-sign-ink: #e7e1d6;
+    --ui-sign-sub: #9aa6b2;
+    --ui-nav-bg: rgba(20, 27, 34, .94);
+    --ui-nav-ink: #e7e1d6;
+    --ui-nav-sub: #9aa6b2;
+    --ui-nav-lbl: #6c7a89;
+    --ui-nav-eta: #6dbb8a;
+    --xh-ink: #e7e1d6;
+    --xh-halo: rgba(15, 20, 25, .86);
+    --xh-lock: #e0a458;
+    --xh-lock-halo: rgba(15, 20, 25, .90);
+  }
+  body.g-night {
+    --xh-ink: #e7e1d6;
+    --xh-halo: rgba(15, 20, 25, .86);
+    --xh-lock: #e0a458;
+    --xh-lock-halo: rgba(15, 20, 25, .90);
+  }
+  body.sat-on:not([data-theme="night"]):not(.g-night) {
+    --xh-ink: #f5f7fa;
+    --xh-halo: rgba(15, 20, 25, .82);
+    --xh-lock: #f09b42;
+    --xh-lock-halo: rgba(15, 20, 25, .90);
+  }
+
+  /* --- Shell, Topbar & Floating Map Controls bound to Theme Tokens --- */
+  html, body { background: var(--ui-shell) !important; color: var(--ui-text); }
+  body.g-touch { background: var(--ui-topbar) !important; }
+  #gTop {
+    display: grid !important;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 8px;
+    background: var(--ui-topbar) !important;
+    border-bottom: 1px solid var(--ui-topbar-bdr) !important;
+    color: var(--ui-topbar-ink) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    opacity: 1 !important;
+    transform: translateZ(0);
+    -webkit-font-smoothing: antialiased;
+  }
+  #gTop .altL {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    color: var(--ui-topbar-ink) !important;
+    font-size: 13.5px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  #gTop .mid {
+    justify-self: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ui-topbar-ink) !important;
+    font-size: 14px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  #gTop .clkL, #gTop .gpsR {
+    justify-self: end;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ui-topbar-ink) !important;
+    white-space: nowrap;
+  }
+  #gTop .sig i { background: var(--ui-border); }
+  #gTop .sig i.on { background: var(--ui-pri-bdr); }
+  body:not([data-theme="night"]) #gTop .sig i.on { background: #16a34a; }
+  body:not([data-theme="night"]) #gScreen { border-color: #cbd5e1; }
+
+  .tFab {
+    background: var(--ui-fab-bg) !important;
+    color: var(--ui-fab-ink) !important;
+    border: 1.5px solid var(--ui-fab-bdr) !important;
+    box-shadow: var(--ui-shadow) !important;
+    transition: transform .12s cubic-bezier(.16, 1, .3, 1), background .14s, border-color .14s, color .14s;
+  }
+  .tFab:active { transform: scale(.94); }
+  .tFab.active,
+  .tFab.pri,
+  .tFab.okBtn[data-kind="plus"],
+  .tFab.okBtn[data-kind="check"],
+  #tLocBtn[data-state="follow-north"],
+  #tLocBtn[data-state="follow-heading"],
+  #tZoomStack button.active,
+  #tLayersBtn.active,
+  #tCarViewBtn[data-mode="3d"] {
+    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
+    border-color: #15803d !important;
+    color: #ffffff !important;
+  }
+  .tFab.backBtn[data-state="back"] {
+    background: linear-gradient(180deg, var(--ui-btn-red-top) 0%, var(--ui-btn-red) 100%) !important;
+    border-color: var(--ui-btn-red-bdr) !important;
+    color: var(--ui-btn-red-ink) !important;
+  }
+  #tZoomStack button,
+  #tLayersBtn,
+  #tCarViewBtn[data-mode="2d"] {
+    background: var(--ui-fab-bg) !important;
+    color: var(--ui-fab-ink) !important;
+    border: 1.5px solid var(--ui-fab-bdr) !important;
+    box-shadow: var(--ui-shadow) !important;
+  }
+  #tCarViewBtn[data-mode="3d"] {
+    box-shadow: 0 6px 16px rgba(21, 128, 61, .38) !important;
+  }
+  #tZoomStack .tSideSep { background: var(--ui-border) !important; }
+  #gStatus {
+    background: var(--ui-surface) !important;
+    color: var(--ui-text) !important;
+    border: 1px solid var(--ui-border) !important;
+    box-shadow: var(--ui-shadow) !important;
+  }
+  #gStatus .tag { color: var(--ui-pri-text) !important; }
+  #gStatus.rec .tag { color: #dc2626 !important; }
+  body[data-theme="night"] #gStatus.rec .tag { color: #ef4444 !important; }
+  #gStatus .stOled {
+    background: var(--ui-btn-sec) !important;
+    color: var(--ui-btn-sec-ink) !important;
+    border-color: var(--ui-btn-sec-bdr) !important;
+  }
+  #gScaleBar {
+    background: var(--ui-surface) !important;
+    color: var(--ui-text) !important;
+    border: 1px solid var(--ui-border) !important;
+  }
+  #gScaleBar .scLine { border-color: var(--ui-text) !important; }
+  #gScreen #calPill {
+    background: var(--ui-surface) !important;
+    color: var(--ui-text) !important;
+    border: 1px solid var(--ui-border) !important;
+    box-shadow: var(--ui-shadow);
+  }
+

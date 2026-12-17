@@ -1,0 +1,261 @@
+  /* ==========================================================================
+     PANORAMIC HORIZON (#gHoriz + #hzMapZoom) — FULL ALPSKI DAN PARITY
+     ========================================================================== */
+  body:not([data-theme="night"]) #gHoriz {
+    background: #f8fafc; border-bottom-color: #cbd5e1; color: #0f172a;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .16);
+  }
+  body:not([data-theme="night"]) #gHoriz .hzHd {
+    background: #ffffff; border-bottom-color: #e2e8f0;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzTitle b { color: #0f172a; }
+  body:not([data-theme="night"]) #gHoriz .hzTitle span { color: #475569; }
+  body:not([data-theme="night"]) #gHoriz .hzSwitch {
+    background: #ffffff; border-color: #cbd5e1;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzSwBtn { color: #0f172a; background: #ffffff; }
+  body:not([data-theme="night"]) #gHoriz .hzSwBtn.on {
+    background: #15803d; color: #ffffff; box-shadow: none;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzBtn {
+    background: #ffffff; border-color: #cbd5e1; color: #0f172a;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzBtn.comp-on,
+  body:not([data-theme="night"]) #gHoriz .hzListBtn.on {
+    background: #15803d; border-color: #15803d; color: #ffffff;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzBtn.hzClose {
+    background: #ffffff; border-color: #cbd5e1; color: #0f172a;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzLoad {
+    background: rgba(255, 255, 255, .94); border-color: #cbd5e1; color: #0f172a;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzFoot {
+    background: #ffffff; border-top-color: #e2e8f0;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzTgtName { color: #0f172a; }
+  body:not([data-theme="night"]) #gHoriz .hzTgtName small { color: #15803d; }
+  body:not([data-theme="night"]) #gHoriz .hzTgtSub { color: #475569; }
+  body:not([data-theme="night"]) #gHoriz .hzAct {
+    background: #15803d; border-color: #15803d; color: #ffffff;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzAct * { color: #ffffff !important; }
+  body:not([data-theme="night"]) #gHoriz .hzAct.sec {
+    background: #ffffff; border-color: #cbd5e1; color: #0f172a;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzAct.sec * { color: #0f172a !important; }
+  body:not([data-theme="night"]) #gHoriz .hzDrawer {
+    background: rgba(248, 250, 252, .98);
+  }
+  body:not([data-theme="night"]) #gHoriz .hzDrHd {
+    background: #ffffff; border-bottom-color: #e2e8f0;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzDrHd b { color: #0f172a; }
+  body:not([data-theme="night"]) #gHoriz .hzDrTabs {
+    background: #ffffff; border-color: #cbd5e1;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzDrTab { color: #0f172a; background: #ffffff; }
+  body:not([data-theme="night"]) #gHoriz .hzDrTab.on { background: #15803d; color: #ffffff; }
+  body:not([data-theme="night"]) #gHoriz .hzInfoBox {
+    background: #ffffff; border-color: #cbd5e1;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzInfoBox span { color: #64748b; }
+  body:not([data-theme="night"]) #gHoriz .hzInfoBox b { color: #0f172a; }
+  body:not([data-theme="night"]) #gHoriz .hzInfoSub { color: #475569; }
+  body:not([data-theme="night"]) #gHoriz .hzInfoActs button {
+    background: #15803d; border-color: #15803d; color: #ffffff;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzInfoActs button.sec {
+    background: #ffffff; border-color: #cbd5e1; color: #0f172a;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzListRow {
+    background: #ffffff; border-color: #cbd5e1; color: #0f172a;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzListRow.in-view {
+    background: #f0fdf4; border-color: #86efac;
+  }
+  body:not([data-theme="night"]) #gHoriz .hzListRowMain b { color: #0f172a; }
+  body:not([data-theme="night"]) #gHoriz .hzListRowMain small { color: #475569; }
+  body:not([data-theme="night"]) #gHoriz .hzListRowR { color: #15803d; }
+  body:not([data-theme="night"]) #gHoriz .hzListRowR span { color: #64748b; }
+  body:not([data-theme="night"]) #gHoriz .hzBadge {
+    background: #dcfce7; border-color: #86efac; color: #14532d;
+  }
+  body:not([data-theme="night"]) #hzMapZoom button {
+    background: #ffffff; border-color: #cbd5e1; color: #0f172a;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, .16);
+  }
+  body:not([data-theme="night"]) #hzMapZoom button.hzFitBtn { color: #0f172a; }
+  body:not([data-theme="night"]) #hzMapZoom button.hzFitBtn.fit-on {
+    background: #15803d; border-color: #15803d; color: #ffffff;
+  }
+
+  /* ==========================================================================
+     5-DAY WEATHER SHEET (.wx-sheet) — FULL ALPSKI DAN PARITY
+     ========================================================================== */
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet {
+    border-color: #cbd5e1 !important;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet .wxSearchInput {
+    background: #ffffff !important; color: #0f172a !important; border-color: #cbd5e1 !important;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet .wxSearchInput::placeholder { color: #64748b; }
+  body:not([data-theme="night"]) .wxSearchClr { color: #0f172a !important; }
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet .wxSearchMyBtn {
+    background: #ffffff !important; color: #0f172a !important; border-color: #cbd5e1 !important;
+  }
+  body:not([data-theme="night"]) .wxRes {
+    background: #ffffff; border-color: #cbd5e1; box-shadow: 0 10px 26px rgba(15, 23, 42, .15);
+  }
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet .wxResItem {
+    color: #0f172a !important; border-bottom-color: #e2e8f0 !important;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet .wxResItem:hover,
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet .wxResItem:active {
+    background: #f1f5f9 !important;
+  }
+  body:not([data-theme="night"]) .wxResNm { color: #0f172a; }
+  body:not([data-theme="night"]) .wxResSub,
+  body:not([data-theme="night"]) .wxResEmpty { color: #475569; }
+  body:not([data-theme="night"]) .wxResEle {
+    color: #14532d; background: #dcfce7; border-color: #86efac;
+  }
+  body:not([data-theme="night"]) .wxTempVal { color: #0f172a; }
+  body:not([data-theme="night"]) .wxLoc,
+  body:not([data-theme="night"]) .wxSubTitle { color: #475569; }
+  body:not([data-theme="night"]) .wxResetBtn,
+  body:not([data-theme="night"]) #gScreen #sheet.wx-sheet .wxResetBtn.gFocus {
+    background: #15803d !important; color: #ffffff !important; border-color: #15803d !important;
+  }
+  body:not([data-theme="night"]) .wxWrap {
+    background: #ffffff; border-color: #cbd5e1;
+  }
+  body:not([data-theme="night"]) .wxWrap::-webkit-scrollbar-thumb { background: #94a3b8; }
+  body:not([data-theme="night"]) .wxHorizon { stroke: #cbd5e1; }
+  body:not([data-theme="night"]) .wxNotice {
+    background: #f8fafc; border-color: #cbd5e1; color: #334155;
+  }
+  body:not([data-theme="night"]) .wxNotice.err {
+    background: #fef2f2; border-color: #fca5a5; color: #b91c1c;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet .wxModBtn {
+    background: #ffffff !important; color: #0f172a !important; border-color: #cbd5e1 !important;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet .wxModBtn.active {
+    background: #15803d !important; color: #ffffff !important; border-color: #15803d !important;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet .wxModBtn.wxFocus { outline-color: #15803d !important; }
+  body:not([data-theme="night"]).g-touch #gScreen #sheet.wx-sheet .gFocus { background-color: #e2e8f0 !important; }
+  body:not([data-theme="night"]) .wxGloveHint { color: #64748b; }
+
+  /* ==========================================================================
+     OFFLINE MAPS HUB (#gOffHub) & TOPO FRAME (#gOffFrame) — FULL THEME PARITY
+     ========================================================================== */
+  #gOffHub { background: var(--ui-shell) !important; color: var(--ui-text) !important; }
+  #gOffHub .ohHd { background: var(--ui-topbar) !important; border-bottom-color: var(--ui-border-soft) !important; }
+  #gOffHub .ohTitle { color: var(--ui-text) !important; }
+  #gOffHub .ohTitle small { color: var(--ui-text-sub) !important; }
+  #gOffHub .ohTabs { background: var(--ui-surface-solid) !important; border-bottom-color: var(--ui-border-soft) !important; }
+  #gOffHub .ohTab {
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border-color: var(--ui-btn-sec-bdr) !important;
+  }
+  #gOffHub .ohTab.on {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    border-color: var(--ui-pri-bdr) !important; color: #ffffff !important;
+  }
+  #gOffHub .ohTab.on * { color: #ffffff !important; }
+  #gOffHub .ohClose, #gOffFrameTop .ohClose {
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border-color: var(--ui-btn-sec-bdr) !important;
+  }
+  .ohCard, .ohContBtn {
+    background: var(--ui-surface-solid) !important; color: var(--ui-text) !important;
+    border-color: var(--ui-border) !important;
+  }
+  .ohCard.rec {
+    background: var(--ui-surface-solid) !important; border-color: var(--ui-pri-bdr) !important;
+    border-width: 1.5px !important;
+  }
+  .ohName, .ohContBtn { color: var(--ui-text) !important; }
+  .ohMeta, .ohSecTitle, .ohContBtn small, .ohDesc, .ohHint { color: var(--ui-text-sub) !important; }
+  .ohSearch, .ofdNameIn {
+    background: var(--ui-input) !important; color: var(--ui-text) !important;
+    border-color: var(--ui-border) !important;
+  }
+  .ohBtn {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    border-color: var(--ui-pri-bdr) !important; color: #ffffff !important;
+    border-radius: 11px !important;
+  }
+  .ohBtn * { color: #ffffff !important; }
+  .ohBtn.sec {
+    background: var(--ui-btn-sec) !important; border-color: var(--ui-btn-sec-bdr) !important;
+    color: var(--ui-btn-sec-ink) !important;
+  }
+  .ohBtn.sec * { color: var(--ui-btn-sec-ink) !important; }
+  .ohBtn.upd {
+    background: linear-gradient(180deg, #d97706 0%, #b45309 100%) !important;
+    border-color: #f59e0b !important; color: #ffffff !important;
+  }
+  .ohBtn.upd * { color: #ffffff !important; }
+  .ohBtn.red {
+    background: linear-gradient(180deg, var(--ui-btn-red-top) 0%, var(--ui-btn-red) 100%) !important;
+    border-color: var(--ui-btn-red-bdr) !important; color: #ffffff !important;
+  }
+  .ohBtn.red * { color: #ffffff !important; }
+  body:not([data-theme="night"]) .ohNotice {
+    background: #fffbeb !important; border-color: #fcd34d !important; color: #78350f !important;
+  }
+  body:not([data-theme="night"]) .ohNotice b { color: #92400e !important; }
+  body:not([data-theme="night"]) .ohNoticeBtn {
+    background: #ffffff !important; border-color: #f59e0b !important; color: #78350f !important;
+  }
+  body:not([data-theme="night"]) .ohBadge.ok { background: #15803d; border-color: #15803d; color: #ffffff; }
+  body:not([data-theme="night"]) .ohBadge.upd { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+  body:not([data-theme="night"]) .ohProg { background: #f8fafc !important; border-color: #cbd5e1 !important; color: #0f172a !important; }
+  body:not([data-theme="night"]) #gOffFrameProg { color: #15803d !important; }
+  #gOffFrameTop, #gOffFrameDock {
+    background: var(--ui-surface) !important; color: var(--ui-text) !important;
+    border-color: var(--ui-border) !important;
+  }
+  #gOffFrameDock .ofdChip {
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border-color: var(--ui-btn-sec-bdr) !important;
+  }
+  #gOffFrameDock .ofdChip.on {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    border-color: var(--ui-pri-bdr) !important; color: #ffffff !important;
+  }
+  #gOffFrameTop b { color: var(--ui-text) !important; }
+  #gOffFrameTop span, #gOffFrameEst { color: var(--ui-text-sub) !important; }
+  #gOffFrameEst b { color: var(--ui-text) !important; }
+  body:not([data-theme="night"]) #gOffFrameEst .warn { color: #dc2626 !important; font-weight: 700; }
+  body:not([data-theme="night"]) .gItem.sosAct .mIco { color: #0f172a !important; }
+  #gOffFrameDock .ofdZoomRow { gap: 8px; align-items: center; }
+  #gOffFrameDock .ofdZoom {
+    width: 44px !important; height: 44px !important; border-radius: 12px !important;
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1.5px solid var(--ui-btn-sec-bdr) !important;
+  }
+  .ohRecLbl { color: var(--ui-pri-text) !important; margin-bottom: 4px !important; }
+  body:not([data-theme="night"]) .ohProgStats { color: #475569 !important; }
+  body:not([data-theme="night"]) .ohProgStats .thr,
+  body:not([data-theme="night"]) .ohProgStats .throt { color: #b45309 !important; }
+  body:not([data-theme="night"]) #gScreen #sheet .ohPresetOpt {
+    background: #f8fafc !important; border-color: #cbd5e1 !important; color: #0f172a !important;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet .ohPresetOpt.on {
+    background: #ecfdf5 !important; border-color: #16a34a !important;
+    box-shadow: inset 0 0 0 1px rgba(22, 163, 74, .22) !important;
+  }
+  body:not([data-theme="night"]) #gScreen #sheet .ohPresetTitle { color: #0f172a !important; }
+  body:not([data-theme="night"]) #gScreen #sheet .ohPresetSize { color: #15803d !important; }
+  body:not([data-theme="night"]) #gScreen #sheet .ohPresetHint { color: #475569 !important; }
+  body:not([data-theme="night"]) #gOffBgPill {
+    background: rgba(255, 255, 255, .95) !important; color: #0f172a !important;
+    border-color: #16a34a !important; box-shadow: 0 4px 14px rgba(15, 23, 42, .16) !important;
+  }
+  body:not([data-theme="night"]) #gOffBgPill .bgBar { background: rgba(15, 23, 42, .1) !important; }
+  body:not([data-theme="night"]) #gOffBgPill .bgBar > i { background: linear-gradient(90deg, #16a34a, #22c55e) !important; }
+

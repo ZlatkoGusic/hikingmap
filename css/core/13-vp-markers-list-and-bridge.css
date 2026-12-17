@@ -1,0 +1,180 @@
+  /* Folder Marker List (#tFolderBtn -> markList) */
+  .vp-ml-chips {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 4px 0 8px;
+    scrollbar-width: none;
+  }
+  .vp-ml-chips::-webkit-scrollbar { display: none; }
+  #gScreen #sheet button.vp-ml-chip,
+  body[data-theme="night"] #gScreen #sheet button.vp-ml-chip {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    flex: 0 0 auto !important;
+    min-height: 34px !important;
+    padding: 4px 10px !important;
+    border-radius: 999px !important;
+    border: 1px solid var(--vp-bdr, rgba(30, 36, 43, .16)) !important;
+    background: var(--vp-surface, #f5f3ee) !important;
+    color: var(--vp-ink, #1e242b) !important;
+    font: 700 11.5px/1 system-ui, -apple-system, sans-serif !important;
+    white-space: nowrap !important;
+    box-shadow: none !important;
+  }
+  #gScreen #sheet button.vp-ml-chip.is-active,
+  body[data-theme="night"] #gScreen #sheet button.vp-ml-chip.is-active {
+    background: var(--mk-c, var(--vp-accent, #d96b1f)) !important;
+    border-color: var(--mk-c, var(--vp-accent, #d96b1f)) !important;
+    color: #ffffff !important;
+  }
+  body[data-theme="night"] #gScreen #sheet button.vp-ml-chip.is-active,
+  body.g-night #gScreen #sheet button.vp-ml-chip.is-active {
+    color: #0f1419 !important;
+  }
+  .vp-ml-chip-ico {
+    width: 13px;
+    height: 13px;
+    min-width: 13px;
+    min-height: 13px;
+    max-width: 13px;
+    max-height: 13px;
+  }
+  .vp-ml-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .vp-ml-row {
+    display: flex;
+    width: 100%;
+  }
+  #gScreen #sheet button.vp-ml-main,
+  body[data-theme="night"] #gScreen #sheet button.vp-ml-main {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    width: 100% !important;
+    min-height: 48px !important;
+    padding: 8px 10px !important;
+    border-radius: 12px !important;
+    border: 1px solid var(--vp-bdr, rgba(30, 36, 43, .14)) !important;
+    background: var(--vp-surface, #f7f5f0) !important;
+    color: var(--vp-ink, #1e242b) !important;
+    text-align: left !important;
+    box-sizing: border-box !important;
+    box-shadow: none !important;
+  }
+  .vp-ml-badge {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+  }
+  .vp-ml-txt {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
+    gap: 2px;
+  }
+  .vp-ml-name {
+    font-size: 13.5px;
+    font-weight: 800;
+    color: var(--vp-ink, #1e242b);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .vp-ml-meta {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--vp-ink-2, #5b6470);
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .vp-ml-dist {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--vp-ink, #1e242b);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .vp-ml-foot {
+    margin-top: 10px;
+  }
+
+  /* g-glove marker card & Folder list high-contrast ergonomics (354px #gScreen, >= 38px targets, 0 scrollbar) */
+  body.g-glove #gScreen #ip.vp-host .vp-mk-in {
+    display: none !important;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="marker"] {
+    padding: 8px 10px;
+    gap: 4px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="marker"] .vp-body {
+    padding-top: 6px;
+    gap: 6px;
+    scrollbar-width: none;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="marker"] .vp-body::-webkit-scrollbar {
+    display: none;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-mk-cats {
+    gap: 4px;
+  }
+  body.g-glove #gScreen #ip.vp-host button.vp-mk-cat {
+    min-height: 38px !important;
+    padding: 4px 2px !important;
+    font-size: 9.5px !important;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-mk-colors {
+    gap: 5px;
+  }
+  body.g-glove #gScreen #ip.vp-host button.vp-mk-col {
+    min-height: 38px !important;
+    height: 38px !important;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-acts-2 button.vp-act {
+    min-height: 38px !important;
+    padding: 6px 8px !important;
+    font-size: 12px !important;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-acts-5 {
+    gap: 4px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-acts-5 button.vp-act {
+    min-height: 40px !important;
+    padding: 5px 1px !important;
+    font-size: 9.5px !important;
+  }
+  body.g-glove #gScreen #sheet button.vp-ml-chip.gFocus,
+  body.g-glove #gScreen #sheet button.vp-ml-main.gFocus {
+    outline: 2px solid var(--vp-accent, #d96b1f) !important;
+    outline-offset: 1px !important;
+    box-shadow: 0 0 0 2px var(--vp-bg-solid, #ffffff), 0 0 0 4px var(--vp-accent, #d96b1f) !important;
+  }
+
+  /* --- Mjeri -> Planiranje ruta quiet bridge button --- */
+  #gScreen #ip.vp-host button.vp-m-bridge,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-m-bridge {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    width: 100% !important;
+    min-height: 38px !important;
+    padding: 6px 10px !important;
+    border-radius: 10px !important;
+    border: 1px solid var(--vp-accent-bdr) !important;
+    background: var(--vp-accent-bg) !important;
+    color: var(--vp-accent) !important;
+    font: 700 12px/1.1 system-ui, -apple-system, sans-serif !important;
+    white-space: nowrap !important;
+    box-shadow: none !important;
+  }
+

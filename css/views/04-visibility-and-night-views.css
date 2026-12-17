@@ -1,0 +1,222 @@
+  /* Navigation & Ruler Focus Visibility Rules */
+  body.nav-car #gTop { display: none !important; }
+  body.nav-car #gScreen { margin-top: 0 !important; }
+  body.nav-car #gScreen #nav,
+  body.g-touch.nav-car #gScreen #nav { top: calc(4px + var(--safe-t)) !important; }
+  body.nav-car #gScreen #gPlaceSign { top: calc(204px + var(--safe-t)); }
+  body.nav-car:has(#navLanes:not(.hide)) #gScreen #gPlaceSign { top: calc(260px + var(--safe-t)); }
+  body.nav-on #tSearchBtn,
+  body.nav-on #tFolderBtn,
+  body.nav-on #tZoomStack .tSideSep { display: none !important; }
+  body.nav-car #tOkBtn,
+  body.nav-car #tZinBtn,
+  body.nav-car #tZoutBtn { display: none !important; }
+  body.nav-ruler-aim #gScreen #nav { display: none !important; }
+
+  /* Car Navigation 2D / 3D Toggle Button (strictly visible ONLY during active Car Navigation) */
+  #tCarViewBtn {
+    display: none;
+    position: absolute;
+    right: 10px;
+    bottom: calc(74px + var(--safe-b));
+    z-index: 950;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border-radius: 14px;
+    font: 800 14px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+    letter-spacing: .03em;
+    cursor: pointer;
+    touch-action: manipulation;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    -webkit-tap-highlight-color: transparent;
+    transition: transform .12s ease, background .18s ease, border-color .18s ease, color .18s ease;
+  }
+  #tCarViewBtn:active { transform: scale(.94); }
+  body.nav-car #tCarViewBtn.show { display: inline-flex !important; }
+  body.horiz-on #tCarViewBtn,
+  body.off-ui-on #tCarViewBtn,
+  body:not(.nav-car) #tCarViewBtn { display: none !important; }
+  @media (max-width: 390px) {
+    #tCarViewBtn {
+      right: 8px;
+      bottom: calc(68px + var(--safe-b));
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      font-size: 13.5px;
+    }
+  }
+
+  /* Single bottom red Back button for Horizon & Offline overlays (no top-right X buttons anywhere) */
+  body.horiz-on #tLocBtn,
+  body.horiz-on #tOkBtn,
+  body.horiz-on #tMenuBtn,
+  body.off-ui-on #tLocBtn,
+  body.off-ui-on #tOkBtn,
+  body.off-ui-on #tMenuBtn { display: none !important; }
+  body.g-touch.horiz-on #hzMapZoom { bottom: calc(70px + var(--safe-b)) !important; }
+  body.g-touch #gOffHub .ohBody { padding-bottom: calc(82px + var(--safe-b)) !important; }
+  body.g-touch #gOffFrame.on { padding-bottom: calc(74px + var(--safe-b)) !important; }
+
+  /* ==========================================================================
+     ALPINE SLATE NIGHT MODE — WEATHER, HORIZON, OFFLINE HUB & CAR NAV PARITY
+     ========================================================================== */
+  body[data-theme="night"] #gScreen #sheet.wx-sheet {
+    background: rgba(20, 27, 34, .94) !important;
+    border-color: rgba(203, 189, 166, .18) !important;
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"] #gScreen #sheet.wx-sheet .wxSearchInput,
+  body[data-theme="night"] #gScreen #sheet.wx-sheet .wxSearchMyBtn {
+    background: #1c2630 !important;
+    color: #e7e1d6 !important;
+    border-color: rgba(203, 189, 166, .18) !important;
+  }
+  body[data-theme="night"] #gScreen #sheet.wx-sheet .wxSearchInput::placeholder {
+    color: #6c7a89 !important;
+  }
+  body[data-theme="night"] .wxSearchClr {
+    color: #9aa6b2 !important;
+  }
+  body[data-theme="night"] .wxRes {
+    background: #141b22 !important;
+    border-color: rgba(203, 189, 166, .18) !important;
+    box-shadow: 0 12px 28px rgba(5, 9, 13, .65) !important;
+  }
+  body[data-theme="night"] #gScreen #sheet.wx-sheet .wxResItem {
+    color: #e7e1d6 !important;
+    border-bottom-color: rgba(203, 189, 166, .12) !important;
+  }
+  body[data-theme="night"] #gScreen #sheet.wx-sheet .wxResItem:hover,
+  body[data-theme="night"] #gScreen #sheet.wx-sheet .wxResItem:active {
+    background: #24313e !important;
+  }
+  body[data-theme="night"] .wxResNm,
+  body[data-theme="night"] .wxTempVal {
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"] .wxResSub,
+  body[data-theme="night"] .wxResEmpty,
+  body[data-theme="night"] .wxLoc,
+  body[data-theme="night"] .wxSubTitle,
+  body[data-theme="night"] .wxGloveHint {
+    color: #9aa6b2 !important;
+  }
+  body[data-theme="night"] .wxResEle {
+    color: #6dbb8a !important;
+    background: rgba(109, 187, 138, .14) !important;
+    border-color: rgba(109, 187, 138, .35) !important;
+  }
+  body[data-theme="night"] .wxWrap {
+    background: #141b22 !important;
+    border-color: rgba(203, 189, 166, .16) !important;
+  }
+  body[data-theme="night"] .wxHorizon {
+    stroke: rgba(203, 189, 166, .22) !important;
+  }
+  body[data-theme="night"] .wxNotice {
+    background: #1c2630 !important;
+    border-color: rgba(203, 189, 166, .18) !important;
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"] .wxNotice.err {
+    background: rgba(185, 28, 28, .18) !important;
+    border-color: rgba(248, 113, 113, .42) !important;
+    color: #fca5a5 !important;
+  }
+  body[data-theme="night"] #gScreen #sheet .wxModBtn {
+    background: #1c2630 !important;
+    color: #e7e1d6 !important;
+    border-color: rgba(203, 189, 166, .18) !important;
+  }
+  body[data-theme="night"] #gScreen #sheet .wxModBtn.active,
+  body[data-theme="night"] .wxResetBtn,
+  body[data-theme="night"] #gScreen #sheet.wx-sheet .wxResetBtn.gFocus {
+    background: rgba(224, 164, 88, .18) !important;
+    color: #e7e1d6 !important;
+    border-color: #e0a458 !important;
+  }
+  body[data-theme="night"] #gHoriz {
+    background: #0f1419 !important;
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"] #gHoriz .hzHd,
+  body[data-theme="night"] #gHoriz .hzFoot,
+  body[data-theme="night"] #gHoriz .hzDrHd,
+  body[data-theme="night"] #gHoriz .hzDrawer {
+    background: #141b22 !important;
+    border-color: rgba(203, 189, 166, .15) !important;
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"] #gHoriz .hzBtn,
+  body[data-theme="night"] #gHoriz .hzSwBtn,
+  body[data-theme="night"] #gHoriz .hzAct.sec,
+  body[data-theme="night"] #gHoriz .hzInfoBox,
+  body[data-theme="night"] #gHoriz .hzListRow,
+  body[data-theme="night"] #hzMapZoom button {
+    background: #1c2630 !important;
+    border-color: rgba(203, 189, 166, .18) !important;
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"] .ohNotice {
+    background: rgba(224, 164, 88, .12) !important;
+    border-color: rgba(224, 164, 88, .38) !important;
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"] .ohNotice b { color: #e0a458 !important; }
+  body[data-theme="night"] .ohNoticeBtn {
+    background: #1c2630 !important;
+    border-color: rgba(224, 164, 88, .45) !important;
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"] .ohProg,
+  body[data-theme="night"] #gScreen #sheet .ohPresetOpt {
+    background: #1c2630 !important;
+    border-color: rgba(203, 189, 166, .18) !important;
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"] #gScreen #sheet .ohPresetOpt.on {
+    background: rgba(109, 187, 138, .14) !important;
+    border-color: #6dbb8a !important;
+  }
+  body[data-theme="night"] #gOffBgPill {
+    background: rgba(20, 27, 34, .92) !important;
+    color: #e7e1d6 !important;
+    border-color: rgba(109, 187, 138, .45) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  body[data-theme="night"] #gScreen #nav .navSun.sun-warn {
+    background: rgba(224, 164, 88, .18);
+    color: #e0a458;
+    border-color: rgba(224, 164, 88, .45);
+  }
+  body[data-theme="night"] #gScreen #nav .navSun.sun-danger {
+    background: rgba(220, 38, 38, .18);
+    color: #fca5a5;
+    border-color: rgba(248, 113, 113, .45);
+  }
+  body[data-theme="night"].nav-car #gScreen #nav {
+    background: rgba(20, 27, 34, .95) !important;
+    border-color: rgba(203, 189, 166, .20) !important;
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"].nav-car #gScreen #nav.off-trail {
+    background: rgba(68, 20, 24, .95) !important;
+    border-color: rgba(248, 113, 113, .55) !important;
+  }
+  body[data-theme="night"].nav-car #gScreen #nav .navLanes,
+  body[data-theme="night"].nav-car #gScreen #nav .navSpd {
+    background: #1c2630 !important;
+    border-color: rgba(203, 189, 166, .20) !important;
+    color: #e7e1d6 !important;
+  }
+
+
+
+
+

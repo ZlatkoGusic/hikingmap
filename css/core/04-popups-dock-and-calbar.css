@@ -1,0 +1,248 @@
+  /* Info Popups (#ip) & Route Preview Dock (#ip.route-dock) */
+  #gScreen #ip {
+    background: var(--ui-surface) !important;
+    color: var(--ui-text) !important;
+    border: 1px solid var(--ui-border) !important;
+    border-left: 1px solid var(--ui-border) !important;
+    box-shadow: var(--ui-shadow) !important;
+    border-radius: 18px !important;
+    padding: 14px 16px !important;
+    font: 500 15px/1.48 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
+  }
+  #gScreen #ip::before {
+    border-bottom: 1px solid var(--ui-border-soft) !important;
+    color: var(--ui-text-dim) !important;
+    font: 700 10.5px/1 system-ui, sans-serif !important;
+    letter-spacing: .08em;
+  }
+  #gScreen #ip .big {
+    font: 800 20px/1.2 system-ui, sans-serif !important;
+    color: var(--ui-pri-text) !important;
+  }
+  .mkCardAct {
+    display: flex !important; flex-wrap: wrap !important; gap: 7px !important; margin-top: 10px !important;
+  }
+  #gScreen #ip .mkCardAct button {
+    width: auto !important; flex: 0 1 auto !important;
+    min-height: 38px !important; padding: 0 13px !important;
+    font: 700 13px/1 system-ui, sans-serif !important;
+  }
+  #gScreen #ip .mkCardAct button.mkRoute {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    border-color: var(--ui-pri-bdr) !important; color: var(--ui-pri-ink) !important;
+  }
+  #gScreen #ip .mkCardAct button.mkDir {
+    background: var(--ui-btn-sec) !important;
+    border-color: var(--ui-btn-sec-bdr) !important; color: var(--ui-btn-sec-ink) !important;
+  }
+  #gScreen #ip.rad-panel::before {
+    content: 'RADIJUS';
+  }
+  #gScreen #ip .radStats {
+    margin-top: 2px; font: 500 13px/1.35 system-ui, -apple-system, sans-serif;
+    color: var(--ui-text-sub);
+  }
+  #gScreen #ip .radFollowNote {
+    display: inline-block; margin-top: 2px;
+    font: 700 12px/1.25 system-ui, -apple-system, sans-serif;
+    color: var(--ui-pri-text);
+  }
+  #gScreen #ip .radFollowNote.fixed { color: var(--ui-text-dim); }
+  #gScreen #ip .radQuickRow {
+    display: grid !important; grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 5px !important; margin-top: 8px !important; width: 100%;
+  }
+  #gScreen #ip .radQuickRow button {
+    width: 100% !important; min-width: 0 !important; min-height: 32px !important;
+    margin: 0 !important; padding: 0 3px !important; border-radius: 8px !important;
+    font: 700 11px/1 ui-monospace, Menlo, system-ui, monospace !important;
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important; box-shadow: none !important;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #gScreen #ip .radQuickRow button.radOn {
+    background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%) !important;
+    color: #ffffff !important; border-color: #c2410c !important;
+    box-shadow: 0 2px 6px rgba(234, 88, 12, .28) !important;
+  }
+  #gScreen #ip .radCustomRow {
+    display: grid !important; grid-template-columns: 36px minmax(0, 1fr) 42px 36px !important;
+    gap: 5px !important; margin-top: 6px !important; align-items: center; width: 100%;
+  }
+  #gScreen #ip .radInWrap {
+    display: flex; align-items: center; min-width: 0; height: 34px;
+    background: var(--ui-input); border: 1px solid var(--ui-border); border-radius: 9px;
+    padding: 0 8px 0 6px;
+  }
+  #gScreen #ip .radInWrap input {
+    width: 100%; min-width: 0; height: 100%; border: 0 !important; outline: 0;
+    background: transparent !important; color: var(--ui-text) !important;
+    font: 700 13px/1 ui-monospace, Menlo, system-ui, monospace !important;
+    text-align: right; padding: 0 4px 0 0 !important; margin: 0 !important;
+    -moz-appearance: textfield;
+  }
+  #gScreen #ip .radInWrap input::-webkit-outer-spin-button,
+  #gScreen #ip .radInWrap input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  #gScreen #ip .radUnit {
+    font: 700 11.5px/1 ui-monospace, Menlo, monospace; color: var(--ui-text-dim); flex: none;
+  }
+  #gScreen #ip .radCustomRow button {
+    width: 100% !important; min-width: 0 !important; height: 34px !important; min-height: 34px !important;
+    margin: 0 !important; padding: 0 !important; border-radius: 9px !important;
+    font: 800 15px/1 system-ui, -apple-system, sans-serif !important;
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important; box-shadow: none !important;
+  }
+  #gScreen #ip .radCustomRow button.radApply {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    color: #ffffff !important; border-color: var(--ui-pri-bdr) !important;
+    font-size: 13.5px !important;
+  }
+  #gScreen #ip .radActRow {
+    display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important; margin-top: 6px !important; width: 100%;
+  }
+  #gScreen #ip .radActRow button {
+    width: 100% !important; min-width: 0 !important; min-height: 34px !important;
+    margin: 0 !important; padding: 0 8px !important; border-radius: 9px !important;
+    font: 700 12px/1 system-ui, -apple-system, sans-serif !important;
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important; box-shadow: none !important;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #gScreen #ip .radActRow button.on {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    color: #ffffff !important; border-color: var(--ui-pri-bdr) !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .14) !important;
+  }
+  #gScreen #ip .radActRow button.off {
+    background: linear-gradient(180deg, var(--ui-btn-red-top) 0%, var(--ui-btn-red) 100%) !important;
+    color: #ffffff !important; border-color: var(--ui-btn-red-bdr) !important;
+  }
+
+  /* Route Preview Dock (#ip.route-dock) */
+  body.g-touch #gScreen #ip.route-dock,
+  #gScreen #ip.route-dock {
+    background: var(--ui-surface) !important;
+    border: 1px solid var(--ui-border) !important;
+    border-top: 2px solid var(--ui-pri-bdr) !important;
+    border-radius: 20px !important;
+    padding: 13px 15px !important;
+  }
+  .rtDock { gap: 8px !important; }
+  .rtHd .rtDist {
+    font: 800 21px/1.1 system-ui, -apple-system, sans-serif !important;
+    color: var(--ui-text) !important; font-variant-numeric: tabular-nums;
+  }
+  .rtHd .rtMeta {
+    font: 600 12.5px/1.2 system-ui, sans-serif !important;
+    color: var(--ui-text-sub) !important;
+  }
+  .rtHd .rtUndo {
+    padding: 5px 10px !important; border-radius: 9px !important; min-height: 30px;
+    font: 700 12px/1 system-ui, sans-serif !important;
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important;
+  }
+  .rtStats {
+    font: 600 14.5px/1.25 system-ui, sans-serif !important;
+    color: var(--ui-text-sub) !important; gap: 12px !important;
+    font-variant-numeric: tabular-nums;
+  }
+  .rtStats b { color: var(--ui-text) !important; font-weight: 800; }
+  .rtAlts { gap: 7px !important; }
+  #gScreen #ip .rtAlts button.rtAlt,
+  #gScreen #ip .rtAlts button {
+    padding: 9px 8px !important; min-height: 48px !important; border-radius: 12px !important;
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important;
+    font: 700 13.5px/1.15 system-ui, sans-serif !important;
+    box-shadow: none !important;
+  }
+  #gScreen #ip .rtAlts button.rtAlt span,
+  #gScreen #ip .rtAlts button span { color: var(--ui-btn-sec-ink) !important; }
+  #gScreen #ip .rtAlts button.rtAlt small,
+  #gScreen #ip .rtAlts button small {
+    font: 600 11.5px/1.15 system-ui, sans-serif !important; color: var(--ui-text-sub) !important;
+  }
+  #gScreen #ip .rtAlts button.rtAlt.rtSel,
+  #gScreen #ip .rtAlts button.rtSel {
+    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
+    border: 1.5px solid #15803d !important;
+    color: #ffffff !important;
+    box-shadow: 0 3px 10px rgba(21, 128, 61, .24) !important;
+  }
+  #gScreen #ip .rtAlts button.rtAlt.rtSel span,
+  #gScreen #ip .rtAlts button.rtSel span { color: #ffffff !important; }
+  #gScreen #ip .rtAlts button.rtAlt.rtSel small,
+  #gScreen #ip .rtAlts button.rtSel small { color: rgba(255, 255, 255, .94) !important; }
+  .rtActPrimary { display: flex !important; gap: 8px !important; }
+  #gScreen #ip .rtActPrimary button.rtGo {
+    flex: 1.4 !important; min-height: 46px !important; border-radius: 13px !important;
+    background: linear-gradient(180deg, #1ea355 0%, #15803d 100%) !important;
+    border-color: #4ade80 !important; color: #ffffff !important;
+    font: 800 15px/1 system-ui, sans-serif !important;
+  }
+  #gScreen #ip .rtActPrimary button.rtVia {
+    flex: 1 !important; min-height: 46px !important; border-radius: 13px !important;
+    background: var(--ui-btn-sec) !important; border-color: var(--ui-btn-sec-bdr) !important;
+    color: var(--ui-btn-sec-ink) !important;
+    font: 700 13.5px/1 system-ui, sans-serif !important;
+  }
+  .rtAct { display: flex !important; flex-wrap: wrap !important; gap: 7px !important; }
+  #gScreen #ip .rtAct button {
+    flex: 1 1 auto !important; min-height: 38px !important; padding: 0 12px !important;
+    border-radius: 10px !important; font: 700 13px/1 system-ui, sans-serif !important;
+  }
+  .rtFoot {
+    font: 500 11.5px/1.2 system-ui, sans-serif !important; color: var(--ui-text-dim) !important;
+  }
+
+  /* Calibration Bar (#calBar) */
+  #gScreen #calBar {
+    background: var(--ui-surface) !important; color: var(--ui-text) !important;
+    border: 1px solid var(--ui-border) !important; box-shadow: var(--ui-shadow) !important;
+  }
+  #gScreen #calBadge { color: var(--ui-text) !important; }
+  #gScreen #calHint { color: var(--ui-text-sub) !important; }
+  #gScreen #calDialWrap { background: var(--ui-surface-2) !important; }
+  #gScreen #calTrack i.m15 { background: var(--ui-text) !important; }
+  .gCalTouch button {
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1px solid var(--ui-btn-sec-bdr) !important; border-radius: 10px !important; height: 38px;
+  }
+  .gCalTouch button.ok {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    border-color: var(--ui-pri-bdr) !important; color: var(--ui-pri-ink) !important;
+  }
+  #calSkyOpts {
+    display: none; gap: 6px; margin: 0 0 8px; flex-wrap: wrap;
+  }
+  #calSkyOpts button {
+    flex: 1 1 auto; min-height: 36px; padding: 6px 10px; border-radius: 10px;
+    background: var(--ui-btn-sec) !important; color: var(--ui-btn-sec-ink) !important;
+    border: 1.5px solid var(--ui-btn-sec-bdr) !important;
+    font: 700 12.5px/1.15 system-ui, -apple-system, sans-serif;
+    cursor: pointer; touch-action: manipulation; white-space: nowrap;
+  }
+  #calSkyOpts button.on {
+    background: linear-gradient(180deg, var(--ui-pri-top) 0%, var(--ui-pri) 100%) !important;
+    border-color: var(--ui-pri-bdr) !important; color: #ffffff !important;
+  }
+  #calSkyAct {
+    display: none; margin: 0 0 9px;
+  }
+  #calAlignSkyBtn {
+    width: 100%; min-height: 46px; padding: 10px 14px; border-radius: 12px;
+    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
+    border: 1.5px solid #15803d !important; color: #ffffff !important;
+    font: 800 15px/1.2 system-ui, -apple-system, sans-serif;
+    cursor: pointer; touch-action: manipulation;
+    box-shadow: 0 4px 12px rgba(21, 128, 61, .26);
+  }
+  #calAlignSkyBtn:active { transform: scale(.98); }
+  #calAlignSkyBtn.done {
+    background: linear-gradient(180deg, #15803d 0%, #166534 100%) !important;
+    border-color: #4ade80 !important;
+  }
+

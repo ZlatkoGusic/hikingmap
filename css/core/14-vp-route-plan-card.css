@@ -1,0 +1,201 @@
+  /* --- Planiranje ruta (Tactical Hybrid Route Planner + K1-K4 Difficulty, 3 themes + Glove) --- */
+  [data-rtdiff="1"] { --rp-dc: #267a4b; --rp-dbg: rgba(38, 122, 75, .14); }
+  [data-rtdiff="2"] { --rp-dc: #1f70b8; --rp-dbg: rgba(31, 112, 184, .14); }
+  [data-rtdiff="3"] { --rp-dc: #d96b1f; --rp-dbg: rgba(217, 107, 31, .16); }
+  [data-rtdiff="4"] { --rp-dc: #c83a32; --rp-dbg: rgba(200, 58, 50, .16); }
+
+  body.sat-on:not([data-theme="night"]):not(.g-night) [data-rtdiff="1"] { --rp-dc: #2f965d; }
+  body.sat-on:not([data-theme="night"]):not(.g-night) [data-rtdiff="2"] { --rp-dc: #2e87d6; }
+  body.sat-on:not([data-theme="night"]):not(.g-night) [data-rtdiff="3"] { --rp-dc: #e0822a; }
+  body.sat-on:not([data-theme="night"]):not(.g-night) [data-rtdiff="4"] { --rp-dc: #dc4a42; }
+
+  body[data-theme="night"] [data-rtdiff="1"], body.g-night [data-rtdiff="1"] { --rp-dc: #4fb87a; --rp-dbg: rgba(79, 184, 122, .20); }
+  body[data-theme="night"] [data-rtdiff="2"], body.g-night [data-rtdiff="2"] { --rp-dc: #5ba8e8; --rp-dbg: rgba(91, 168, 232, .20); }
+  body[data-theme="night"] [data-rtdiff="3"], body.g-night [data-rtdiff="3"] { --rp-dc: #e0a458; --rp-dbg: rgba(224, 164, 88, .22); }
+  body[data-theme="night"] [data-rtdiff="4"], body.g-night [data-rtdiff="4"] { --rp-dc: #e26259; --rp-dbg: rgba(226, 98, 89, .22); }
+
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-head,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-head,
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-head {
+    background: transparent !important;
+    border: 0 !important;
+    text-align: left !important;
+    justify-content: flex-start !important;
+    box-shadow: none !important;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-hero-row {
+    flex-wrap: nowrap;
+    overflow: hidden;
+    width: 100%;
+    gap: 4px;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-hero {
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-size: 17.5px;
+  }
+  .vp-rp-pill {
+    font-size: 10.5px;
+    padding: 2px 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .vp-rp-diff {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: var(--rp-dbg, var(--vp-accent-bg));
+    border: 1px solid var(--rp-dc, var(--vp-accent));
+    color: var(--rp-dc, var(--vp-accent));
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 1.15;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  #gScreen #ip.vp-host button.vp-rp-seg .uiIco,
+  #gScreen #ip.vp-host button.vp-rp-pace .uiIco,
+  #gScreen #ip.vp-host button.vp-rp-tool .uiIco {
+    width: 15px !important;
+    height: 15px !important;
+    min-width: 15px !important;
+    min-height: 15px !important;
+    max-width: 15px !important;
+    max-height: 15px !important;
+    aspect-ratio: 1 / 1 !important;
+    display: block !important;
+    flex-shrink: 0 !important;
+    padding: 0 !important;
+  }
+  .vp-rp-top-ctl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  #gScreen #ip.vp-host button.vp-rp-seg,
+  #gScreen #ip.vp-host button.vp-rp-pace,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-rp-seg,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-rp-pace {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    min-height: 38px !important;
+    padding: 6px 8px !important;
+    border-radius: 10px !important;
+    border: 1px solid var(--vp-bdr) !important;
+    background: var(--vp-surface) !important;
+    color: var(--vp-ink) !important;
+    font: 700 12px/1.1 system-ui, -apple-system, sans-serif !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    box-shadow: none !important;
+  }
+  #gScreen #ip.vp-host button.vp-rp-seg.is-active,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-rp-seg.is-active {
+    background: var(--vp-accent-bg) !important;
+    border-color: var(--vp-accent-bdr) !important;
+    color: var(--vp-accent) !important;
+  }
+  .vp-rp-status {
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--vp-ink-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0 2px;
+    flex-shrink: 0;
+  }
+
+  .vp-card[data-vp-tool="route-plan"] {
+    padding: 9px 12px;
+    gap: 5px;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-body {
+    margin-top: 0;
+    padding-top: 6px;
+    gap: 5px;
+  }
+  .vp-rp-prof-box {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 5px 8px;
+    border-radius: 11px;
+    background: var(--vp-surface);
+    border: 1px solid var(--vp-bdr);
+    flex-shrink: 0;
+  }
+  .vp-rp-prof-hd {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: var(--vp-ink-3);
+    line-height: 15px;
+    height: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+  }
+  .vp-rp-prof-hd.is-scrub {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 11px;
+    color: var(--vp-ink);
+  }
+  .vp-rp-prof-empty {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: 10px;
+    background: var(--vp-surface);
+    border: 1px solid var(--vp-bdr);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--vp-ink-2);
+    white-space: nowrap;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .vp-rp-prof-empty > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .vp-rp-empty-sub {
+    flex-shrink: 0;
+    font-weight: 700;
+    color: var(--vp-ink-3);
+  }
+  .vp-rp-svg {
+    display: block;
+    width: 100%;
+    height: 70px;
+    touch-action: none;
+    user-select: none;
+    overflow: visible;
+  }
+  .vp-rp-grid {
+    stroke: var(--vp-bdr);
+    stroke-width: 0.7;
+    stroke-dasharray: 2 3;
+  }
+  .vp-rp-area {
+    stroke: none;
+  }
+  .vp-rp-curve {
+    fill: none;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }

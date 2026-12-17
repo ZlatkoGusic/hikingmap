@@ -1,0 +1,122 @@
+  /* === AVIONICS COCKPIT SIDE-WINDOWS (SHARP EDGES, NO BLUE) === */
+  @keyframes gSlideIn { from { opacity: 0; } to { opacity: 1; } }
+
+  #gMenu {
+    left: auto !important; right: 0 !important; top: 8px !important; bottom: auto !important;
+    height: auto !important; max-height: calc(100% - 52px) !important;
+    width: min(76%, 272px) !important; max-width: 272px !important;
+    border-radius: 0 !important;
+    background: rgba(16, 18, 19, .95) !important;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid #3c4245 !important; border-right: 0 !important;
+    border-left: 2px solid #8a9499 !important;
+    box-shadow: -8px 4px 24px rgba(0,0,0,.6) !important;
+    animation: gSlideIn .14s ease-out;
+  }
+  #gMenuHd {
+    gap: 6px;
+    padding: 8px 10px !important; background: rgba(255, 255, 255, .05);
+    border-bottom: 1px solid #32373a !important;
+    color: #d4dad7 !important; font: 700 11px/1.15 ui-monospace, Menlo, monospace !important;
+    letter-spacing: .08em !important;
+  }
+  #gMenuTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #gMenuHd > div { flex: none; gap: 5px !important; white-space: nowrap; }
+  #gMenuList { padding: 6px !important; gap: 4px !important; }
+  .gItem {
+    flex-direction: column; align-items: flex-start !important; gap: 2px;
+    padding: 8px 10px !important; border-radius: 0 !important;
+    background: rgba(255,255,255,.04) !important;
+    border: 1px solid rgba(255,255,255,.07) !important;
+    font: 600 12.5px/1.2 system-ui !important;
+  }
+  .gItem small { font: 500 10.5px/1.1 ui-monospace, Menlo, monospace !important; color: #929c96 !important; }
+  .gItem.sel {
+    background: rgba(255, 255, 255, .14) !important;
+    border-color: #d4dad7 !important; color: #fff !important;
+    box-shadow: inset 3px 0 0 #e6eae7 !important;
+  }
+  .gItem.sel small { color: #d8dfdb !important; }
+  #gMenuFt {
+    padding: 6px 10px !important; font: 600 10px/1.1 ui-monospace, Menlo, monospace !important;
+    color: #828c87 !important; border-top: 1px solid #2d3235 !important;
+  }
+  #gMenuFt span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  #gScreen #sheet {
+    left: auto !important; right: 0 !important; top: 8px !important; bottom: auto !important;
+    height: auto !important; max-height: calc(100% - 16px) !important; overflow-y: auto !important;
+    width: 76% !important; max-width: 310px !important;
+    border-radius: 0 !important; padding: 10px 11px 12px !important;
+    background: rgba(16, 18, 19, .96) !important; color: #e8ece9 !important;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid #3c4245 !important; border-right: 0 !important;
+    border-left: 2px solid #8a9499 !important;
+    box-shadow: -8px 4px 24px rgba(0,0,0,.6) !important;
+    font-size: 12.5px !important;
+    animation: gSlideIn .14s ease-out;
+  }
+  #gScreen #sheet b { color: #f5f7f6; }
+  #gScreen #sheet .item { border-color: #2c3134 !important; padding: 7px 0 !important; }
+  #gScreen #sheet small { color: #96a09b !important; }
+  #gScreen #sheet button { border-radius: 2px !important; }
+
+  #gScreen #ip {
+    left: auto !important; right: 0 !important; top: 42px !important; bottom: auto !important;
+    width: 68% !important; max-width: 270px !important; max-height: 70% !important; overflow-y: auto;
+    border-radius: 0 !important; padding: 8px 10px 9px !important;
+    background: rgba(16, 18, 19, .94) !important; color: #e8ece9 !important;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    border: 1px solid #3c4245 !important; border-right: 0 !important;
+    border-left: 2px solid #b5bec2 !important;
+    box-shadow: -6px 4px 18px rgba(0,0,0,.55) !important;
+    font: 500 11.5px/1.38 ui-monospace, Menlo, system-ui, monospace !important;
+    animation: gSlideIn .14s ease-out;
+  }
+  #gScreen #ip #info { max-height: none !important; overflow-y: visible !important; }
+  #gScreen #ip::before {
+    content: 'PORUKA · INFO'; display: block; margin-bottom: 5px; padding-bottom: 4px;
+    border-bottom: 1px solid #2f3437; color: #b8c2bd;
+    font: 700 9.5px/1 ui-monospace, Menlo, monospace; letter-spacing: .12em;
+  }
+  #gScreen #ip button { margin-top: 6px; padding: 6px 8px; font-size: 11px; border-radius: 2px !important; }
+  #gScreen #ip .big { color: #9ad67f; font-weight: 700; }
+  .mkCardAct { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 8px; }
+  .mkCardAct button {
+    margin: 0 !important; padding: 7px 5px !important; width: 100%;
+    font: 700 11px/1.15 system-ui !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .mkCardAct button.mkRoute { background: #26402e !important; border: 1px solid #7fb069 !important; color: #eef7ea !important; }
+  .mkCardAct button.mkDir { background: #23313d !important; border: 1px solid #557a99 !important; color: #e2effa !important; }
+  .mkCardAct button.gFocus { background: #e8ece9 !important; color: #111314 !important; border-color: #fff !important; }
+  .radQuickRow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 8px; }
+  .radQuickRow button {
+    margin: 0 !important; padding: 5px 2px !important; width: 100%;
+    font: 700 10.5px/1.1 ui-monospace, Menlo, monospace !important;
+    background: rgba(255,255,255,.07) !important; color: #e2e8f0 !important;
+    border: 1px solid rgba(255,255,255,.16) !important;
+  }
+  .radQuickRow button.on {
+    background: rgba(249,115,22,.26) !important; color: #ffedd5 !important;
+    border-color: #f97316 !important;
+  }
+  .radActRow { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; margin-top: 5px; }
+  .radActRow button {
+    margin: 0 !important; padding: 6px 4px !important; width: 100%;
+    font: 700 10.5px/1.15 system-ui !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .radActRow button.on { background: #26402e !important; border: 1px solid #7fb069 !important; color: #eef7ea !important; }
+  .radActRow button.off { background: rgba(239,68,68,.2) !important; border: 1px solid rgba(248,113,113,.55) !important; color: #fecaca !important; }
+
+  #gScreen #sb {
+    left: auto !important; right: 0 !important; top: 8px !important;
+    width: 78% !important; max-width: 304px !important;
+    border-radius: 0 !important;
+    background: rgba(16, 18, 19, .96) !important;
+    border: 1px solid #3c4245 !important; border-right: 0 !important;
+    border-left: 2px solid #8a9499 !important;
+    box-shadow: -8px 4px 20px rgba(0,0,0,.6) !important;
+    animation: gSlideIn .14s ease-out;
+  }
+  #gScreen #sb input { border-radius: 0 !important; }
+

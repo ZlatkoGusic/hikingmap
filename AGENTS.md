@@ -12,20 +12,22 @@ Prije prve izmjene na disku kritički provjeri sopstveni plan kroz ovih 6 tačak
 2. **Konflikti slojeva i stanja:** Da li neki postojeći sloj iznad (`opacity`, `minzoom`, `filter`), keš (`sw.js`, LRU) ili UI režim (`Touch` vs `Glove`) guši, prefarbava ili lomi novu izmjenu?
 3. **Rubni slučajevi i memorija:** Provjeri ivice pločica (tile seams), `NaN`/`undefined`, nedeterministički `Date.now()` u testovima, oslobađanje GPU/memorijskih resursa (`bitmap.close()` u `finally`), te iOS/Safari kompatibilnost (`OffscreenCanvas` sa fallbackom na `HTMLCanvasElement`).
 4. **Offline i mreža:** Ne uvodi dodatne vanjske mrežne zahtjeve bez odobrenja; sve `maxzoom` vrijednosti i fontovi moraju biti 100% usklađeni sa offline kešom (`hike-dem-v1`, `hike-fonts-v1`, `sw.js`).
-5. **Granica od 350 linija:** Provjeri `wc -l` svih fajlova koje planiraš dirati. Ako bi izmjena gurnula fajl blizu 350 linija, unaprijed izdvoji čist podmodul.
+5. **Granica od 350 linija i Split-before-touch pravilo (`>= 310`):** Provjeri `wc -l` svih fajlova koje planiraš dirati. Svaki fajl koji već ima `>= 310` linija (ili bi izmjenom prešao `310`) MORA se unaprijed podijeliti u čist podmodul **prije** dodavanja nove logike (*Split-before-touch*).
 6. **Opseg zadatka:** Ne refaktoriši i ne mijenjaj fajlove izvan eksplicitnog opsega trenutnog koraka.
 
 ## 3. Trajna ViaPeak arhitekturna pravila
-- **Veličina modula:** Svaki modul u `js/**` i `scripts/**` mora ostati strogo `<= 350` linija (`wc -l`).
-- **Čistoća `js/math/`:** `0` ciklusa, `0` top-level `await`, `0` `window` referenci, `0` duplih izvoza (`export *` bez konflikata u `hike-math.js`), `0` neiskorištenih uvoza.
-- **Vendor fajlovi (strogo READ-ONLY):** `js/maplibre-gl*.mjs`, `js/maplibre-contour.min.js`, `css/maplibre-gl.css`.
+- **Globalna veličina modula (`<= 350` linija, automatski zaključano u `hygiene.test.mjs`):** **SVI** ne-vendor runtime fajlovi (`js/**/*.js` uključujući ulaze poput `js/app-ui.js`, `css/**/*.css`, `scripts/*.mjs`, te root runtime fajlovi `sw.js`, `hike-math.js`, `index.html`, `server.js`) moraju ostati strogo `<= 350` linija (`wc -l`, `over350 === 0`). Za postojeće fajlove sa `>= 310` linija važi **Split-before-touch** pravilo.
+- **Čistoća `js/math/`:** `0` ciklusa, `0` top-level `await`, `0` `window.`/`document.`/`localStorage`/`indexedDB`/`fetch(` referenci, `0` duplih izvoza (`export *` bez konflikata u `hike-math.js`), `0` neiskorištenih uvoza (automatski provjereno u `hygiene.test.mjs`).
+- **Vendor fajlovi (strogo READ-ONLY, jedini izuzeci od `<= 350`):**
+  - Aktivni vendor fajlovi (OBAVEZNI u `sw.js` `PRECACHE`): `js/maplibre-gl.mjs`, `js/maplibre-gl-worker.mjs`, `js/maplibre-contour.min.js`, `css/maplibre-gl.css`.
+  - Neiskorišteni legacy vendor fajlovi (izuzeti iz `<= 350` i iz `PRECACHE`): `css/leaflet.css`, `js/leaflet.min.js`.
 - **Goli `defer` globali:** `gAtClearPersistentRenderedCache`, `gIsFs`, `gCanFs`, `gToggleFs`, `gRefit` moraju ostati dostupni kao goli identifikatori (bez `window.*`) i u `dev` i u `prod (dist/)`.
-- **Infrastrukturna sinhronizacija:** Svaki novi JS modul odmah dodaj u `sw.js` `PRECACHE` (bez `./js/` prefiksa), `package.json` (`build` i `lint` `node --check`) i `server.test.mjs`. Verziju `const C` u `sw.js` diži samo kada je to eksplicitno traženo (na kraju cjeline).
+- **Infrastrukturna sinhronizacija:** Svaki novi JS/CSS modul odmah dodaj u `sw.js` `PRECACHE` (bez `./js/` ili `./css/` prefiksa), `package.json` (`build` i `lint` `node --check` za JS), `server.test.mjs` i `ARCHITECTURE.md`. Verziju `const C` u `sw.js` diži samo kada je to eksplicitno traženo (na kraju cjeline). Automatske brave za `<= 350`, `sw.js` `PRECACHE`, `js/math/*` čistoću, `0` ESM ciklusa i `0` nativnih dijaloga izvršavaju se u `hygiene.test.mjs` kroz `npm test`.
 
 ## 4. Dokaz umjesto tvrdnje (Obavezna QA verifikacija)
 Zadatak NIJE gotov dok ne pokreneš i ne prikažeš stvarne izlaze za sve sljedeće provjere:
 1. **Statički audit:** `wc -l` svih diranih/novih fajlova (`<= 350`), provjera ciklusa (`0`), `0` neiskorištenih uvoza i `0` duplih izvoza.
-2. **Build i testovi:** `npm run lint`, `npm run build`, `npm run build:prod` i `npm test` — 100% prolaz.
+2. **Build i testovi:** `npm run lint`, `npm run build`, `npm run build:prod` i `npm test` (uključujući `hygiene.test.mjs`) — 100% prolaz.
 3. **Playwright Chromium (`dev` i `prod / dist/`, sve u `try / finally` uz gašenje servera i browsera):**
    - `0` `console.error`, `0` `pageerror`, `0` failed same-origin zahtjeva.
    - Provjera svih 5 golih `defer` globala i `window.HikeMath` ugovora.

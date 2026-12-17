@@ -1,0 +1,122 @@
+  /* --- Alpine Slate Night Mode Polish (Zero harsh #000 / #fff, frosted depth) --- */
+  body[data-theme="night"] #map {
+    background: #0f1419 !important;
+  }
+  body[data-theme="night"] #gMenu,
+  body[data-theme="night"] #gScreen #sheet,
+  body[data-theme="night"] #gScreen #sb,
+  body[data-theme="night"] #gScreen #ip,
+  body[data-theme="night"] #gScreen #calBar,
+  body[data-theme="night"] #gStatus,
+  body[data-theme="night"] #gScaleBar,
+  body[data-theme="night"] #gScreen #calPill,
+  body[data-theme="night"] .tFab,
+  body[data-theme="night"] #tZoomStack button,
+  body[data-theme="night"] #tLayersBtn,
+  body[data-theme="night"] #tCarViewBtn[data-mode="2d"] {
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  body[data-theme="night"] .gItem.mkAct {
+    background: rgba(224, 164, 88, .15) !important;
+    border-color: rgba(224, 164, 88, .44) !important;
+    border-left: 2.5px solid #e0a458 !important;
+  }
+  body[data-theme="night"] .gItem.mkAct .mIco {
+    color: #e0a458 !important;
+  }
+  body[data-theme="night"] .tFab.active,
+  body[data-theme="night"] .tFab.pri,
+  body[data-theme="night"] .tFab.okBtn[data-kind="plus"],
+  body[data-theme="night"] .tFab.okBtn[data-kind="check"],
+  body[data-theme="night"] #tLocBtn[data-state="follow-north"],
+  body[data-theme="night"] #tLocBtn[data-state="follow-heading"],
+  body[data-theme="night"] #tZoomStack button.active,
+  body[data-theme="night"] #tLayersBtn.active,
+  body[data-theme="night"] #tCarViewBtn[data-mode="3d"],
+  body[data-theme="night"].g-touch #gQuickCats button.catOn,
+  body[data-theme="night"] #gQuickCats button.catOn,
+  body[data-theme="night"] #gScreen #sheet .icb.sel,
+  body[data-theme="night"] #gScreen #sheet .optBtn.sel,
+  body[data-theme="night"] #gScreen #sheet .optBtn.active,
+  body[data-theme="night"] #gScreen #ip .rtAlts button.rtAlt.rtSel,
+  body[data-theme="night"] #gScreen #ip .rtAlts button.rtSel {
+    background: linear-gradient(180deg, #2b6f4b 0%, #235c3e 100%) !important;
+    border-color: #6dbb8a !important;
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"].g-touch #gQuickCats button.catOn *,
+  body[data-theme="night"] #gQuickCats button.catOn *,
+  body[data-theme="night"] #gScreen #sheet .icb.sel *,
+  body[data-theme="night"] #gScreen #sheet .optBtn.sel *,
+  body[data-theme="night"] #gScreen #sheet .optBtn.active *,
+  body[data-theme="night"] #gScreen #ip .rtAlts button.rtAlt.rtSel span,
+  body[data-theme="night"] #gScreen #ip .rtAlts button.rtSel span,
+  body[data-theme="night"] #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.ohPresetOpt):not(.vp-ml-chip):not(.vp-ml-main):not(.gray):not(.red),
+  body[data-theme="night"] #gScreen #sheet button:not(.sheetCloseBtn):not(.icb):not(.wxModBtn):not(.wxResItem):not(.wxSearchClr):not(.wxSearchMyBtn):not(.wxResetBtn):not(.optBtn):not(.ohPresetOpt):not(.vp-ml-chip):not(.vp-ml-main):not(.gray) *,
+  body[data-theme="night"] #gScreen #ip:not(.vp-host) button:not(.x):not(.rtUndo):not(.gray):not(.red):not(.rtAlt):not(.rtVia):not(.radOn):not(.radStep):not(.off),
+  body[data-theme="night"] #gScreen #ip:not(.vp-host) button:not(.x):not(.rtUndo):not(.gray):not(.rtAlt):not(.rtVia) *,
+  body[data-theme="night"] #calAlignSkyBtn {
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"] #gScreen #ip .rtActPrimary button.rtGo,
+  body[data-theme="night"] #calAlignSkyBtn {
+    background: linear-gradient(180deg, #2b6f4b 0%, #235c3e 100%) !important;
+    border-color: #6dbb8a !important;
+  }
+  body[data-theme="night"] #gScreen #sb input::placeholder,
+  body[data-theme="night"] #gScreen #sheet input::placeholder {
+    color: #6c7a89 !important;
+  }
+  body[data-theme="night"] #gKbd i {
+    background: #1c2630 !important;
+    color: #e7e1d6 !important;
+    border-color: rgba(203, 189, 166, .18) !important;
+  }
+  body[data-theme="night"] #gKbd i.act {
+    background: #24313e !important;
+    color: #cbbda6 !important;
+  }
+  body[data-theme="night"] #gKbd i.kSel {
+    background: #e0a458 !important;
+    color: #0f1419 !important;
+    border-color: #e0a458 !important;
+  }
+  body[data-theme="night"] #gDeck {
+    background: #0f1419 !important;
+    border-top: 1px solid rgba(203, 189, 166, .15) !important;
+  }
+  body[data-theme="night"] #gDeck button,
+  body[data-theme="night"] #gDeck .gk {
+    background: #1c2630 !important;
+    color: #e7e1d6 !important;
+    border-color: rgba(203, 189, 166, .18) !important;
+  }
+  body[data-theme="night"] #gDeck button:active,
+  body[data-theme="night"] #gDeck .gk:active {
+    background: #24313e !important;
+  }
+  body[data-theme="night"] #gDeck .gk.ok,
+  body[data-theme="night"] #gDeck button.ok {
+    background: rgba(224, 164, 88, .20) !important;
+    border-color: rgba(224, 164, 88, .50) !important;
+    color: #e7e1d6 !important;
+  }
+  body[data-theme="night"] .maplibregl-popup-content {
+    background: #141b22 !important;
+    color: #e7e1d6 !important;
+    border: 1px solid rgba(203, 189, 166, .20) !important;
+    box-shadow: 0 10px 26px rgba(5, 9, 13, .62) !important;
+  }
+  body[data-theme="night"] .maplibregl-popup-tip {
+    border-top-color: #141b22 !important;
+    border-bottom-color: #141b22 !important;
+  }
+  body[data-theme="night"] .maplibregl-ctrl-attrib {
+    background: rgba(20, 27, 34, .82) !important;
+    color: #9aa6b2 !important;
+  }
+  body[data-theme="night"] .maplibregl-ctrl-attrib a {
+    color: #64aee3 !important;
+  }
+
