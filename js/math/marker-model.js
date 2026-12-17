@@ -1,68 +1,18 @@
-// ViaPeak — Pure Tactical Field Marker Model, Telemetry, GeoJSON & GPX 1.1 Round-Trip (0 window, 0 DOM)
+// ViaPeak — Pure Tactical Field Marker Model, Telemetry & GeoJSON (0 window, 0 DOM, <= 280 lines)
 import { haversineApproxM, normAngle360 } from './geo.js';
-
-export const MARKER_PROXIMITY_M = 15;
+import {
+  MARKER_PROXIMITY_M,
+  normalizeMarkerCategory,
+  getMarkerCategory,
+  normalizeMarkerColor,
+  getMarkerColor,
+  normalizeMarkerTags
+} from './marker-presets.js';
 
 const CARD_8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
-export const MARKER_COLORS = [
-  { id: 'amber', label: 'Jantar', labelEn: 'Amber', day: '#d96b1f', sat: '#f09b42', night: '#e0a458' },
-  { id: 'blue', label: 'Plava', labelEn: 'Blue', day: '#1f70b8', sat: '#4ea3f0', night: '#5ba8e8' },
-  { id: 'green', label: 'Zelena', labelEn: 'Green', day: '#267a4b', sat: '#47b876', night: '#4fb87a' },
-  { id: 'red', label: 'Crvena', labelEn: 'Red', day: '#c83a32', sat: '#eb5e55', night: '#e26259' },
-  { id: 'violet', label: 'Ljubičasta', labelEn: 'Violet', day: '#6f4eb8', sat: '#9d7ef0', night: '#9e82e6' },
-  { id: 'slate', label: 'Škriljac', labelEn: 'Slate', day: '#475563', sat: '#7c8fa1', night: '#8a9bae' }
-];
-
-export const MARKER_CATEGORIES = [
-  { id: 'peak', label: 'Vrh', labelEn: 'Peak', defaultColor: 'amber', gpxSym: 'Summit', gpxType: 'viapeak:peak' },
-  { id: 'water', label: 'Izvor', labelEn: 'Water', defaultColor: 'blue', gpxSym: 'Drinking Water', gpxType: 'viapeak:water' },
-  { id: 'shelter', label: 'Sklonište', labelEn: 'Shelter', defaultColor: 'amber', gpxSym: 'Shelter', gpxType: 'viapeak:shelter' },
-  { id: 'camp', label: 'Kamp', labelEn: 'Camp', defaultColor: 'green', gpxSym: 'Campground', gpxType: 'viapeak:camp' },
-  { id: 'hazard', label: 'Opasnost', labelEn: 'Hazard', defaultColor: 'red', gpxSym: 'Danger Area', gpxType: 'viapeak:hazard' },
-  { id: 'junction', label: 'Raskrsnica', labelEn: 'Junction', defaultColor: 'slate', gpxSym: 'Crossing', gpxType: 'viapeak:junction' },
-  { id: 'view', label: 'Vidikovac', labelEn: 'Viewpoint', defaultColor: 'violet', gpxSym: 'Scenic Area', gpxType: 'viapeak:view' },
-  { id: 'pin', label: 'Tačka', labelEn: 'Point', defaultColor: 'amber', gpxSym: 'Flag, Amber', gpxType: 'viapeak:pin' }
-];
-
-const CAT_BY_ID = Object.fromEntries(MARKER_CATEGORIES.map(c => [c.id, c]));
-const COLOR_BY_ID = Object.fromEntries(MARKER_COLORS.map(c => [c.id, c]));
-
-const LEGACY_CAT_MAP = {
-  peak: 'peak', vrh: 'peak', summit: 'peak', mountain: 'peak',
-  water: 'water', voda: 'water', izvor: 'water', spring: 'water', 'drinking water': 'water',
-  shelter: 'shelter', skloniste: 'shelter', 'sklonište': 'shelter', dom: 'shelter', hut: 'shelter', bed: 'shelter', cave: 'shelter',
-  camp: 'camp', kamp: 'camp', campground: 'camp', tent: 'camp', sator: 'camp', 'šator': 'camp',
-  hazard: 'hazard', danger: 'hazard', opasnost: 'hazard', 'danger area': 'hazard', aid: 'hazard', warning: 'hazard',
-  junction: 'junction', fork: 'junction', raskrsnica: 'junction', crossing: 'junction', bridge: 'junction', parking: 'junction', bus: 'junction',
-  view: 'view', vidikovac: 'view', viewpoint: 'view', 'scenic area': 'view', photo: 'view',
-  pin: 'pin', tacka: 'pin', 'tačka': 'pin', other: 'pin', food: 'pin', wc: 'pin', flag: 'pin', star: 'pin'
-};
-
-export function normalizeMarkerCategory(raw) {
-  if (typeof raw !== 'string') return 'pin';
-  const cleaned = raw.trim().toLowerCase().replace(/^viapeak:/, '').split(':')[0].trim();
-  if (CAT_BY_ID[cleaned]) return cleaned;
-  return LEGACY_CAT_MAP[cleaned] || 'pin';
-}
-
-export function getMarkerCategory(catId) {
-  return CAT_BY_ID[normalizeMarkerCategory(catId)] || CAT_BY_ID.pin;
-}
-
-export function normalizeMarkerColor(raw, catId = 'pin') {
-  if (typeof raw === 'string') {
-    const key = raw.trim().toLowerCase();
-    if (COLOR_BY_ID[key]) return key;
-  }
-  return getMarkerCategory(catId).defaultColor;
-}
-
-export function getMarkerColor(colorId, catId = 'pin') {
-  return COLOR_BY_ID[normalizeMarkerColor(colorId, catId)] || COLOR_BY_ID.amber;
-}
-
 export function isValidMarkerCoords(lat, lon) {
+  if (lat === null || lat === undefined || lat === '' || lon === null || lon === undefined || lon === '') return false;
   const la = Number(lat);
   const lo = Number(lon);
   return Number.isFinite(la) && Number.isFinite(lo) && la >= -90 && la <= 90 && lo >= -180 && lo <= 180;
@@ -77,7 +27,7 @@ function normalizeEle(rawEle) {
 
 function normalizeEleSource(rawSrc, ele) {
   if (ele === null) return null;
-  if (rawSrc === 'dem' || rawSrc === 'manual' || rawSrc === 'gpx') return rawSrc;
+  if (rawSrc === 'dem' || rawSrc === 'gps' || rawSrc === 'manual' || rawSrc === 'gpx') return rawSrc;
   return 'manual';
 }
 
@@ -94,9 +44,11 @@ function normalizeTimestamp(rawTs, fallbackMs) {
 
 export function normalizeMarker(raw, opts = {}) {
   if (!raw || typeof raw !== 'object') return null;
-  const lat = Number(raw.lat);
-  const lon = raw.lon !== undefined ? Number(raw.lon) : Number(raw.lng);
-  if (!isValidMarkerCoords(lat, lon)) return null;
+  const rawLat = raw.lat;
+  const rawLon = raw.lon !== undefined ? raw.lon : raw.lng;
+  if (!isValidMarkerCoords(rawLat, rawLon)) return null;
+  const lat = Number(rawLat);
+  const lon = Number(rawLon);
 
   const nowMs = Number.isFinite(opts.nowMs) ? opts.nowMs : 0;
   const cat = normalizeMarkerCategory(raw.cat || raw.category || raw.type || raw.sym);
@@ -108,6 +60,7 @@ export function normalizeMarker(raw, opts = {}) {
   const rawName = typeof raw.name === 'string' ? raw.name.trim() : '';
   const name = rawName || getMarkerCategory(cat).label;
   const note = typeof raw.note === 'string' ? raw.note.trim() : (typeof raw.desc === 'string' ? raw.desc.trim() : '');
+  const tags = normalizeMarkerTags(raw.tags);
   const idRaw = raw.id != null ? String(raw.id).trim() : '';
   const id = idRaw || ('mk_' + createdAt + '_' + Math.abs(Math.round(lat * 1e5)) + '_' + Math.abs(Math.round(lon * 1e5)));
 
@@ -122,6 +75,7 @@ export function normalizeMarker(raw, opts = {}) {
     eleSource,
     cat,
     color,
+    tags,
     note,
     createdAt,
     t: createdAt,
@@ -143,28 +97,18 @@ export function migrateMarkersList(rawList, opts = {}) {
   return out;
 }
 
-export function generateMarkerAutoName(catId, eleM, existingMarkers = [], excludeId = null) {
+// Clean default name without appending elevation (deduplicates with #2, #3 only when needed)
+export function generateMarkerAutoName(catId, _eleM, existingMarkers = [], excludeId = null) {
   const cat = getMarkerCategory(catId);
   const list = Array.isArray(existingMarkers) ? existingMarkers : [];
   const used = new Set();
-  let sameCatCount = 0;
   for (let i = 0; i < list.length; i++) {
     const m = list[i];
     if (!m || (excludeId && m.id === excludeId)) continue;
     if (typeof m.name === 'string' && m.name.trim()) used.add(m.name.trim().toLowerCase());
-    if (normalizeMarkerCategory(m.cat) === cat.id) sameCatCount++;
   }
-  const ele = normalizeEle(eleM);
-  if (ele !== null) {
-    const base = cat.label + ' · ' + ele + ' m';
-    if (!used.has(base.toLowerCase())) return base;
-    for (let n = 2; n < 9999; n++) {
-      const cand = base + ' #' + n;
-      if (!used.has(cand.toLowerCase())) return cand;
-    }
-  }
-  if (sameCatCount === 0 && !used.has(cat.label.toLowerCase())) return cat.label;
-  for (let n = Math.max(2, sameCatCount + 1); n < 9999; n++) {
+  if (!used.has(cat.label.toLowerCase())) return cat.label;
+  for (let n = 2; n < 9999; n++) {
     const cand = cat.label + ' #' + n;
     if (!used.has(cand.toLowerCase())) return cand;
   }
@@ -186,17 +130,23 @@ function formatMarkerDist(dM) {
 }
 
 export function computeMarkerTelemetry(marker, refPt, refEleM = null) {
-  const mLat = Number(marker && marker.lat);
-  const mLon = Number(marker && (marker.lon !== undefined ? marker.lon : marker.lng));
-  const rLat = Number(refPt && refPt.lat);
-  const rLon = Number(refPt && (refPt.lon !== undefined ? refPt.lon : refPt.lng));
+  const rawMLat = marker ? marker.lat : null;
+  const rawMLon = marker ? (marker.lon !== undefined ? marker.lon : marker.lng) : null;
+  const rawRLat = refPt ? refPt.lat : null;
+  const rawRLon = refPt ? (refPt.lon !== undefined ? refPt.lon : refPt.lng) : null;
   const mEle = normalizeEle(marker && (marker.ele !== undefined ? marker.ele : marker.alt));
   const rEle = normalizeEle(refEleM !== null && refEleM !== undefined ? refEleM : (refPt && (refPt.ele !== undefined ? refPt.ele : refPt.alt)));
 
-  const hasCoords = isValidMarkerCoords(mLat, mLon) && isValidMarkerCoords(rLat, rLon);
+  const hasCoords = isValidMarkerCoords(rawMLat, rawMLon) && isValidMarkerCoords(rawRLat, rawRLon);
+  const mLat = hasCoords ? Number(rawMLat) : 0;
+  const mLon = hasCoords ? Number(rawMLon) : 0;
+  const rLat = hasCoords ? Number(rawRLat) : 0;
+  const rLon = hasCoords ? Number(rawRLon) : 0;
   const distM = hasCoords ? haversineApproxM(rLat, rLon, mLat, mLon) : null;
   const bearingDeg = hasCoords ? (Math.round(sphericalBearingDeg(rLat, rLon, mLat, mLon)) % 360) : null;
   const bearingText = bearingDeg !== null ? String(bearingDeg).padStart(3, '0') + '°' : '—';
+  const backBearingDeg = bearingDeg !== null ? ((bearingDeg + 180) % 360) : null;
+  const backBearingText = backBearingDeg !== null ? String(backBearingDeg).padStart(3, '0') + '°' : '—';
   const cardinal = bearingDeg !== null ? CARD_8[Math.round(bearingDeg / 45) % 8] : '';
   const deltaEleM = (mEle !== null && rEle !== null) ? (mEle - rEle) : null;
   const deltaEleText = deltaEleM === null ? null : ((deltaEleM > 0 ? '+' : deltaEleM < 0 ? '−' : '') + Math.abs(deltaEleM) + ' m');
@@ -206,6 +156,8 @@ export function computeMarkerTelemetry(marker, refPt, refEleM = null) {
     distText: distM !== null ? formatMarkerDist(distM) : '—',
     bearingDeg,
     bearingText,
+    backBearingDeg,
+    backBearingText,
     cardinal,
     deltaEleM,
     deltaEleText
@@ -272,9 +224,10 @@ export function markersToGeoJson(markers = [], opts = {}) {
   for (let i = 0; i < list.length; i++) {
     const m = list[i];
     if (!m) continue;
-    const lon = m.lon !== undefined ? Number(m.lon) : Number(m.lng);
+    const rawLon = m.lon !== undefined ? m.lon : m.lng;
+    if (!isValidMarkerCoords(m.lat, rawLon)) continue;
     const lat = Number(m.lat);
-    if (!isValidMarkerCoords(lat, lon)) continue;
+    const lon = Number(rawLon);
     if (relocatingId && m.id === relocatingId) continue;
     const cat = normalizeMarkerCategory(m.cat);
     const color = normalizeMarkerColor(m.color, cat);
@@ -297,4 +250,3 @@ export function markersToGeoJson(markers = [], opts = {}) {
   }
   return { type: 'FeatureCollection', features };
 }
-

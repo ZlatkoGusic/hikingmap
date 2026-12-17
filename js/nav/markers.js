@@ -25,7 +25,7 @@ export function drawMarks() {
 
 export function markHere() {
   const p = me || map.getCenter();
-  markForm({ lat: p.lat, lng: p.lng, alt: me ? navState.meAlt : null });
+  markForm({ lat: p.lat, lng: p.lng, alt: me ? navState.meAlt : null, source: me ? 'gps' : 'point' });
 }
 
 export function markPick() {
@@ -148,13 +148,14 @@ export function markList() {
 
   let chipsHtml = '';
   if (all.length > 0 && hm && Array.isArray(hm.MARKER_CATEGORIES)) {
+    const allCats = hm.MARKER_CATEGORIES.concat(Array.isArray(hm.LEGACY_MARKER_CATEGORIES) ? hm.LEGACY_MARKER_CATEGORIES : []);
     chipsHtml = '<div class="vp-ml-chips" role="group" aria-label="Filter kategorije">' +
       '<button type="button" class="vp-ml-chip' + (listFilterCat === 'all' ? ' is-active' : '') + '" data-ml-cat="all" onclick="markListFilter(\'all\')">Sve (' + all.length + ')</button>';
-    for (let i = 0; i < hm.MARKER_CATEGORIES.length; i++) {
-      const c = hm.MARKER_CATEGORIES[i];
+    for (let i = 0; i < allCats.length; i++) {
+      const c = allCats[i];
       if (!presentCats.has(c.id)) continue;
       const cnt = all.filter(m => hm.normalizeMarkerCategory(m.cat) === c.id).length;
-      chipsHtml += '<button type="button" class="vp-ml-chip' + (listFilterCat === c.id ? ' is-active' : '') + '" data-ml-cat="' + c.id + '" data-mcolor="' + c.defaultColor + '" onclick="markListFilter(\'' + c.id + '\')">' +
+      chipsHtml += '<button type="button" class="vp-ml-chip' + (listFilterCat === c.id ? ' is-active' : '') + '" data-ml-cat="' + c.id + '" data-cat="' + c.id + '" data-mcolor="' + c.defaultColor + '" onclick="markListFilter(\'' + c.id + '\')">' +
         markerIconSvg(c.id, 'vp-ml-chip-ico') + '<span>' + escHtml(c.label) + ' ' + cnt + '</span></button>';
     }
     chipsHtml += '</div>';
@@ -169,9 +170,10 @@ export function markList() {
     const metaParts = [catOf(cat).n];
     if (ele != null) metaParts.push(Math.round(ele) + ' m');
     if (tel && tel.bearingDeg != null) metaParts.push(tel.bearingText);
+    if (Array.isArray(m.tags) && m.tags.length) metaParts.push(m.tags.slice(0, 2).join(', '));
     return '<div class="vp-ml-row">' +
       '<button type="button" class="vp-ml-main" onclick="markListOpen(\'' + escHtml(m.id) + '\')">' +
-        '<span class="vp-mk-badge vp-ml-badge" data-mcolor="' + escHtml(col) + '">' + markerIconSvg(cat) + '</span>' +
+        '<span class="vp-mk-badge vp-ml-badge" data-cat="' + escHtml(cat) + '" data-mcolor="' + escHtml(col) + '">' + markerIconSvg(cat) + '</span>' +
         '<span class="vp-ml-txt">' +
           '<strong class="vp-ml-name">' + escHtml(m.name) + '</strong>' +
           '<span class="vp-ml-meta">' + escHtml(metaParts.join(' · ')) + '</span>' +

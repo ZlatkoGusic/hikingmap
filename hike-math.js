@@ -57,6 +57,7 @@ import * as solarHorizon from './js/math/solar-horizon.js';
 import * as bearingCalc from './js/math/bearing-calc.js';
 import * as measureCalc from './js/math/measure-calc.js';
 import * as radiusCalc from './js/math/radius-calc.js';
+import * as markerPresets from './js/math/marker-presets.js';
 import * as markerModel from './js/math/marker-model.js';
 import * as markerGpx from './js/math/marker-gpx.js';
 import * as routePlanModel from './js/math/route-plan-model.js';
@@ -73,7 +74,7 @@ const api = {
   ...alptopoReliefPalette, ...alptopoRelief, ...alptopoContours, ...alptopoClassify, ...alptopoLabels,
   ...alptopoStylePalette, ...alptopoRangesWorld, ...alptopoRangesEurope, ...alptopoRangesGlobal, ...alptopoStyleRanges, ...alptopoStyleWater,
   ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport,
-  ...demTerrain, ...solarHorizon, ...bearingCalc, ...measureCalc, ...radiusCalc, ...markerModel, ...markerGpx,
+  ...demTerrain, ...solarHorizon, ...bearingCalc, ...measureCalc, ...radiusCalc, ...markerPresets, ...markerModel, ...markerGpx,
   ...routePlanModel, ...routePlanCalc, ...routePlanGpx
 };
 
@@ -137,6 +138,7 @@ export * from './js/math/solar-horizon.js';
 export * from './js/math/bearing-calc.js';
 export * from './js/math/measure-calc.js';
 export * from './js/math/radius-calc.js';
+export * from './js/math/marker-presets.js';
 export * from './js/math/marker-model.js';
 export * from './js/math/marker-gpx.js';
 export * from './js/math/route-plan-model.js';

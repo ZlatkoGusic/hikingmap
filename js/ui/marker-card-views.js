@@ -1,4 +1,4 @@
-// ViaPeak — Tactical Field Marker .vp-card HTML Builders (0 inline styles, <= 350 lines)
+// ViaPeak — Tactical Field Marker .vp-card HTML Builders (Swiss Instrument UI, 0 inline styles, <= 350 lines)
 import { markerIconSvg } from './marker-icons.js';
 
 export const MARKER_COORD_MODES = ['dd', 'dms', 'utm'];
@@ -13,12 +13,6 @@ function fmtEle(ele) {
   return String(Math.round(ele)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' m';
 }
 
-function fmtDateShort(ts) {
-  if (!Number.isFinite(ts) || ts <= 0) return '—';
-  const d = new Date(ts);
-  return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.';
-}
-
 export function fmtMarkerCoords(pt, fmt) {
   if (!pt || !Number.isFinite(pt.lat)) return '—';
   const lon = pt.lon !== undefined ? pt.lon : pt.lng;
@@ -28,123 +22,188 @@ export function fmtMarkerCoords(pt, fmt) {
   return pt.lat.toFixed(5) + ', ' + lon.toFixed(5);
 }
 
-function buildInspectDeepHtml(mk, tel, catDef, ui) {
-  const coordTxt = fmtMarkerCoords(mk, ui.coordFmt);
-  const eleVal = fmtEle(mk.ele);
-  const eleSub = tel && tel.deltaEleText
-    ? ((tel.deltaEleM >= 0 ? '▲ ' : '▼ ') + tel.deltaEleText)
-    : (mk.eleSource === 'dem' ? 'DEM' : (mk.eleSource === 'gpx' ? 'GPX' : (mk.ele != null ? 'Ručno' : 'Bez DEM')));
-  const distVal = tel ? tel.distText : '—';
-  const azSub = tel && tel.bearingDeg != null ? (tel.bearingText + (tel.cardinal ? ' ' + tel.cardinal : '')) : '—';
-  const isDelArm = ui.delConfirmId === mk.id;
-
-  return '<div class="vp-body">' +
-    '<div class="vp-coords" data-vp-coords-row="deep">' +
-      '<span class="vp-coord-txt vp-coord-val' + (ui.copiedOn ? ' is-copied' : '') + '" data-vp-mk="copy" role="button" tabindex="0">' +
-        escHtml(ui.copiedOn ? 'Kopirano ✓' : coordTxt) + '</span>' +
-      '<div class="vp-coords-ctls">' +
-        '<button type="button" class="vp-btn vp-fmt-btn" data-vp-mk="fmt" aria-label="Format koordinata">' + MARKER_COORD_LABELS[ui.coordFmt] + '</button>' +
-        '<button type="button" class="vp-btn vp-copy-ico' + (ui.copiedOn ? ' is-ok' : '') + '" data-vp-mk="copy" aria-label="Kopiraj koordinate">' + ic(ui.copiedOn ? 'check' : 'copy') + '</button>' +
-      '</div></div>' +
-    '<div class="vp-grid">' +
-      '<div class="vp-cell"><span class="vp-k">Visina / Δ</span><strong class="vp-v">' + escHtml(eleVal) + '</strong><span class="vp-m">' + escHtml(eleSub) + '</span></div>' +
-      '<div class="vp-cell"><span class="vp-k">Udalj. / Azimut</span><strong class="vp-v">' + escHtml(distVal) + '</strong><span class="vp-m">' + escHtml(azSub) + '</span></div>' +
-      '<div class="vp-cell"><span class="vp-k">Kat. / Datum</span><strong class="vp-v">' + escHtml(catDef.label) + '</strong><span class="vp-m">' + escHtml(fmtDateShort(mk.createdAt)) + '</span></div>' +
-    '</div>' +
-    (mk.note ? '<div class="vp-mk-note-box">' + escHtml(mk.note) + '</div>' : '') +
-    '<div class="vp-acts vp-acts-5">' +
-      '<button type="button" class="vp-btn vp-act" data-vp-mk="edit">' + ic('edit') + '<span>Uredi</span></button>' +
-      '<button type="button" class="vp-btn vp-act" data-vp-mk="relocate">' + ic('move') + '<span>Pomjeri</span></button>' +
-      '<button type="button" class="vp-btn vp-act" data-vp-mk="route">' + ic('routeTo') + '<span>Ruta</span></button>' +
-      '<button type="button" class="vp-btn vp-act" data-vp-mk="bearing">' + ic('compass') + '<span>Azimut</span></button>' +
-      '<button type="button" class="vp-btn vp-act' + (isDelArm ? ' is-danger' : '') + '" data-vp-mk="delete">' +
-        ic('trash') + '<span>' + (isDelArm ? 'Potvrdi?' : 'Obriši') + '</span></button>' +
-    '</div></div>';
+export function getQuickTagListForDraft(draft) {
+  const hm = globalThis.HikeMath;
+  const presets = (hm && typeof hm.getMarkerQuickTags === 'function') ? hm.getMarkerQuickTags(draft.cat) : [];
+  const active = Array.isArray(draft.tags) ? draft.tags : [];
+  const out = presets.slice();
+  const seen = new Set(out.map(t => t.toLowerCase()));
+  for (let i = 0; i < active.length; i++) {
+    const t = active[i];
+    if (t && !seen.has(t.toLowerCase())) {
+      seen.add(t.toLowerCase());
+      out.push(t);
+    }
+  }
+  return out;
 }
 
 export function buildInspectHtml(snap, ui) {
   const mk = snap.marker;
   const tel = snap.telemetry;
-  const hm = globalThis.HikeMath;
-  const catDef = hm && hm.getMarkerCategory ? hm.getMarkerCategory(mk.cat) : { id: mk.cat, label: 'Tačka' };
+  const hasGps = Boolean(snap.hasGps);
+  const coordTxt = fmtMarkerCoords(mk, ui.coordFmt);
+  const eleTxt = fmtEle(mk.ele);
 
-  const rightParts = [];
-  if (tel && tel.distM != null) rightParts.push(tel.distText);
-  if (tel && tel.bearingDeg != null) rightParts.push(tel.bearingText);
-  if (mk.ele != null) rightParts.push(Math.round(mk.ele) + ' m');
-  const rightTxt = rightParts.join(' · ') || '—';
+  const distVal = hasGps && tel && tel.distM != null ? tel.distText : '—';
+  const distSub = hasGps && tel && tel.distM != null ? 'zračno od tebe' : 'Čeka GPS';
 
-  const subParts = [catDef.label];
-  if (tel && tel.deltaEleText) subParts.push((tel.deltaEleM >= 0 ? '▲ ' : '▼ ') + tel.deltaEleText);
-  if (mk.note) subParts.push(mk.note);
-  else subParts.push(fmtMarkerCoords(mk, 'dd'));
+  let dEleVal = '—';
+  let dEleSub = 'Čeka GPS';
+  if (hasGps) {
+    if (tel && tel.deltaEleText != null) {
+      dEleVal = tel.deltaEleText;
+      dEleSub = 'od tvoje visine';
+    } else {
+      dEleVal = '—';
+      dEleSub = 'Bez visine';
+    }
+  }
 
-  return '<div class="vp-card' + (ui.expanded ? ' is-expanded' : '') + '" data-vp-tool="marker" data-vp-stage="inspect" data-mcat="' + escHtml(mk.cat) + '" data-mcolor="' + escHtml(mk.color) + '">' +
-    '<div class="vp-grab" data-vp-mk="toggle" aria-hidden="true"><span></span></div>' +
-    '<div class="vp-head-row"><button type="button" class="vp-btn vp-head" data-vp-mk="toggle" aria-expanded="' + (ui.expanded ? 'true' : 'false') + '">' +
+  const azVal = hasGps && tel && tel.bearingDeg != null
+    ? (tel.bearingText + (tel.cardinal ? ' ' + tel.cardinal : ''))
+    : '—';
+  const azSub = hasGps && tel && tel.backBearingText && tel.backBearingText !== '—'
+    ? ('Nazad ' + tel.backBearingText)
+    : 'Čeka GPS';
+
+  const tags = Array.isArray(mk.tags) ? mk.tags : [];
+  const hasMeta = tags.length > 0 || Boolean(mk.note);
+  let metaHtml = '';
+  if (hasMeta) {
+    const tagsHtml = tags.length
+      ? '<div class="vp-mk-tag-list">' + tags.map(t => '<span class="vp-mk-tag-pill" data-cat="' + escHtml(mk.cat) + '">' + escHtml(t) + '</span>').join('') + '</div>'
+      : '';
+    const noteHtml = mk.note ? '<div class="vp-mk-note-txt">' + escHtml(mk.note) + '</div>' : '';
+    metaHtml = '<div class="vp-mk-meta-box">' + tagsHtml + noteHtml + '</div>';
+  }
+
+  return '<div class="vp-card is-expanded" data-vp-tool="marker" data-vp-stage="inspect" data-cat="' + escHtml(mk.cat) + '" data-mcolor="' + escHtml(mk.color) + '">' +
+    '<div class="vp-grab" aria-hidden="true"><span></span></div>' +
+    '<div class="vp-head-row"><div class="vp-head-static">' +
       '<span class="vp-mk-head-main">' +
-        '<span class="vp-mk-badge" data-mcolor="' + escHtml(mk.color) + '">' + markerIconSvg(mk.cat) + '</span>' +
+        '<span class="vp-mk-badge" data-cat="' + escHtml(mk.cat) + '" data-mcolor="' + escHtml(mk.color) + '">' + markerIconSvg(mk.cat) + '</span>' +
         '<strong class="vp-mk-title">' + escHtml(mk.name) + '</strong>' +
       '</span>' +
-      '<span class="vp-mk-tel">' + escHtml(rightTxt) + '</span>' +
-    '</button></div>' +
-    '<div class="vp-sub vp-mk-sub"><span>' + escHtml(subParts.join(' · ')) + '</span></div>' +
-    (ui.expanded ? buildInspectDeepHtml(mk, tel, catDef, ui) : '') +
-  '</div>';
+      '<span class="vp-mk-ele">' + escHtml(eleTxt) + '</span>' +
+    '</div></div>' +
+    '<div class="vp-body">' +
+      metaHtml +
+      '<div class="vp-coords" data-vp-coords-row="inspect">' +
+        '<span class="vp-coord-txt vp-coord-val' + (ui.copiedOn ? ' is-copied' : '') + '" data-vp-mk="copy" role="button" tabindex="0">' +
+          escHtml(ui.copiedOn ? 'Kopirano ✓' : coordTxt) + '</span>' +
+        '<div class="vp-coords-ctls">' +
+          '<button type="button" class="vp-btn vp-fmt-btn" data-vp-mk="fmt" aria-label="Format koordinata">' + MARKER_COORD_LABELS[ui.coordFmt] + '</button>' +
+          '<button type="button" class="vp-btn vp-copy-ico' + (ui.copiedOn ? ' is-ok' : '') + '" data-vp-mk="copy" aria-label="Kopiraj koordinate">' + ic(ui.copiedOn ? 'check' : 'copy') + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="vp-grid">' +
+        '<div class="vp-cell"><span class="vp-k">UDALJENOST</span><strong class="vp-v">' + escHtml(distVal) + '</strong><span class="vp-m">' + escHtml(distSub) + '</span></div>' +
+        '<div class="vp-cell"><span class="vp-k">VIS. RAZLIKA</span><strong class="vp-v">' + escHtml(dEleVal) + '</strong><span class="vp-m">' + escHtml(dEleSub) + '</span></div>' +
+        '<div class="vp-cell"><span class="vp-k">AZIMUT</span><strong class="vp-v">' + escHtml(azVal) + '</strong><span class="vp-m">' + escHtml(azSub) + '</span></div>' +
+      '</div>' +
+      '<div class="vp-acts vp-acts-4">' +
+        '<button type="button" class="vp-btn vp-act" data-vp-mk="route">' + ic('routeTo') + '<span>Ruta</span></button>' +
+        '<button type="button" class="vp-btn vp-act" data-vp-mk="add-to-route">' + ic('routePlan') + '<span>+ U rutu</span></button>' +
+        '<button type="button" class="vp-btn vp-act" data-vp-mk="bearing">' + ic('compass') + '<span>Azimut</span></button>' +
+        '<button type="button" class="vp-btn vp-act" data-vp-mk="edit">' + ic('edit') + '<span>Uredi</span></button>' +
+      '</div>' +
+    '</div></div>';
 }
 
-export function buildEditorHtml(snap, glove) {
+export function buildEditorHtml(snap, ui) {
   const d = snap.draft;
   const hm = globalThis.HikeMath;
   const cats = (hm && hm.MARKER_CATEGORIES) || [];
-  const cols = (hm && hm.MARKER_COLORS) || [];
+  const catDef = hm && hm.getMarkerCategory ? hm.getMarkerCategory(d.cat) : { id: d.cat, label: 'Tačka' };
   const isEdit = snap.mode === 'edit';
-  const eleTxt = d.loadingDem ? 'DEM…' : (d.ele != null ? Math.round(d.ele) + ' m' : '—');
-  const titleTxt = glove ? (isEdit && d.name ? d.name : d.autoName) : (isEdit ? 'Uredi marker' : 'Novi marker');
+  const glove = Boolean(ui.glove);
+  const isDelArm = isEdit && ui.delConfirmId === d.id;
+
+  const coordShort = fmtMarkerCoords(d, 'dd');
+  const elePart = d.loadingDem ? 'DEM…' : (d.ele != null ? Math.round(d.ele) + ' m' : '');
+  const metaRight = elePart ? (coordShort + ' · ' + elePart) : coordShort;
+  const titleTxt = isEdit ? 'Uredi marker' : 'Novi marker';
+
+  let srcHtml = '';
+  if (!isEdit) {
+    const gpsOn = d.posSource === 'gps';
+    const hasGps = Boolean(snap.hasGps);
+    srcHtml = '<div class="vp-mk-src-row" role="group" aria-label="Izvor pozicije">' +
+      '<button type="button" class="vp-btn vp-mk-src' + (gpsOn ? ' is-active' : '') + '" data-vp-mk="src:gps"' + (!hasGps ? ' disabled' : '') + ' aria-pressed="' + (gpsOn ? 'true' : 'false') + '">' +
+        ic('locate') + '<span>' + (hasGps ? 'Gdje stojim (GPS)' : 'Nema GPS') + '</span></button>' +
+      '<button type="button" class="vp-btn vp-mk-src' + (!gpsOn ? ' is-active' : '') + '" data-vp-mk="src:point" aria-pressed="' + (!gpsOn ? 'true' : 'false') + '">' +
+        ic('target') + '<span>Odabrana tačka</span></button>' +
+    '</div>';
+  }
 
   let catHtml = '<div class="vp-mk-cats" role="group" aria-label="Kategorija">';
   for (let i = 0; i < cats.length; i++) {
     const c = cats[i];
     const act = c.id === d.cat;
-    catHtml += '<button type="button" class="vp-btn vp-mk-cat' + (act ? ' is-active' : '') + '" data-vp-mk="cat:' + c.id + '" data-mcolor="' + (act ? escHtml(d.color) : c.defaultColor) + '">' +
+    catHtml += '<button type="button" class="vp-btn vp-mk-cat' + (act ? ' is-active' : '') + '" data-vp-mk="cat:' + c.id + '" data-cat="' + c.id + '" data-mcolor="' + c.defaultColor + '" aria-pressed="' + (act ? 'true' : 'false') + '">' +
       markerIconSvg(c.id) + '<span>' + escHtml(c.label) + '</span></button>';
   }
   catHtml += '</div>';
 
-  let colHtml = '<div class="vp-mk-colors" role="group" aria-label="Boja">';
-  for (let i = 0; i < cols.length; i++) {
-    const co = cols[i];
-    const act = co.id === d.color;
-    colHtml += '<button type="button" class="vp-btn vp-mk-col' + (act ? ' is-active' : '') + '" data-vp-mk="col:' + co.id + '" data-mcolor="' + co.id + '" aria-label="' + escHtml(co.label) + '" aria-pressed="' + (act ? 'true' : 'false') + '">' +
-      '<span class="vp-mk-dot" data-mcolor="' + co.id + '"></span></button>';
+  const quickTags = getQuickTagListForDraft(d);
+  const activeSet = new Set((d.tags || []).map(t => t.toLowerCase()));
+  let tagsHtml = '<div class="vp-mk-tags-sec">' +
+    '<span class="vp-mk-sec-lbl">BRZE OZNAKE / STANJE</span>' +
+    '<div class="vp-mk-tags" role="group" aria-label="Brze oznake">';
+  for (let i = 0; i < quickTags.length; i++) {
+    const lbl = quickTags[i];
+    const act = activeSet.has(lbl.toLowerCase());
+    tagsHtml += '<button type="button" class="vp-btn vp-mk-tag' + (act ? ' is-active' : '') + '" data-vp-mk="tag:' + i + '" data-cat="' + escHtml(d.cat) + '" aria-pressed="' + (act ? 'true' : 'false') + '">' +
+      escHtml(lbl) + '</button>';
   }
-  colHtml += '</div>';
+  tagsHtml += '</div></div>';
 
   const proxHtml = d.nearbyCount > 0 ? '<div class="vp-mk-prox">Blizu postojeći marker (≤ 15 m)</div>' : '';
-  const inputsHtml = glove ? '' : (
-    '<div class="vp-mk-inputs">' +
-      '<input type="text" class="vp-mk-in" data-vp-mk-in="name" maxlength="60" placeholder="' + escHtml(d.autoName) + '" value="' + escHtml(d.name) + '" aria-label="Naziv markera">' +
-      '<input type="text" class="vp-mk-in" data-vp-mk-in="note" maxlength="160" placeholder="Bilješka (opciono)" value="' + escHtml(d.note) + '" aria-label="Bilješka">' +
-    '</div>'
-  );
 
-  return '<div class="vp-card is-expanded" data-vp-tool="marker" data-vp-stage="' + escHtml(snap.mode) + '" data-mcat="' + escHtml(d.cat) + '" data-mcolor="' + escHtml(d.color) + '">' +
+  let inputsHtml = '';
+  if (!glove) {
+    const noteToggleBtn = !d.noteOpen
+      ? '<button type="button" class="vp-btn vp-mk-note-toggle" data-vp-mk="toggle-note">+ Bilješka</button>'
+      : '';
+    const noteInput = d.noteOpen
+      ? '<input type="text" class="vp-mk-in vp-mk-note-in" data-vp-mk-in="note" maxlength="160" placeholder="Bilješka (opciono)" value="' + escHtml(d.note) + '" aria-label="Bilješka">'
+      : '';
+    inputsHtml = '<div class="vp-mk-inputs">' +
+      '<div class="vp-mk-name-row">' +
+        '<input type="text" class="vp-mk-in" data-vp-mk-in="name" maxlength="60" placeholder="Naziv markera (npr. ' + escHtml(catDef.label) + ')" value="' + escHtml(d.name) + '" aria-label="Naziv markera">' +
+        noteToggleBtn +
+      '</div>' +
+      noteInput +
+    '</div>';
+  }
+
+  const actsHtml = isEdit
+    ? '<div class="vp-acts vp-acts-2">' +
+        '<button type="button" class="vp-btn vp-act is-primary" data-vp-mk="save">' + ic('check') + '<span>Sačuvaj</span></button>' +
+        '<button type="button" class="vp-btn vp-act' + (isDelArm ? ' is-danger' : '') + '" data-vp-mk="delete">' +
+          ic('trash') + '<span>' + (isDelArm ? 'Potvrdi brisanje?' : 'Obriši') + '</span></button>' +
+      '</div>'
+    : '<div class="vp-acts vp-acts-1">' +
+        '<button type="button" class="vp-btn vp-act is-primary" data-vp-mk="save">' + ic('check') + '<span>Sačuvaj</span></button>' +
+      '</div>';
+
+  return '<div class="vp-card is-expanded" data-vp-tool="marker" data-vp-stage="' + escHtml(snap.mode) + '" data-cat="' + escHtml(d.cat) + '" data-mcolor="' + escHtml(d.color) + '">' +
     '<div class="vp-grab" aria-hidden="true"><span></span></div>' +
     '<div class="vp-head-row"><div class="vp-head-static">' +
       '<span class="vp-mk-head-main">' +
-        '<span class="vp-mk-badge" data-mcolor="' + escHtml(d.color) + '">' + markerIconSvg(d.cat) + '</span>' +
+        '<span class="vp-mk-badge" data-cat="' + escHtml(d.cat) + '" data-mcolor="' + escHtml(d.color) + '">' + markerIconSvg(d.cat) + '</span>' +
         '<strong class="vp-mk-title">' + escHtml(titleTxt) + '</strong>' +
       '</span>' +
-      '<span class="vp-mk-tel">' + escHtml(eleTxt) + '</span>' +
+      '<span class="vp-mk-tel">' + escHtml(metaRight) + '</span>' +
     '</div></div>' +
     '<div class="vp-body">' +
+      srcHtml +
       catHtml +
-      '<div class="vp-mk-col-row">' + colHtml + proxHtml + '</div>' +
+      tagsHtml +
+      proxHtml +
       inputsHtml +
-      '<div class="vp-acts vp-acts-2">' +
-        '<button type="button" class="vp-btn vp-act is-primary" data-vp-mk="save">' + ic('check') + '<span>Sačuvaj</span></button>' +
-        '<button type="button" class="vp-btn vp-act" data-vp-mk="cancel">' + ic('x') + '<span>Odustani</span></button>' +
-      '</div>' +
+      actsHtml +
     '</div></div>';
 }
 
@@ -153,7 +212,7 @@ export function buildRelocateHtml(snap) {
   const mk = snap.marker;
   const ptTxt = fmtMarkerCoords(rel.pt || mk, 'dd');
   const eleTxt = rel.loading ? 'DEM…' : (rel.ele != null ? Math.round(rel.ele) + ' m' : '—');
-  return '<div class="vp-card" data-vp-tool="marker" data-vp-stage="relocate" data-mcolor="' + escHtml(mk ? mk.color : 'amber') + '">' +
+  return '<div class="vp-card" data-vp-tool="marker" data-vp-stage="relocate" data-cat="' + escHtml(mk ? mk.cat : 'pin') + '" data-mcolor="' + escHtml(mk ? mk.color : 'amber') + '">' +
     '<div class="vp-head-row"><div class="vp-head-static">' +
       '<strong class="vp-mk-title">Pomjeri nišan</strong>' +
       '<span class="vp-mk-tel">' + escHtml(eleTxt) + '</span>' +

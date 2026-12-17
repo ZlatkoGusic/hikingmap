@@ -1,0 +1,186 @@
+  /* --- Napredni markeri: Create / Edit Editor (GPS/Point Toggle, 2x4 Grid, Quick Tags, Collapsible Note) --- */
+
+  /* Position Source 2-segment toggle (Create mode) */
+  .vp-mk-src-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--vp-surface);
+    border: 1px solid var(--vp-bdr);
+  }
+  #gScreen #ip.vp-host button.vp-mk-src,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-mk-src {
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    min-height: 32px !important;
+    padding: 4px 6px !important;
+    border-radius: 7px !important;
+    border: 1px solid transparent !important;
+    background: transparent !important;
+    color: var(--vp-ink-2) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    line-height: 1.1 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+  }
+  #gScreen #ip.vp-host button.vp-mk-src .uiIco,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-mk-src .uiIco {
+    width: 13px !important;
+    height: 13px !important;
+    flex-shrink: 0 !important;
+  }
+  #gScreen #ip.vp-host button.vp-mk-src.is-active,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-mk-src.is-active {
+    background: var(--vp-bg-solid, #ffffff) !important;
+    border-color: var(--vp-bdr) !important;
+    color: var(--vp-ink) !important;
+    box-shadow: 0 1px 2px rgba(15, 20, 25, .08) !important;
+  }
+  #gScreen #ip.vp-host button.vp-mk-src:disabled,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-mk-src:disabled {
+    opacity: 0.45 !important;
+    cursor: not-allowed !important;
+  }
+
+  /* 2x4 Category Grid with semantic category colors */
+  .vp-mk-cats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+  #gScreen #ip.vp-host button.vp-mk-cat,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-mk-cat {
+    flex-direction: column !important;
+    gap: 2px !important;
+    min-height: 44px !important;
+    padding: 5px 2px !important;
+    border-radius: 10px !important;
+    background: var(--vp-surface) !important;
+    border: 1px solid var(--vp-bdr) !important;
+    color: var(--vp-ink-2) !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    line-height: 1.1 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+  }
+  #gScreen #ip.vp-host button.vp-mk-cat .vp-mk-ico,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-mk-cat .vp-mk-ico {
+    color: var(--mk-cat-ink, var(--vp-ink-2));
+  }
+  #gScreen #ip.vp-host button.vp-mk-cat.is-active,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-mk-cat.is-active {
+    background: var(--mk-cat-bg, var(--vp-accent-bg)) !important;
+    border: 1.5px solid var(--mk-cat-bd, var(--vp-accent)) !important;
+    color: var(--mk-cat-ink, var(--vp-accent)) !important;
+    font-weight: 800 !important;
+  }
+
+  /* BRZE OZNAKE / STANJE contextual multi-select chips (flex-wrap, 0 horizontal scroll) */
+  .vp-mk-tags-sec {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .vp-mk-sec-lbl {
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: var(--vp-ink-2);
+    line-height: 1.1;
+  }
+  .vp-mk-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  #gScreen #ip.vp-host button.vp-mk-tag,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-mk-tag {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-height: 28px !important;
+    padding: 3px 9px !important;
+    border-radius: 999px !important;
+    background: var(--vp-surface) !important;
+    border: 1px solid var(--vp-bdr) !important;
+    color: var(--vp-ink-2) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    line-height: 1.15 !important;
+    white-space: nowrap !important;
+    flex: 0 0 auto !important;
+  }
+  #gScreen #ip.vp-host button.vp-mk-tag.is-active,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-mk-tag.is-active {
+    background: var(--mk-cat-bg, var(--vp-accent-bg)) !important;
+    border: 1.5px solid var(--mk-cat-bd, var(--vp-accent)) !important;
+    color: var(--mk-cat-ink, var(--vp-accent)) !important;
+    font-weight: 800 !important;
+  }
+
+  .vp-mk-prox {
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: var(--vp-accent-bg);
+    border: 1px solid var(--vp-accent-bdr);
+    color: var(--vp-accent);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  /* Compact Name input + Collapsible + Bilješka button */
+  .vp-mk-inputs {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .vp-mk-name-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .vp-mk-in {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid var(--vp-bdr);
+    background: var(--vp-surface);
+    color: var(--vp-ink);
+    font: 600 13px/1.2 system-ui, -apple-system, sans-serif;
+    box-sizing: border-box;
+    outline: none;
+  }
+  .vp-mk-in:focus {
+    border-color: var(--vp-accent);
+    box-shadow: 0 0 0 2px var(--vp-accent-bg);
+  }
+  .vp-mk-in::placeholder {
+    color: var(--vp-ink-2);
+    opacity: 0.78;
+    font-weight: 500;
+  }
+  #gScreen #ip.vp-host button.vp-mk-note-toggle,
+  body[data-theme="night"] #gScreen #ip.vp-host button.vp-mk-note-toggle {
+    flex: 0 0 auto !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 10px !important;
+    border-radius: 10px !important;
+    border: 1px solid var(--vp-bdr) !important;
+    background: var(--vp-surface) !important;
+    color: var(--vp-ink-2) !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+  }

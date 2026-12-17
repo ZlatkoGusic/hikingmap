@@ -1,6 +1,23 @@
 // ViaPeak — Single-Source 1:1 Tactical Marker SVG & MapLibre GL Sprite Renderer (Level 0, 0 inline styles)
 
-export const MARKER_ICON_IDS = ['peak', 'water', 'shelter', 'camp', 'hazard', 'junction', 'view', 'pin'];
+export const MARKER_ICON_IDS = ['peak', 'water', 'shelter', 'camp', 'hazard', 'parking', 'view', 'pin', 'junction'];
+
+const ICON_ALIASES = {
+  vrh: 'peak',
+  izvor: 'water',
+  voda: 'water',
+  skloniste: 'shelter',
+  'sklonište': 'shelter',
+  kamp: 'camp',
+  opasnost: 'hazard',
+  danger: 'hazard',
+  auto: 'parking',
+  raskrsnica: 'junction',
+  fork: 'junction',
+  vidikovac: 'view',
+  tacka: 'pin',
+  'tačka': 'pin'
+};
 
 // Geometric 24x24 stroke primitives shared identically between DOM SVG and MapLibre GL Canvas sprites
 export const MARKER_ICON_SHAPES = {
@@ -26,6 +43,10 @@ export const MARKER_ICON_SHAPES = {
     { t: 'path', d: 'M12 9.8V14.2' },
     { t: 'circle', cx: 12, cy: 16.9, r: 0.75, fill: true }
   ],
+  parking: [
+    { t: 'path', d: 'M6.5 3.6H17.5A2.9 2.9 0 0 1 20.4 6.5V17.5A2.9 2.9 0 0 1 17.5 20.4H6.5A2.9 2.9 0 0 1 3.6 17.5V6.5A2.9 2.9 0 0 1 6.5 3.6Z' },
+    { t: 'path', d: 'M9.5 16.6V7.6H13.1A2.55 2.55 0 0 1 13.1 12.7H9.5' }
+  ],
   junction: [
     { t: 'path', d: 'M12 20.6V11.8' },
     { t: 'path', d: 'M12 11.8L6.2 5.8' },
@@ -45,7 +66,9 @@ export const MARKER_ICON_SHAPES = {
 
 export function resolveMarkerIconId(catId) {
   const k = typeof catId === 'string' ? catId.trim().toLowerCase() : '';
-  return MARKER_ICON_SHAPES[k] ? k : 'pin';
+  if (MARKER_ICON_SHAPES[k]) return k;
+  if (ICON_ALIASES[k] && MARKER_ICON_SHAPES[ICON_ALIASES[k]]) return ICON_ALIASES[k];
+  return 'pin';
 }
 
 export function markerSpriteName(catId) {

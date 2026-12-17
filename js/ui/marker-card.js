@@ -1,20 +1,20 @@
-// ViaPeak — Tactical Field Marker .vp-card Controller (0 inline styles, Glove safe, <= 350 lines)
-import { uiState, gSheetItems, gSheetHighlight } from './state.js';
+// ViaPeak — Tactical Field Marker .vp-card Controller (0 inline styles, Glove 2D D-pad, <= 305 lines)
+import { restoreGloveSpatialFocus, resetGloveSpatialAnchor } from './glove-spatial-nav.js';
 import {
   MARKER_COORD_MODES,
   fmtMarkerCoords,
+  getQuickTagListForDraft,
   buildInspectHtml,
   buildEditorHtml,
   buildRelocateHtml
 } from './marker-card-views.js';
 
-let expanded = false;
 let coordFmt = 'dd';
 let copiedOn = false;
 let copiedTimer = null;
 let delConfirmId = null;
 let delConfirmTimer = null;
-let lastMode = null;
+let pendingFocusField = null;
 
 const getEls = () => ({
   ip: typeof $ === 'function' ? $('ip') : document.getElementById('ip'),
@@ -29,20 +29,26 @@ function clearDelConfirm() {
   delConfirmTimer = null;
 }
 
+function disarmDelConfirmInPlace() {
+  if (!delConfirmId) return;
+  clearDelConfirm();
+  const { info } = getEls();
+  const delBtn = info ? info.querySelector('[data-vp-mk="delete"]') : null;
+  if (delBtn) {
+    delBtn.classList.remove('is-danger');
+    const sp = delBtn.querySelector('span');
+    if (sp) sp.textContent = 'Obriši';
+  }
+}
+
 function restoreGloveFocus(targetAct) {
   if (!isGloveMode()) return;
-  const items = gSheetItems();
-  if (!items.length) return;
-  let idx = -1;
-  if (targetAct) {
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].getAttribute('data-vp-mk') === targetAct) { idx = i; break; }
-    }
-  }
-  const nextIdx = idx >= 0 ? idx : 0;
-  uiState.gSheetIdx = nextIdx;
-  if (typeof gRouteKeepFocus !== 'undefined') gRouteKeepFocus = nextIdx;
-  gSheetHighlight(0);
+  const { info } = getEls();
+  const card = info ? info.querySelector('.vp-card[data-vp-tool="marker"]') : null;
+  if (!card) return;
+  const snap = getSnap();
+  const stageKey = snap ? (snap.mode + ':' + ((snap.marker && snap.marker.id) || (snap.draft && snap.draft.id) || '')) : '';
+  restoreGloveSpatialFocus(card, 'data-vp-mk', targetAct, stageKey);
 }
 
 function copyMarkerCoords(mk) {
@@ -60,17 +66,33 @@ function copyMarkerCoords(mk) {
   } else done();
 }
 
+function addMarkerToRoutePlanner(mk) {
+  if (!mk) return;
+  const wp = {
+    lat: mk.lat,
+    lng: mk.lon,
+    eleM: mk.ele != null ? mk.ele : null,
+    label: mk.name || '',
+    markerId: mk.id || null
+  };
+  if (typeof globalThis.gIsRoutePlanToolActive === 'function' && globalThis.gIsRoutePlanToolActive() && typeof globalThis.gAddRoutePlanPoint === 'function') {
+    if (typeof globalThis.gCloseMarkerTool === 'function') globalThis.gCloseMarkerTool();
+    globalThis.gAddRoutePlanPoint(wp);
+    return;
+  }
+  if (typeof globalThis.gCloseMarkerTool === 'function') globalThis.gCloseMarkerTool();
+  if (typeof locLock !== 'undefined') locLock = false;
+  if (typeof globalThis.gOpenRoutePlan === 'function') {
+    globalThis.gOpenRoutePlan({ startPt: wp });
+  }
+}
+
 function handleAction(act) {
   const snap = getSnap();
   if (!snap || !snap.active) return;
 
-  if (act === 'toggle' && snap.mode === 'inspect') {
-    clearDelConfirm();
-    expanded = !expanded;
-    renderMarkerCard();
-    if (expanded) { uiState.gSheetIdx = 0; gSheetHighlight(0); }
-    return;
-  }
+  if (act !== 'delete' && delConfirmId) clearDelConfirm();
+
   if (act === 'fmt' && snap.marker) {
     coordFmt = MARKER_COORD_MODES[(MARKER_COORD_MODES.indexOf(coordFmt) + 1) % MARKER_COORD_MODES.length];
     copiedOn = false;
@@ -80,18 +102,10 @@ function handleAction(act) {
   }
   if (act === 'copy' && snap.marker) { copyMarkerCoords(snap.marker); return; }
   if (act === 'edit' && snap.marker) {
-    clearDelConfirm();
     if (typeof globalThis.gOpenMarkerEdit === 'function') globalThis.gOpenMarkerEdit(snap.marker.id);
     return;
   }
-  if (act === 'relocate' && snap.marker) {
-    clearDelConfirm();
-    expanded = false;
-    if (typeof globalThis.gStartMarkerRelocate === 'function') globalThis.gStartMarkerRelocate(snap.marker.id);
-    return;
-  }
   if (act === 'route' && snap.marker) {
-    clearDelConfirm();
     const mk = snap.marker;
     if (typeof globalThis.gCloseMarkerTool === 'function') globalThis.gCloseMarkerTool();
     if (typeof L !== 'undefined' && typeof globalThis.startTrailRouteAB === 'function' && typeof me !== 'undefined' && me) {
@@ -101,8 +115,11 @@ function handleAction(act) {
     }
     return;
   }
+  if (act === 'add-to-route' && snap.marker) {
+    addMarkerToRoutePlanner(snap.marker);
+    return;
+  }
   if (act === 'bearing' && snap.marker) {
-    clearDelConfirm();
     const mk = snap.marker;
     if (typeof globalThis.gCloseMarkerTool === 'function') globalThis.gCloseMarkerTool();
     if (typeof L !== 'undefined' && typeof setMode === 'function' && typeof bearingTo === 'function') {
@@ -112,17 +129,19 @@ function handleAction(act) {
     }
     return;
   }
-  if (act === 'delete' && snap.marker) {
-    if (delConfirmId === snap.marker.id) {
+  if (act === 'delete') {
+    const targetId = (snap.draft && snap.draft.id) || (snap.marker && snap.marker.id) || null;
+    if (!targetId) return;
+    if (delConfirmId === targetId) {
       clearDelConfirm();
-      if (typeof globalThis.gDeleteMarkerById === 'function') globalThis.gDeleteMarkerById(snap.marker.id);
+      if (typeof globalThis.gDeleteMarkerById === 'function') globalThis.gDeleteMarkerById(targetId);
     } else {
-      delConfirmId = snap.marker.id;
+      delConfirmId = targetId;
       clearTimeout(delConfirmTimer);
       renderMarkerCard();
       restoreGloveFocus('delete');
       delConfirmTimer = setTimeout(() => {
-        if (delConfirmId === snap.marker.id) {
+        if (delConfirmId === targetId) {
           clearDelConfirm();
           renderMarkerCard();
           restoreGloveFocus('delete');
@@ -131,18 +150,30 @@ function handleAction(act) {
     }
     return;
   }
+  if (act.indexOf('src:') === 0) {
+    if (typeof globalThis.gSetMarkerDraftSource === 'function') globalThis.gSetMarkerDraftSource(act.slice(4));
+    restoreGloveFocus(act);
+    return;
+  }
   if (act.indexOf('cat:') === 0) {
     if (typeof globalThis.gSetMarkerDraftCategory === 'function') globalThis.gSetMarkerDraftCategory(act.slice(4));
     restoreGloveFocus(act);
     return;
   }
-  if (act.indexOf('col:') === 0) {
-    if (typeof globalThis.gSetMarkerDraftColor === 'function') globalThis.gSetMarkerDraftColor(act.slice(4));
+  if (act.indexOf('tag:') === 0 && snap.draft) {
+    const idx = Number(act.slice(4));
+    const list = getQuickTagListForDraft(snap.draft);
+    const lbl = Number.isInteger(idx) && idx >= 0 && idx < list.length ? list[idx] : '';
+    if (lbl && typeof globalThis.gToggleMarkerDraftTag === 'function') globalThis.gToggleMarkerDraftTag(lbl);
     restoreGloveFocus(act);
     return;
   }
+  if (act === 'toggle-note') {
+    pendingFocusField = 'note';
+    if (typeof globalThis.gToggleMarkerDraftNote === 'function') globalThis.gToggleMarkerDraftNote(true);
+    return;
+  }
   if (act === 'save') {
-    expanded = false;
     if (typeof globalThis.gSaveMarkerDraft === 'function') globalThis.gSaveMarkerDraft();
     return;
   }
@@ -151,7 +182,6 @@ function handleAction(act) {
     return;
   }
   if (act === 'reloc-ok') {
-    expanded = false;
     if (typeof globalThis.gConfirmMarkerRelocate === 'function') globalThis.gConfirmMarkerRelocate();
     return;
   }
@@ -168,19 +198,17 @@ export function renderMarkerCard() {
 
   const isEditor = snap.mode === 'create' || snap.mode === 'edit';
   const isReloc = snap.mode === 'relocate';
-  const isDeep = isEditor || (snap.mode === 'inspect' && expanded);
+  const isDeep = isEditor || snap.mode === 'inspect';
   const glove = isGloveMode();
   const prevFocused = glove ? info.querySelector('.gFocus') : null;
   const prevFocusAct = prevFocused ? prevFocused.getAttribute('data-vp-mk') : null;
 
-  if (snap.mode === 'inspect' && !expanded && lastMode !== 'inspect') {
-    uiState.gVpMovedSincePick = false;
-  }
-  lastMode = snap.mode;
-
   const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
-  const activeField = activeEl && activeEl.getAttribute ? activeEl.getAttribute('data-vp-mk-in') : null;
-  const selStart = activeField && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
+  const activeField = pendingFocusField || (activeEl && activeEl.getAttribute ? activeEl.getAttribute('data-vp-mk-in') : null);
+  const selStart = !pendingFocusField && activeField && activeEl && typeof activeEl.selectionStart === 'number'
+    ? activeEl.selectionStart
+    : null;
+  pendingFocusField = null;
 
   ip.classList.remove('route-dock', 'rad-panel');
   ip.classList.add('vp-host');
@@ -188,9 +216,9 @@ export function renderMarkerCard() {
   const profEl = typeof document !== 'undefined' ? document.getElementById('prof') : null;
   if (profEl) profEl.removeAttribute('style');
 
-  if (isEditor && snap.draft) info.innerHTML = buildEditorHtml(snap, glove);
+  if (isEditor && snap.draft) info.innerHTML = buildEditorHtml(snap, { glove, delConfirmId });
   else if (isReloc) info.innerHTML = buildRelocateHtml(snap);
-  else if (snap.marker) info.innerHTML = buildInspectHtml(snap, { expanded, coordFmt, copiedOn, delConfirmId });
+  else if (snap.marker) info.innerHTML = buildInspectHtml(snap, { coordFmt, copiedOn });
   else { closeMarkerCard(); return; }
 
   info.onclick = (ev) => {
@@ -202,11 +230,12 @@ export function renderMarkerCard() {
   info.oninput = (ev) => {
     const inp = ev.target && ev.target.getAttribute ? ev.target.getAttribute('data-vp-mk-in') : null;
     if (!inp) return;
+    disarmDelConfirmInPlace();
     if (typeof globalThis.gSetMarkerDraftField === 'function') globalThis.gSetMarkerDraftField(inp, ev.target.value);
   };
   ip.style.display = 'block';
 
-  if (activeField) {
+  if (activeField && !glove) {
     const nextIn = info.querySelector('[data-vp-mk-in="' + activeField + '"]');
     if (nextIn) {
       nextIn.focus();
@@ -222,11 +251,11 @@ export function renderMarkerCard() {
 }
 
 export function closeMarkerCard() {
-  expanded = false;
   copiedOn = false;
-  lastMode = null;
+  pendingFocusField = null;
   clearTimeout(copiedTimer);
   clearDelConfirm();
+  resetGloveSpatialAnchor();
   const { ip, info } = getEls();
   if (info && info.querySelector('[data-vp-tool="marker"]')) {
     info.onclick = null;
@@ -244,10 +273,9 @@ export function handleMarkerBack(fromMapTap = false) {
   const snap = getSnap();
   if (!snap || !snap.active) return false;
   if (fromMapTap) {
-    if (snap.mode === 'inspect' && expanded) {
-      clearDelConfirm();
-      expanded = false;
-      renderMarkerCard();
+    if (snap.mode === 'inspect') {
+      if (typeof globalThis.gCloseMarkerTool === 'function') globalThis.gCloseMarkerTool();
+      else closeMarkerCard();
       return true;
     }
     return false;
@@ -266,7 +294,6 @@ export function handleMarkerBack(fromMapTap = false) {
     if (typeof globalThis.gCancelMarkerEdit === 'function') globalThis.gCancelMarkerEdit();
     return true;
   }
-  if (expanded) { expanded = false; renderMarkerCard(); return true; }
   if (typeof globalThis.gCloseMarkerTool === 'function') globalThis.gCloseMarkerTool();
   else closeMarkerCard();
   return true;

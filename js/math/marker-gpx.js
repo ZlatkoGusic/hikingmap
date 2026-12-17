@@ -1,11 +1,16 @@
-// ViaPeak — Pure GPX 1.1 Waypoint Serialization & Parsing (0 window, 0 DOM, <= 350 lines)
+// ViaPeak — Pure GPX 1.1 Waypoint Serialization & Parsing with Tags + Note Round-Trip (0 window, 0 DOM, <= 350 lines)
 import {
   getMarkerCategory,
-  isValidMarkerCoords,
-  normalizeMarker,
   normalizeMarkerCategory,
-  normalizeMarkerColor
+  normalizeMarkerColor,
+  normalizeMarkerTags
+} from './marker-presets.js';
+import {
+  isValidMarkerCoords,
+  normalizeMarker
 } from './marker-model.js';
+
+const TAGS_PREFIX = 'Oznake: ';
 
 function xmlEscape(s) {
   return String(s == null ? '' : s)
@@ -27,6 +32,28 @@ function xmlUnescape(s) {
     .replace(/&amp;/g, '&');
 }
 
+function formatGpxDesc(tags, note) {
+  const cleanTags = normalizeMarkerTags(tags);
+  const cleanNote = typeof note === 'string' ? note.trim() : '';
+  const parts = [];
+  if (cleanTags.length) parts.push(TAGS_PREFIX + cleanTags.join(', '));
+  if (cleanNote) parts.push(cleanNote);
+  return parts.join('\n');
+}
+
+function parseGpxDesc(rawDesc) {
+  const text = typeof rawDesc === 'string' ? rawDesc.trim() : '';
+  if (!text) return { tags: [], note: '' };
+  const lines = text.split(/\r?\n/);
+  const first = lines[0] || '';
+  if (first.indexOf(TAGS_PREFIX) === 0) {
+    const rawTags = first.slice(TAGS_PREFIX.length).split(',').map(s => s.trim()).filter(Boolean);
+    const note = lines.slice(1).join('\n').trim();
+    return { tags: normalizeMarkerTags(rawTags), note };
+  }
+  return { tags: [], note: text };
+}
+
 export function serializeMarkersToGpx(markers = [], opts = {}) {
   const list = Array.isArray(markers) ? markers : [markers];
   const creator = xmlEscape(opts.creator || 'ViaPeak');
@@ -35,13 +62,14 @@ export function serializeMarkersToGpx(markers = [], opts = {}) {
     const m = normalizeMarker(list[i]);
     if (!m) continue;
     const catDef = getMarkerCategory(m.cat);
+    const descTxt = formatGpxDesc(m.tags, m.note);
     const parts = [
       '<wpt lat="' + m.lat.toFixed(6) + '" lon="' + m.lon.toFixed(6) + '">'
     ];
     if (m.ele !== null) parts.push('<ele>' + m.ele + '</ele>');
     if (m.createdAt > 0) parts.push('<time>' + new Date(m.createdAt).toISOString() + '</time>');
     parts.push('<name>' + xmlEscape(m.name) + '</name>');
-    if (m.note) parts.push('<desc>' + xmlEscape(m.note) + '</desc>');
+    if (descTxt) parts.push('<desc>' + xmlEscape(descTxt) + '</desc>');
     parts.push('<sym>' + xmlEscape(catDef.gpxSym) + '</sym>');
     parts.push('<type>' + xmlEscape('viapeak:' + m.cat + ':' + m.color) + '</type>');
     parts.push('</wpt>');
@@ -79,7 +107,7 @@ export function parseGpxWaypoints(xml, opts = {}) {
     const hasEle = eleNum !== null && Number.isFinite(eleNum) && eleNum >= -500 && eleNum <= 9000;
     const timeStr = readTag(body, 'time');
     const name = readTag(body, 'name');
-    const desc = readTag(body, 'desc');
+    const descParsed = parseGpxDesc(readTag(body, 'desc'));
     const sym = readTag(body, 'sym');
     const typeStr = readTag(body, 'type');
     let catRaw = typeStr || sym;
@@ -100,7 +128,8 @@ export function parseGpxWaypoints(xml, opts = {}) {
       eleSource: hasEle ? 'gpx' : null,
       cat,
       color,
-      note: desc,
+      tags: descParsed.tags,
+      note: descParsed.note,
       createdAt: timeStr || (nowMs ? nowMs + idx : 0)
     }, { nowMs: nowMs ? nowMs + idx : 0 });
     if (m) out.push(m);

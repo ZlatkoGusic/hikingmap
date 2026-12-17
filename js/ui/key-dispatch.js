@@ -34,6 +34,7 @@ import {
   gMenuActivate
 } from './menu-core.js';
 import { handleBackKey } from './key-back.js';
+import { isSpatialNavCardOpen, stepGloveSpatialNav } from './glove-spatial-nav.js';
 
 export function gTouchToolTap() {
   if (typeof navT !== 'undefined' && navT && navT.prof === 'car') return;
@@ -194,6 +195,17 @@ export function gKey(k, fast = false) {
         if (btnsMk[uiState.gSheetIdx]) btnsMk[uiState.gSheetIdx].click();
         else markSave();
         return;
+      }
+      return;
+    }
+    const spatialCard = $('sheet').style.display !== 'block' ? isSpatialNavCardOpen() : null;
+    if (spatialCard) {
+      if (k === 'left' || k === 'right' || k === 'up' || k === 'down') {
+        gBeep(false);
+        stepGloveSpatialNav(spatialCard, k);
+      } else if (k === 'ok') {
+        const cur = spatialCard.querySelector('.gFocus') || shItems[uiState.gSheetIdx];
+        if (cur && !cur.disabled) { gBeep(true); cur.click(); }
       }
       return;
     }

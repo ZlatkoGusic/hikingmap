@@ -1,18 +1,18 @@
-// ViaPeak — Tactical Field Marker Workflow & Crosshair Relocate Controller (<= 350 lines)
+// ViaPeak — Tactical Field Marker Workflow Controller (Create/Edit/Inspect, GPS/Point Switch, Quick Tags, <= 270 lines)
 import { coreState } from './state.js';
 import { syncMarkerLayer, redrawMarkerLayer, queryMarkerAtPoint } from './marker-layer.js';
-import { sheet } from './map-init.js';
 import {
   setMarkerStoreSync, initMarkerStore, getMarkers, getMarkerById, setMarkersList,
   persistMarkers, upsertMarkerRecord, removeMarkerRecord, queryOfflineDemEle
 } from './marker-store.js';
+import {
+  getLiveGpsEle, closeCompetingMarkerTools, flyToMarkerCoords, createMarkerRelocator
+} from './marker-relocate.js';
 
 let mode = 'closed'; // 'closed' | 'inspect' | 'create' | 'edit' | 'relocate'
 let selectedId = null;
 let draft = null;
-let reloc = null; // { origin, pt, ele, eleSource, loading }
 let demReqSeq = 0;
-let relocateBound = false, relocDragging = false;
 
 const hm = () => globalThis.HikeMath || null;
 const getSnapId = () => (typeof gSnapMk !== 'undefined' && gSnapMk && gSnapMk.id) ? gSnapMk.id : null;
@@ -42,72 +42,41 @@ function notifyCard() {
   if (typeof globalThis.markListRefresh === 'function') globalThis.markListRefresh();
 }
 
+const relocator = createMarkerRelocator({
+  isRelocating: () => mode === 'relocate',
+  onCardUpdate: notifyCard
+});
+
 export function isMarkerToolActive() { return mode !== 'closed'; }
 export function isMarkerRelocating() { return mode === 'relocate'; }
 
-function closeCompetingTools() {
-  for (const fn of ['gClosePointInfo', 'gCloseBearingCard', 'gCloseMeasureTool', 'gCloseRadiusTool', 'gCloseRoutePlanTool', 'gClearMenuPin']) {
-    if (typeof globalThis[fn] === 'function') globalThis[fn]();
-  }
-  sheet();
-  if (coreState.mode) {
-    coreState.mode = null;
-    if (coreState.tools) coreState.tools.clearLayers();
-    if (coreState.prof) coreState.prof.removeAttribute('style');
-  }
-  if (typeof globalThis.gMarkMode !== 'undefined') globalThis.gMarkMode = false;
-  if (typeof globalThis.gMarkDraftPaused !== 'undefined') globalThis.gMarkDraftPaused = false;
-  if (typeof globalThis.pickCb !== 'undefined') globalThis.pickCb = null;
-}
-
-const onRelocDragStart = () => { relocDragging = true; };
-const onRelocDragEnd = () => { relocDragging = false; onRelocateMoveEnd(); };
-function unbindRelocateListener() {
-  if (!relocateBound) return;
-  relocateBound = false; relocDragging = false;
-  const mp = coreState.map;
-  if (mp && typeof mp.off === 'function') {
-    mp.off('moveend', onRelocateMoveEnd); mp.off('dragstart', onRelocDragStart); mp.off('dragend', onRelocDragEnd);
-  }
-}
-
-function onRelocateMoveEnd() {
-  const ml = coreState.map && coreState.map._ml;
-  if (relocDragging || (ml && ml.dragPan && typeof ml.dragPan.isActive === 'function' && ml.dragPan.isActive())) return;
-  if (mode !== 'relocate' || !reloc || !coreState.map || typeof coreState.map.getCenter !== 'function') return;
-  const ctr = coreState.map.getCenter();
-  if (!ctr || !Number.isFinite(ctr.lat) || !Number.isFinite(ctr.lng)) return;
-  reloc.pt = { lat: +ctr.lat.toFixed(6), lon: +ctr.lng.toFixed(6) };
-  reloc.loading = true;
-  notifyCard();
+function refreshDraftDem(fallbackEle = null, fallbackSource = null) {
+  if (!draft) return;
   const reqId = ++demReqSeq;
-  queryOfflineDemEle(reloc.pt.lat, reloc.pt.lon).then((q) => {
-    if (reqId !== demReqSeq || mode !== 'relocate' || !reloc) return;
-    reloc.ele = q.ele;
-    reloc.eleSource = q.eleSource;
-    reloc.loading = false;
+  draft.loadingDem = fallbackEle === null;
+  queryOfflineDemEle(draft.lat, draft.lon).then((q) => {
+    if (reqId !== demReqSeq || !draft) return;
+    if (q.ele != null) { draft.ele = q.ele; draft.eleSource = q.eleSource || 'dem'; }
+    else if (fallbackEle !== null) { draft.ele = fallbackEle; draft.eleSource = fallbackSource; }
+    else { draft.ele = null; draft.eleSource = null; }
+    if (draft.posSource === 'point' && draft.pointPos) {
+      draft.pointPos.ele = draft.ele;
+      draft.pointPos.eleSource = draft.eleSource;
+    }
+    draft.loadingDem = false;
     notifyCard();
   });
-}
-
-function flyToCoords(lat, lon) {
-  if (!coreState.map || typeof L === 'undefined') return;
-  coreState.locLock = false;
-  const z = Math.max(coreState.map.getZoom ? coreState.map.getZoom() : 15, 15);
-  if (typeof globalThis.gViewAtCross === 'function') globalThis.gViewAtCross(L.latLng(lat, lon), z, false);
-  else coreState.map.setView(L.latLng(lat, lon), z);
 }
 
 export function openMarkerInspect(id, opts = {}) {
   const mk = getMarkerById(id);
   if (!mk) return false;
-  unbindRelocateListener();
-  closeCompetingTools();
+  relocator.reset();
+  closeCompetingMarkerTools();
   mode = 'inspect';
   selectedId = mk.id;
   draft = null;
-  reloc = null;
-  if (opts.fly) flyToCoords(mk.lat, mk.lon);
+  if (opts.fly) flyToMarkerCoords(mk.lat, mk.lon);
   notifyCard();
   if (mk.ele == null) {
     const reqId = ++demReqSeq;
@@ -130,8 +99,8 @@ export function openMarkerCreate(input = {}) {
   const lon = input.lon !== undefined ? Number(input.lon) : Number(input.lng);
   if (!m || !m.isValidMarkerCoords(lat, lon)) return false;
 
-  unbindRelocateListener();
-  closeCompetingTools();
+  relocator.reset();
+  closeCompetingMarkerTools();
 
   const existing = input.id ? getMarkerById(input.id) : null;
   const isEdit = Boolean(existing);
@@ -141,32 +110,27 @@ export function openMarkerCreate(input = {}) {
   const ele = Number.isFinite(Number(rawEle)) && rawEle !== null ? Math.round(Number(rawEle)) : null;
   const eleSource = ele !== null ? (input.eleSource || (existing && existing.eleSource) || 'manual') : null;
   const nearby = m.findNearbyMarkers(lat, lon, getMarkers(), { excludeId: existing ? existing.id : null });
+  const initTags = m.normalizeMarkerTags ? m.normalizeMarkerTags(input.tags || (existing && existing.tags) || []) : [];
+  const initNote = typeof input.note === 'string' ? input.note : (existing ? existing.note : '');
+  const posSource = !isEdit && input.source === 'gps' && Boolean(coreState.me) ? 'gps' : 'point';
+  const mapCtr = posSource === 'gps' && coreState.map && typeof coreState.map.getCenter === 'function' ? coreState.map.getCenter() : null;
+  const ptLat = mapCtr && m.isValidMarkerCoords(mapCtr.lat, mapCtr.lng) ? +Number(mapCtr.lat).toFixed(6) : +lat.toFixed(6);
+  const ptLon = mapCtr && m.isValidMarkerCoords(mapCtr.lat, mapCtr.lng) ? +Number(mapCtr.lng).toFixed(6) : +lon.toFixed(6);
 
   mode = isEdit ? 'edit' : 'create';
   selectedId = existing ? existing.id : null;
-  reloc = null;
   draft = {
     id: existing ? existing.id : null,
     lat: +lat.toFixed(6), lon: +lon.toFixed(6),
-    ele, eleSource, cat, color,
-    colorTouched: isEdit || Boolean(input.color),
+    pointPos: { lat: ptLat, lon: ptLon, ele: posSource === 'gps' ? null : ele, eleSource: posSource === 'gps' ? null : eleSource },
+    posSource, ele, eleSource, cat, color, tags: initTags,
     name: typeof input.name === 'string' ? input.name : (existing ? existing.name : ''),
-    note: typeof input.note === 'string' ? input.note : (existing ? existing.note : ''),
-    nearbyCount: nearby.length,
-    loadingDem: ele === null
+    note: initNote,
+    noteOpen: isEdit && Boolean(String(initNote || '').trim()),
+    nearbyCount: nearby.length, loadingDem: ele === null
   };
   notifyCard();
-
-  if (ele === null) {
-    const reqId = ++demReqSeq;
-    queryOfflineDemEle(draft.lat, draft.lon).then((q) => {
-      if (reqId !== demReqSeq || !draft) return;
-      draft.ele = q.ele;
-      draft.eleSource = q.eleSource;
-      draft.loadingDem = false;
-      notifyCard();
-    });
-  }
+  if (ele === null || posSource === 'gps') refreshDraftDem(ele, eleSource);
   return true;
 }
 
@@ -175,11 +139,44 @@ export function openMarkerEdit(id) {
   return mk ? openMarkerCreate(mk) : false;
 }
 
+export function setMarkerDraftSource(source) {
+  if (!draft || mode !== 'create') return false;
+  const m = hm();
+  if (!m) return false;
+  if (source === 'gps') {
+    if (!coreState.me || !m.isValidMarkerCoords(coreState.me.lat, coreState.me.lng)) return false;
+    draft.posSource = 'gps';
+    draft.lat = +Number(coreState.me.lat).toFixed(6);
+    draft.lon = +Number(coreState.me.lng).toFixed(6);
+    const gpsEle = getLiveGpsEle();
+    draft.ele = gpsEle;
+    draft.eleSource = gpsEle !== null ? 'gps' : null;
+    draft.nearbyCount = m.findNearbyMarkers(draft.lat, draft.lon, getMarkers()).length;
+    notifyCard();
+    refreshDraftDem(gpsEle, gpsEle !== null ? 'gps' : null);
+    return true;
+  }
+  if (source === 'point' && draft.pointPos) {
+    draft.posSource = 'point';
+    draft.lat = draft.pointPos.lat; draft.lon = draft.pointPos.lon;
+    draft.ele = draft.pointPos.ele; draft.eleSource = draft.pointPos.eleSource;
+    draft.nearbyCount = m.findNearbyMarkers(draft.lat, draft.lon, getMarkers()).length;
+    notifyCard();
+    if (draft.ele === null) refreshDraftDem(null, null);
+    return true;
+  }
+  return false;
+}
+
 export function setMarkerDraftCategory(catId) {
   if (!draft) return;
   const m = hm();
-  draft.cat = m ? m.normalizeMarkerCategory(catId) : catId;
-  if (!draft.colorTouched && m) draft.color = m.getMarkerCategory(draft.cat).defaultColor;
+  const nextCat = m ? m.normalizeMarkerCategory(catId) : catId;
+  if (nextCat !== draft.cat && m && typeof m.filterMarkerTagsForCategory === 'function') {
+    draft.tags = m.filterMarkerTagsForCategory(draft.tags, nextCat);
+  }
+  draft.cat = nextCat;
+  if (m) draft.color = m.getMarkerCategory(draft.cat).defaultColor;
   notifyCard();
 }
 
@@ -187,7 +184,19 @@ export function setMarkerDraftColor(colorId) {
   if (!draft) return;
   const m = hm();
   draft.color = m ? m.normalizeMarkerColor(colorId, draft.cat) : colorId;
-  draft.colorTouched = true;
+  notifyCard();
+}
+
+export function toggleMarkerDraftTag(tagLabel) {
+  if (!draft) return;
+  const m = hm();
+  if (m && typeof m.toggleMarkerTagInList === 'function') draft.tags = m.toggleMarkerTagInList(draft.tags, tagLabel);
+  notifyCard();
+}
+
+export function toggleMarkerDraftNote(forceOpen) {
+  if (!draft) return;
+  draft.noteOpen = typeof forceOpen === 'boolean' ? forceOpen : !draft.noteOpen;
   notifyCard();
 }
 
@@ -211,28 +220,22 @@ export async function saveMarkerDraft() {
     id: existing ? existing.id : ('mk' + now),
     name: finalName, lat: draft.lat, lon: draft.lon,
     ele: draft.ele, eleSource: draft.eleSource,
-    cat: draft.cat, color: draft.color,
+    cat: draft.cat, color: draft.color, tags: draft.tags,
     note: String(draft.note || '').trim(),
     createdAt: existing ? existing.createdAt : now, updatedAt: now
   }, { nowMs: now });
   if (!norm) return null;
 
   upsertMarkerRecord(norm);
-  draft = null;
-  mode = 'inspect';
-  selectedId = norm.id;
+  draft = null; mode = 'inspect'; selectedId = norm.id;
   await persistMarkers();
-  notifyCard();
-  notifyHud();
+  notifyCard(); notifyHud();
   return norm;
 }
 
 export function cancelMarkerEdit() {
   if (mode === 'edit' && selectedId && getMarkerById(selectedId)) {
-    draft = null;
-    mode = 'inspect';
-    notifyCard();
-    return;
+    draft = null; mode = 'inspect'; notifyCard(); return;
   }
   closeMarkerTool();
 }
@@ -240,49 +243,25 @@ export function cancelMarkerEdit() {
 export function startMarkerRelocate(id) {
   const mk = getMarkerById(id || selectedId);
   if (!mk) return false;
-  unbindRelocateListener();
-  mode = 'relocate';
-  selectedId = mk.id;
-  draft = null;
-  reloc = {
-    origin: { lat: mk.lat, lon: mk.lon, ele: mk.ele, eleSource: mk.eleSource },
-    pt: { lat: mk.lat, lon: mk.lon },
-    ele: mk.ele, eleSource: mk.eleSource, loading: false
-  };
-  flyToCoords(mk.lat, mk.lon);
-  if (coreState.map && typeof coreState.map.on === 'function') {
-    relocateBound = true; relocDragging = false;
-    coreState.map.on('moveend', onRelocateMoveEnd);
-    coreState.map.on('dragstart', onRelocDragStart);
-    coreState.map.on('dragend', onRelocDragEnd);
-  }
+  mode = 'relocate'; selectedId = mk.id; draft = null;
+  relocator.start(mk);
   notifyCard(); notifyHud();
   return true;
 }
 
 export async function confirmMarkerRelocate() {
   if (mode !== 'relocate' || !selectedId) return false;
-  const mk = getMarkerById(selectedId), curReloc = reloc;
-  unbindRelocateListener();
+  const mk = getMarkerById(selectedId);
   if (!mk) { closeMarkerTool(); return false; }
-  const liveCtr = coreState.map && typeof coreState.map.getCenter === 'function' ? coreState.map.getCenter() : null;
-  const pt = liveCtr ? { lat: liveCtr.lat, lon: liveCtr.lng } : ((curReloc && curReloc.pt) || (curReloc && curReloc.origin));
-  const samePt = Boolean(pt && curReloc && curReloc.pt && Math.abs(curReloc.pt.lat - pt.lat) < 1e-6 && Math.abs(curReloc.pt.lon - pt.lon) < 1e-6);
-  if (pt) { mk.lat = +Number(pt.lat).toFixed(6); mk.lon = mk.lng = +Number(pt.lon).toFixed(6); }
-  if (samePt && curReloc && curReloc.ele != null) {
-    mk.ele = mk.alt = curReloc.ele; mk.eleSource = curReloc.eleSource || 'dem';
-  } else {
-    const q = await queryOfflineDemEle(mk.lat, mk.lon);
-    mk.ele = mk.alt = q.ele; mk.eleSource = q.eleSource;
-  }
-  mk.updatedAt = Date.now(); mode = 'inspect'; reloc = null;
+  await relocator.resolveTarget(mk);
+  mode = 'inspect';
   await persistMarkers();
   notifyCard(); notifyHud();
   return true;
 }
 
 export function cancelMarkerRelocate() {
-  unbindRelocateListener(); reloc = null;
+  relocator.reset();
   if (selectedId && getMarkerById(selectedId)) { mode = 'inspect'; notifyCard(); }
   else closeMarkerTool();
   notifyHud();
@@ -291,22 +270,17 @@ export function cancelMarkerRelocate() {
 export async function deleteMarkerById(id) {
   const targetId = id || selectedId;
   if (!targetId || !removeMarkerRecord(targetId)) return false;
-  if (typeof globalThis.gSnapMk !== 'undefined' && globalThis.gSnapMk && globalThis.gSnapMk.id === targetId) {
-    globalThis.gSnapMk = null;
-  }
-  if (selectedId === targetId) {
-    unbindRelocateListener();
-    mode = 'closed'; selectedId = null; draft = null; reloc = null;
-  }
+  if (typeof globalThis.gSnapMk !== 'undefined' && globalThis.gSnapMk && globalThis.gSnapMk.id === targetId) globalThis.gSnapMk = null;
+  if (selectedId === targetId) { relocator.reset(); mode = 'closed'; selectedId = null; draft = null; }
   await persistMarkers();
   notifyCard(); notifyHud();
   return true;
 }
 
 export function closeMarkerTool() {
-  unbindRelocateListener();
+  relocator.reset();
   const wasActive = mode !== 'closed';
-  mode = 'closed'; selectedId = null; draft = null; reloc = null;
+  mode = 'closed'; selectedId = null; draft = null;
   if (wasActive) notifyCard();
   else syncMarkerMapLayer();
 }
@@ -315,17 +289,16 @@ export function getMarkerSnapshot() {
   const m = hm();
   const list = getMarkers();
   const marker = selectedId ? getMarkerById(selectedId) : null;
-  const refPt = coreState.me || (coreState.map && typeof coreState.map.getCenter === 'function' ? coreState.map.getCenter() : null);
-  const refEle = coreState.me ? (typeof globalThis.meAlt !== 'undefined' ? globalThis.meAlt : null) : null;
+  const hasGps = Boolean(coreState.me && m && m.isValidMarkerCoords(coreState.me.lat, coreState.me.lng));
+  const gpsEle = hasGps ? getLiveGpsEle() : null;
   const telemetry = (marker && m && typeof m.computeMarkerTelemetry === 'function')
-    ? m.computeMarkerTelemetry(marker, refPt, refEle) : null;
+    ? m.computeMarkerTelemetry(marker, hasGps ? coreState.me : null, gpsEle) : null;
   const autoName = (draft && m && typeof m.generateMarkerAutoName === 'function')
     ? m.generateMarkerAutoName(draft.cat, draft.ele, list, draft.id) : '';
   return {
-    active: mode !== 'closed', mode, selectedId, marker, telemetry,
-    hasGps: Boolean(coreState.me),
-    draft: draft ? { ...draft, autoName } : null,
-    relocate: mode === 'relocate' && reloc ? { ...reloc } : null,
+    active: mode !== 'closed', mode, selectedId, marker, telemetry, hasGps, gpsEle,
+    draft: draft ? { ...draft, tags: Array.isArray(draft.tags) ? draft.tags.slice() : [], autoName } : null,
+    relocate: mode === 'relocate' ? relocator.getSnapshot() : null,
     count: list.length
   };
 }
