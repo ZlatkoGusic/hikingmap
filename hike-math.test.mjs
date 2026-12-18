@@ -8293,3 +8293,311 @@ test('v158 hybrid trail approach: 1000m snap radius, Case A (<=35m), Case B (120
   assert.equal(segC2.fallback, true);
 });
 
+test('point-info-present: exact -6 deg civil twilight end, seasonal variation, timezone independence & polar white-night guard', () => {
+  const lat = 44.24263;
+  const lng = 17.96653;
+
+  // Equinox (March 20) vs Summer solstice (June 21) at 44.24N (explicit tzOffsetMin: 60 / 120)
+  const equinoxNoon = Date.UTC(2026, 2, 20, 11, 0, 0);
+  const summerNoon = Date.UTC(2026, 5, 21, 11, 0, 0);
+  const equinoxSolar = HikeMath.computeSolarHorizon(lat, lng, equinoxNoon, null, { tzOffsetMin: 60 });
+  const summerSolar = HikeMath.computeSolarHorizon(lat, lng, summerNoon, null, { tzOffsetMin: 120 });
+
+  const eqTwi = HikeMath.computeCivilTwilightEndMs(lat, lng, equinoxNoon, {
+    tzOffsetMin: 60,
+    astroSunsetMs: equinoxSolar.astroSunsetMs
+  });
+  const summerTwi = HikeMath.computeCivilTwilightEndMs(lat, lng, summerNoon, {
+    tzOffsetMin: 120,
+    astroSunsetMs: summerSolar.astroSunsetMs
+  });
+
+  assert.ok(Number.isFinite(eqTwi), 'equinox civil twilight end must be finite');
+  assert.ok(Number.isFinite(summerTwi), 'summer civil twilight end must be finite');
+  assert.ok(eqTwi > equinoxSolar.astroSunsetMs, 'equinox twilight must follow sunset');
+  assert.ok(summerTwi > summerSolar.astroSunsetMs, 'summer twilight must follow sunset');
+
+  // Verify actual solar elevation at returned timestamp is -6.0 deg (+/- 0.08 deg)
+  const eqAlt = HikeMath.calcSunPosition(lat, lng, new Date(eqTwi)).alt;
+  const summerAlt = HikeMath.calcSunPosition(lat, lng, new Date(summerTwi)).alt;
+  assert.ok(Math.abs(eqAlt - (-6)) < 0.08, `equinox twilight alt ${eqAlt} should be ~-6 deg`);
+  assert.ok(Math.abs(summerAlt - (-6)) < 0.08, `summer twilight alt ${summerAlt} should be ~-6 deg`);
+
+  // Seasonal twilight duration varies strongly between equinox (~28m) and summer solstice (~38m), never a fixed +35 min
+  const eqDurMin = (eqTwi - equinoxSolar.astroSunsetMs) / 60000;
+  const summerDurMin = (summerTwi - summerSolar.astroSunsetMs) / 60000;
+  assert.ok(summerDurMin - eqDurMin >= 6, `summer twilight (${summerDurMin.toFixed(1)}m) must exceed equinox (${eqDurMin.toFixed(1)}m) by >= 6m`);
+
+  // Explicit tzOffsetMin yields timezone-independent HH:MM
+  const hmUtc1 = HikeMath.formatTimeHm(eqTwi, 60);
+  const hmUtc2 = HikeMath.formatTimeHm(eqTwi, 120);
+  assert.match(hmUtc1, /^\d{2}:\d{2}$/);
+  assert.notEqual(hmUtc1, hmUtc2);
+
+  // Without astroSunsetMs hint still finds exact -6 deg crossing
+  const eqNoHint = HikeMath.computeCivilTwilightEndMs(lat, lng, equinoxNoon, { tzOffsetMin: 60 });
+  assert.ok(Number.isFinite(eqNoHint) && Math.abs(eqNoHint - eqTwi) < 120000);
+
+  // High-Arctic summer (Svalbard 78.2N on June 21: midnight sun never drops to -6 deg -> null)
+  const arcticTwi = HikeMath.computeCivilTwilightEndMs(78.22, 15.63, summerNoon, { tzOffsetMin: 120 });
+  assert.equal(arcticTwi, null);
+});
+
+test('point-info-present: deterministic sunVisible (day vs night vs invalid) & bottom solar row copy (shadow vs open horizon vs no DEM)', () => {
+  const pt = { lat: 44.24263, lng: 17.96653 };
+  const dayNoon = Date.UTC(2026, 2, 20, 11, 0, 0);
+  const nightMs = Date.UTC(2026, 2, 20, 22, 30, 0);
+
+  // Open summit horizon (-1.5 deg < -0.833 deg astro threshold) -> valid DEM horizon with 0 min shadow loss
+  const openHoriz = { anglesDeg: new Float32Array(72).fill(-1.5), validCount: 72, stepDeg: 5 };
+  const solarOpen = HikeMath.computeSolarHorizon(pt.lat, pt.lng, dayNoon, openHoriz, { tzOffsetMin: 60 });
+  const presDayOpen = HikeMath.buildPointInfoSolarPresentation(solarOpen, pt, { nowMs: dayNoon, tzOffsetMin: 60 });
+
+  assert.equal(presDayOpen.sunVisible, true);
+  assert.ok(Number.isFinite(presDayOpen.progress) && presDayOpen.progress > 0.2 && presDayOpen.progress < 0.8);
+  assert.ok(Number.isFinite(presDayOpen.cx) && Number.isFinite(presDayOpen.cy));
+  assert.equal(presDayOpen.shadowLossMin, 0);
+  assert.match(presDayOpen.metaText, /^Otvoren horizont · Mrak \d{2}:\d{2}$/);
+  assert.ok(!presDayOpen.metaText.includes('-0 min'), 'must never render -0 min');
+
+  // Sub-minute shadowLossMin (e.g. 0.4 min) also shows Otvoren horizont, never -0 min
+  const presTinyShadow = HikeMath.buildPointInfoSolarPresentation({ ...solarOpen, shadowLossMin: 0.4 }, pt, { nowMs: dayNoon, tzOffsetMin: 60 });
+  assert.match(presTinyShadow.metaText, /^Otvoren horizont · Mrak \d{2}:\d{2}$/);
+  assert.ok(!presTinyShadow.metaText.includes('-0 min'));
+
+  // Nighttime -> sunVisible === false and progress/cx/cy strictly null
+  const presNight = HikeMath.buildPointInfoSolarPresentation(solarOpen, pt, { nowMs: nightMs, tzOffsetMin: 60 });
+  assert.equal(presNight.sunVisible, false);
+  assert.equal(presNight.progress, null);
+  assert.equal(presNight.cx, null);
+  assert.equal(presNight.cy, null);
+
+  // Steep valley horizon -> shadowLossMin >= 1 -> Sjena terena -X min · Mrak HH:MM
+  const deepValleyHoriz = { anglesDeg: new Float32Array(72).fill(22), validCount: 72, stepDeg: 5 };
+  const solarValley = HikeMath.computeSolarHorizon(pt.lat, pt.lng, dayNoon, deepValleyHoriz, { tzOffsetMin: 60 });
+  const presValley = HikeMath.buildPointInfoSolarPresentation(solarValley, pt, { nowMs: dayNoon, tzOffsetMin: 60 });
+  assert.ok(presValley.shadowLossMin >= 1);
+  assert.match(presValley.metaText, /^Sjena terena -\d+ min · Mrak \d{2}:\d{2}$/);
+
+  // No DEM horizon -> Mrak HH:MM only
+  const solarNoDem = HikeMath.computeSolarHorizon(pt.lat, pt.lng, dayNoon, null, { tzOffsetMin: 60 });
+  const presNoDem = HikeMath.buildPointInfoSolarPresentation(solarNoDem, pt, { nowMs: dayNoon, tzOffsetMin: 60 });
+  assert.match(presNoDem.metaText, /^Mrak \d{2}:\d{2}$/);
+
+  // Invalid sunrise/sunset or polar case without twilight -> sunVisible false, no NaN, fallback '—'
+  const presInvalid = HikeMath.buildPointInfoSolarPresentation(
+    { hasTopo: false, astroSunriseMs: null, astroSunsetMs: null, astroDaylightMin: null },
+    { lat: 78.22, lng: 15.63 },
+    { nowMs: Date.UTC(2026, 5, 21, 12, 0, 0), tzOffsetMin: 120 }
+  );
+  assert.equal(presInvalid.sunVisible, false);
+  assert.equal(presInvalid.progress, null);
+  assert.equal(presInvalid.cx, null);
+  assert.equal(presInvalid.cy, null);
+  assert.equal(presInvalid.sunriseText, '—');
+  assert.equal(presInvalid.sunsetText, '—');
+  assert.equal(presInvalid.durationText, '—');
+  assert.equal(presInvalid.metaText, '—');
+});
+
+test('solar-horizon & point-info-present: flat DEM horizon (-0.04 deg / 0 deg) yields 0 shadow loss & Otvoren horizont while +8 deg ridge yields terrain shadow', () => {
+  const pt = { lat: 44.28, lng: 17.64 };
+  const summerNoon = Date.UTC(2026, 5, 15, 10, 30, 0); // 2026-06-15 12:30 CEST (+02:00)
+
+  // 1a) Flat DEM plateau with Earth-curvature dip (~ -0.04 deg) -> 0 min shadow loss
+  const flatDip = { anglesDeg: new Float32Array(72).fill(-0.04), validCount: 72, stepDeg: 5 };
+  const solarFlatDip = HikeMath.computeSolarHorizon(pt.lat, pt.lng, summerNoon, flatDip, { tzOffsetMin: 120 });
+  const presFlatDip = HikeMath.buildPointInfoSolarPresentation(solarFlatDip, pt, { nowMs: summerNoon, tzOffsetMin: 120 });
+  assert.equal(solarFlatDip.hasTopo, true);
+  assert.equal(solarFlatDip.shadowLossMin, 0);
+  assert.equal(presFlatDip.shadowLossMin, 0);
+  assert.match(presFlatDip.metaText, /^Otvoren horizont · Mrak \d{2}:\d{2}$/);
+  assert.ok(!presFlatDip.metaText.includes('Sjena terena'));
+
+  // 1b) Exact 0 deg flat horizon -> 0 min shadow loss
+  const flatZero = { anglesDeg: new Float32Array(72).fill(0), validCount: 72, stepDeg: 5 };
+  const solarFlatZero = HikeMath.computeSolarHorizon(pt.lat, pt.lng, summerNoon, flatZero, { tzOffsetMin: 120 });
+  const presFlatZero = HikeMath.buildPointInfoSolarPresentation(solarFlatZero, pt, { nowMs: summerNoon, tzOffsetMin: 120 });
+  assert.equal(solarFlatZero.shadowLossMin, 0);
+  assert.equal(presFlatZero.shadowLossMin, 0);
+  assert.match(presFlatZero.metaText, /^Otvoren horizont · Mrak \d{2}:\d{2}$/);
+
+  // 2) Real ridge (+8 deg) blocking horizon -> shadowLossMin > 0 & Sjena terena -X min · Mrak HH:MM
+  const ridge8 = { anglesDeg: new Float32Array(72).fill(8), validCount: 72, stepDeg: 5 };
+  const solarRidge8 = HikeMath.computeSolarHorizon(pt.lat, pt.lng, summerNoon, ridge8, { tzOffsetMin: 120 });
+  const presRidge8 = HikeMath.buildPointInfoSolarPresentation(solarRidge8, pt, { nowMs: summerNoon, tzOffsetMin: 120 });
+  assert.ok(solarRidge8.shadowLossMin > 40, `Expected >40 min shadow loss for +8 deg ridge, got ${solarRidge8.shadowLossMin}`);
+  assert.ok(presRidge8.shadowLossMin >= 40);
+  assert.match(presRidge8.metaText, /^Sjena terena -\d+ min · Mrak \d{2}:\d{2}$/);
+});
+
+test('point-info-present: smart NAGIB TLA classification, Bosnian RELJEF (0 TPI) & TEMP. RAZLIKA + Null-Island guards', () => {
+  // Slope < 3 deg -> strictly NO compass direction even if aspectCompass is provided
+  const flat = HikeMath.classifyPointInfoSlope({ slopeDeg: 1.4, slopePct: 2.4, aspectCompass: 'W' });
+  assert.equal(flat.level, 'flat');
+  assert.equal(flat.sub, 'Ravno · za odmor');
+  assert.equal(flat.aspectCompass, null);
+  assert.ok(!/\b[NSEW]{1,2}\b/.test(flat.sub), 'flat slope must omit compass direction');
+
+  const gentle = HikeMath.classifyPointInfoSlope({ slopeDeg: 9, slopePct: 15.8, aspectCompass: 'sw' });
+  assert.equal(gentle.level, 'gentle');
+  assert.equal(gentle.sub, 'Blago · SW');
+
+  const moderate = HikeMath.classifyPointInfoSlope({ slopeDeg: 22, slopePct: 40.4, aspectCompass: 'N' });
+  assert.equal(moderate.level, 'moderate');
+  assert.equal(moderate.sub, 'Umjereno · N');
+
+  const steep = HikeMath.classifyPointInfoSlope({ slopeDeg: 34, slopePct: 67.5, aspectCompass: 'NE' });
+  assert.equal(steep.level, 'steep');
+  assert.equal(steep.sub, 'Strmo · NE');
+
+  // Missing compass on >= 3 deg omits "· <DIR>" without "undefined"
+  const steepNoDir = HikeMath.classifyPointInfoSlope({ slopeDeg: 32, slopePct: 62.5 });
+  assert.equal(steepNoDir.level, 'steep');
+  assert.equal(steepNoDir.sub, 'Strmo');
+  assert.ok(!steepNoDir.sub.includes('undefined'));
+
+  const noSlope = HikeMath.classifyPointInfoSlope(null);
+  assert.equal(noSlope.level, 'unknown');
+  assert.equal(noSlope.value, '—');
+  assert.equal(noSlope.sub, 'Bez DEM-a');
+
+  // Relief mapping: zero TPI string in any output
+  const rRidge = HikeMath.classifyPointInfoRelief({ id: 'ridge', tpiM: 42 }, { slopeDeg: 18 });
+  const rValley = HikeMath.classifyPointInfoRelief({ id: 'valley', tpiM: -35 }, { slopeDeg: 12 });
+  const rSlope = HikeMath.classifyPointInfoRelief({ id: 'slope', tpiM: 3 }, { slopeDeg: 16 });
+  const rFlat = HikeMath.classifyPointInfoRelief({ id: 'slope', tpiM: 1 }, { slopeDeg: 1.8 });
+  const rNone = HikeMath.classifyPointInfoRelief(null, null);
+  assert.deepEqual([rRidge.value, rRidge.sub], ['Greben / vrh', 'Izloženo · vidik']);
+  assert.deepEqual([rValley.value, rValley.sub], ['Dolina / uvala', 'Zaklonjeno']);
+  assert.deepEqual([rSlope.value, rSlope.sub], ['Padina', 'Otvorena padina']);
+  assert.deepEqual([rFlat.value, rFlat.sub], ['Zaravan', 'Ravan teren']);
+  assert.deepEqual([rNone.value, rNone.sub], ['—', 'Bez DEM-a']);
+  for (const r of [rRidge, rValley, rSlope, rFlat, rNone]) {
+    assert.ok(!`${r.value} ${r.sub}`.includes('TPI'), 'RELJEF must never expose raw TPI');
+  }
+
+  // Temp diff (-0.65 C / 100 m) + strict guards (never Number(null) === 0)
+  const cooler = HikeMath.computePointInfoTempDiff(1018, 321, true);
+  assert.equal(cooler.state, 'cooler');
+  assert.equal(cooler.value, '−4.5 °C');
+  assert.ok(cooler.value.startsWith('\u2212'), 'must use typographic minus');
+  assert.equal(cooler.sub, 'od tvoje visine');
+
+  const warmer = HikeMath.computePointInfoTempDiff(400, 1000, true);
+  assert.equal(warmer.state, 'warmer');
+  assert.equal(warmer.value, '+3.9 °C');
+  assert.equal(warmer.sub, 'od tvoje visine');
+
+  const same = HikeMath.computePointInfoTempDiff(820, 800, true);
+  assert.equal(same.state, 'same');
+  assert.equal(same.value, '~0 °C');
+  assert.equal(same.sub, 'slično kao ovdje');
+
+  const noGpsTemp = HikeMath.computePointInfoTempDiff(1018, 321, false);
+  assert.equal(noGpsTemp.value, '—');
+  assert.equal(noGpsTemp.sub, 'Čeka GPS');
+
+  for (const bad of [null, undefined, '', '   ', NaN, Infinity]) {
+    const tBad1 = HikeMath.computePointInfoTempDiff(1018, bad, true);
+    const tBad2 = HikeMath.computePointInfoTempDiff(bad, 321, true);
+    assert.equal(tBad1.value, '—');
+    assert.equal(tBad1.sub, 'Bez visine');
+    assert.equal(tBad2.value, '—');
+    assert.equal(tBad2.sub, 'Bez visine');
+  }
+
+  // Header & Null-Island (0,0) / missing GPS guards
+  const target = { lat: 44.24263, lng: 17.96653 };
+  const gps = { lat: 44.2108, lng: 17.9114 };
+  const hdrFull = HikeMath.buildPointInfoHeader(target, 1018, gps, 321, false);
+  assert.equal(hdrFull.heroText, '1018 m');
+  assert.equal(hdrFull.hasGps, true);
+  assert.match(hdrFull.subText, /^\d+\.\d{2} km · \+697 m · \d+° [NSEW]{1,2}$/);
+
+  const hdrDown = HikeMath.buildPointInfoHeader(target, 500, gps, 620, false);
+  assert.ok(hdrDown.subText.includes(' · -120 m · '));
+
+  const hdrNoEle = HikeMath.buildPointInfoHeader(target, 1018, gps, null, false);
+  assert.equal(hdrNoEle.hasGps, true);
+  assert.match(hdrNoEle.subText, /^\d+\.\d{2} km · \d+° [NSEW]{1,2}$/);
+  assert.ok(!hdrNoEle.subText.includes('+1018 m'), 'null userElevM must never coerce to 0');
+
+  for (const badFix of [null, undefined, { lat: 0, lng: 0 }, { lat: null, lng: null }, { lat: '', lng: 18 }, { lat: NaN, lng: 18 }]) {
+    assert.equal(HikeMath.isValidGpsFix(badFix), false);
+    const hdrNoGps = HikeMath.buildPointInfoHeader(target, null, badFix, null, false);
+    assert.equal(hdrNoGps.heroText, '—');
+    assert.equal(hdrNoGps.subText, 'Čeka GPS');
+    assert.equal(hdrNoGps.hasGps, false);
+  }
+});
+
+test('point-info-view & 2D glove-spatial-nav: clean DOM contract (0 inline styles, 0 TPI/ISA, night hides sun dot) & 2-row D-pad grid', async () => {
+  const { buildPointInfoCardHtml } = await import('./js/ui/point-info-view.js');
+  const { computeSpatialGridStep } = await import('./js/ui/glove-spatial-nav.js');
+
+  const pt = { lat: 44.24263, lng: 17.96653 };
+  const gps = { lat: 44.2108, lng: 17.9114 };
+  const flatHoriz = { anglesDeg: new Float32Array(72).fill(0), validCount: 72, stepDeg: 5 };
+  const dayNoon = Date.UTC(2026, 2, 20, 11, 0, 0);
+  const nightMs = Date.UTC(2026, 2, 20, 22, 30, 0);
+
+  const dayData = {
+    source: 'offline-dem',
+    elevM: 1018,
+    slope: { slopeDeg: 32, slopePct: 62.5, aspectCompass: 'NE' },
+    tpi: { id: 'ridge', tpiM: 38 },
+    solar: HikeMath.computeSolarHorizon(pt.lat, pt.lng, dayNoon, flatHoriz, { tzOffsetMin: 60 })
+  };
+  const htmlDay = buildPointInfoCardHtml({
+    pt, data: dayData, loading: false, expanded: true, coordFmt: 'dd', copiedOn: false, userFix: gps, userElevM: 321
+  });
+  assert.ok(htmlDay.includes('data-vp-tool="point-info"'));
+  assert.ok(htmlDay.includes('data-slope="steep"'));
+  assert.ok(htmlDay.includes('<circle class="vp-svg-sun'), 'daytime SVG must render sun dot');
+  assert.ok(!htmlDay.includes('style='), 'must have 0 inline style attributes');
+  assert.ok(!htmlDay.includes('TPI') && !htmlDay.includes('ISA') && !htmlDay.includes('hPa'), 'must omit TPI and ISA pressure');
+  assert.ok(!htmlDay.includes('>Horizont<') || htmlDay.includes('data-vp-act="horizon"'), 'Horizont label only on action button, never inside SVG');
+  assert.ok(!/<svg[\s\S]*Horizont[\s\S]*<\/svg>/.test(htmlDay), 'SVG must not contain Horizont text');
+
+  const nightData = { ...dayData, solar: HikeMath.computeSolarHorizon(pt.lat, pt.lng, nightMs, flatHoriz, { tzOffsetMin: 60 }) };
+  const htmlNight = buildPointInfoCardHtml({
+    pt, data: nightData, loading: false, expanded: true, coordFmt: 'dd', copiedOn: false, userFix: gps, userElevM: 321
+  });
+  assert.ok(!htmlNight.includes('<circle class="vp-svg-sun'), 'nighttime SVG must omit sun circle completely');
+
+  // 2-row 2D D-pad layout for Info tacke:
+  // Row 0: [0: DD (cx=280), 1: Kopiraj (cx=330)] at cy=520
+  // Row 1: [2: Marker (45), 3: Ruta (118), 4: Azimut (191), 5: Horizont (264), 6: Vrijeme (337)] at cy=572
+  const entries = [
+    { cx: 280, cy: 520 }, { cx: 330, cy: 520 },
+    { cx: 45, cy: 572 }, { cx: 118, cy: 572 }, { cx: 191, cy: 572 }, { cx: 264, cy: 572 }, { cx: 337, cy: 572 }
+  ];
+  // Row 0 wrap left/right
+  const r0Right = computeSpatialGridStep(entries, 0, 'right', null);
+  assert.equal(r0Right.nextIdx, 1);
+  assert.equal(r0Right.rowCount, 2);
+  const r0Wrap = computeSpatialGridStep(entries, 1, 'right', r0Right.nextAnchorX);
+  assert.equal(r0Wrap.nextIdx, 0);
+
+  // Down from Kopiraj (cx=330) lands on Vrijeme (cx=337, idx 6), preserving anchorX=330
+  const downToVrijeme = computeSpatialGridStep(entries, 1, 'down', 330);
+  assert.equal(downToVrijeme.nextIdx, 6);
+  assert.equal(downToVrijeme.nextAnchorX, 330);
+
+  // Row 1 right wraps Vrijeme (6) -> Marker (2), left wraps Marker (2) -> Vrijeme (6)
+  const r1WrapRight = computeSpatialGridStep(entries, 6, 'right', 337);
+  assert.equal(r1WrapRight.nextIdx, 2);
+  const r1WrapLeft = computeSpatialGridStep(entries, 2, 'left', 45);
+  assert.equal(r1WrapLeft.nextIdx, 6);
+
+  // Up from Marker (cx=45) lands on closest in Row 0 -> DD (cx=280, idx 0), preserving anchorX=45;
+  // then Down immediately returns to Marker (idx 2) via preserved anchorX=45
+  const upFromMarker = computeSpatialGridStep(entries, 2, 'up', 45);
+  assert.equal(upFromMarker.nextIdx, 0);
+  assert.equal(upFromMarker.nextAnchorX, 45);
+  const backToMarker = computeSpatialGridStep(entries, 0, 'down', upFromMarker.nextAnchorX);
+  assert.equal(backToMarker.nextIdx, 2);
+});
+
+

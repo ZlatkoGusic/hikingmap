@@ -259,7 +259,7 @@ export async function queryPointTerrain(lat, lng, opts = {}) {
     for (let dx = -1; dx <= 1; dx++) seamCoords.push([Math.floor((gx + dx) / TILE_PX), Math.floor((gy + dy) / TILE_PX)]);
   }
   const tpiPts = [];
-  for (let i = 0; i < TPI_RING_POINTS; i++) tpiPts.push(hm.destinationPoint(lat, lng, (i * 360) / TPI_RING_POINTS, TPI_RADIUS_M));
+  for (let i = 0; i < TPI_RING_POINTS; i++) tpiPts.push(hm.destinationPoint(lat, lng, TPI_RADIUS_M, (i * 360) / TPI_RING_POINTS));
   const tpiCoords = tpiPts.map((pt) => {
     const g = latLngToGlobalPx(pt.lat, pt.lng, z);
     return [Math.floor(g.gx / TILE_PX), Math.floor(g.gy / TILE_PX)];
@@ -280,10 +280,10 @@ export async function queryPointTerrain(lat, lng, opts = {}) {
   const tpi = hm.computeTpiAndClass(base.elevM, ringElevs);
 
   const maxDistM = Number(opts.horizonMaxDistM) > 0 ? Number(opts.horizonMaxDistM) : HORIZON_MAX_DIST_M;
-  const nPt = hm.destinationPoint(lat, lng, 0, maxDistM);
-  const ePt = hm.destinationPoint(lat, lng, 90, maxDistM);
-  const sPt = hm.destinationPoint(lat, lng, 180, maxDistM);
-  const wPt = hm.destinationPoint(lat, lng, 270, maxDistM);
+  const nPt = hm.destinationPoint(lat, lng, maxDistM, 0);
+  const ePt = hm.destinationPoint(lat, lng, maxDistM, 90);
+  const sPt = hm.destinationPoint(lat, lng, maxDistM, 180);
+  const wPt = hm.destinationPoint(lat, lng, maxDistM, 270);
   const nw = latLngToGlobalPx(Math.max(lat, nPt.lat), Math.min(lng, wPt.lng), z);
   const se = latLngToGlobalPx(Math.min(lat, sPt.lat), Math.max(lng, ePt.lng), z);
   const horizCoords = [];
@@ -293,7 +293,7 @@ export async function queryPointTerrain(lat, lng, opts = {}) {
   if (horizCoords.length <= 25) await preloadTilesAtZoom(z, horizCoords);
 
   const horizon = hm.computeDemHorizonProfile(base.elevM, (azDeg, distM) => {
-    const pt = hm.destinationPoint(lat, lng, azDeg, distM);
+    const pt = hm.destinationPoint(lat, lng, distM, azDeg);
     return sampleLatLngCached(pt.lat, pt.lng, z);
   }, { maxDistM });
 

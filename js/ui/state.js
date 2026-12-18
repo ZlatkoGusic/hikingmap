@@ -207,7 +207,7 @@ export function gSheetItems() {
     if ($('ip').classList.contains('vp-host')) {
       if (!$('ip').classList.contains('vp-expanded')) return [];
       const btns = [...$('info').querySelectorAll('button:not(.vp-head)')].filter(isVisibleFocusable);
-      if ($('info').querySelector('[data-vp-tool="radius"], [data-vp-tool="marker"], [data-vp-tool="route-plan"]')) return btns;
+      if ($('info').querySelector('[data-vp-tool="radius"], [data-vp-tool="marker"], [data-vp-tool="route-plan"], [data-vp-tool="point-info"]')) return btns;
       return [...btns.filter(b => b.classList.contains('vp-act')), ...btns.filter(b => !b.classList.contains('vp-act'))];
     }
     const btns = [...$('info').querySelectorAll('button')].filter(isVisibleFocusable);

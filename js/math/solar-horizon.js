@@ -132,13 +132,17 @@ export function computeSolarHorizon(lat, lng, dateInput, horizonProfile = null, 
   const dayStartMs = resolveDayStartMs(nowMs, tzOffsetMin);
 
   const hasTopo = Boolean(horizonProfile && horizonProfile.validCount > 0 && horizonProfile.anglesDeg);
+  const effectiveTopoThresholdDeg = (hAlt) => (
+    Number.isFinite(hAlt)
+      ? Math.max(SOLAR_ASTRO_HORIZON_DEG, hAlt + SOLAR_ASTRO_HORIZON_DEG)
+      : SOLAR_ASTRO_HORIZON_DEG
+  );
   const evalSun = (ms) => calcSunPosition(la, lo, new Date(ms));
   const evalAstroMargin = (ms) => evalSun(ms).alt - SOLAR_ASTRO_HORIZON_DEG;
   const evalTopoMargin = (ms) => {
     const pos = evalSun(ms);
     const hAlt = interpolateHorizonAlt(horizonProfile, pos.az);
-    const thr = Number.isFinite(hAlt) ? Math.max(SOLAR_ASTRO_HORIZON_DEG, hAlt) : SOLAR_ASTRO_HORIZON_DEG;
-    return pos.alt - thr;
+    return pos.alt - effectiveTopoThresholdDeg(hAlt);
   };
 
   const astroIntervals = scanIntervals(dayStartMs, stepMs, stepCount, evalAstroMargin);
@@ -182,7 +186,7 @@ export function computeSolarHorizon(lat, lng, dateInput, horizonProfile = null, 
   // Current sun state
   const nowPos = evalSun(nowMs);
   const nowHorizonAlt = hasTopo ? interpolateHorizonAlt(horizonProfile, nowPos.az) : SOLAR_ASTRO_HORIZON_DEG;
-  const nowThr = Number.isFinite(nowHorizonAlt) ? Math.max(SOLAR_ASTRO_HORIZON_DEG, nowHorizonAlt) : SOLAR_ASTRO_HORIZON_DEG;
+  const nowThr = hasTopo ? effectiveTopoThresholdDeg(nowHorizonAlt) : SOLAR_ASTRO_HORIZON_DEG;
   const isSunUpAstro = nowPos.alt >= SOLAR_ASTRO_HORIZON_DEG;
   const isSunUpTopo = hasTopo ? nowPos.alt >= nowThr : isSunUpAstro;
 
@@ -204,7 +208,7 @@ export function computeSolarHorizon(lat, lng, dateInput, horizonProfile = null, 
       az: pos.az,
       sunAlt: pos.alt,
       horizonAlt: hAlt,
-      lit: pos.alt >= Math.max(SOLAR_ASTRO_HORIZON_DEG, hasTopo && Number.isFinite(hRaw) ? hRaw : SOLAR_ASTRO_HORIZON_DEG)
+      lit: pos.alt >= (hasTopo ? effectiveTopoThresholdDeg(hRaw) : SOLAR_ASTRO_HORIZON_DEG)
     });
   }
   const nowFrac = Math.max(0, Math.min(1, (nowMs - arcStart) / span));

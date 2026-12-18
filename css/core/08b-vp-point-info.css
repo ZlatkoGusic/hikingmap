@@ -1,0 +1,256 @@
+  /* =========================================================================
+   * Alat #1: Info tacke — Scoped Field Swiss Instrument CSS (0 inline styles)
+   * Strictly scoped to .vp-card[data-vp-tool="point-info"] across Dan Topo,
+   * Satelit Dan, Alpine Night, and g-glove (390x667 <= 390px, 0 scroll).
+   * ========================================================================= */
+
+  .vp-card[data-vp-tool="point-info"] {
+    gap: 5px;
+  }
+  .vp-card[data-vp-tool="point-info"] .vp-head-row {
+    min-height: 28px;
+  }
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] button.vp-head,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] button.vp-head {
+    min-height: 28px !important;
+    padding: 0 2px !important;
+  }
+  .vp-card[data-vp-tool="point-info"] .vp-pi-sub {
+    justify-content: flex-start;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--vp-ink-2);
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .vp-card[data-vp-tool="point-info"] .vp-body {
+    gap: 7px;
+    padding-top: 7px;
+  }
+
+  /* Solar Card: top header + sunrise | wide SVG arc | sunset + bottom meta */
+  .vp-card[data-vp-tool="point-info"] .vp-pi-solar {
+    padding: 7px 10px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .vp-card[data-vp-tool="point-info"] .vp-pi-solar .vp-sec-hd {
+    margin-bottom: 0;
+  }
+  .vp-card[data-vp-tool="point-info"] .vp-pi-solar-mid {
+    display: flex;
+    align-items: flex-end;
+    gap: 7px;
+    min-width: 0;
+  }
+  .vp-card[data-vp-tool="point-info"] .vp-pi-sun-edge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--vp-ink);
+    white-space: nowrap;
+    padding-bottom: 2px;
+  }
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-sun-edge .uiIco {
+    width: 14px !important;
+    height: 14px !important;
+    min-width: 14px !important;
+    min-height: 14px !important;
+    max-width: 14px !important;
+    max-height: 14px !important;
+    aspect-ratio: 1 / 1 !important;
+    display: block !important;
+    flex-shrink: 0 !important;
+    color: var(--vp-accent) !important;
+    padding: 0 !important;
+  }
+  .vp-card[data-vp-tool="point-info"] .vp-pi-solar-svg {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 32px;
+  }
+  .vp-card[data-vp-tool="point-info"] .vp-pi-horizon {
+    stroke: var(--vp-ink-3);
+    stroke-opacity: 0.55;
+    stroke-width: 1.1;
+    stroke-dasharray: 3 3;
+  }
+  .vp-card[data-vp-tool="point-info"] .vp-pi-solar-meta {
+    margin-top: 0;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--vp-ink-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 3 Static Metrics Boxes + Steep (>= 30 deg) Subtle Warning Accent (3 Themes) */
+  .vp-card[data-vp-tool="point-info"] .vp-pi-grid {
+    gap: 6px;
+  }
+  .vp-card[data-vp-tool="point-info"] .vp-pi-slope[data-slope="steep"] {
+    background: var(--vp-danger-bg);
+    border-color: var(--vp-danger);
+  }
+  .vp-card[data-vp-tool="point-info"] .vp-pi-slope[data-slope="steep"] .vp-k,
+  .vp-card[data-vp-tool="point-info"] .vp-pi-slope[data-slope="steep"] .vp-m {
+    color: var(--vp-danger);
+  }
+  body.sat-on:not([data-theme="night"]):not(.g-night) .vp-card[data-vp-tool="point-info"] .vp-pi-slope[data-slope="steep"] {
+    background: rgba(198, 40, 40, .16);
+    border-color: rgba(198, 40, 40, .65);
+  }
+  body[data-theme="night"] .vp-card[data-vp-tool="point-info"] .vp-pi-slope[data-slope="steep"],
+  body.g-night .vp-card[data-vp-tool="point-info"] .vp-pi-slope[data-slope="steep"] {
+    background: var(--vp-danger-bg);
+    border-color: var(--vp-danger);
+  }
+
+  /* 5-Action Single Row (minBtnH >= 42px, 1:1 SVG icons, 1-line labels on 360x740) */
+  .vp-card[data-vp-tool="point-info"] .vp-pi-acts {
+    gap: 5px;
+  }
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-acts button.vp-act,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-acts button.vp-act {
+    padding: 6px 2px !important;
+    min-height: 46px !important;
+    font-size: 10.5px !important;
+    line-height: 1.1 !important;
+    white-space: nowrap !important;
+    gap: 3px !important;
+  }
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-acts button.vp-act > span {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 380px) {
+    .vp-card[data-vp-tool="point-info"] {
+      padding: 10px 11px;
+    }
+    .vp-card[data-vp-tool="point-info"] .vp-pi-acts {
+      gap: 4px;
+    }
+    #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-acts button.vp-act,
+    body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-acts button.vp-act {
+      font-size: 10px !important;
+      padding: 6px 1px !important;
+    }
+  }
+
+  @media (max-width: 375px) {
+    .vp-card[data-vp-tool="point-info"] .vp-pi-grid {
+      gap: 4px;
+    }
+    .vp-card[data-vp-tool="point-info"] .vp-cell {
+      padding: 6px 5px;
+    }
+    .vp-card[data-vp-tool="point-info"] .vp-k {
+      font-size: 9.5px;
+      letter-spacing: 0.01em;
+    }
+    .vp-card[data-vp-tool="point-info"] .vp-v {
+      font-size: 12.5px;
+    }
+    .vp-card[data-vp-tool="point-info"] .vp-m {
+      font-size: 9.5px;
+      white-space: nowrap;
+    }
+  }
+
+  /* g-glove Ergonomics: 390x667 (#gScreen ~436px), Deep card <= 390px, 0 scroll, >= 2px .gFocus luft */
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] {
+    padding: 7px 8px 7px;
+    gap: 3px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-head-row {
+    min-height: 24px;
+    padding: 0 2px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] button.vp-head {
+    min-height: 24px !important;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-hero {
+    font-size: 17.5px;
+    line-height: 1.1;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-sub {
+    font-size: 11px;
+    line-height: 1.2;
+    padding: 0 2px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-body {
+    margin-top: 1px;
+    padding: 6px 6px 6px;
+    gap: 5px;
+    overflow: hidden;
+    scrollbar-width: none;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-body::-webkit-scrollbar {
+    display: none;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-solar {
+    padding: 5px 8px 4px;
+    gap: 2px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-solar-svg {
+    height: 24px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-sun-edge {
+    font-size: 10.5px;
+    gap: 3px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-solar-meta {
+    font-size: 10px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-grid {
+    gap: 5px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-cell {
+    padding: 5px 6px;
+    gap: 1px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-k {
+    font-size: 9.5px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-v {
+    font-size: 12px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-m {
+    font-size: 9.5px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-coords {
+    padding: 4px 5px 4px 8px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-acts {
+    position: static;
+    margin-top: 0;
+    padding-top: 0;
+    background: transparent;
+    gap: 5px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-acts button.vp-act {
+    min-height: 42px !important;
+    padding: 5px 1px !important;
+    font-size: 9.5px !important;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] button.vp-btn.gFocus,
+  body.g-glove[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] button.vp-btn.gFocus,
+  body.g-glove.g-night #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] button.vp-btn.gFocus {
+    position: relative !important;
+    z-index: 3 !important;
+    outline: 2px solid var(--vp-accent, #d96b1f) !important;
+    outline-offset: 1px !important;
+    box-shadow: 0 0 0 2px var(--vp-bg-solid, #ffffff), 0 0 0 4px var(--vp-accent, #d96b1f) !important;
+  }
