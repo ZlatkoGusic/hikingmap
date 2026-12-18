@@ -8600,4 +8600,178 @@ test('point-info-view & 2D glove-spatial-nav: clean DOM contract (0 inline style
   assert.equal(backToMarker.nextIdx, 2);
 });
 
+test('bearing-present: Field Swiss Instrument hero, Glance vs Deep zero-duplication copy, Nazad boxes & LOS pills (0 DEM Z12)', () => {
+  const ptA = { lat: 44.205, lng: 17.920 };
+  const ptB = { lat: 44.2027, lng: 17.9001 }; // ~1.61 km West (261 deg)
+  const m = HikeMath.computeBearingMetrics(ptA, ptB, { elevA: 338, elevB: 759, declDeg: 5.2 });
+
+  // Hero: 'XXX° W · 1.61 km' (NO green DEM badge, NO duplicate back-azimuth)
+  const hero = HikeMath.buildBearingHeroText(m);
+  assert.match(hero, /^\d{3}° [NSEW]{1,2} · \d+\.\d{2} km$/);
+  assert.ok(!hero.includes('↔') && !hero.includes('DEM'));
+
+  // LOS pills: clear, blocked < 1000m, blocked >= 1000m, blocked without dist, nodem (0 zoom tags!)
+  const pClear = HikeMath.buildBearingLosPill({ visible: true });
+  assert.deepEqual(pClear, { state: 'clear', text: 'Vidljivo', shortText: 'Vidljivo' });
+
+  const pBlkShort = HikeMath.buildBearingLosPill({ visible: false, obstructionDistM: 321 });
+  assert.deepEqual(pBlkShort, { state: 'blocked', text: 'Zaklonjeno · 321 m', shortText: 'Zaklonjeno 321 m' });
+
+  const pBlkKm = HikeMath.buildBearingLosPill({ visible: false, obstructionDistM: 1420 });
+  assert.deepEqual(pBlkKm, { state: 'blocked', text: 'Zaklonjeno · 1.42 km', shortText: 'Zaklonjeno 1.42 km' });
+
+  const pBlkNoDist = HikeMath.buildBearingLosPill({ visible: false, obstructionDistM: null });
+  assert.deepEqual(pBlkNoDist, { state: 'blocked', text: 'Zaklonjeno', shortText: 'Zaklonjeno' });
+
+  const pNoDem = HikeMath.buildBearingLosPill(null, { hasDem: false, distM: 1610 });
+  assert.deepEqual(pNoDem, { state: 'nodem', text: 'Bez DEM-a', shortText: null });
+
+  const pRange = HikeMath.buildBearingLosPill(null, { hasDem: true, distM: 25 });
+  assert.deepEqual(pRange, { state: 'nodem', text: 'LOS 60 m–30 km', shortText: null });
+
+  for (const pill of [pClear, pBlkShort, pBlkKm, pBlkNoDist, pNoDem, pRange]) {
+    assert.ok(!/DEM Z\d/i.test(pill.text), 'LOS pill must never include DEM Zxx tag');
+  }
+
+  // Glance subtitle (rich 1-line summary) vs Deep subtitle (context + declination ONLY, zero duplication of boxes)
+  const presGps = HikeMath.buildBearingPresentation({
+    ptA, ptB, metrics: m, los: { visible: false, obstructionDistM: 321 },
+    originMode: 'gps', hasGps: true, hasDem: true
+  });
+  assert.equal(presGps.stage, 'ready');
+  assert.equal(presGps.heroText, hero);
+  assert.equal(presGps.glanceSub, `GPS → Tačka · Mag ${m.magAzText} · +421 m · Zaklonjeno 321 m`);
+  assert.equal(presGps.deepSub, 'GPS → Tačka · Dekl. +5.2° E');
+  assert.ok(!presGps.deepSub.includes('Mag ') && !presGps.deepSub.includes('+421 m') && !presGps.deepSub.includes('Zaklonjeno'));
+
+  // Manual A -> B mode
+  const presMan = HikeMath.buildBearingPresentation({
+    ptA, ptB, metrics: m, los: { visible: true },
+    originMode: 'manual', hasGps: true, hasDem: true
+  });
+  assert.equal(presMan.glanceSub, `A → B · Mag ${m.magAzText} · +421 m · Vidljivo`);
+  assert.equal(presMan.deepSub, 'A → B · Dekl. +5.2° E');
+
+  // 3 metric boxes: Nazad XXX° (no ↔), Magnetni sub has NO declination, Visina signed +421 m / 338 → 759 m
+  assert.equal(presGps.boxes.trueBox.value, `${m.trueAzText} ${m.cardinal}`);
+  assert.equal(presGps.boxes.trueBox.sub, `Nazad ${m.backAzText} ${m.backCardinal}`);
+  assert.equal(presGps.boxes.magBox.value, m.magAzText);
+  assert.equal(presGps.boxes.magBox.sub, `Nazad ${m.magBackAzText}`);
+  assert.ok(!presGps.boxes.magBox.sub.includes('° E') && !presGps.boxes.magBox.sub.includes('Dekl'));
+  assert.equal(presGps.boxes.elevBox.value, '+421 m');
+  assert.equal(presGps.boxes.elevBox.sub, '338 → 759 m');
+
+  // Slope + 3D + LOS strip
+  assert.match(presGps.strip.leftText, /^Nagib \+\d+\.\d° \(\+\d+%\) · 3D \d+\.\d{2} km$/);
+  assert.equal(presGps.strip.losState, 'blocked');
+  assert.equal(presGps.strip.losText, 'Zaklonjeno · 321 m');
+
+  // Negative elevation uses typographic minus (\u2212)
+  const mDown = HikeMath.computeBearingMetrics(ptA, ptB, { elevA: 759, elevB: 639, declDeg: -2.4 });
+  const presDown = HikeMath.buildBearingPresentation({ ptA, ptB, metrics: mDown, los: { visible: true }, originMode: 'gps', hasGps: true, hasDem: true });
+  assert.equal(presDown.boxes.elevBox.value, '−120 m');
+  assert.ok(presDown.boxes.elevBox.value.startsWith('\u2212'));
+  assert.ok(presDown.strip.leftText.includes('Nagib \u2212'));
+  assert.equal(presDown.deepSub, 'GPS → Tačka · Dekl. −2.4° W');
+});
+
+test('bearing-present: No-DEM, same-point (< 1 m), and No-GPS / Null-Island edge guards (0 NaN, 0 false Vidljivo)', () => {
+  const ptA = { lat: 44.205, lng: 17.920 };
+  const ptB = { lat: 44.2027, lng: 17.9001 };
+
+  // 1) No-DEM: PRAVI & MAGNETNI work; VISINA = '—' / 'Bez DEM-a'; strip = '2D ...' + data-los="nodem" ('Bez DEM-a')
+  const mNoDem = HikeMath.computeBearingMetrics(ptA, ptB, { elevA: null, elevB: null, declDeg: 5.2 });
+  const presNoDem = HikeMath.buildBearingPresentation({
+    ptA, ptB, metrics: mNoDem, los: null, originMode: 'gps', hasGps: true, hasDem: false
+  });
+  assert.equal(presNoDem.boxes.trueBox.value, `${mNoDem.trueAzText} ${mNoDem.cardinal}`);
+  assert.equal(presNoDem.boxes.magBox.value, mNoDem.magAzText);
+  assert.equal(presNoDem.boxes.elevBox.value, '—');
+  assert.equal(presNoDem.boxes.elevBox.sub, 'Bez DEM-a');
+  assert.equal(presNoDem.strip.leftText, `2D ${mNoDem.distText}`);
+  assert.equal(presNoDem.strip.losState, 'nodem');
+  assert.equal(presNoDem.strip.losText, 'Bez DEM-a');
+  assert.equal(presNoDem.glanceSub, `GPS → Tačka · Mag ${mNoDem.magAzText}`);
+  assert.ok(!JSON.stringify(presNoDem).includes('NaN') && !JSON.stringify(presNoDem).includes('Vidljivo'));
+
+  // 2) Same-point (< 1 m): zero division by zero, zero NaN
+  const mSame = HikeMath.computeBearingMetrics(ptA, ptA, { elevA: 500, elevB: 500, declDeg: 5.2 });
+  const presSame = HikeMath.buildBearingPresentation({
+    ptA, ptB: ptA, metrics: mSame, los: null, originMode: 'manual', hasGps: true, hasDem: true
+  });
+  assert.equal(presSame.heroText, '000° N · 0 m');
+  assert.equal(presSame.strip.leftText, '2D 0 m');
+  assert.equal(presSame.strip.losState, 'nodem');
+  assert.ok(!JSON.stringify(presSame).includes('NaN'));
+
+  // 3) No-GPS or Null-Island (0,0) in GPS -> Tačka mode: header 'Čeka GPS', 3 boxes '—', 0 NaN
+  for (const badA of [null, { lat: 0, lng: 0 }, { lat: NaN, lng: 18 }]) {
+    const presNoGps = HikeMath.buildBearingPresentation({
+      ptA: badA, ptB, metrics: null, los: null, originMode: 'gps', hasGps: false, hasDem: false
+    });
+    assert.equal(presNoGps.waitingGps, true);
+    assert.equal(presNoGps.heroText, 'Čeka GPS');
+    assert.equal(presNoGps.boxes.trueBox.value, '—');
+    assert.equal(presNoGps.boxes.magBox.value, '—');
+    assert.equal(presNoGps.boxes.elevBox.value, '—');
+    assert.ok(!JSON.stringify(presNoGps).includes('NaN'));
+  }
+});
+
+test('bearing-card-view & 2D glove-spatial-nav: DOM contract (0 inline styles, 0 DEM badge, data-los, 4 buttons) & 1-row D-pad containment', async () => {
+  const { buildBearingCardHtml } = await import('./js/ui/bearing-card-view.js');
+  const { computeSpatialGridStep } = await import('./js/ui/glove-spatial-nav.js');
+
+  const ptA = { lat: 44.205, lng: 17.920 };
+  const ptB = { lat: 44.2027, lng: 17.9001 };
+  const m = HikeMath.computeBearingMetrics(ptA, ptB, { elevA: 338, elevB: 759, declDeg: 5.2 });
+
+  // Glance HTML: no DEM badge, no ↔, rich 1-line subtitle, no vp-body
+  const htmlGlance = buildBearingCardHtml({
+    ptA, ptB, metrics: m, los: { visible: false, obstructionDistM: 321 },
+    originMode: 'gps', hasGps: true, hasDem: true, expanded: false, copiedOn: false, sourceId: 'dem'
+  });
+  assert.ok(htmlGlance.includes('data-vp-tool="bearing"'));
+  assert.ok(!htmlGlance.includes('vp-badge'), 'must remove green DEM badge from header');
+  assert.ok(!htmlGlance.includes('↔'), 'must not show ↔ symbol in hero or boxes');
+  assert.ok(!htmlGlance.includes('style='), 'must have 0 inline style attributes');
+  assert.ok(htmlGlance.includes('Zaklonjeno 321 m'));
+  assert.ok(!htmlGlance.includes('vp-body'));
+
+  // Deep HTML: Dekl. in subtitle, Nazad in boxes, data-los="blocked", 4 action buttons, 0 DEM Z12, 0 inline styles
+  const htmlDeep = buildBearingCardHtml({
+    ptA, ptB, metrics: m, los: { visible: false, obstructionDistM: 1420 },
+    originMode: 'gps', hasGps: true, hasDem: true, expanded: true, copiedOn: true, sourceId: 'dem'
+  });
+  assert.ok(htmlDeep.includes('GPS → Tačka · Dekl. +5.2° E'));
+  assert.ok(htmlDeep.includes('Nazad ' + m.backAzText));
+  assert.ok(htmlDeep.includes('Nazad ' + m.magBackAzText));
+  assert.ok(htmlDeep.includes('data-los="blocked"'));
+  assert.ok(htmlDeep.includes('Zaklonjeno · 1.42 km'));
+  assert.ok(!/DEM Z\d/i.test(htmlDeep));
+  assert.ok(!htmlDeep.includes('style='));
+  assert.ok(htmlDeep.includes('data-vp-brg="swap"'));
+  assert.ok(htmlDeep.includes('data-vp-brg="manualA"'));
+  assert.ok(htmlDeep.includes('data-vp-brg="route"'));
+  assert.ok(htmlDeep.includes('data-vp-brg="copy"'));
+  assert.ok(htmlDeep.includes('Kopirano ✓'));
+
+  // 1-row 4-button g-glove D-pad for Azimut: left/right wraps across all 4, up/down stays calmly on same button
+  const btnRow = [
+    { cx: 55, cy: 580 }, { cx: 145, cy: 580 }, { cx: 235, cy: 580 }, { cx: 325, cy: 580 }
+  ];
+  const stepR1 = computeSpatialGridStep(btnRow, 0, 'right', null);
+  assert.equal(stepR1.nextIdx, 1);
+  assert.equal(stepR1.rowCount, 1);
+  const stepWrapR = computeSpatialGridStep(btnRow, 3, 'right', 325);
+  assert.equal(stepWrapR.nextIdx, 0);
+  const stepWrapL = computeSpatialGridStep(btnRow, 0, 'left', 55);
+  assert.equal(stepWrapL.nextIdx, 3);
+  const stepUp = computeSpatialGridStep(btnRow, 2, 'up', 235);
+  assert.equal(stepUp.nextIdx, 2, 'up on 1-row Azimut card must stay on active button');
+  const stepDown = computeSpatialGridStep(btnRow, 2, 'down', 235);
+  assert.equal(stepDown.nextIdx, 2, 'down on 1-row Azimut card must stay on active button');
+});
+
+
 
