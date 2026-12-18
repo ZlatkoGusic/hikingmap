@@ -110,8 +110,10 @@ function syncVpCardBodyClasses() {
   const ipEl = $('ip');
   const open = Boolean(ipEl && ipEl.classList.contains('vp-host') && ipEl.style.display === 'block');
   const deep = Boolean(open && (ipEl.classList.contains('vp-expanded') || ipEl.querySelector('.vp-card.is-expanded')));
+  const rpGlanceProf = Boolean(open && !deep && ipEl.querySelector('.vp-card.vp-rp-glance[data-vp-tool="route-plan"] .vp-rp-prof-box'));
   document.body.classList.toggle('vp-card-open', open);
   document.body.classList.toggle('vp-card-deep', deep);
+  document.body.classList.toggle('vp-rp-glance-prof', rpGlanceProf);
 }
 
 export function gUpdateCross() {

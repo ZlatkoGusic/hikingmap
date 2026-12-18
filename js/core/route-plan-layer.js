@@ -30,14 +30,17 @@ export function getRoutePlanThemeMode() {
   return Boolean(body && body.classList.contains('sat-on')) ? 'sat' : 'day';
 }
 
+const HALO_WIDTH_EXPR = ['interpolate', ['linear'], ['zoom'], 10, 7, 16, 10];
+const CORE_WIDTH_EXPR = ['interpolate', ['linear'], ['zoom'], 10, 3.5, 16, 5.5];
+
 function getThemeColors(theme) {
   if (theme === 'night') {
-    return { accent: '#e0a458', halo: '#0f1419', haloOpacity: 0.88, start: '#4fb87a', via: '#2c3744', pinStroke: '#0f1419', lblColor: '#ffffff', endLbl: '#0f1419', scrubFill: '#e0a458', scrubStroke: '#0f1419' };
+    return { accent: '#38BDF8', halo: '#0B1220', haloOpacity: 0.92, start: '#4ADE80', via: '#1E293B', pinStroke: '#0B1220', lblColor: '#FFFFFF', endLbl: '#0B1220', scrubFill: '#38BDF8', scrubStroke: '#0B1220' };
   }
   if (theme === 'sat') {
-    return { accent: '#f09b42', halo: '#0f1419', haloOpacity: 0.85, start: '#2f965d', via: '#1e242b', pinStroke: '#0f1419', lblColor: '#ffffff', endLbl: '#0f1419', scrubFill: '#f09b42', scrubStroke: '#0f1419' };
+    return { accent: '#38BDF8', halo: '#0B1220', haloOpacity: 0.92, start: '#22C55E', via: '#0F172A', pinStroke: '#0B1220', lblColor: '#FFFFFF', endLbl: '#0B1220', scrubFill: '#38BDF8', scrubStroke: '#0B1220' };
   }
-  return { accent: '#d96b1f', halo: '#ffffff', haloOpacity: 0.88, start: '#267a4b', via: '#1e242b', pinStroke: '#ffffff', lblColor: '#ffffff', endLbl: '#ffffff', scrubFill: '#d96b1f', scrubStroke: '#ffffff' };
+  return { accent: '#2563EB', halo: '#FFFFFF', haloOpacity: 0.94, start: '#16A34A', via: '#1E293B', pinStroke: '#FFFFFF', lblColor: '#FFFFFF', endLbl: '#FFFFFF', scrubFill: '#2563EB', scrubStroke: '#FFFFFF' };
 }
 
 function setSourceData(ml, id, fc) {
@@ -54,21 +57,30 @@ function ensureGlLayers(ml, geo, theme) {
     setSourceData(ml, SRC_PINS, geo.pins);
     setSourceData(ml, SRC_SCRUB, geo.scrub);
 
-    const haloOpExpr = ['case', ['==', ['get', 'pending'], 1], 0.48, pal.haloOpacity];
+    const haloOpExpr = ['case', ['==', ['get', 'pending'], 1], 0.55, pal.haloOpacity];
     if (!ml.getLayer(LYR_HALO)) {
-      ml.addLayer({ id: LYR_HALO, type: 'line', source: SRC_LINES, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': pal.halo, 'line-width': ['case', ['==', ['get', 'pending'], 1], 3.0, 3.8], 'line-opacity': haloOpExpr } });
+      ml.addLayer({ id: LYR_HALO, type: 'line', source: SRC_LINES, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': pal.halo, 'line-width': HALO_WIDTH_EXPR, 'line-opacity': haloOpExpr } });
     } else {
       ml.setPaintProperty(LYR_HALO, 'line-color', pal.halo);
+      ml.setPaintProperty(LYR_HALO, 'line-width', HALO_WIDTH_EXPR);
       ml.setPaintProperty(LYR_HALO, 'line-opacity', haloOpExpr);
     }
 
     if (!ml.getLayer(LYR_SOLID)) {
-      ml.addLayer({ id: LYR_SOLID, type: 'line', source: SRC_LINES, filter: ['all', ['==', ['get', 'dashed'], 0], ['!=', ['get', 'pending'], 1]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': pal.accent, 'line-width': 1.9, 'line-opacity': 0.99 } });
-    } else ml.setPaintProperty(LYR_SOLID, 'line-color', pal.accent);
+      ml.addLayer({ id: LYR_SOLID, type: 'line', source: SRC_LINES, filter: ['all', ['==', ['get', 'dashed'], 0], ['!=', ['get', 'pending'], 1]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': pal.accent, 'line-width': CORE_WIDTH_EXPR, 'line-opacity': 0.99 } });
+    } else {
+      ml.setPaintProperty(LYR_SOLID, 'line-color', pal.accent);
+      ml.setPaintProperty(LYR_SOLID, 'line-width', CORE_WIDTH_EXPR);
+    }
 
+    const dashedOpExpr = ['case', ['==', ['get', 'pending'], 1], 0.72, 0.99];
     if (!ml.getLayer(LYR_DASHED)) {
-      ml.addLayer({ id: LYR_DASHED, type: 'line', source: SRC_LINES, filter: ['any', ['==', ['get', 'dashed'], 1], ['==', ['get', 'pending'], 1]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': pal.accent, 'line-width': ['case', ['==', ['get', 'pending'], 1], 1.5, 1.9], 'line-opacity': ['case', ['==', ['get', 'pending'], 1], 0.72, 0.98], 'line-dasharray': [3.2, 2.4] } });
-    } else ml.setPaintProperty(LYR_DASHED, 'line-color', pal.accent);
+      ml.addLayer({ id: LYR_DASHED, type: 'line', source: SRC_LINES, filter: ['any', ['==', ['get', 'dashed'], 1], ['==', ['get', 'pending'], 1]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': pal.accent, 'line-width': CORE_WIDTH_EXPR, 'line-opacity': dashedOpExpr, 'line-dasharray': [2.2, 1.8] } });
+    } else {
+      ml.setPaintProperty(LYR_DASHED, 'line-color', pal.accent);
+      ml.setPaintProperty(LYR_DASHED, 'line-width', CORE_WIDTH_EXPR);
+      ml.setPaintProperty(LYR_DASHED, 'line-opacity', dashedOpExpr);
+    }
 
     const pinFillExpr = ['match', ['get', 'kind'], 'start', pal.start, 'end', pal.accent, pal.via];
     if (!ml.getLayer(LYR_PINS_BG)) {
@@ -96,7 +108,10 @@ function ensureGlLayers(ml, geo, theme) {
     } else ml.setPaintProperty(LYR_PINS_LBL, 'text-color', lblFillExpr);
 
     if (!ml.getLayer(LYR_SCRUB)) {
-      ml.addLayer({ id: LYR_SCRUB, type: 'circle', source: SRC_SCRUB, paint: { 'circle-radius': 5.5, 'circle-color': pal.scrubFill, 'circle-stroke-color': pal.scrubStroke, 'circle-stroke-width': 2 } });
+      ml.addLayer({
+        id: LYR_SCRUB, type: 'circle', source: SRC_SCRUB,
+        paint: { 'circle-radius': 6, 'circle-color': pal.scrubFill, 'circle-stroke-color': pal.scrubStroke, 'circle-stroke-width': 2.2 }
+      });
     } else {
       ml.setPaintProperty(LYR_SCRUB, 'circle-color', pal.scrubFill);
       ml.setPaintProperty(LYR_SCRUB, 'circle-stroke-color', pal.scrubStroke);

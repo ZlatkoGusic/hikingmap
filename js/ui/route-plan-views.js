@@ -1,5 +1,8 @@
 // ViaPeak — Tactical Hybrid Route Planner .vp-card Pure HTML View Builders (0 inline styles, 0 nested buttons, 0 close X)
 import { buildRouteProfileSvg } from './route-plan-svg.js';
+import { formatRoutePlanDist, formatRoutePlanDuration } from '../math/route-profile-geom.js';
+
+const MINUS = '\u2212';
 
 const PACE_META = {
   easy: { label: 'Lagano', aria: 'Tempo: Lagano (0.8×)' },
@@ -16,16 +19,10 @@ function ico(name, cls = '') {
   return typeof globalThis.gIco === 'function' ? globalThis.gIco(name, cls) : '';
 }
 
-function fmtDist(m) {
-  const v = Math.max(0, Number(m) || 0);
-  return v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 1 : 2) + ' km' : Math.round(v) + ' m';
-}
-
-function fmtCompactTime(ms) {
-  const mins = Math.max(1, Math.round((Number(ms) || 0) / 60000));
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return h ? h + 'h ' + String(m).padStart(2, '0') + 'm' : m + ' min';
+function fmtPointsCount(n) {
+  if (n === 1) return '1 tačka';
+  if (n >= 2 && n <= 4) return n + ' tačke';
+  return n + ' tačaka';
 }
 
 function buildDiffBadge(diff) {
@@ -36,6 +33,7 @@ function buildDiffBadge(diff) {
 function buildStatusNotice(snap) {
   if (snap.routing) return 'Tražim stazu…';
   if (snap.loopSameWay) return 'Nema druge staze · povratak istim putem';
+  if (snap.mode === 'offtrail') return '';
   if (snap.fallbackReason === 'offline') return 'Offline · prava linija';
   if (snap.fallbackReason === 'busy') return 'Ruter zauzet · prava linija';
   if (snap.fallbackReason === 'no_route') return 'Nema staze · prava linija';
@@ -52,10 +50,47 @@ function buildModeSummary(snap) {
   return 'Po stazi';
 }
 
+function buildHeaderSubLine(snap) {
+  const a = snap.analysis;
+  const count = snap.waypoints.length;
+  const parts = [];
+  if (a && a.hasDem && a.gainM != null && a.lossM != null) {
+    parts.push('+' + a.gainM + ' m');
+    parts.push(MINUS + a.lossM + ' m');
+  }
+  parts.push(fmtPointsCount(count));
+  const notice = buildStatusNotice(snap);
+  if (notice) parts.push(notice);
+  else if (!a || !a.hasDem) parts.push(buildModeSummary(snap));
+  return parts.join(' · ');
+}
+
+function buildProfileDefaultHeader(snap, compact) {
+  const a = snap.analysis;
+  if (!a || !a.hasDem) return 'Profil visine';
+  const parts = [];
+  if (a.minEleM != null && a.maxEleM != null) {
+    parts.push(a.minEleM + '–' + a.maxEleM + ' m');
+  }
+  if (!compact && a.crux && Number.isFinite(a.crux.deg)) {
+    parts.push('Max ' + a.crux.deg + '°');
+  }
+  if (!compact) {
+    const mkCount = Array.isArray(snap.projectedMarkers) ? snap.projectedMarkers.length : 0;
+    if (mkCount > 0) parts.push(mkCount + (mkCount === 1 ? ' marker' : ' markera'));
+    else parts.push(buildModeSummary(snap));
+  } else {
+    parts.push('Povuci za visinu');
+  }
+  return parts.join(' · ');
+}
+
 export function buildRoutePlanMetaHtml(snap) {
   const a = snap.analysis;
   const parts = [];
-  if (a && a.hasDem && a.lossM != null) parts.push('<span>▼ −' + a.lossM + ' m</span>');
+  if (a && a.hasDem && a.minEleM != null && a.maxEleM != null) {
+    parts.push('<span>' + a.minEleM + '–' + a.maxEleM + ' m</span>');
+  }
   if (a && a.crux) parts.push('<span>Max nagib ' + a.crux.deg + '°</span>');
   const mkCount = Array.isArray(snap.projectedMarkers) ? snap.projectedMarkers.length : 0;
   if (mkCount > 0) parts.push('<span>' + mkCount + (mkCount === 1 ? ' marker' : ' markera') + '</span>');
@@ -63,7 +98,7 @@ export function buildRoutePlanMetaHtml(snap) {
   return parts.join('<span class="vp-rp-sep">·</span>');
 }
 
-function buildHeroLine(snap) {
+function buildHeroBlock(snap) {
   const a = snap.analysis;
   const count = snap.waypoints.length;
   if (count === 0) {
@@ -79,46 +114,77 @@ function buildHeroLine(snap) {
     '</span>';
   }
   const distM = a ? a.totalDistM : snap.segments.reduce((s, g) => s + (g.distM || 0), 0);
-  const chunks = ['<strong class="vp-hero">' + fmtDist(distM) + '</strong>'];
-  if (a && a.hasDem && a.gainM != null) {
-    chunks.push('<span class="vp-pill vp-rp-pill">▲ +' + a.gainM + ' m</span>');
-  }
-  if (a && a.etaMs > 0) {
-    chunks.push('<span class="vp-pill vp-rp-pill">' + fmtCompactTime(a.etaMs) + '</span>');
+  const durTxt = a && a.etaMs > 0 ? formatRoutePlanDuration(a.etaMs) : '';
+  const chunks = ['<strong class="vp-hero">' + escHtml(formatRoutePlanDist(distM)) + '</strong>'];
+  if (durTxt) {
+    chunks.push('<span class="vp-rp-dur">' + escHtml(durTxt) + '</span>');
   }
   if (a && a.difficulty) {
     chunks.push(buildDiffBadge(a.difficulty));
   }
-  return '<span class="vp-hero-row">' + chunks.join('') + '</span>';
+  return '<span class="vp-rp-head-stack">' +
+    '<span class="vp-hero-row">' + chunks.join('') + '</span>' +
+    '<span class="vp-rp-head-sub">' + escHtml(buildHeaderSubLine(snap)) + '</span>' +
+  '</span>';
+}
+
+function buildInlineProfileBlock(snap, opts) {
+  const compact = Boolean(opts.compact);
+  const glove = Boolean(opts.glove);
+  const hasDem = Boolean(snap.analysis && snap.analysis.hasDem);
+  const boxCls = compact ? 'vp-rp-prof-glance' : 'vp-rp-prof-deep';
+
+  if (hasDem) {
+    const svgHtml = buildRouteProfileSvg(snap.analysis, snap.projectedMarkers, { compact, glove });
+    if (svgHtml) {
+      const defHd = buildProfileDefaultHeader(snap, compact);
+      return '<div class="vp-rp-prof-box ' + boxCls + '" data-rp-prof-box="1">' +
+        '<div class="vp-rp-prof-hd" data-rp-hd="1" data-rp-default="' + escHtml(defHd) + '">' + escHtml(defHd) + '</div>' +
+        svgHtml +
+      '</div>';
+    }
+  }
+  return '<div class="vp-rp-prof-empty ' + boxCls + '" data-rp-readout="1">' +
+    '<span>Profil čeka offline DEM</span>' +
+    '<span class="vp-rp-empty-sub">' + escHtml(buildModeSummary(snap)) + '</span>' +
+  '</div>';
 }
 
 export function buildRoutePlanGlanceHtml(snap, opts = {}) {
   const glove = Boolean(opts.glove);
   const count = snap.waypoints.length;
-  const hero = buildHeroLine(snap);
+  const hero = buildHeroBlock(snap);
 
   if (count === 0) {
     const hint = glove ? 'Pomjeri nišan · OK postavlja tačku A' : 'Dodirni kartu za tačku A';
-    return '<div class="vp-card" data-vp-tool="route-plan">' +
+    return '<div class="vp-card vp-rp-standby" data-vp-tool="route-plan">' +
       '<div class="vp-head-row"><div class="vp-head-static">' + hero + '</div></div>' +
       '<div class="vp-sub"><span>' + hint + '</span></div>' +
     '</div>';
   }
 
-  const subParts = [
-    count + (count === 1 ? ' tačka' : (count < 5 ? ' tačke' : ' tačaka')),
-    buildModeSummary(snap)
-  ];
-  if (count === 1) subParts.push(glove ? 'OK dodaje B' : 'Dodaj tačku B');
+  if (count === 1) {
+    const subTxt = fmtPointsCount(1) + ' · ' + (glove ? 'OK dodaje tačku B' : 'Dodaj tačku B');
+    return '<div class="vp-card vp-rp-onept" data-vp-tool="route-plan">' +
+      '<div class="vp-grab" data-vp-rp="toggle" aria-hidden="true"><span></span></div>' +
+      '<div class="vp-head-row">' +
+        '<button type="button" class="vp-btn vp-head" data-vp-rp="toggle" aria-expanded="false">' +
+          hero +
+        '</button>' +
+      '</div>' +
+      '<div class="vp-sub"><span>' + escHtml(subTxt) + '</span></div>' +
+    '</div>';
+  }
 
-  return '<div class="vp-card" data-vp-tool="route-plan">' +
+  const profHtml = buildInlineProfileBlock(snap, { compact: true, glove });
+  return '<div class="vp-card vp-rp-glance" data-vp-tool="route-plan">' +
     '<div class="vp-grab" data-vp-rp="toggle" aria-hidden="true"><span></span></div>' +
     '<div class="vp-head-row">' +
       '<button type="button" class="vp-btn vp-head" data-vp-rp="toggle" aria-expanded="false">' +
         hero +
       '</button>' +
     '</div>' +
-    '<div class="vp-sub"><span>' + escHtml(subParts.join(' · ')) + '</span></div>' +
+    profHtml +
   '</div>';
 }
 
@@ -127,38 +193,21 @@ export function buildRoutePlanDeepHtml(snap, opts = {}) {
   const clearArmed = Boolean(opts.clearArmed);
   const count = snap.waypoints.length;
   const hasRoute = count >= 2;
-  const hasDem = Boolean(snap.analysis && snap.analysis.hasDem);
   const isTrail = snap.mode !== 'offtrail';
   const pace = PACE_META[snap.paceId] || PACE_META.std;
-  const hero = buildHeroLine(snap);
-  const metaHtml = buildRoutePlanMetaHtml(snap);
-  const notice = buildStatusNotice(snap);
-  const svgHtml = hasRoute && hasDem ? buildRouteProfileSvg(snap.analysis, snap.projectedMarkers, { glove }) : '';
+  const hero = buildHeroBlock(snap);
   const saveLbl = snap.savedState === 'saved' ? 'Sačuvano ✓' : 'Sačuvaj';
   const clearLbl = clearArmed ? 'Potvrdi?' : 'Očisti';
   const modeLbl = isTrail ? 'Po stazi' : 'Prava linija';
-  const modeAria = isTrail ? 'Način crtanja: Po stazi (promijeni na Prava linija)' : 'Način crtanja: Prava linija (promijeni na Po stazi)';
+  const modeAria = isTrail
+    ? 'Način crtanja: Po stazi (promijeni na Prava linija)'
+    : 'Način crtanja: Prava linija (promijeni na Po stazi)';
 
-  let profSection;
-  if (!hasRoute) {
-    profSection = '<div class="vp-rp-meta"><span>Dodaj još jednu tačku za profil visine</span></div>';
-  } else if (hasDem && svgHtml) {
-    profSection = '<div class="vp-rp-prof-box">' +
-      '<div class="vp-rp-prof-hd" data-rp-hd="1">PROFIL VISINE</div>' +
-      svgHtml +
-      '<div class="vp-rp-meta" data-rp-readout="1">' + metaHtml + '</div>' +
-    '</div>';
-  } else {
-    const noDemTxt = 'Bez offline DEM-a · profil nedostupan';
-    profSection = '<div class="vp-rp-prof-empty" data-rp-readout="1"><span>' + noDemTxt + '</span>' +
-      '<span class="vp-rp-empty-sub">' + escHtml(buildModeSummary(snap)) + '</span></div>';
-  }
+  const profSection = hasRoute
+    ? buildInlineProfileBlock(snap, { compact: false, glove })
+    : '<div class="vp-rp-prof-empty" data-rp-readout="1"><span>Dodaj tačku B za profil visine</span></div>';
 
-  const noticeHtml = notice && (!hasRoute || hasDem)
-    ? '<div class="vp-rp-status" data-rp-status="1">' + escHtml(notice) + '</div>'
-    : '';
-
-  return '<div class="vp-card is-expanded" data-vp-tool="route-plan">' +
+  return '<div class="vp-card is-expanded vp-rp-deep" data-vp-tool="route-plan">' +
     '<div class="vp-grab" data-vp-rp="toggle" aria-hidden="true"><span></span></div>' +
     '<div class="vp-head-row">' +
       '<button type="button" class="vp-btn vp-head" data-vp-rp="toggle" aria-expanded="true">' +
@@ -174,7 +223,6 @@ export function buildRoutePlanDeepHtml(snap, opts = {}) {
           ico('footprints', 'sm') + '<span>Tempo: ' + escHtml(pace.label) + '</span>' +
         '</button>' +
       '</div>' +
-      noticeHtml +
       profSection +
       '<div class="vp-rp-tools">' +
         '<button type="button" class="vp-btn vp-rp-tool" data-vp-rp="undo"' + (count === 0 ? ' disabled' : '') + '>' + ico('undo', 'sm') + '<span>Undo</span></button>' +

@@ -1,0 +1,279 @@
+  /* =========================================================================
+   * Route Planner (.vp-card[data-vp-tool="route-plan"]) Scoped Redesign
+   * Inline Glance profile, 1:1 round SVG dots, 3 themes, 360px & g-glove 2D D-pad
+   * ========================================================================= */
+  .vp-card[data-vp-tool="route-plan"] {
+    --vp-rp-line: #2563eb;
+    --vp-rp-line-bg: rgba(37, 99, 235, .12);
+    --vp-rp-line-bdr: rgba(37, 99, 235, .36);
+    padding: 7px 11px 8px;
+    gap: 4px;
+  }
+  body.sat-on:not([data-theme="night"]):not(.g-night) .vp-card[data-vp-tool="route-plan"],
+  body[data-theme="night"] .vp-card[data-vp-tool="route-plan"],
+  body.g-night .vp-card[data-vp-tool="route-plan"] {
+    --vp-rp-line: #38bdf8;
+    --vp-rp-line-bg: rgba(56, 189, 248, .16);
+    --vp-rp-line-bdr: rgba(56, 189, 248, .44);
+  }
+  /* Lift right zoom stack only when Route Planner Glance inline profile is open (>= 8px clearance, 0 effect on g-glove/other tools) */
+  body.g-touch.vp-card-open.vp-rp-glance-prof:not(.vp-card-deep) #gScreen #tZoomStack {
+    bottom: calc(244px + var(--safe-b, 0px));
+  }
+
+  .vp-card[data-vp-tool="route-plan"] .vp-head-row {
+    min-height: 28px;
+    align-items: center;
+  }
+  .vp-card[data-vp-tool="route-plan"] button.vp-head {
+    min-height: 30px !important;
+    padding: 0 !important;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-rp-head-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    min-width: 0;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-hero-row {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: nowrap;
+    gap: 7px;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-hero {
+    font-size: 18px;
+    line-height: 1.15;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-hero-sm {
+    font-size: 15.5px;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-rp-dur {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--vp-ink-2);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-rp-head-sub {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--vp-ink-2);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-rp-diff {
+    margin-left: auto;
+    font-size: 10px;
+    padding: 1.5px 6px;
+  }
+
+  /* Inline elevation profile (Glance + Deep) with strict gesture isolation & 1:1 SVG aspect ratio */
+  .vp-card[data-vp-tool="route-plan"] .vp-rp-prof-box {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 7px 5px;
+    border-radius: 10px;
+    background: var(--vp-surface);
+    border: 1px solid var(--vp-bdr);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    flex-shrink: 0;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-rp-prof-hd {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    text-transform: none;
+    color: var(--vp-ink-2);
+    line-height: 14px;
+    height: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-rp-prof-hd.is-scrub {
+    color: var(--vp-rp-line);
+    font-weight: 800;
+    font-size: 11px;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-rp-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    touch-action: none;
+    user-select: none;
+    overflow: visible;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-rp-svg.vp-rp-svg-glance {
+    aspect-ratio: 340 / 64;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-rp-svg.vp-rp-svg-deep {
+    aspect-ratio: 340 / 96;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-rp-scrub-dot {
+    fill: var(--vp-rp-line);
+    stroke: var(--vp-bg-solid, #ffffff);
+    stroke-width: 1.8;
+  }
+  .vp-card[data-vp-tool="route-plan"] .vp-rp-prof-empty {
+    padding: 5px 9px;
+    border-radius: 9px;
+    font-size: 11px;
+    min-height: 28px;
+  }
+
+  /* Deep body controls: >= 42px targets, 1-line labels, 0 ellipsis */
+  .vp-card[data-vp-tool="route-plan"] .vp-body {
+    padding-top: 6px;
+    gap: 6px;
+  }
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-seg,
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-pace,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-seg,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-pace {
+    min-height: 42px !important;
+    padding: 6px 8px !important;
+    font-size: 12px !important;
+    white-space: nowrap !important;
+  }
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-seg.is-active,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-seg.is-active {
+    background: var(--vp-rp-line-bg) !important;
+    border-color: var(--vp-rp-line-bdr) !important;
+    color: var(--vp-rp-line) !important;
+  }
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-tool,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-tool {
+    min-height: 42px !important;
+    padding: 5px 4px !important;
+    gap: 2px !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+  }
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act {
+    min-height: 44px !important;
+    padding: 5px 6px !important;
+    gap: 3px !important;
+    font-size: 11.5px !important;
+    white-space: nowrap !important;
+  }
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act.is-primary,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act.is-primary {
+    background: var(--vp-rp-line-bg) !important;
+    border-color: var(--vp-rp-line-bdr) !important;
+    color: var(--vp-rp-line) !important;
+  }
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-act .uiIco {
+    width: 16px !important;
+    height: 16px !important;
+    min-width: 16px !important;
+    min-height: 16px !important;
+    max-width: 16px !important;
+    max-height: 16px !important;
+    aspect-ratio: 1 / 1 !important;
+  }
+
+  /* 360x740 small-screen fit: crisp 1-line buttons with 0 ellipsis */
+  @media (max-width: 375px) {
+    .vp-card[data-vp-tool="route-plan"] {
+      padding: 7px 9px 7px;
+    }
+    .vp-card[data-vp-tool="route-plan"] .vp-hero {
+      font-size: 16.5px;
+    }
+    .vp-card[data-vp-tool="route-plan"] .vp-rp-dur {
+      font-size: 12px;
+    }
+    .vp-card[data-vp-tool="route-plan"] .vp-rp-head-sub {
+      font-size: 11px;
+    }
+    #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-seg,
+    #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-pace,
+    body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-seg,
+    body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-pace {
+      font-size: 11px !important;
+      padding: 5px 5px !important;
+      gap: 4px !important;
+    }
+    #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-tool,
+    body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-tool {
+      font-size: 10.5px !important;
+      padding: 4px 2px !important;
+    }
+    #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act,
+    body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act {
+      font-size: 11px !important;
+      padding: 5px 4px !important;
+    }
+  }
+
+  /* g-glove compact fit (390x667, #gScreen ~436px): Deep <= 385px, 0 scroll, >= 2px focus clearance */
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] {
+    padding: 6px 8px 6px;
+    gap: 4px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-hero {
+    font-size: 16px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-rp-dur {
+    font-size: 11.5px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-rp-head-sub {
+    font-size: 10.5px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-body {
+    padding: 5px 6px 6px;
+    margin: 0 -6px -4px;
+    gap: 5px;
+    overflow: hidden;
+    scrollbar-width: none;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-rp-prof-box {
+    padding: 3px 6px 4px;
+    gap: 1px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-rp-prof-hd {
+    font-size: 10px;
+    line-height: 13px;
+    height: 13px;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-rp-svg.vp-rp-svg-glance {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 340 / 64;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-rp-svg.vp-rp-svg-deep {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 340 / 70;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-seg,
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-pace,
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-tool,
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act {
+    min-height: 42px !important;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.gFocus {
+    outline: 2px solid var(--vp-rp-line) !important;
+    outline-offset: 1px !important;
+    box-shadow: 0 0 0 2px var(--vp-bg-solid, #ffffff), 0 0 0 4px var(--vp-rp-line) !important;
+  }

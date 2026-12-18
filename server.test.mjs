@@ -62,7 +62,7 @@ test('Express static server routes', async (t) => {
     assert.match(body, /tile-recovery\.js/);
     for (const mod of [
       'js/math/ui-controls.js', 'js/math/horizon-render-math.js', 'js/math/terrain-3d-camera.js',
-      'js/math/dem-terrain.js', 'js/math/solar-horizon.js', 'js/math/bearing-calc.js', 'js/math/bearing-present.js', 'js/math/measure-calc.js', 'js/math/radius-calc.js', 'js/math/marker-presets.js', 'js/math/marker-model.js', 'js/math/marker-gpx.js', 'js/math/route-plan-model.js', 'js/math/route-plan-calc.js', 'js/math/route-plan-gpx.js', 'js/math/point-info-present.js',
+      'js/math/dem-terrain.js', 'js/math/solar-horizon.js', 'js/math/bearing-calc.js', 'js/math/bearing-present.js', 'js/math/measure-calc.js', 'js/math/radius-calc.js', 'js/math/marker-presets.js', 'js/math/marker-model.js', 'js/math/marker-gpx.js', 'js/math/route-plan-model.js', 'js/math/route-plan-calc.js', 'js/math/route-plan-gpx.js', 'js/math/route-profile-geom.js', 'js/math/point-info-present.js',
       'js/math/car-zoom.js', 'js/math/turns-osrm.js', 'js/math/turns-fallback.js',
       'js/math/route-elevation.js', 'js/math/route-routing.js', 'js/math/mvt-detail.js',
       'js/math/alptopo-relief-palette.js', 'js/math/alptopo-ranges-world.js', 'js/math/alptopo-ranges-europe.js', 'js/math/alptopo-ranges-global.js', 'js/math/alptopo-style-ranges.js', 'js/math/alptopo-style-contours.js', 'js/math/alptopo-style-water.js', 'js/math/alptopo-style-pois.js', 'js/math/alptopo-style-labels-places.js', 'js/math/alptopo-style-terrain.js', 'js/math/alptopo-style-trails.js',
@@ -115,7 +115,7 @@ test('Express static server routes', async (t) => {
 
     for (const p of [
       '/css/maplibre-gl.css', '/css/base.css', '/css/overlays.css', '/css/features.css',
-      '/css/modern-ui.css', '/css/theme-core.css', '/css/core/08b-vp-point-info.css', '/css/core/08c-vp-bearing.css', '/css/core/12b-vp-markers-editor.css', '/css/theme-views.css',
+      '/css/modern-ui.css', '/css/theme-core.css', '/css/core/08b-vp-point-info.css', '/css/core/08c-vp-bearing.css', '/css/core/08d-vp-route.css', '/css/core/12b-vp-markers-editor.css', '/css/theme-views.css',
       '/css/architects-daughter-latin.woff2', '/css/architects-daughter-latin-ext.woff2',
       '/js/maplibre-gl.mjs', '/js/maplibre-gl-worker.mjs', '/js/maplibre-contour.min.js',
       '/js/bridge/geometry.js', '/js/bridge/dem-dedup.js', '/js/bridge/dem-cache-core.js', '/js/bridge/contour-worker.js', '/js/bridge/contour-setup.js', '/js/bridge/relief-worker.js', '/js/bridge/relief-worker-client.js', '/js/bridge/relief-protocol.js', '/js/bridge/protocols.js', '/js/bridge/sprites.js',
@@ -124,7 +124,7 @@ test('Express static server routes', async (t) => {
       '/js/bridge/map-events.js', '/js/bridge/map-adapter.js', '/js/maplibre-bridge.js',
       '/js/math/tile-fetch.js', '/js/math/tile-recovery.js',
       '/js/math/ui-controls.js', '/js/math/horizon-render-math.js', '/js/math/terrain-3d-camera.js',
-      '/js/math/dem-terrain.js', '/js/math/solar-horizon.js', '/js/math/bearing-calc.js', '/js/math/bearing-present.js', '/js/math/measure-calc.js', '/js/math/radius-calc.js', '/js/math/marker-presets.js', '/js/math/marker-model.js', '/js/math/marker-gpx.js', '/js/math/route-plan-model.js', '/js/math/route-plan-calc.js', '/js/math/route-plan-gpx.js', '/js/math/point-info-present.js',
+      '/js/math/dem-terrain.js', '/js/math/solar-horizon.js', '/js/math/bearing-calc.js', '/js/math/bearing-present.js', '/js/math/measure-calc.js', '/js/math/radius-calc.js', '/js/math/marker-presets.js', '/js/math/marker-model.js', '/js/math/marker-gpx.js', '/js/math/route-plan-model.js', '/js/math/route-plan-calc.js', '/js/math/route-plan-gpx.js', '/js/math/route-profile-geom.js', '/js/math/point-info-present.js',
       '/js/math/car-zoom.js', '/js/math/turns-osrm.js', '/js/math/turns-fallback.js',
       '/js/math/route-elevation.js', '/js/math/route-routing.js', '/js/math/mvt-detail.js',
       '/js/math/alptopo-relief-palette.js', '/js/math/alptopo-ranges-world.js', '/js/math/alptopo-ranges-europe.js', '/js/math/alptopo-ranges-global.js', '/js/math/alptopo-style-ranges.js', '/js/math/alptopo-style-contours.js', '/js/math/alptopo-style-water.js', '/js/math/alptopo-style-pois.js', '/js/math/alptopo-style-labels-places.js', '/js/math/alptopo-style-terrain.js', '/js/math/alptopo-style-trails.js',

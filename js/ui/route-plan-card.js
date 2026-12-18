@@ -1,10 +1,13 @@
-// ViaPeak — Tactical Hybrid Route Planner .vp-card Controller (0 inline styles inside card, Glove focus preservation, 2-step Clear)
-import { uiState, gSheetItems, gSheetHighlight } from './state.js';
+// ViaPeak — Tactical Hybrid Route Planner .vp-card Controller (inline Glance+Deep scrub, 2D g-glove D-pad, 2-step Clear)
+import { restoreGloveSpatialFocus, resetGloveSpatialAnchor } from './glove-spatial-nav.js';
 import { bindRouteProfileScrub } from './route-plan-svg.js';
+import { resolveNextRoutePlanMode } from '../math/route-profile-geom.js';
 import {
   buildRoutePlanGlanceHtml,
   buildRoutePlanDeepHtml
 } from './route-plan-views.js';
+
+const STAGE_DEEP = 'route-plan:deep';
 
 let expanded = false;
 let clearArmed = false;
@@ -23,20 +26,16 @@ function disarmClear() {
   clearTimer = null;
 }
 
+function getCardEl() {
+  const { info } = getEls();
+  return info ? info.querySelector('.vp-card[data-vp-tool="route-plan"]') : null;
+}
+
 function restoreGloveFocus(targetAct) {
-  if (!isGlove()) return;
-  const items = gSheetItems();
-  if (!items.length) return;
-  let idx = -1;
-  if (targetAct) {
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].getAttribute('data-vp-rp') === targetAct) { idx = i; break; }
-    }
-  }
-  const nextIdx = idx >= 0 ? idx : 0;
-  uiState.gSheetIdx = nextIdx;
-  if (typeof globalThis.gRouteKeepFocus !== 'undefined') globalThis.gRouteKeepFocus = nextIdx;
-  gSheetHighlight(0);
+  if (!isGlove() || !expanded) return;
+  const card = getCardEl();
+  if (!card) return;
+  restoreGloveSpatialFocus(card, 'data-vp-rp', targetAct || null, STAGE_DEEP);
 }
 
 function handleAction(act) {
@@ -47,15 +46,15 @@ function handleAction(act) {
     if (snap.waypoints.length === 0) return;
     disarmClear();
     expanded = !expanded;
+    if (expanded) resetGloveSpatialAnchor('');
+    else resetGloveSpatialAnchor('');
     renderRoutePlanCard();
-    if (expanded && isGlove()) { uiState.gSheetIdx = 0; gSheetHighlight(0); }
+    if (expanded && isGlove()) restoreGloveFocus(null);
     return;
   }
   if (act === 'mode-toggle') {
     disarmClear();
-    const lastSeg = Array.isArray(snap.segments) && snap.segments.length ? snap.segments[snap.segments.length - 1] : null;
-    const isBusyRetry = snap.mode === 'trail' && Boolean(lastSeg && lastSeg.fallback && lastSeg.fallbackReason === 'busy');
-    const nextMode = isBusyRetry ? 'trail' : (snap.mode === 'offtrail' ? 'trail' : 'offtrail');
+    const nextMode = resolveNextRoutePlanMode(snap.mode);
     if (typeof globalThis.gSetRoutePlanMode === 'function') globalThis.gSetRoutePlanMode(nextMode);
     restoreGloveFocus('mode-toggle');
     return;
@@ -95,6 +94,7 @@ function handleAction(act) {
     if (clearArmed) {
       disarmClear();
       expanded = false;
+      resetGloveSpatialAnchor('');
       if (typeof globalThis.gClearRoutePlan === 'function') globalThis.gClearRoutePlan();
     } else {
       clearArmed = true;
@@ -113,6 +113,7 @@ function handleAction(act) {
   }
   if (act === 'nav') {
     disarmClear();
+    resetGloveSpatialAnchor('');
     if (typeof globalThis.gStartPlannedRouteNav === 'function') globalThis.gStartPlannedRouteNav();
     return;
   }
@@ -136,7 +137,10 @@ export function renderRoutePlanCard() {
   const { ip, info } = getEls();
   if (!ip || !info) return;
 
-  if (snap.waypoints.length === 0 && expanded) expanded = false;
+  if (snap.waypoints.length === 0 && expanded) {
+    expanded = false;
+    resetGloveSpatialAnchor('');
+  }
   const glove = isGlove();
   const prevFocused = glove ? info.querySelector('.gFocus') : null;
   const prevAct = prevFocused ? prevFocused.getAttribute('data-vp-rp') : null;
@@ -152,6 +156,10 @@ export function renderRoutePlanCard() {
     : buildRoutePlanGlanceHtml(snap, { glove });
 
   info.onclick = (ev) => {
+    if (ev.target && ev.target.closest && ev.target.closest('[data-rp-prof-box="1"], [data-rp-svg="1"]')) {
+      ev.stopPropagation();
+      return;
+    }
     const btn = ev.target && ev.target.closest ? ev.target.closest('[data-vp-rp]') : null;
     if (!btn || btn.disabled) return;
     ev.stopPropagation();
@@ -160,10 +168,11 @@ export function renderRoutePlanCard() {
   info.oninput = null;
   ip.style.display = 'block';
 
-  if (expanded && snap.analysis && snap.analysis.hasDem) {
+  if (snap.waypoints.length >= 2 && snap.analysis && snap.analysis.hasDem) {
     const svgEl = info.querySelector('[data-rp-svg="1"]');
     const hdEl = info.querySelector('[data-rp-hd="1"]');
-    bindRouteProfileScrub(svgEl, hdEl, 'PROFIL VISINE', snap.analysis, snap.paceId, (ratio) => (
+    const defText = hdEl ? (hdEl.getAttribute('data-rp-default') || hdEl.textContent || '') : '';
+    bindRouteProfileScrub(svgEl, hdEl, defText, snap.analysis, snap.paceId, (ratio) => (
       typeof globalThis.gSetRoutePlanScrubRatio === 'function' ? globalThis.gSetRoutePlanScrubRatio(ratio) : null
     ));
   }
@@ -176,6 +185,7 @@ export function renderRoutePlanCard() {
 export function closeRoutePlanCard() {
   expanded = false;
   disarmClear();
+  resetGloveSpatialAnchor('');
   const { ip, info } = getEls();
   if (info && info.querySelector('[data-vp-tool="route-plan"]')) {
     info.onclick = null;
@@ -201,6 +211,7 @@ export function handleRoutePlanBack(fromMapTap = false) {
     if (expanded) {
       disarmClear();
       expanded = false;
+      resetGloveSpatialAnchor('');
       renderRoutePlanCard();
       return true;
     }
@@ -214,6 +225,7 @@ export function handleRoutePlanBack(fromMapTap = false) {
   }
   if (expanded) {
     expanded = false;
+    resetGloveSpatialAnchor('');
     renderRoutePlanCard();
     return true;
   }

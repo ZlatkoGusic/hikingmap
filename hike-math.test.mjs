@@ -8773,5 +8773,237 @@ test('bearing-card-view & 2D glove-spatial-nav: DOM contract (0 inline styles, 0
   assert.equal(stepDown.nextIdx, 2, 'down on 1-row Azimut card must stay on active button');
 });
 
+test('route-profile-geom: 15 unequal-spacing samples prove |dotY - polylineYAt(dotX)| <= 0.01 px across [0, totalDistM]', () => {
+  const unequalSamples = [
+    { distM: 0,    elevM: 420,  slopePct: 8 },
+    { distM: 15,   elevM: 460,  slopePct: 14 },
+    { distM: 40,   elevM: 445,  slopePct: -6 },
+    { distM: 210,  elevM: 710,  slopePct: 16 },
+    { distM: 260,  elevM: 890,  slopePct: 22 },
+    { distM: 750,  elevM: 620,  slopePct: -9 },
+    { distM: 820,  elevM: 610,  slopePct: -2 },
+    { distM: 1400, elevM: 1180, slopePct: 15 },
+    { distM: 1460, elevM: 1290, slopePct: 19 },
+    { distM: 2300, elevM: 940,  slopePct: -8 },
+    { distM: 2950, elevM: 1450, slopePct: 13 },
+    { distM: 3010, elevM: 1410, slopePct: -7 },
+    { distM: 3800, elevM: 1020, slopePct: -11 },
+    { distM: 4120, elevM: 1190, slopePct: 9 },
+    { distM: 5000, elevM: 860,  slopePct: -6 }
+  ];
 
+  const geom = HikeMath.buildProfileGeometry(unequalSamples, {
+    width: 340, height: 96, padLeft: 8, padRight: 8, padTop: 18, padBottom: 6
+  });
+  assert.equal(geom.valid, true);
+  assert.equal(geom.points.length, 15);
+  assert.equal(geom.minElevM, 420);
+  assert.equal(geom.maxElevM, 1450);
+  assert.equal(geom.totalDistM, 5000);
 
+  // Verify X is strictly proportional to cumulative distM (NOT array index!)
+  // Point index 4 is at distM=260 (5.2% of 5000m), whereas uniform index would be 4/14 = 28.6%
+  const expectedX4 = geom.plotLeft + (260 / 5000) * geom.plotWidth;
+  assert.ok(Math.abs(geom.points[4].x - expectedX4) <= 0.02, 'X must map by cumulative distM, not index');
+
+  const independentPolylineY = (targetX) => {
+    const pts = geom.points;
+    if (targetX <= pts[0].x) return pts[0].y;
+    if (targetX >= pts[pts.length - 1].x) return pts[pts.length - 1].y;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      if (targetX >= a.x && targetX <= b.x) {
+        const t = (b.x - a.x) > 1e-9 ? (targetX - a.x) / (b.x - a.x) : 0;
+        return a.y + t * (b.y - a.y);
+      }
+    }
+    return pts[pts.length - 1].y;
+  };
+
+  let maxErrDist = 0;
+  for (let i = 0; i <= 100; i++) {
+    const d = (i / 100) * geom.totalDistM;
+    const hit = HikeMath.sampleProfileAt(geom, d);
+    assert.ok(hit && Number.isFinite(hit.x) && Number.isFinite(hit.y));
+    const polyY = independentPolylineY(hit.x);
+    const err = Math.abs(hit.y - polyY);
+    if (err > maxErrDist) maxErrDist = err;
+    assert.ok(err <= 0.01, `sampleProfileAt error ${err}px at dist=${d}m exceeded 0.01px`);
+  }
+
+  let maxErrX = 0;
+  for (let i = 0; i <= 100; i++) {
+    const x = geom.plotLeft + (i / 100) * geom.plotWidth;
+    const hit = HikeMath.sampleProfileAtX(geom, x);
+    assert.ok(hit && Number.isFinite(hit.x) && Number.isFinite(hit.y));
+    const polyY = independentPolylineY(hit.x);
+    const err = Math.abs(hit.y - polyY);
+    if (err > maxErrX) maxErrX = err;
+    assert.ok(err <= 0.01, `sampleProfileAtX error ${err}px at svgX=${x} exceeded 0.01px`);
+    assert.equal(HikeMath.evaluatePolylineYAtX(geom, x), hit.y);
+  }
+  assert.ok(maxErrDist <= 0.01 && maxErrX <= 0.01);
+});
+
+test('route-profile-geom: edge cases (<2 pts, totalDistM=0, flat terrain min=max, null/NaN No-DEM) & typographic readout', () => {
+  assert.equal(HikeMath.buildProfileGeometry(null).valid, false);
+  assert.equal(HikeMath.buildProfileGeometry([]).valid, false);
+  assert.equal(HikeMath.buildProfileGeometry([{ distM: 0, elevM: 500 }]).valid, false);
+  assert.equal(HikeMath.sampleProfileAt(HikeMath.buildProfileGeometry([]), 100), null);
+  assert.equal(HikeMath.sampleProfileAtX(HikeMath.buildProfileGeometry([]), 50), null);
+
+  // totalDistM === 0 must not produce NaN or Infinity
+  const zeroDist = HikeMath.buildProfileGeometry([
+    { distM: 0, elevM: 500 },
+    { distM: 0, elevM: 500 }
+  ]);
+  assert.equal(zeroDist.valid, false);
+  assert.ok(!JSON.stringify(zeroDist).includes('NaN'));
+
+  // Flat terrain (minElevM === maxElevM) must center without div-by-zero
+  const flat = HikeMath.buildProfileGeometry([
+    { distM: 0, elevM: 850 },
+    { distM: 500, elevM: 850 },
+    { distM: 1200, elevM: 850 }
+  ], { width: 340, height: 64, padLeft: 8, padRight: 8, padTop: 15, padBottom: 6 });
+  assert.equal(flat.valid, true);
+  assert.equal(flat.minElevM, 850);
+  assert.equal(flat.maxElevM, 850);
+  const flatMid = HikeMath.sampleProfileAtX(flat, 170);
+  assert.ok(flatMid && Number.isFinite(flatMid.y) && Math.abs(flatMid.elevM - 850) < 1e-6);
+
+  // All null/NaN elevations (No-DEM / Null-Island)
+  const noDem = HikeMath.buildProfileGeometry([
+    { distM: 0, eleM: null },
+    { distM: 400, eleM: NaN },
+    { distM: 900, elevM: undefined }
+  ]);
+  assert.equal(noDem.valid, false);
+  assert.equal(HikeMath.sampleProfileAtX(noDem, 100), null);
+
+  // Formatting with typographic minus
+  assert.equal(HikeMath.formatRouteProfileReadout({ distM: 2420, elevM: 1245.4, slopePct: 11 }), '2.4 km · 1245 m · +11%');
+  assert.equal(HikeMath.formatRouteProfileReadout({ distM: 640, elevM: 812, slopePct: -7 }), '640 m · 812 m · \u22127%');
+  assert.equal(HikeMath.formatRoutePlanDuration(5400000), '~1h 30m');
+});
+
+test('route-plan-views, route-plan-svg & 2D glove-spatial-nav: inline Glance profile, 0 inline styles, no preserveAspectRatio=none, 9 Deep actions & 3-row D-pad', async () => {
+  const { buildRoutePlanGlanceHtml, buildRoutePlanDeepHtml } = await import('./js/ui/route-plan-views.js');
+  const { computeSpatialGridStep } = await import('./js/ui/glove-spatial-nav.js');
+
+  const baseSamples = [
+    { distM: 0, eleM: 520, slopePct: 4, slopeDeg: 2, slopeBand: 'flat', lat: 44.2, lng: 17.9 },
+    { distM: 900, eleM: 760, slopePct: 14, slopeDeg: 8, slopeBand: 'steep-up', lat: 44.21, lng: 17.91 },
+    { distM: 2100, eleM: 1080, slopePct: 11, slopeDeg: 6, slopeBand: 'up', lat: 44.22, lng: 17.92 },
+    { distM: 3200, eleM: 890, slopePct: -9, slopeDeg: -5, slopeBand: 'down', lat: 44.23, lng: 17.93 }
+  ];
+  const snapWithDem = {
+    active: true,
+    mode: 'trail',
+    paceId: 'std',
+    savedState: 'idle',
+    waypoints: [{ lat: 44.2, lng: 17.9 }, { lat: 44.23, lng: 17.93 }],
+    segments: [{ distM: 3200 }],
+    projectedMarkers: [],
+    analysis: {
+      hasDem: true, totalDistM: 3200, gainM: 560, lossM: 190,
+      minEleM: 520, maxEleM: 1080, etaMs: 4920000,
+      crux: { deg: 14 }, difficulty: { level: 2, code: 'K2', label: 'Umjereno' },
+      trailPct: 100, offtrailPct: 0, samples: baseSamples
+    }
+  };
+
+  // 0-waypoint & 1-waypoint standby: ultra-compact, no profile frame, no bottom action buttons
+  const html0 = buildRoutePlanGlanceHtml({ ...snapWithDem, waypoints: [], segments: [], analysis: null });
+  assert.ok(html0.includes('Dodirni kartu za tačku A'));
+  assert.ok(!html0.includes('vp-rp-prof-box') && !html0.includes('vp-acts') && !html0.includes('style='));
+
+  const html1 = buildRoutePlanGlanceHtml({ ...snapWithDem, waypoints: [snapWithDem.waypoints[0]], segments: [], analysis: null });
+  assert.ok(html1.includes('Dodaj tačku B'));
+  assert.ok(!html1.includes('vp-rp-prof-box') && !html1.includes('vp-acts') && !html1.includes('style='));
+
+  // Glance with >= 2 waypoints & DEM: inline profile directly in Glance, NO bottom buttons, NO preserveAspectRatio="none"
+  const htmlGlance = buildRoutePlanGlanceHtml(snapWithDem, { glove: false });
+  assert.ok(htmlGlance.includes('data-vp-tool="route-plan"'));
+  assert.ok(htmlGlance.includes('3.20 km') && htmlGlance.includes('~1h 22m'));
+  assert.ok(htmlGlance.includes('+560 m') && htmlGlance.includes('\u2212190 m'));
+  assert.ok(htmlGlance.includes('data-rp-svg="1"') && htmlGlance.includes('data-rp-compact="1"'));
+  assert.ok(htmlGlance.includes('data-rp-polyline="1"'));
+  assert.ok(htmlGlance.includes('preserveAspectRatio="xMidYMid meet"'));
+  assert.ok(!htmlGlance.includes('preserveAspectRatio="none"'), 'SVG must never distort with preserveAspectRatio=none');
+  assert.ok(!htmlGlance.includes('vp-acts') && !htmlGlance.includes('vp-rp-tools'), 'Glance must have ZERO bottom action buttons');
+  assert.ok(!htmlGlance.includes('style=') && !/DEM Z\d/i.test(htmlGlance));
+
+  // Glance without DEM: compact 1-line bar, 0 NaN, no empty SVG
+  const snapNoDem = {
+    ...snapWithDem,
+    analysis: { ...snapWithDem.analysis, hasDem: false, gainM: null, lossM: null, minEleM: null, maxEleM: null, difficulty: null, samples: [] }
+  };
+  const htmlNoDem = buildRoutePlanGlanceHtml(snapNoDem, { glove: false });
+  assert.ok(htmlNoDem.includes('Profil čeka offline DEM'));
+  assert.ok(!htmlNoDem.includes('<svg') && !htmlNoDem.includes('NaN') && !htmlNoDem.includes('style='));
+
+  // Deep: taller profile + all 9 existing actions, 0 inline styles, 0 preserveAspectRatio="none"
+  const htmlDeep = buildRoutePlanDeepHtml(snapWithDem, { glove: false, clearArmed: false });
+  assert.ok(htmlDeep.includes('data-rp-compact="0"') && htmlDeep.includes('data-rp-polyline="1"'));
+  assert.ok(!htmlDeep.includes('preserveAspectRatio="none"') && !htmlDeep.includes('style='));
+  for (const act of ['mode-toggle', 'pace', 'undo', 'reverse', 'return', 'clear', 'nav', 'save', 'gpx']) {
+    assert.ok(htmlDeep.includes(`data-vp-rp="${act}"`), `Deep card must preserve action ${act}`);
+  }
+
+  // 3-row 2D g-glove D-pad grid for Route Planner Deep (2 + 4 + 3 = 9 buttons)
+  const rpGrid = [
+    { cx: 95, cy: 400 }, { cx: 265, cy: 400 },
+    { cx: 55, cy: 520 }, { cx: 140, cy: 520 }, { cx: 225, cy: 520 }, { cx: 310, cy: 520 },
+    { cx: 70, cy: 570 }, { cx: 185, cy: 570 }, { cx: 300, cy: 570 }
+  ];
+  const r0Wrap = computeSpatialGridStep(rpGrid, 1, 'right', 265);
+  assert.equal(r0Wrap.nextIdx, 0);
+  assert.equal(r0Wrap.rowCount, 3);
+  const downFromPace = computeSpatialGridStep(rpGrid, 1, 'down', 265);
+  assert.equal(downFromPace.nextIdx, 4, 'down from Pace (cx=265) lands on nearest Row 1 item (Krug cx=225 vs Očisti cx=310)');
+  const downToRow2 = computeSpatialGridStep(rpGrid, downFromPace.nextIdx, 'down', downFromPace.nextAnchorX);
+  assert.equal(downToRow2.nextIdx, 8, 'preserving anchorX=265 lands on GPX (cx=300) in Row 2');
+});
+
+test('route-plan mode-toggle: resolveNextRoutePlanMode deterministically unlocks busy trail -> offtrail & clears notice', async () => {
+  const { buildRoutePlanDeepHtml } = await import('./js/ui/route-plan-views.js');
+
+  assert.equal(HikeMath.resolveNextRoutePlanMode('offtrail'), 'trail');
+  assert.equal(HikeMath.resolveNextRoutePlanMode('trail'), 'offtrail');
+  assert.equal(HikeMath.resolveNextRoutePlanMode(undefined), 'offtrail');
+
+  const baseSnap = {
+    active: true,
+    mode: 'trail',
+    paceId: 'std',
+    savedState: 'idle',
+    fallbackReason: 'busy',
+    waypoints: [{ lat: 44.24, lng: 17.60 }, { lat: 44.252, lng: 17.618 }],
+    segments: [{ distM: 1960, fallback: 'busy' }],
+    projectedMarkers: [],
+    analysis: {
+      hasDem: true, totalDistM: 1960, gainM: 180, lossM: 40,
+      minEleM: 610, maxEleM: 790, etaMs: 2400000,
+      crux: { deg: 12 }, difficulty: { level: 2, code: 'K2', label: 'Umjereno' },
+      trailPct: 0, offtrailPct: 100,
+      samples: [
+        { distM: 0, eleM: 610, slopePct: 5, slopeDeg: 3, slopeBand: 'up', lat: 44.24, lng: 17.60 },
+        { distM: 1960, eleM: 790, slopePct: 9, slopeDeg: 5, slopeBand: 'up', lat: 44.252, lng: 17.618 }
+      ]
+    }
+  };
+
+  const busyTrailHtml = buildRoutePlanDeepHtml(baseSnap, { glove: false, clearArmed: false });
+  assert.ok(busyTrailHtml.includes('Po stazi'), 'Busy trail mode still shows Po stazi active');
+  assert.ok(busyTrailHtml.includes('Ruter zauzet · prava linija'), 'Busy trail mode shows busy notice');
+
+  // Clicking mode-toggle in busy trail mode MUST deterministically produce offtrail & clear notice
+  const nextMode = HikeMath.resolveNextRoutePlanMode(baseSnap.mode);
+  assert.equal(nextMode, 'offtrail');
+  const offtrailHtml = buildRoutePlanDeepHtml({ ...baseSnap, mode: nextMode, fallbackReason: 'busy' }, { glove: false, clearArmed: false });
+  assert.ok(offtrailHtml.includes('Prava linija'), 'Offtrail mode renders Prava linija');
+  assert.ok(!offtrailHtml.includes('Ruter zauzet'), 'Offtrail mode must immediately clear Ruter zauzet notice');
+  assert.ok(!offtrailHtml.includes('Offline · prava linija'), 'Offtrail mode must immediately clear Offline notice');
+});
