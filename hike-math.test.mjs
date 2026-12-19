@@ -9338,4 +9338,251 @@ test('radius-sample & radius-present: known-peak fusion upgrades Z12 DEM max to 
   assert.ok(htmlNoDemPeak.includes('Bez DEM-a') && !htmlNoDemPeak.includes('NaN'));
 });
 
+test('measure-present: Bosnian point declension, Glance vs Deep zero-duplication copy, Polygon, No-DEM & typographic minus (0 DEM Z*, 0 NaN)', () => {
+  // 1) Bosnian declension: 0/1/2-4/5+/11-14/21/22
+  assert.equal(HikeMath.formatMeasurePointsCount(0), '0 tačaka');
+  assert.equal(HikeMath.formatMeasurePointsCount(1), '1 tačka');
+  assert.equal(HikeMath.formatMeasurePointsCount(2), '2 tačke');
+  assert.equal(HikeMath.formatMeasurePointsCount(4), '4 tačke');
+  assert.equal(HikeMath.formatMeasurePointsCount(5), '5 tačaka');
+  assert.equal(HikeMath.formatMeasurePointsCount(11), '11 tačaka');
+  assert.equal(HikeMath.formatMeasurePointsCount(12), '12 tačaka');
+  assert.equal(HikeMath.formatMeasurePointsCount(14), '14 tačaka');
+  assert.equal(HikeMath.formatMeasurePointsCount(21), '21 tačka');
+  assert.equal(HikeMath.formatMeasurePointsCount(22), '22 tačke');
+
+  // 2) Standby (0 pts) & 1-point
+  const p0 = HikeMath.buildMeasurePresentation({ active: true, points: [] });
+  assert.equal(p0.stage, 'standby');
+  assert.equal(p0.canExpand, false);
+  assert.equal(p0.glanceHero, 'Mjerenje');
+  assert.equal(p0.glanceSub, 'Dodirni kartu za prvu tačku');
+  const p1 = HikeMath.buildMeasurePresentation({ active: true, points: [{ lat: 44.2, lng: 17.9 }] });
+  assert.equal(p1.stage, 'one-point');
+  assert.equal(p1.canExpand, false);
+  assert.equal(p1.glanceSub, 'Dodaj drugu tačku');
+
+  // 3) Line mode with DEM — exact getMeasureSnapshot() schema (6.92 km, 3D 7.10 km, +569 / -855, net -286, max 45%, avg 21%, ~2h 32m)
+  const snapDem = {
+    active: true,
+    areaMode: false,
+    points: [{ lat: 44.2, lng: 17.9 }, { lat: 44.25, lng: 17.96 }],
+    polyline: { dist2DM: 6920, count: 2, segments: [6920] },
+    profile: {
+      hasDem: true, validCount: 30, minElevM: 342, maxElevM: 914,
+      gainM: 569, lossM: 855, netElevM: -286,
+      dist3DM: 7100, maxGradePct: 45, avgGradePct: 21
+    },
+    toblerMin: 152,
+    demStatus: 'dem'
+  };
+  const presDem = HikeMath.buildMeasurePresentation(snapDem);
+  assert.equal(presDem.canExpand, true);
+  assert.equal(presDem.hasDem, true);
+  assert.equal(presDem.glanceHero, '6.92 km · ~2h 32m');
+  assert.equal(presDem.glanceSub, '+569 m · \u2212855 m · 2 tačke');
+  assert.equal(presDem.deepHero, 'Mjerenje · 6.92 km');
+  assert.equal(presDem.deepSub, '3D 7.10 km · 2 tačke');
+  assert.equal(presDem.profileIdleHeader, '342 – 914 m');
+  assert.deepEqual(presDem.boxes.relief, { label: 'RELJEF', value: '+569 m', sub: '\u2212855 m' });
+  assert.deepEqual(presDem.boxes.slope, { label: 'NAGIB', value: 'Maks 45%', sub: 'Prosjek 21%' });
+  assert.deepEqual(presDem.boxes.time, { label: 'VRIJEME', value: '~2h 32m', sub: 'Neto \u2212286 m' });
+  assert.ok(!/DEM Z\d|↗|↘|↑/.test(JSON.stringify(presDem)));
+
+  // 3b) When 3D === 2D, Deep sub omits redundant 3D label
+  const snapFlat3D = { ...snapDem, profile: { ...snapDem.profile, dist3DM: 6920 } };
+  assert.equal(HikeMath.buildMeasurePresentation(snapFlat3D).deepSub, '2 tačke');
+
+  // 4) Polygon mode (3 points)
+  const snapPoly = {
+    ...snapDem,
+    areaMode: true,
+    points: [{ lat: 44.2, lng: 17.9 }, { lat: 44.21, lng: 17.91 }, { lat: 44.2, lng: 17.92 }],
+    polygon: { areaM2: 142000, areaText: '14.2 ha', perimeterM: 6920, perimeterText: '6.92 km', selfIntersects: false }
+  };
+  const presPoly = HikeMath.buildMeasurePresentation(snapPoly);
+  assert.equal(presPoly.mode, 'area');
+  assert.equal(presPoly.glanceHero, '14.2 ha · 6.92 km');
+  assert.equal(presPoly.glanceSub, '+569 m · \u2212855 m · 3 tačke');
+  assert.equal(presPoly.deepHero, 'Poligon · 14.2 ha');
+  assert.equal(presPoly.deepSub, 'Obim 6.92 km · 3 tačke');
+
+  // 5) Offline No-DEM: clean flat Tobler ETA + 'Ravna staza', 0 NaN
+  const snapNoDem = {
+    active: true,
+    areaMode: false,
+    points: [{ lat: 44.2, lng: 17.9 }, { lat: 44.25, lng: 17.96 }],
+    polyline: { dist2DM: 6920, count: 2, segments: [6920] },
+    profile: { hasDem: false, validCount: 0, minElevM: null, maxElevM: null },
+    demStatus: 'missing'
+  };
+  const presNoDem = HikeMath.buildMeasurePresentation(snapNoDem);
+  assert.equal(presNoDem.hasDem, false);
+  assert.equal(presNoDem.glanceHero, '6.92 km');
+  assert.equal(presNoDem.glanceSub, '2 tačke · Bez DEM-a');
+  assert.equal(presNoDem.deepSub, '2 tačke · Bez DEM-a');
+  assert.equal(presNoDem.profileIdleHeader, 'Profil čeka offline DEM');
+  assert.deepEqual(presNoDem.boxes.relief, { label: 'RELJEF', value: '—', sub: 'Bez DEM-a' });
+  assert.deepEqual(presNoDem.boxes.slope, { label: 'NAGIB', value: '—', sub: 'Bez DEM-a' });
+  assert.equal(presNoDem.boxes.time.sub, 'Ravna staza');
+  assert.match(presNoDem.boxes.time.value, /^~\d+h \d{2}m$/);
+  assert.ok(!JSON.stringify(presNoDem).includes('NaN'));
+
+  // 6) Zero gain / zero loss / zero net formatting: strictly '0 m' (never '-0 m' or '+0 m')
+  const snapZeroLoss = {
+    ...snapDem,
+    polyline: { dist2DM: 243, count: 2, segments: [243] },
+    toblerMin: 5,
+    profile: { ...snapDem.profile, gainM: 30, lossM: 0, netElevM: 30 }
+  };
+  const presZeroLoss = HikeMath.buildMeasurePresentation(snapZeroLoss);
+  assert.equal(presZeroLoss.glanceHero, '243 m · ~5 min');
+  assert.equal(presZeroLoss.glanceSub, '+30 m · 0 m · 2 tačke');
+  assert.deepEqual(presZeroLoss.boxes.relief, { label: 'RELJEF', value: '+30 m', sub: '0 m' });
+  const copyZeroLoss = HikeMath.formatMeasureSummaryCopyText(snapZeroLoss);
+  assert.ok(copyZeroLoss.includes('+30 m / 0 m') && !copyZeroLoss.includes('\u22120 m') && !copyZeroLoss.includes('-0 m'));
+
+  const snapAllZero = {
+    ...snapDem,
+    profile: { ...snapDem.profile, gainM: 0, lossM: 0, netElevM: -0.2 }
+  };
+  const presAllZero = HikeMath.buildMeasurePresentation(snapAllZero);
+  assert.equal(presAllZero.glanceSub, '0 m · 0 m · 2 tačke');
+  assert.deepEqual(presAllZero.boxes.relief, { label: 'RELJEF', value: '0 m', sub: '0 m' });
+  assert.equal(presAllZero.boxes.time.sub, 'Neto 0 m');
+  const allZeroJson = JSON.stringify(presAllZero) + HikeMath.formatMeasureSummaryCopyText(snapAllZero);
+  assert.ok(!allZeroJson.includes('\u22120 m') && !allZeroJson.includes('-0 m') && !allZeroJson.includes('+0 m'));
+
+  // 7) Summary copy text: clean, no DEM Zxx, typographic minus
+  const copyTxt = HikeMath.formatMeasureSummaryCopyText(snapDem);
+  assert.ok(copyTxt.includes('Mjerenje · 6.92 km') && copyTxt.includes('\u2212855 m') && !/DEM Z\d/i.test(copyTxt));
+  assert.equal(HikeMath.formatMeasureSummaryCopyText(null), '');
+});
+
+test('measure-profile-svg, measure-card HTML contract & 2D glove-spatial-nav: inline Glance profile, 0px sync, #vp-meas-prof-grad, 0 -0%, 0 DEM badge/header undo/inline styles & 4-btn D-pad', async () => {
+  const { buildMeasureProfileSvg, formatMeasureProfileReadout } = await import('./js/ui/measure-profile-svg.js');
+  const { buildMeasureCardHtml } = await import('./js/ui/measure-card.js');
+  const { computeSpatialGridStep } = await import('./js/ui/glove-spatial-nav.js');
+
+  // Readout 0% sign hygiene: never '-0%' or '+0%'
+  assert.equal(formatMeasureProfileReadout({ distM: 420, elevM: 615, slopePct: -0.3 }), '420 m · 615 m · 0%');
+  assert.equal(formatMeasureProfileReadout({ distM: 420, elevM: 615, slopePct: -0 }), '420 m · 615 m · 0%');
+  assert.equal(formatMeasureProfileReadout({ distM: 420, elevM: 615, slopePct: 0.2 }), '420 m · 615 m · 0%');
+  assert.equal(formatMeasureProfileReadout({ distM: 1250, elevM: 810, slopePct: -9 }), '1.3 km · 810 m · \u22129%');
+
+  const samples = [
+    { distM: 0, elevM: 342, lat: 44.2, lng: 17.9 },
+    { distM: 1200, elevM: 610, lat: 44.21, lng: 17.91 },
+    { distM: 2800, elevM: 914, lat: 44.22, lng: 17.92 },
+    { distM: 4900, elevM: 720, lat: 44.24, lng: 17.94 },
+    { distM: 6920, elevM: 628, lat: 44.25, lng: 17.96 }
+  ];
+  const snap = {
+    active: true,
+    areaMode: false,
+    points: [{ lat: 44.2, lng: 17.9 }, { lat: 44.25, lng: 17.96 }],
+    polyline: { dist2DM: 6920, count: 2, segments: [6920] },
+    samples,
+    profile: {
+      hasDem: true, validCount: 5, minElevM: 342, maxElevM: 914,
+      gainM: 572, lossM: 286, netElevM: 286,
+      dist3DM: 7050, maxGradePct: 24, avgGradePct: 12
+    },
+    toblerMin: 145,
+    demStatus: 'dem'
+  };
+
+  // SVG profile contract: 1:1 5-band slope gradient + fade mask with unique vp-meas-* IDs, 0 collision with Route Plan, 0 inline styles
+  const svgGlance = buildMeasureProfileSvg(samples, { compact: true, glove: false });
+  assert.ok(svgGlance.includes('vp-m-svg-glance') && svgGlance.includes('viewBox="0 0 340 64"'));
+  assert.ok(svgGlance.includes('id="vp-meas-slope-grad"') && svgGlance.includes('gradientUnits="userSpaceOnUse"'));
+  assert.ok(svgGlance.includes('id="vp-meas-prof-grad"') && svgGlance.includes('id="vp-meas-prof-mask"'));
+  assert.ok(svgGlance.includes('fill="url(#vp-meas-slope-grad)" mask="url(#vp-meas-prof-mask)"'));
+  assert.ok(svgGlance.includes('data-vp-prof-line="1"') && svgGlance.includes('stroke="url(#vp-meas-slope-grad)"'));
+  assert.ok(svgGlance.includes('vp-m-fade-top') && svgGlance.includes('vp-m-fade-bot'));
+  assert.ok(!svgGlance.includes('vpRp') && !svgGlance.includes('vp-rp-'));
+  assert.ok(svgGlance.includes('preserveAspectRatio="xMidYMid meet"') && !svgGlance.includes('preserveAspectRatio="none"'));
+  assert.ok(!svgGlance.includes('style=') && !svgGlance.includes('Prevlači profil'));
+
+  // Varied terrain (steep up +20%, mod up +8%, flat 0%, mod down -8%, steep down -20%) emits all 5 Route Plan slope bands
+  const variedSamples = [];
+  let vEle = 400;
+  for (let i = 0; i <= 25; i++) {
+    const distM = i * 100;
+    if (i > 0) {
+      if (i <= 5) vEle += 20;       // +20% -> steep-up
+      else if (i <= 10) vEle += 8;  // +8%  -> up
+      else if (i <= 15) vEle += 0;  // 0%   -> flat
+      else if (i <= 20) vEle -= 8;  // -8%  -> down
+      else vEle -= 20;              // -20% -> steep-down
+    }
+    variedSamples.push({ distM, elevM: vEle, lat: 44.2 + i * 0.001, lng: 17.9 });
+  }
+  const svgVaried = buildMeasureProfileSvg(variedSamples, { compact: false, glove: false });
+  assert.ok(svgVaried.includes('vp-m-st-steep-up'), 'expected steep-up stop');
+  assert.ok(svgVaried.includes('vp-m-st-up'), 'expected up stop');
+  assert.ok(svgVaried.includes('vp-m-st-flat'), 'expected flat stop');
+  assert.ok(svgVaried.includes('vp-m-st-down'), 'expected down stop');
+  assert.ok(svgVaried.includes('vp-m-st-steep-down'), 'expected steep-down stop');
+  assert.ok(!svgVaried.includes('vpRp') && !svgVaried.includes('NaN'));
+
+  // Flat terrain stays valid with flat green stops and userSpaceOnUse gradient (never invisible)
+  const flatSamples = [
+    { distM: 0, elevM: 500, lat: 44.2, lng: 17.9 },
+    { distM: 500, elevM: 500, lat: 44.205, lng: 17.9 },
+    { distM: 1000, elevM: 500, lat: 44.21, lng: 17.9 }
+  ];
+  const svgFlat = buildMeasureProfileSvg(flatSamples, { compact: true, glove: false });
+  assert.ok(svgFlat.includes('vp-m-st-flat') && svgFlat.includes('gradientUnits="userSpaceOnUse"') && !svgFlat.includes('NaN'));
+
+  // 0-1 point standby: compact 2-line Glance without profile (no .style.display)
+  const htmlStandby0 = buildMeasureCardHtml({ active: true, points: [] }, { expanded: false });
+  const htmlStandby1 = buildMeasureCardHtml({ active: true, points: [{ lat: 44.2, lng: 17.9 }] }, { expanded: false });
+  assert.ok(htmlStandby0.includes('data-vp-prof="0"') && !htmlStandby0.includes('<svg') && !htmlStandby0.includes('style='));
+  assert.ok(htmlStandby1.includes('data-vp-prof="0"') && !htmlStandby1.includes('<svg') && !htmlStandby1.includes('style='));
+
+  // 2+ pts Glance card: header + SINGLE inline profile (compact), 0 boxes, 0 bottom buttons, 0 DEM badge, 0 header undo
+  const htmlGlance = buildMeasureCardHtml(snap, { expanded: false, copiedOn: false, glove: false });
+  assert.ok(htmlGlance.includes('data-vp-tool="measure"') && htmlGlance.includes('data-vp-prof="1"'));
+  assert.ok(htmlGlance.includes('6.92 km · ~2h 25m') && htmlGlance.includes('vp-m-prof-glance'));
+  assert.equal((htmlGlance.match(/id="vp-meas-slope-grad"/g) || []).length, 1);
+  assert.equal((htmlGlance.match(/id="vp-meas-prof-grad"/g) || []).length, 1);
+  assert.equal((htmlGlance.match(/id="vp-meas-prof-mask"/g) || []).length, 1);
+  assert.ok(!htmlGlance.includes('vp-body') && !htmlGlance.includes('vp-acts') && !htmlGlance.includes('RELJEF'));
+  assert.ok(!htmlGlance.includes('vp-badge') && !htmlGlance.includes('vp-head-undo') && !htmlGlance.includes('style='));
+
+  // 2+ pts Glance offline No-DEM: compact 1-line strip in Glance, 0 SVG, 0 NaN
+  const htmlGlanceNoDem = buildMeasureCardHtml({ ...snap, samples: [], profile: { hasDem: false, validCount: 0, minElevM: null, maxElevM: null } }, { expanded: false, glove: false });
+  assert.ok(htmlGlanceNoDem.includes('Profil čeka offline DEM') && !htmlGlanceNoDem.includes('<svg') && !htmlGlanceNoDem.includes('vp-body'));
+
+  // Deep card (2 pts): SINGLE profile slot (0 duplication) + 3 boxes + exact 4 buttons, Površina disabled (<3 pts), 0 vp-m-bridge, 0 DEM Z*
+  const htmlDeep2 = buildMeasureCardHtml(snap, { expanded: true, copiedOn: true, glove: false });
+  assert.equal((htmlDeep2.match(/id="vp-meas-slope-grad"/g) || []).length, 1);
+  assert.equal((htmlDeep2.match(/id="vp-meas-prof-grad"/g) || []).length, 1);
+  assert.equal((htmlDeep2.match(/id="vp-meas-prof-mask"/g) || []).length, 1);
+  assert.equal((htmlDeep2.match(/data-vp-prof-box="1"/g) || []).length, 1);
+  assert.ok(htmlDeep2.includes('vp-m-prof-deep') && htmlDeep2.includes('342 – 914 m'));
+  assert.ok(htmlDeep2.includes('RELJEF') && htmlDeep2.includes('NAGIB') && htmlDeep2.includes('VRIJEME'));
+  assert.ok(htmlDeep2.includes('data-vp-msr="undo"'));
+  assert.ok(htmlDeep2.includes('data-vp-msr="toggle-area" aria-pressed="false" disabled'));
+  assert.ok(htmlDeep2.includes('data-vp-msr="clear"'));
+  assert.ok(htmlDeep2.includes('data-vp-msr="copy"') && htmlDeep2.includes('Kopirano ✓'));
+  assert.ok(!htmlDeep2.includes('vp-m-bridge') && !htmlDeep2.includes('to-route'));
+  assert.ok(!htmlDeep2.includes('vp-badge') && !htmlDeep2.includes('vp-head-undo') && !htmlDeep2.includes('Prevlači profil'));
+  assert.ok(!htmlDeep2.includes('preserveAspectRatio="none"') && !htmlDeep2.includes('style=') && !/DEM Z\d/i.test(htmlDeep2));
+
+  // Deep card offline No-DEM: 1-line strip, 0 SVG, 0 NaN
+  const htmlNoDem = buildMeasureCardHtml({ ...snap, samples: [], profile: { hasDem: false, validCount: 0, minElevM: null, maxElevM: null } }, { expanded: true, glove: false });
+  assert.ok(htmlNoDem.includes('Profil čeka offline DEM') && !htmlNoDem.includes('vp-meas-slope-grad') && !htmlNoDem.includes('vp-meas-prof-grad') && !htmlNoDem.includes('NaN'));
+
+  // 1-row 4-button g-glove D-pad containment for Measure Deep
+  const msrRow = [{ cx: 52, cy: 590 }, { cx: 142, cy: 590 }, { cx: 232, cy: 590 }, { cx: 322, cy: 590 }];
+  assert.equal(computeSpatialGridStep(msrRow, 0, 'right', null).nextIdx, 1);
+  assert.equal(computeSpatialGridStep(msrRow, 3, 'right', 322).nextIdx, 0);
+  assert.equal(computeSpatialGridStep(msrRow, 0, 'left', 52).nextIdx, 3);
+  assert.equal(computeSpatialGridStep(msrRow, 2, 'up', 232).nextIdx, 2);
+  assert.equal(computeSpatialGridStep(msrRow, 2, 'down', 232).nextIdx, 2);
+});
+
+
 

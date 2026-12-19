@@ -1,0 +1,223 @@
+/* =========================================================================
+ * Alat #3: Mjeri — Scoped Field Swiss Instrument Card CSS (0 inline styles)
+ * Strictly scoped to .vp-card[data-vp-tool="measure"] across Dan Topo,
+ * Satelit Dan, Alpine Night, 360x740 narrow mobile, and g-glove (390x667).
+ * Profile styles live in ./08g-vp-measure-profile.css.
+ * ========================================================================= */
+
+.vp-card[data-vp-tool="measure"] {
+  --vp-m-acc: #c85a11;
+  --vp-m-acc-bg: rgba(217, 107, 31, 0.12);
+  --vp-m-acc-bdr: rgba(217, 107, 31, 0.42);
+  --vp-m-danger: #c62828;
+  --vp-m-danger-bg: rgba(198, 40, 40, 0.08);
+  --vp-m-danger-bdr: rgba(198, 40, 40, 0.30);
+  --vp-m-gridline: rgba(30, 36, 43, 0.12);
+  --vp-m-dot-stroke: #ffffff;
+  padding: 7px 11px 8px;
+  gap: 4px;
+}
+body.sat-on:not([data-theme="night"]):not(.g-night) .vp-card[data-vp-tool="measure"] {
+  --vp-m-acc: #f09b42;
+  --vp-m-acc-bg: rgba(240, 155, 66, 0.18);
+  --vp-m-acc-bdr: rgba(240, 155, 66, 0.50);
+  --vp-m-danger: #ff7b72;
+  --vp-m-danger-bg: rgba(255, 123, 114, 0.14);
+  --vp-m-danger-bdr: rgba(255, 123, 114, 0.38);
+}
+body[data-theme="night"] .vp-card[data-vp-tool="measure"],
+body.g-night .vp-card[data-vp-tool="measure"] {
+  --vp-m-acc: #e0a458;
+  --vp-m-acc-bg: rgba(224, 164, 88, 0.16);
+  --vp-m-acc-bdr: rgba(224, 164, 88, 0.46);
+  --vp-m-danger: #f28b82;
+  --vp-m-danger-bg: rgba(242, 139, 130, 0.13);
+  --vp-m-danger-bdr: rgba(242, 139, 130, 0.36);
+  --vp-m-gridline: rgba(231, 225, 214, 0.14);
+  --vp-m-dot-stroke: #141b22;
+}
+
+/* Zone 1: Compact 2-line Glance & clean Deep header (0 badges, 0 header undo, 0 close) */
+.vp-card[data-vp-tool="measure"] .vp-head-row { min-height: 26px; }
+#gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] button.vp-head,
+body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] button.vp-head {
+  min-height: 26px !important;
+  padding: 0 2px !important;
+}
+.vp-card[data-vp-tool="measure"] .vp-hero-msr {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-sub {
+  justify-content: flex-start;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--vp-ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+/* Deep Body: explicit gap below inline profile & zero negative-margin sticky overlap */
+.vp-card[data-vp-tool="measure"] .vp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 2px;
+  padding-top: 6px;
+  padding-bottom: 1px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.vp-card[data-vp-tool="measure"] .vp-body::-webkit-scrollbar { display: none; }
+
+/* Zone 3: 3 Static Telemetry Boxes (RELJEF | NAGIB | VRIJEME) — full border, 0 clipping */
+.vp-card[data-vp-tool="measure"] .vp-m-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  flex-shrink: 0;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-cell {
+  min-width: 0;
+  padding: 7px;
+  gap: 2px;
+  border-radius: 11px;
+  background: var(--vp-surface);
+  border: 1px solid var(--vp-bdr);
+  box-sizing: border-box;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-cell .vp-k { font-size: 9.5px; letter-spacing: 0.04em; white-space: nowrap; }
+.vp-card[data-vp-tool="measure"] .vp-m-cell .vp-v {
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-cell .vp-m {
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+/* Zone 4: Exact 4-Action Bottom Row — static positioning eliminates sticky overlap on boxes */
+.vp-card[data-vp-tool="measure"] .vp-m-acts {
+  position: static;
+  margin-top: 0;
+  padding-top: 0;
+  background: transparent;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  flex-shrink: 0;
+}
+#gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act,
+body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act {
+  min-height: 44px !important;
+  min-width: 0 !important;
+  padding: 6px 3px !important;
+  gap: 3px !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+#gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act .uiIco {
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  min-height: 16px !important;
+  max-width: 16px !important;
+  max-height: 16px !important;
+  aspect-ratio: 1 / 1 !important;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act > span {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  line-height: 1.15;
+}
+#gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act.is-active,
+body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act.is-active {
+  background: var(--vp-m-acc-bg) !important;
+  border-color: var(--vp-m-acc-bdr) !important;
+  color: var(--vp-m-acc) !important;
+}
+#gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act-danger,
+body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act-danger {
+  color: var(--vp-m-danger) !important;
+  border-color: var(--vp-m-danger-bdr) !important;
+  background: var(--vp-m-danger-bg) !important;
+}
+#gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act:disabled,
+body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act:disabled {
+  opacity: 0.42 !important;
+  cursor: default !important;
+}
+
+/* Narrow phone 360x740: guarantee 1-line, 0 ellipsis, 0 clipping in boxes and 4 buttons */
+@media (max-width: 375px) {
+  .vp-card[data-vp-tool="measure"] { padding: 7px 9px 8px; }
+  .vp-card[data-vp-tool="measure"] .vp-hero-msr { font-size: 16.5px; }
+  .vp-card[data-vp-tool="measure"] .vp-m-sub { font-size: 11px; }
+  .vp-card[data-vp-tool="measure"] .vp-body { gap: 6px; padding-top: 6px; }
+  .vp-card[data-vp-tool="measure"] .vp-m-grid { gap: 5px; }
+  .vp-card[data-vp-tool="measure"] .vp-m-cell { padding: 6px 5px; }
+  .vp-card[data-vp-tool="measure"] .vp-m-cell .vp-k { font-size: 9px; letter-spacing: 0.02em; }
+  .vp-card[data-vp-tool="measure"] .vp-m-cell .vp-v { font-size: 12px; }
+  .vp-card[data-vp-tool="measure"] .vp-m-cell .vp-m { font-size: 9.8px; letter-spacing: -0.015em; }
+  .vp-card[data-vp-tool="measure"] .vp-m-acts { gap: 4px; }
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act {
+    padding: 5px 2px !important;
+    font-size: 10px !important;
+    min-height: 44px !important;
+  }
+}
+
+/* g-glove (390x667, #gScreen ~436px): Deep <= 375px, 0 scroll, >= 2px .gFocus luft */
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] { padding: 6px 9px 7px; gap: 4px; }
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-head-row { min-height: 24px; padding: 0 2px; }
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] button.vp-head { min-height: 24px !important; }
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-hero-msr { font-size: 16.5px; line-height: 1.1; }
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-sub { font-size: 11px; line-height: 1.2; padding: 0 2px; }
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-body {
+  margin: 1px -5px -4px;
+  padding: 5px 5px 5px;
+  gap: 6px;
+  overflow: visible;
+  scrollbar-width: none;
+}
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-grid { gap: 5px; }
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-cell { padding: 5px 6px; gap: 1px; }
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-cell .vp-k { font-size: 9px; }
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-cell .vp-v { font-size: 12px; }
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-cell .vp-m { font-size: 9.5px; }
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-acts { gap: 6px; }
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act {
+  min-height: 42px !important;
+  padding: 5px 2px !important;
+  font-size: 10px !important;
+}
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] button.vp-btn.gFocus,
+body.g-glove[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] button.vp-btn.gFocus,
+body.g-glove.g-night #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] button.vp-btn.gFocus {
+  position: relative !important;
+  z-index: 3 !important;
+  outline: 2px solid var(--vp-m-acc) !important;
+  outline-offset: 1px !important;
+  box-shadow: 0 0 0 2px var(--vp-bg-solid, #ffffff), 0 0 0 4px var(--vp-m-acc) !important;
+}

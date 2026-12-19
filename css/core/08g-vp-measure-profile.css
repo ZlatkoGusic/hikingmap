@@ -1,0 +1,177 @@
+/* =========================================================================
+ * Alat #3: Mjeri — Scoped Inline Elevation Profile CSS (Glance + Deep)
+ * Strictly scoped to .vp-card[data-vp-tool="measure"] (0 inline styles).
+ * Split from 08f-vp-measure.css (Split-before-touch <= 310 rule).
+ * ========================================================================= */
+
+/* Lift right zoom stack only when Measure Glance inline profile is open (>= 8px clearance, 0 effect on other tools) */
+body.g-touch.vp-card-open.vp-msr-glance-prof:not(.vp-card-deep) #gScreen #tZoomStack {
+  bottom: calc(256px + var(--safe-b, 0px));
+}
+
+/* Single inline SVG profile slot (shared across Glance & Deep, gesture-isolated) */
+.vp-card[data-vp-tool="measure"] .vp-m-prof-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 7px 5px;
+  border-radius: 10px;
+  background: var(--vp-surface);
+  border: 1px solid var(--vp-bdr);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  flex-shrink: 0;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-prof-hd {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 14px;
+  height: 14px;
+  color: var(--vp-ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-prof-hd.is-scrub {
+  color: var(--vp-m-acc);
+  font-weight: 800;
+  font-size: 11px;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 340 / 88;
+  touch-action: none;
+  user-select: none;
+  overflow: visible;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-svg.vp-m-svg-glance {
+  aspect-ratio: 340 / 64;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-svg.vp-m-svg-deep {
+  aspect-ratio: 340 / 88;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-svg.is-glove {
+  aspect-ratio: 340 / 64;
+}
+/* 1:1 Planiraj rutu 5-band slope palette (>=12% #ef4444, >=5% #f59e0b, -5..5% #22c55e, <=-5% #38bdf8, <=-12% #a855f7) */
+.vp-card[data-vp-tool="measure"] .vp-m-st-steep-up,
+body.sat-on:not([data-theme="night"]):not(.g-night) .vp-card[data-vp-tool="measure"] .vp-m-st-steep-up,
+body[data-theme="night"] .vp-card[data-vp-tool="measure"] .vp-m-st-steep-up,
+body.g-night .vp-card[data-vp-tool="measure"] .vp-m-st-steep-up { stop-color: #ef4444; }
+.vp-card[data-vp-tool="measure"] .vp-m-st-up,
+body.sat-on:not([data-theme="night"]):not(.g-night) .vp-card[data-vp-tool="measure"] .vp-m-st-up,
+body[data-theme="night"] .vp-card[data-vp-tool="measure"] .vp-m-st-up,
+body.g-night .vp-card[data-vp-tool="measure"] .vp-m-st-up { stop-color: #f59e0b; }
+.vp-card[data-vp-tool="measure"] .vp-m-st-flat,
+body.sat-on:not([data-theme="night"]):not(.g-night) .vp-card[data-vp-tool="measure"] .vp-m-st-flat,
+body[data-theme="night"] .vp-card[data-vp-tool="measure"] .vp-m-st-flat,
+body.g-night .vp-card[data-vp-tool="measure"] .vp-m-st-flat { stop-color: #22c55e; }
+.vp-card[data-vp-tool="measure"] .vp-m-st-down,
+body.sat-on:not([data-theme="night"]):not(.g-night) .vp-card[data-vp-tool="measure"] .vp-m-st-down,
+body[data-theme="night"] .vp-card[data-vp-tool="measure"] .vp-m-st-down,
+body.g-night .vp-card[data-vp-tool="measure"] .vp-m-st-down { stop-color: #38bdf8; }
+.vp-card[data-vp-tool="measure"] .vp-m-st-steep-down,
+body.sat-on:not([data-theme="night"]):not(.g-night) .vp-card[data-vp-tool="measure"] .vp-m-st-steep-down,
+body[data-theme="night"] .vp-card[data-vp-tool="measure"] .vp-m-st-steep-down,
+body.g-night .vp-card[data-vp-tool="measure"] .vp-m-st-steep-down { stop-color: #a855f7; }
+
+.vp-card[data-vp-tool="measure"] .vp-m-fade-top {
+  stop-color: #ffffff;
+  stop-opacity: 0.28;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-fade-bot {
+  stop-color: #ffffff;
+  stop-opacity: 0.02;
+}
+body[data-theme="night"] .vp-card[data-vp-tool="measure"] .vp-m-fade-top,
+body.g-night .vp-card[data-vp-tool="measure"] .vp-m-fade-top {
+  stop-opacity: 0.34;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-gridline {
+  stroke: var(--vp-bdr);
+  stroke-width: 0.7;
+  stroke-dasharray: 2 3;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-area { stroke: none; }
+.vp-card[data-vp-tool="measure"] .vp-m-curve {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-dot-start,
+.vp-card[data-vp-tool="measure"] .vp-m-dot-end {
+  fill: #22c55e;
+  stroke: var(--vp-bg-solid, #ffffff);
+  stroke-width: 1.4;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-dot-peak {
+  fill: #f59e0b;
+  stroke: var(--vp-bg-solid, #ffffff);
+  stroke-width: 1.5;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-lbl {
+  fill: var(--vp-ink);
+  font: 800 9.5px/1 system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: var(--vp-surface, #ffffff);
+  stroke-width: 2.6px;
+  stroke-linejoin: round;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-lbl-peak { fill: #c65d14; }
+body.sat-on:not([data-theme="night"]):not(.g-night) .vp-card[data-vp-tool="measure"] .vp-m-lbl-peak { fill: #d96b1f; }
+body[data-theme="night"] .vp-card[data-vp-tool="measure"] .vp-m-lbl-peak,
+body.g-night .vp-card[data-vp-tool="measure"] .vp-m-lbl-peak { fill: #f59e0b; }
+.vp-card[data-vp-tool="measure"] .vp-m-scrub-line {
+  stroke: var(--vp-ink);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 2;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-scrub-dot {
+  fill: var(--vp-m-acc);
+  stroke: var(--vp-bg-solid, #ffffff);
+  stroke-width: 1.8;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-scrub-line.is-off,
+.vp-card[data-vp-tool="measure"] .vp-m-scrub-dot.is-off {
+  display: none;
+}
+.vp-card[data-vp-tool="measure"] .vp-m-prof-empty {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  background: var(--vp-surface);
+  border: 1px dashed var(--vp-bdr);
+  color: var(--vp-ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  flex-shrink: 0;
+  touch-action: none;
+  user-select: none;
+}
+
+@media (max-width: 375px) {
+  .vp-card[data-vp-tool="measure"] .vp-m-prof-box { padding: 4px 6px; }
+}
+
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-prof-box {
+  padding: 3px 6px 4px;
+  gap: 1px;
+}
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-prof-hd {
+  font-size: 10px;
+  line-height: 13px;
+  height: 13px;
+}
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-svg.vp-m-svg-glance,
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="measure"] .vp-m-svg.vp-m-svg-deep {
+  aspect-ratio: 340 / 64;
+}

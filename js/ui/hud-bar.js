@@ -111,9 +111,11 @@ function syncVpCardBodyClasses() {
   const open = Boolean(ipEl && ipEl.classList.contains('vp-host') && ipEl.style.display === 'block');
   const deep = Boolean(open && (ipEl.classList.contains('vp-expanded') || ipEl.querySelector('.vp-card.is-expanded')));
   const rpGlanceProf = Boolean(open && !deep && ipEl.querySelector('.vp-card.vp-rp-glance[data-vp-tool="route-plan"] .vp-rp-prof-box'));
+  const msrGlanceProf = Boolean(open && !deep && ipEl.querySelector('.vp-card[data-vp-tool="measure"] .vp-m-prof-box'));
   document.body.classList.toggle('vp-card-open', open);
   document.body.classList.toggle('vp-card-deep', deep);
   document.body.classList.toggle('vp-rp-glance-prof', rpGlanceProf);
+  document.body.classList.toggle('vp-msr-glance-prof', msrGlanceProf);
 }
 
 export function gUpdateCross() {
@@ -135,7 +137,7 @@ export function gUpdateCross() {
   gSyncTouchBar();
 }
 
-const VP_SWIPE_SKIP_SEL = '.vp-prof-wrap, [data-vp-prof-wrap], .vp-prof-box, [data-vp-prof-svg], .vp-rp-prof-box, [data-rp-svg], .vp-coord-val, input, textarea, .vp-mk-cat, .vp-mk-col, .vp-mk-reloc-btn, button[data-act], button.vp-act, button.vp-head-undo, button.vp-mini, button.vp-seg, button.vp-copy, button.vp-fmt-btn, button.vp-copy-ico, button.vp-rad-ctl, button.vp-rp-seg, button.vp-rp-pace, button.vp-rp-tool, button.vp-rp-q-undo';
+const VP_SWIPE_SKIP_SEL = '.vp-prof-wrap, [data-vp-prof-wrap], .vp-prof-box, [data-vp-prof-box], [data-vp-prof-svg], [data-vp-prof-empty], .vp-rp-prof-box, [data-rp-svg], .vp-coord-val, input, textarea, .vp-mk-cat, .vp-mk-col, .vp-mk-reloc-btn, button[data-act], button.vp-act, button.vp-head-undo, button.vp-mini, button.vp-seg, button.vp-copy, button.vp-fmt-btn, button.vp-copy-ico, button.vp-rad-ctl, button.vp-rp-seg, button.vp-rp-pace, button.vp-rp-tool, button.vp-rp-q-undo';
 
 function attachVpSwipe(ipEl) {
   if (!ipEl) return;
