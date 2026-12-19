@@ -16,7 +16,7 @@ export function isSpatialNavCardOpen() {
   const info = typeof $ === 'function' ? $('info') : document.getElementById('info');
   if (!ip || !info || ip.style.display !== 'block') return null;
   if (!ip.classList.contains('vp-host') || !ip.classList.contains('vp-expanded')) return null;
-  return info.querySelector('.vp-card[data-vp-tool="marker"], .vp-card[data-vp-tool="point-info"], .vp-card[data-vp-tool="bearing"], .vp-card[data-vp-tool="route-plan"]') || null;
+  return info.querySelector('.vp-card[data-vp-tool="marker"], .vp-card[data-vp-tool="point-info"], .vp-card[data-vp-tool="bearing"], .vp-card[data-vp-tool="route-plan"], .vp-card[data-vp-tool="radius"]') || null;
 }
 
 export function getSpatialFocusableItems(container) {

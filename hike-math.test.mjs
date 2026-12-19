@@ -9007,3 +9007,335 @@ test('route-plan mode-toggle: resolveNextRoutePlanMode deterministically unlocks
   assert.ok(!offtrailHtml.includes('Ruter zauzet'), 'Offtrail mode must immediately clear Ruter zauzet notice');
   assert.ok(!offtrailHtml.includes('Offline · prava linija'), 'Offtrail mode must immediately clear Offline notice');
 });
+
+test('radius-present: buildRadiusPresentation, countMarkersInRadius & buildSpotlightPolygon', () => {
+  assert.equal(HikeMath.formatRadiusHalfLabel(500), '250 m');
+  assert.equal(HikeMath.formatRadiusHalfLabel(1000), '500 m');
+  assert.equal(HikeMath.formatRadiusHalfLabel(2000), '1.0 km');
+  assert.equal(HikeMath.formatRadiusHalfLabel(5000), '2.5 km');
+  assert.equal(HikeMath.formatRadiusOriginLabel('manual'), 'Tačka na mapi');
+  assert.equal(HikeMath.formatRadiusOriginLabel('gps'), 'Moj GPS');
+
+  // Bosnian declension for 0, 1, 2, 4, 5, 11, 21 markers + Null-Island / NaN guard
+  assert.equal(HikeMath.formatRadiusMarkerCount(0), '0 markera');
+  assert.equal(HikeMath.formatRadiusMarkerCount(1), '1 marker');
+  assert.equal(HikeMath.formatRadiusMarkerCount(2), '2 markera');
+  assert.equal(HikeMath.formatRadiusMarkerCount(4), '4 markera');
+  assert.equal(HikeMath.formatRadiusMarkerCount(5), '5 markera');
+  assert.equal(HikeMath.formatRadiusMarkerCount(11), '11 markera');
+  assert.equal(HikeMath.formatRadiusMarkerCount(21), '21 marker');
+
+  const center = { lat: 44.2036, lng: 17.9077 };
+  const sampleMarkers = [
+    { lat: 44.2050, lon: 17.9080, name: 'Izvor' },
+    { lat: 44.2085, lng: 17.9100, name: 'Vidikovac' },
+    { lat: 44.2500, lon: 17.9500, name: 'Daleki vrh' },
+    { lat: 0, lon: 0, name: 'Null Island' },
+    { lat: NaN, lon: 17.9, name: 'Bad NaN' },
+    null
+  ];
+  const zoneRes = HikeMath.countMarkersInRadius(center, 1000, sampleMarkers);
+  assert.equal(zoneRes.count, 2);
+  assert.equal(zoneRes.nearestName, 'Izvor');
+  assert.ok(Number.isFinite(zoneRes.nearestDistM) && zoneRes.nearestDistM > 100 && zoneRes.nearestDistM < 250);
+  assert.equal(HikeMath.countMarkersInRadius({ lat: 0, lng: 0 }, 1000, sampleMarkers).count, 0);
+
+  // Spotlight GeoJSON: valid RFC 7946 Polygon with outer world ring + opposite-winding inner hole
+  const ring = HikeMath.buildGeodesicCircleRing(center, 1000, 36);
+  const spot = HikeMath.buildSpotlightPolygon(ring);
+  assert.ok(spot && spot.type === 'Feature' && spot.geometry.type === 'Polygon');
+  assert.equal(spot.geometry.coordinates.length, 2);
+  assert.equal(spot.geometry.coordinates[0].length, 5);
+  const signedArea = (r) => {
+    let s = 0;
+    for (let i = 0; i < r.length - 1; i++) s += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1];
+    return s * 0.5;
+  };
+  assert.ok(signedArea(spot.geometry.coordinates[0]) > 0, 'Outer world ring is CCW');
+  assert.ok(signedArea(spot.geometry.coordinates[1]) < 0, 'Inner hole ring has opposite CW winding');
+  assert.equal(HikeMath.buildSpotlightPolygon([]), null);
+  assert.equal(HikeMath.buildSpotlightPolygon([[NaN, 44], [17, 44], [18, 45], [17, 44]]), null);
+
+  // Glance vs Deep presentation with DEM
+  const snapDem = {
+    active: true,
+    center,
+    originMode: 'manual',
+    radiusM: 1000,
+    metrics: HikeMath.computeRadiusMetrics(1000),
+    demStatus: 'ready',
+    terrain: {
+      validCount: 64, centerElevM: 472, minElevM: 298, maxElevM: 747, reliefSpanM: 449,
+      highestPoint: { lat: 44.2126, lng: 17.9085, elevM: 747, azDeg: 4, cardinal: 'N', distM: 1000 }
+    },
+    markersInfo: zoneRes,
+    markersInCount: zoneRes.count
+  };
+  const pres = HikeMath.buildRadiusPresentation(snapDem);
+  assert.equal(pres.glanceHero, 'R 1.00 km · 3.14 km²');
+  assert.equal(pres.glanceSub, 'Centar 472 m · Raspon 298–747 m');
+  assert.equal(pres.deepHero, 'Radijus 1.00 km');
+  assert.equal(pres.deepSub, 'Centar 472 m · Tačka na mapi');
+  assert.equal(pres.areaBox.value, '3.14 km²');
+  assert.equal(pres.areaBox.sub, 'Obim 6.28 km');
+  assert.equal(pres.reliefBox.value, '298 – 747 m');
+  assert.equal(pres.reliefBox.sub, '+275 / \u2212174 m');
+  assert.equal(pres.zoneBox.value, '2 markera');
+  assert.ok(pres.zoneBox.sub.startsWith('Najbliži '));
+  assert.equal(pres.peakClickable, true);
+  assert.equal(pres.peakText, '▲ Najviša · 747 m · 004° N · 1.00 km');
+
+  // No-DEM & No-markers fallback: 0 NaN, clean Bosnian copy
+  const presNoDem = HikeMath.buildRadiusPresentation({
+    active: true, center, originMode: 'gps', radiusM: 2000,
+    demStatus: 'nodem', terrain: null, markersInfo: { count: 0, nearestDistM: null }, markersInCount: 0
+  });
+  assert.equal(presNoDem.hasDem, false);
+  assert.equal(presNoDem.reliefBox.value, '—');
+  assert.equal(presNoDem.reliefBox.sub, 'Bez DEM-a');
+  assert.equal(presNoDem.zoneBox.value, '0 markera');
+  assert.equal(presNoDem.zoneBox.sub, 'Prazna zona');
+  assert.equal(presNoDem.peakClickable, false);
+  assert.equal(presNoDem.peakText, 'Najviša tačka · Bez DEM-a');
+  assert.ok(!JSON.stringify(presNoDem).includes('NaN'));
+});
+
+test('radius-card-view: Glance/Deep HTML contract, zero forbidden copy/inline styles & 3-row 2D g-glove grid', async () => {
+  const { buildRadiusCardHtml } = await import('./js/ui/radius-card-view.js');
+  const { computeSpatialGridStep } = await import('./js/ui/glove-spatial-nav.js');
+
+  const center = { lat: 44.2036, lng: 17.9077 };
+  const snapDem = {
+    active: true,
+    pickCenter: false,
+    center,
+    originMode: 'manual',
+    hasGps: true,
+    radiusM: 1000,
+    metrics: HikeMath.computeRadiusMetrics(1000),
+    demStatus: 'ready',
+    terrain: {
+      validCount: 64, centerElevM: 472, minElevM: 298, maxElevM: 747, reliefSpanM: 449,
+      highestPoint: { lat: 44.2126, lng: 17.9085, elevM: 747, azDeg: 4, cardinal: 'N', distM: 1000 }
+    },
+    markersInfo: { count: 1, nearestDistM: 180, nearestName: 'Izvor' },
+    markersInCount: 1
+  };
+
+  // Glance: compact 2-line header, 0 bottom buttons, 0 badges, 0 inline styles, 0 DEM Z12 / Ručni
+  const htmlGlance = buildRadiusCardHtml(snapDem, { expanded: false, copiedOn: false });
+  assert.ok(htmlGlance.includes('data-vp-tool="radius"'));
+  assert.ok(htmlGlance.includes('R 1.00 km · 3.14 km²'));
+  assert.ok(htmlGlance.includes('Centar 472 m · Raspon 298–747 m'));
+  assert.ok(!htmlGlance.includes('vp-rad-strip') && !htmlGlance.includes('vp-acts'));
+  assert.ok(!htmlGlance.includes('style=') && !/DEM Z\d/i.test(htmlGlance) && !htmlGlance.includes('Ručni'));
+
+  // Deep with DEM: 7 preset buttons, 3 boxes (POVRŠINA/RELJEF/U ZONI), clickable peak button, 4 bottom buttons, no Uklopi/×
+  const htmlDeep = buildRadiusCardHtml(snapDem, { expanded: true, copiedOn: false });
+  assert.ok(htmlDeep.includes('Radijus 1.00 km') && htmlDeep.includes('Centar 472 m · Tačka na mapi'));
+  assert.ok(htmlDeep.includes('POVRŠINA') && htmlDeep.includes('Obim 6.28 km'));
+  assert.ok(htmlDeep.includes('RELJEF') && htmlDeep.includes('+275 / \u2212174 m'));
+  assert.ok(htmlDeep.includes('U ZONI') && htmlDeep.includes('1 marker'));
+  assert.ok(htmlDeep.includes('<button type="button" class="vp-btn vp-rad-peak-btn" data-vp-rad="peak-info">'));
+  for (const act of ['step-down', 'preset:500', 'preset:1000', 'preset:2000', 'preset:5000', 'preset:10000', 'step-up', 'peak-info', 'pick-center', 'gps', 'copy', 'clear']) {
+    assert.ok(htmlDeep.includes(`data-vp-rad="${act}"`), `Deep card must include action ${act}`);
+  }
+  assert.ok(!htmlDeep.includes('Uklopi') && !htmlDeep.includes('DEM Z12') && !htmlDeep.includes('Ručni'));
+  assert.ok(!htmlDeep.includes('O 6.28 km') && !htmlDeep.includes('style=') && !htmlDeep.includes('NaN'));
+
+  // Deep without DEM: peak row is neutral non-button div, 0 NaN
+  const htmlNoDem = buildRadiusCardHtml({ ...snapDem, demStatus: 'nodem', terrain: null, hasGps: false }, { expanded: true, copiedOn: true });
+  assert.ok(!htmlNoDem.includes('data-vp-rad="peak-info"'));
+  assert.ok(htmlNoDem.includes('Najviša tačka · Bez DEM-a'));
+  assert.ok(htmlNoDem.includes('Kopirano ✓') && htmlNoDem.includes('data-vp-rad="gps" disabled'));
+  assert.ok(!htmlNoDem.includes('NaN') && !htmlNoDem.includes('style='));
+
+  // 3-row 2D g-glove D-pad grid for Radius Deep (Row 0: 7 strip btns, Row 1: 1 peak btn, Row 2: 4 action btns)
+  const radGrid = [
+    { cx: 36, cy: 360 }, { cx: 88, cy: 360 }, { cx: 140, cy: 360 }, { cx: 192, cy: 360 }, { cx: 244, cy: 360 }, { cx: 296, cy: 360 }, { cx: 348, cy: 360 },
+    { cx: 192, cy: 480 },
+    { cx: 56, cy: 530 }, { cx: 148, cy: 530 }, { cx: 240, cy: 530 }, { cx: 332, cy: 530 }
+  ];
+  const r0Wrap = computeSpatialGridStep(radGrid, 6, 'right', 348);
+  assert.equal(r0Wrap.nextIdx, 0, 'Row 0 wraps right from + to −');
+  assert.equal(r0Wrap.rowCount, 3);
+  const downToPeak = computeSpatialGridStep(radGrid, 5, 'down', 296);
+  assert.equal(downToPeak.nextIdx, 7, 'Down from Row 0 lands on full-width Peak row');
+  const downToActions = computeSpatialGridStep(radGrid, downToPeak.nextIdx, 'down', downToPeak.nextAnchorX);
+  assert.equal(downToActions.nextIdx, 11, 'Preserving anchorX=296 lands on Očisti (cx=332) or nearest Row 2 action');
+  const r2Wrap = computeSpatialGridStep(radGrid, 8, 'left', 56);
+  assert.equal(r2Wrap.nextIdx, 11, 'Row 2 wraps left from Novi centar to Očisti');
+});
+
+test('radius-sample: 3-phase adaptive DEM scan locks sharp 2228 m alpine summit on 10 km radius, rejects outside 2500 m peak, and guards partial/No-DEM', () => {
+  const center = { lat: 43.6200, lng: 17.6000 };
+  const radiusM = 10000;
+  const shoulder = HikeMath.destinationPoint(center.lat, center.lng, 3690, 243);
+  const summit = HikeMath.destinationPoint(center.lat, center.lng, 4100, 238);
+  const valley = HikeMath.destinationPoint(center.lat, center.lng, 7500, 135);
+  const outsidePeak = HikeMath.destinationPoint(center.lat, center.lng, 10800, 240);
+
+  const elevAt = (lat, lng) => {
+    const dSh = HikeMath.haversineApproxM(lat, lng, shoulder.lat, shoulder.lng);
+    const dSum = HikeMath.haversineApproxM(lat, lng, summit.lat, summit.lng);
+    const dVal = HikeMath.haversineApproxM(lat, lng, valley.lat, valley.lng);
+    const dOut = HikeMath.haversineApproxM(lat, lng, outsidePeak.lat, outsidePeak.lng);
+    const base = 1794 + 212 * Math.exp(-(dSh * dSh) / (2 * 950 * 950));
+    const sumBump = 1794 + (2228 - 1794) * Math.exp(-(dSum * dSum) / (2 * 300 * 300));
+    const outBump = 1794 + (2500 - 1794) * Math.exp(-(dOut * dOut) / (2 * 300 * 300));
+    const valDip = (1794 - 195) * Math.exp(-(dVal * dVal) / (2 * 450 * 450));
+    return Math.max(base, sumBump, outBump) - valDip;
+  };
+
+  // Phase 1: adaptive coarse Vogel grid
+  const coarse = HikeMath.buildRadiusCoarseGrid(center, radiusM);
+  assert.ok(coarse.points.length >= 500 && coarse.points.length <= 620, `Expected ~580 coarse points on 10km, got ${coarse.points.length}`);
+  const p1 = coarse.points.map((p) => ({ ...p, elevM: elevAt(p.lat, p.lng) }));
+  let acc = HikeMath.mergeRadiusExtrema(null, p1);
+
+  // Phase 2: separated extrema + 5x5 local refinement
+  const sep = HikeMath.pickSeparatedExtrema(p1, radiusM, coarse.coarseSpacingM);
+  assert.ok(sep.highest.length >= 1 && sep.highest.length <= 6);
+  assert.ok(sep.lowest.length >= 1 && sep.lowest.length <= 3);
+  const p2Pts = HikeMath.buildLocalRefinementGrid(center, radiusM, sep.highest.concat(sep.lowest), coarse.phase2HalfSpanM);
+  assert.ok(p2Pts.length > 0);
+  const p2 = p2Pts.map((p) => ({ ...p, elevM: elevAt(p.lat, p.lng) }));
+  acc = HikeMath.mergeRadiusExtrema(acc, p2);
+
+  // Phase 3: 7x7 micro summit/valley lock
+  const p3Pts = HikeMath.buildSummitLockGrid(center, radiusM, { highest: acc.highestPoint, lowest: acc.lowestPoint }, coarse.phase3StepM);
+  assert.ok(p3Pts.length > 0);
+  const p3 = p3Pts.map((p) => ({ ...p, elevM: elevAt(p.lat, p.lng) }));
+  acc = HikeMath.mergeRadiusExtrema(acc, p3);
+
+  // Every single sampled point across all 3 phases must strictly satisfy distM <= radiusM
+  for (const pt of coarse.points.concat(p2Pts, p3Pts)) {
+    const d = HikeMath.haversineApproxM(center.lat, center.lng, pt.lat, pt.lng);
+    assert.ok(Number.isFinite(d) && d <= radiusM + 1e-6, `Sampled point leaked outside radius: ${d} m`);
+  }
+
+  const terrain = HikeMath.finalizeRadiusTerrain(acc);
+  assert.ok(terrain && terrain.validCount === p1.length + p2.length + p3.length);
+  assert.ok(terrain.maxElevM >= 2218 && terrain.maxElevM <= 2228.5, `Expected summit lock >= 2218 m (<= 10 m error vs 2228 m), got ${terrain.maxElevM}`);
+  const horizErrM = HikeMath.haversineApproxM(terrain.highestPoint.lat, terrain.highestPoint.lng, summit.lat, summit.lng);
+  assert.ok(horizErrM <= 60, `Expected horizontal error <= 60 m, got ${horizErrM.toFixed(1)} m`);
+  assert.ok(terrain.minElevM >= 194.5 && terrain.minElevM <= 215, `Expected valley near 195 m, got ${terrain.minElevM}`);
+  assert.ok(terrain.minElevM <= terrain.centerElevM && terrain.centerElevM <= terrain.maxElevM, 'Must satisfy minElev <= centerElev <= maxElev');
+
+  // Partial null / NaN guard: missing tiles must never coerce to 0 m or NaN
+  const partialSamples = p1.map((pt, i) => ({
+    ...pt,
+    elevM: i === 0 ? 1794 : (i % 3 === 0 ? null : (i % 5 === 0 ? NaN : 1650 + (i % 40) * 5))
+  }));
+  const partialTerrain = HikeMath.finalizeRadiusTerrain(HikeMath.mergeRadiusExtrema(null, partialSamples));
+  assert.ok(partialTerrain && partialTerrain.minElevM >= 1650 && partialTerrain.maxElevM <= 1850);
+  assert.ok(!JSON.stringify(partialTerrain).includes('NaN'));
+
+  // All-null (No-DEM) guard: clean null result, zero 0 m / NaN
+  const noDemAcc = HikeMath.mergeRadiusExtrema(null, coarse.points.map((p) => ({ ...p, elevM: null })));
+  assert.equal(noDemAcc.validCount, 0);
+  assert.equal(HikeMath.finalizeRadiusTerrain(noDemAcc), null);
+});
+
+test('radius-sample & radius-present: known-peak fusion upgrades Z12 DEM max to exact summit elevation, truncates long names, rejects outside peaks, and supports No-DEM + known peak', async () => {
+  const { buildRadiusCardHtml } = await import('./js/ui/radius-card-view.js');
+  // 1) parsePeakElevationM edge cases
+  assert.equal(HikeMath.parsePeakElevationM(2228), 2228);
+  assert.equal(HikeMath.parsePeakElevationM('2228 m'), 2228);
+  assert.equal(HikeMath.parsePeakElevationM('2228.5 m n.v.'), 2228.5);
+  assert.equal(HikeMath.parsePeakElevationM('2228.0'), 2228);
+  assert.equal(HikeMath.parsePeakElevationM(0), null);
+  assert.equal(HikeMath.parsePeakElevationM(-12), null);
+  assert.equal(HikeMath.parsePeakElevationM(9000), null);
+  assert.equal(HikeMath.parsePeakElevationM(null), null);
+  assert.equal(HikeMath.parsePeakElevationM(undefined), null);
+  assert.equal(HikeMath.parsePeakElevationM(true), null);
+  assert.equal(HikeMath.parsePeakElevationM(''), null);
+  assert.equal(HikeMath.parsePeakElevationM('abc'), null);
+
+  // 2) Čvrsnica fusion: DEM max 2198 m + Pločno 2228 m inside 10 km + outside 2500 m at 10.8 km
+  const center = { lat: 43.6200, lng: 17.6000 };
+  const outsidePeak = HikeMath.destinationPoint(center.lat, center.lng, 10800, 240);
+  const demTerrain = {
+    centerElevM: 1794,
+    minElevM: 195,
+    maxElevM: 2198,
+    reliefSpanM: 2003,
+    deltaToMaxM: 404,
+    highestPoint: { lat: 43.6001, lng: 17.5648, elevM: 2198, distM: 3610, azDeg: 232, cardinal: 'SW' },
+    lowestPoint: { lat: 43.5720, lng: 17.6650, elevM: 195, distM: 7500, azDeg: 135, cardinal: 'SE' },
+    validCount: 720
+  };
+  const fused = HikeMath.mergeKnownPeaksIntoTerrain(demTerrain, center, 10000, [
+    { lat: 43.5994, lon: 17.5642, elevM: 2228, name: 'Pločno' },
+    { lat: 43.6295, lon: 17.6197, elevM: 2118, name: 'Veliki Vilinac' },
+    { lat: outsidePeak.lat, lon: outsidePeak.lng, elevM: 2500, name: 'Vanjski 2500' }
+  ]);
+  assert.equal(fused.maxElevM, 2228);
+  assert.equal(fused.minElevM, 195);
+  assert.equal(fused.reliefSpanM, 2033);
+  assert.equal(fused.deltaToMaxM, 434);
+  assert.equal(fused.highestPoint.name, 'Pločno');
+  assert.equal(fused.highestPoint.source, 'map');
+  assert.equal(fused.highestPoint.elevM, 2228);
+  assert.equal(fused.highestPoint.lng, 17.5642);
+  assert.equal(fused.highestPoint.lon, 17.5642);
+  assert.equal(fused.peak.name, 'Pločno');
+
+  const presFused = HikeMath.buildRadiusPresentation({
+    center, radiusM: 10000, originMode: 'manual', demStatus: 'dem', terrain: fused,
+    markersInfo: { count: 0, nearestDistM: null, nearestName: null }
+  });
+  assert.equal(presFused.hasDem, true);
+  assert.equal(presFused.peakClickable, true);
+  assert.equal(presFused.peakMapLabel, '2228 m');
+  assert.ok(presFused.glanceSub.includes('195–2228 m'), `Glance sub must include fused max 2228 m: ${presFused.glanceSub}`);
+  assert.ok(presFused.reliefBox.value === '195 – 2228 m');
+  assert.ok(presFused.peakText.startsWith('▲ Pločno · 2228 m · '), `Unexpected peakText: ${presFused.peakText}`);
+
+  // 3) Long 28-char peak name truncates cleanly to <= 16 chars with ellipsis without losing elevation/distance
+  const longLine = HikeMath.formatRadiusPeakLine({
+    lat: 43.5994, lng: 17.5642, elevM: 2228, azDeg: 231, cardinal: 'SW', distM: 3650,
+    name: 'Vrlo Dugacki Planinski Vrhic'
+  });
+  assert.ok(longLine.startsWith('▲ Vrlo Dugacki Pl… · 2228 m · 231° SW · 3.65 km'), `Unexpected truncated peak line: ${longLine}`);
+
+  // 4) No peaks in circle (or only lower than DEM max) keeps DEM highestPoint with source='dem' and '▲ Najviša'
+  const demKept = HikeMath.mergeKnownPeaksIntoTerrain(demTerrain, center, 10000, [
+    { lat: 43.6295, lon: 17.6197, elevM: 2118, name: 'Veliki Vilinac' },
+    { lat: outsidePeak.lat, lon: outsidePeak.lng, elevM: 2500, name: 'Vanjski 2500' }
+  ]);
+  assert.equal(demKept.maxElevM, 2198);
+  assert.equal(demKept.highestPoint.source, 'dem');
+  assert.equal(demKept.highestPoint.name, '');
+  assert.ok(HikeMath.formatRadiusPeakLine(demKept.highestPoint).startsWith('▲ Najviša · 2198 m · '));
+
+  // 5) No-DEM + known peak inside circle: RELJEF stays '— / Bez DEM-a' (0 NaN), while peak bar & button work
+  const noDemFused = HikeMath.mergeKnownPeaksIntoTerrain(null, center, 10000, [
+    { lat: 43.5994, lon: 17.5642, elevM: 2228, name: 'Pločno' }
+  ]);
+  assert.equal(noDemFused.validCount, 0);
+  assert.equal(noDemFused.minElevM, null);
+  assert.equal(noDemFused.maxElevM, null);
+  assert.equal(noDemFused.highestPoint.elevM, 2228);
+  const presNoDem = HikeMath.buildRadiusPresentation({
+    center, radiusM: 10000, originMode: 'manual', demStatus: 'offline-missing', terrain: noDemFused,
+    markersInfo: { count: 0, nearestDistM: null, nearestName: null }
+  });
+  assert.equal(presNoDem.hasDem, false);
+  assert.equal(presNoDem.reliefBox.value, '—');
+  assert.equal(presNoDem.reliefBox.sub, 'Bez DEM-a');
+  assert.equal(presNoDem.peakClickable, true);
+  assert.equal(presNoDem.peakMapLabel, '2228 m');
+  assert.ok(presNoDem.peakText.startsWith('▲ Pločno · 2228 m · '));
+  assert.ok(!JSON.stringify(presNoDem).includes('NaN'));
+  const htmlNoDemPeak = buildRadiusCardHtml({
+    center, radiusM: 10000, originMode: 'manual', demStatus: 'offline-missing', terrain: noDemFused,
+    markersInfo: { count: 0, nearestDistM: null, nearestName: null }, hasGps: false
+  }, { expanded: true, copiedOn: false });
+  assert.ok(htmlNoDemPeak.includes('data-vp-rad="peak-info"'));
+  assert.ok(htmlNoDemPeak.includes('▲ Pločno · 2228 m'));
+  assert.ok(htmlNoDemPeak.includes('Bez DEM-a') && !htmlNoDemPeak.includes('NaN'));
+});
+
+

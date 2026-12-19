@@ -1,0 +1,331 @@
+/* ViaPeak — Alat #4: Field Swiss Instrument Radius (100% scoped, 0 inline styles, 3 themes + 360px + g-glove) */
+
+.vp-card[data-vp-tool="radius"] {
+  --vp-rad-acc: #c85a11;
+  --vp-rad-acc-bg: rgba(217, 107, 31, 0.12);
+  --vp-rad-acc-bdr: rgba(217, 107, 31, 0.42);
+  --vp-rad-danger: #c62828;
+  --vp-rad-danger-bg: rgba(198, 40, 40, 0.08);
+  --vp-rad-danger-bdr: rgba(198, 40, 40, 0.30);
+}
+body.sat-on:not([data-theme="night"]):not(.g-night) .vp-card[data-vp-tool="radius"] {
+  --vp-rad-acc: #f09b42;
+  --vp-rad-acc-bg: rgba(240, 155, 66, 0.18);
+  --vp-rad-acc-bdr: rgba(240, 155, 66, 0.50);
+  --vp-rad-danger: #ff7b72;
+  --vp-rad-danger-bg: rgba(255, 123, 114, 0.14);
+  --vp-rad-danger-bdr: rgba(255, 123, 114, 0.38);
+}
+body[data-theme="night"] .vp-card[data-vp-tool="radius"],
+body.g-night .vp-card[data-vp-tool="radius"] {
+  --vp-rad-acc: #e0a458;
+  --vp-rad-acc-bg: rgba(224, 164, 88, 0.16);
+  --vp-rad-acc-bdr: rgba(224, 164, 88, 0.46);
+  --vp-rad-danger: #f28b82;
+  --vp-rad-danger-bg: rgba(242, 139, 130, 0.13);
+  --vp-rad-danger-bdr: rgba(242, 139, 130, 0.36);
+}
+
+/* Header: ultra-compact 2-line Glance & clean Deep (0 badges, 0 duplicates) */
+.vp-card[data-vp-tool="radius"] .vp-hero-rad {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vp-card[data-vp-tool="radius"] .vp-sub {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vp-card[data-vp-tool="radius"] .vp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 12px 10px;
+}
+
+/* Zone 2: 7-button preset strip (− | 500m 1km 2km 5km 10km | +) */
+.vp-card[data-vp-tool="radius"] .vp-rad-strip {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  width: 100%;
+  box-sizing: border-box;
+}
+#gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-ctl,
+body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-ctl {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 3px !important;
+  border-radius: 9px !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  font-variant-numeric: tabular-nums !important;
+  white-space: nowrap !important;
+  line-height: 1 !important;
+}
+#gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-step,
+body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-step {
+  flex: 0 0 36px;
+  font-size: 16px !important;
+}
+#gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-ctl.is-active,
+body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-ctl.is-active {
+  background: var(--vp-rad-acc-bg) !important;
+  border-color: var(--vp-rad-acc-bdr) !important;
+  color: var(--vp-rad-acc) !important;
+}
+
+/* Zone 3: 3 static Swiss telemetry boxes (POVRŠINA | RELJEF | U ZONI) */
+.vp-card[data-vp-tool="radius"] .vp-rad-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.vp-card[data-vp-tool="radius"] .vp-rad-grid .vp-cell {
+  min-width: 0;
+  padding: 7px 7px;
+  gap: 2px;
+}
+.vp-card[data-vp-tool="radius"] .vp-rad-grid .vp-k {
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+.vp-card[data-vp-tool="radius"] .vp-rad-grid .vp-v {
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+.vp-card[data-vp-tool="radius"] .vp-rad-grid .vp-m {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+/* Zone 4: Clickable highest-point bar -> Info tačke (or neutral No-DEM bar) */
+#gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-peak-btn,
+body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-peak-btn {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  width: 100% !important;
+  min-height: 38px !important;
+  padding: 7px 11px !important;
+  border-radius: 10px !important;
+  background: var(--vp-surface) !important;
+  border: 1px solid var(--vp-bdr) !important;
+  color: var(--vp-ink) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+  line-height: 1.2 !important;
+  text-align: left !important;
+  box-sizing: border-box !important;
+  cursor: pointer !important;
+}
+.vp-card[data-vp-tool="radius"] .vp-rad-peak-arr {
+  flex: 0 0 auto;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--vp-rad-acc);
+}
+.vp-card[data-vp-tool="radius"] .vp-rad-peak-row.is-muted {
+  min-height: 34px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+/* Zone 5: Bottom row of 4 actions (minBtnH >= 42px, 1:1 icons, 1 line) */
+.vp-card[data-vp-tool="radius"] .vp-rad-acts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+#gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] .vp-rad-acts button.vp-act,
+body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] .vp-rad-acts button.vp-act {
+  min-height: 44px !important;
+  min-width: 0 !important;
+  padding: 6px 4px !important;
+  gap: 3px !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+.vp-card[data-vp-tool="radius"] .vp-rad-acts button.vp-act svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.vp-card[data-vp-tool="radius"] .vp-rad-acts button.vp-act span {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  line-height: 1.15;
+}
+#gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] .vp-rad-acts button.vp-act-danger,
+body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] .vp-rad-acts button.vp-act-danger {
+  color: var(--vp-rad-danger) !important;
+  border-color: var(--vp-rad-danger-bdr) !important;
+  background: var(--vp-rad-danger-bg) !important;
+}
+
+/* Narrow phones (360x740): 1-line guarantee, 0 ellipsis, 0 overflow */
+@media (max-width: 375px) {
+  .vp-card[data-vp-tool="radius"] .vp-body { gap: 7px; padding: 5px 10px 9px; }
+  .vp-card[data-vp-tool="radius"] .vp-rad-strip { gap: 3px; }
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-ctl,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-ctl {
+    font-size: 11px !important;
+    padding: 0 2px !important;
+  }
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-step,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-step {
+    flex: 0 0 34px;
+    font-size: 15px !important;
+  }
+  .vp-card[data-vp-tool="radius"] .vp-rad-grid { gap: 5px; }
+  .vp-card[data-vp-tool="radius"] .vp-rad-grid .vp-cell { padding: 6px 5px; }
+  .vp-card[data-vp-tool="radius"] .vp-rad-grid .vp-v { font-size: 12px; }
+  .vp-card[data-vp-tool="radius"] .vp-rad-grid .vp-m { font-size: 10px; }
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-peak-btn,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-peak-btn {
+    padding: 6px 9px !important;
+    font-size: 11.5px !important;
+  }
+  .vp-card[data-vp-tool="radius"] .vp-rad-acts { gap: 4px; }
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] .vp-rad-acts button.vp-act,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] .vp-rad-acts button.vp-act {
+    padding: 6px 2px !important;
+    font-size: 10.5px !important;
+  }
+}
+
+/* g-glove (390x667, #gScreen ~436px): Deep <= 375px, 0 scroll, >= 2px .gFocus clearance */
+body.g-glove .vp-card[data-vp-tool="radius"] .vp-body {
+  gap: 6px;
+  padding: 6px 10px 8px;
+  overflow: visible;
+}
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-ctl {
+  min-height: 32px !important;
+  height: 32px !important;
+  font-size: 11px !important;
+}
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-step {
+  flex: 0 0 32px;
+}
+body.g-glove .vp-card[data-vp-tool="radius"] .vp-rad-grid .vp-cell { padding: 5px 6px; }
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] button.vp-rad-peak-btn {
+  min-height: 34px !important;
+  padding: 5px 10px !important;
+  font-size: 11.5px !important;
+}
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="radius"] .vp-rad-acts button.vp-act {
+  min-height: 42px !important;
+  padding: 5px 3px !important;
+  font-size: 10.5px !important;
+}
+body.g-glove .vp-card[data-vp-tool="radius"] button.gFocus {
+  outline: 2.5px solid var(--vp-rad-acc) !important;
+  outline-offset: 1px !important;
+  position: relative;
+  z-index: 2;
+}
+
+/* Interactive map overlays: R/2 label, clickable ▲ peak badge, draggable R handle */
+.vp-r-half-host {
+  background: transparent !important;
+  border: none !important;
+  pointer-events: none !important;
+  padding: 0 !important;
+}
+.vp-r-half-lbl {
+  display: inline-block;
+  transform: translate(-50%, -50%);
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(252, 251, 248, 0.88);
+  color: #8c3b09;
+  border: 1px solid rgba(217, 107, 31, 0.34);
+  font: 700 10px/1.15 system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+body.sat-on:not([data-theme="night"]):not(.g-night) .vp-r-half-lbl,
+body[data-theme="night"] .vp-r-half-lbl,
+body.g-night .vp-r-half-lbl {
+  background: rgba(15, 20, 25, 0.84);
+  color: #f4c684;
+  border-color: rgba(240, 155, 66, 0.45);
+}
+
+.vp-r-peak-host {
+  background: transparent !important;
+  border: none !important;
+  pointer-events: auto !important;
+  padding: 0 !important;
+}
+.vp-r-peak-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transform: translate(-50%, -50%);
+  min-height: 24px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #1a2129;
+  color: #ffffff;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(10, 14, 18, 0.36);
+  font: 800 10.5px/1 system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vp-r-peak-tri { color: #f59e0b; font-size: 9px; line-height: 1; }
+body.sat-on:not([data-theme="night"]):not(.g-night) .vp-r-peak-btn,
+body[data-theme="night"] .vp-r-peak-btn,
+body.g-night .vp-r-peak-btn {
+  background: #0f1419;
+  color: #f7f4ee;
+  border-color: #e0a458;
+}
+
+.vp-r-pill-host { pointer-events: auto !important; }
+.vp-r-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transform: translate(-50%, -50%);
+  padding: 5px 10px;
+  min-height: 28px;
+  border-radius: 999px;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.vp-r-drag-handle.is-dragging { cursor: grabbing; transform: translate(-50%, -50%) scale(1.06); }
+.vp-r-grip {
+  width: 6px;
+  height: 10px;
+  border-left: 2px dotted currentColor;
+  border-right: 2px dotted currentColor;
+  opacity: 0.65;
+  flex-shrink: 0;
+}

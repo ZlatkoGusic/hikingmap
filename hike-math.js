@@ -66,6 +66,8 @@ import * as routePlanGpx from './js/math/route-plan-gpx.js';
 import * as pointInfoPresent from './js/math/point-info-present.js';
 import * as bearingPresent from './js/math/bearing-present.js';
 import * as routeProfileGeom from './js/math/route-profile-geom.js';
+import * as radiusPresent from './js/math/radius-present.js';
+import * as radiusSample from './js/math/radius-sample.js';
 
 const api = {
   ...constants, ...geo, ...compass, ...protractor,
@@ -78,7 +80,7 @@ const api = {
   ...alptopoStylePalette, ...alptopoRangesWorld, ...alptopoRangesEurope, ...alptopoRangesGlobal, ...alptopoStyleRanges, ...alptopoStyleWater,
   ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport,
   ...demTerrain, ...solarHorizon, ...bearingCalc, ...measureCalc, ...radiusCalc, ...markerPresets, ...markerModel, ...markerGpx,
-  ...routePlanModel, ...routePlanCalc, ...routePlanGpx, ...pointInfoPresent, ...bearingPresent, ...routeProfileGeom
+  ...routePlanModel, ...routePlanCalc, ...routePlanGpx, ...pointInfoPresent, ...bearingPresent, ...routeProfileGeom, ...radiusPresent, ...radiusSample
 };
 
 if (typeof globalThis !== 'undefined') {
@@ -150,6 +152,8 @@ export * from './js/math/route-plan-gpx.js';
 export * from './js/math/point-info-present.js';
 export * from './js/math/bearing-present.js';
 export * from './js/math/route-profile-geom.js';
+export * from './js/math/radius-present.js';
+export * from './js/math/radius-sample.js';
 
 export const HikeMath = api;
 export default api;
