@@ -9819,3 +9819,419 @@ test('Horizon Korak A3: normalized deduplication merges Šćit MVT + Šćit (Vra
   const ozrenEntries = projected.filter(t => HikeMath.normHorizonKey(t.name) === 'ozren');
   assert.equal(ozrenEntries.length, 2, 'Distinct Ozren peaks >70 km apart must remain separate');
 });
+
+test('Ruta do Korak A1: LRU cache separates profiles/wantAlts, deep-clones, expires TTL and evicts >32', async () => {
+  const rc = await import('./js/nav/route-cache.js');
+  rc.clearRouteCache();
+  const a = { lat: 43.8563, lng: 18.4131 }, b = { lat: 43.8712, lng: 18.4315 };
+  const kTrailAlts = rc.buildRouteCacheKey(a, b, 'trail', true);
+  const kTrailSingle = rc.buildRouteCacheKey(a, b, 'trail', false);
+  const kFootAlts = rc.buildRouteCacheKey(a, b, 'foot', true);
+  const kCarAlts = rc.buildRouteCacheKey(a, b, 'car', true);
+  assert.equal(new Set([kTrailAlts, kTrailSingle, kFootAlts, kCarAlts]).size, 4, 'Keys must stay distinct across profile & wantAlts');
+
+  const sample = [{ pts: [{ lat: a.lat, lng: a.lng, alt: 0 }, { lat: b.lat, lng: b.lng, alt: 120 }], d: 2100, up: 120, dn: 0, prof: 'trail', turns: [{ text: 'Desno' }] }];
+  assert.equal(rc.setCachedRouteAlts(kTrailAlts, [{ ...sample[0], direct: true }], 1000), false, 'Direct fallback must not be cached');
+  assert.equal(rc.setCachedRouteAlts(kTrailAlts, sample, 1000), true);
+  const hit1 = rc.getCachedRouteAlts(kTrailAlts, 2000);
+  assert.ok(hit1 && hit1.length === 1);
+  assert.equal(hit1[0].pts[0].alt, 0, '0 m sea level must be preserved');
+  hit1[0].pts[0].alt = 999;
+  hit1[0].turns[0].text = 'Mutated';
+  const hit2 = rc.getCachedRouteAlts(kTrailAlts, 3000);
+  assert.equal(hit2[0].pts[0].alt, 0, 'Cache must return deep copy immune to caller mutations');
+  assert.equal(hit2[0].turns[0].text, 'Desno');
+  assert.equal(rc.getCachedRouteAlts(kTrailAlts, 1000 + rc.ROUTE_CACHE_TTL_MS + 1), null, 'Expired TTL entry must return null');
+
+  rc.clearRouteCache();
+  for (let i = 0; i < rc.ROUTE_CACHE_MAX + 3; i++) {
+    const k = rc.buildRouteCacheKey({ lat: 43.8 + i * 0.001, lng: 18.4 }, b, 'trail', true);
+    rc.setCachedRouteAlts(k, sample, 1000 + i);
+  }
+  const oldestKey = rc.buildRouteCacheKey({ lat: 43.8, lng: 18.4 }, b, 'trail', true);
+  const newestKey = rc.buildRouteCacheKey({ lat: 43.8 + (rc.ROUTE_CACHE_MAX + 2) * 0.001, lng: 18.4 }, b, 'trail', true);
+  assert.equal(rc.getCachedRouteAlts(oldestKey, 5000), null, 'Oldest entry beyond 32 must be evicted');
+  assert.ok(rc.getCachedRouteAlts(newestKey, 5000), 'Newest entry must remain cached');
+  rc.clearRouteCache();
+});
+
+test('Ruta do Korak A1: mergeProgressiveRouteAlts merges late alts without duplicates and keeps active selection', async () => {
+  const { mergeProgressiveRouteAlts } = await import('./js/nav/route-cache.js');
+  const altA = { pts: [{ lat: 43.85, lng: 18.40, alt: 500 }, { lat: 43.86, lng: 18.41, alt: 620 }, { lat: 43.87, lng: 18.42, alt: 700 }], d: 2400, up: 200, dn: 0, prof: 'trail' };
+  const altB = { pts: [{ lat: 43.85, lng: 18.40, alt: 500 }, { lat: 43.865, lng: 18.402, alt: 650 }, { lat: 43.87, lng: 18.42, alt: 700 }], d: 2850, up: 250, dn: 50, prof: 'trail' };
+  const altC = { pts: [{ lat: 43.85, lng: 18.40, alt: 500 }, { lat: 43.855, lng: 18.425, alt: 580 }, { lat: 43.87, lng: 18.42, alt: 700 }], d: 3100, up: 210, dn: 10, prof: 'trail' };
+  const seg = { ...altB, alts: [altA, altB], altIdx: 1 };
+  const merged = mergeProgressiveRouteAlts(seg, [altA, altC], 'trail');
+  assert.equal(merged.changed, true);
+  assert.equal(merged.alts.length, 3, 'Duplicate altA must dedup while adding altC');
+  assert.equal(merged.alts[merged.altIdx].d, altB.d, 'User active altIdx selection must be preserved');
+});
+
+test('Ruta do Korak A1: enrichRouteSegmentOfflineDem uses cacheOnly worker batch and preserves 0 m sea level', async () => {
+  const { enrichRouteSegmentOfflineDem } = await import('./js/nav/route-cache.js');
+  let sawCacheOnly = false;
+  const mockSample = async (coords, opts) => {
+    sawCacheOnly = Boolean(opts && opts.cacheOnly === true);
+    return { elevations: coords.map((_, i) => i === 0 ? 0 : i * 25) };
+  };
+  const alt0 = { pts: [{ lat: 42.65, lng: 18.09, alt: null }, { lat: 42.66, lng: 18.10, alt: null }, { lat: 42.67, lng: 18.11, alt: null }], d: 3000, up: 0, dn: 0, ms: 0, prof: 'trail' };
+  const alt1 = { pts: [{ lat: 42.65, lng: 18.09, alt: null }, { lat: 42.655, lng: 18.11, alt: null }, { lat: 42.67, lng: 18.11, alt: null }], d: 3400, up: 0, dn: 0, ms: 0, prof: 'trail' };
+  const seg = { ...alt0, alts: [alt0, alt1], altIdx: 0 };
+  const res = await enrichRouteSegmentOfflineDem(seg, mockSample);
+  assert.equal(sawCacheOnly, true, 'Offline DEM enrichment must strictly pass cacheOnly: true');
+  assert.equal(res.hasAlt, true);
+  assert.equal(seg.pts[0].alt, 0, 'Sea level 0 m must be preserved as numeric 0');
+  assert.ok(seg.up >= 45, `Expected computed ascent on primary seg, got ${seg.up}`);
+  assert.ok(alt1.up >= 45, `Expected computed ascent on alt1 as well, got ${alt1.up}`);
+  assert.ok(seg.ms > 0 && alt1.ms > 0, 'Trail ETA ms must be updated from ascent');
+});
+
+test('Ruta do Korak A1: beginRouteRequest/abortRouteRequest invalidates previous gen and aborts signal', async () => {
+  const { beginRouteRequest, abortRouteRequest, isRouteRequestCurrent } = await import('./js/nav/route-cache.js');
+  const r1 = beginRouteRequest();
+  assert.equal(isRouteRequestCurrent(r1.gen, r1.signal), true);
+  assert.equal(r1.signal.aborted, false);
+  const r2 = beginRouteRequest();
+  assert.equal(r1.signal.aborted, true, 'Starting new request must immediately abort previous AbortSignal');
+  assert.equal(isRouteRequestCurrent(r1.gen, r1.signal), false);
+  assert.equal(isRouteRequestCurrent(r2.gen, r2.signal), true);
+  abortRouteRequest();
+  assert.equal(r2.signal.aborted, true, 'abortRouteRequest must abort active signal');
+  assert.equal(isRouteRequestCurrent(r2.gen, r2.signal), false);
+});
+
+test('Ruta do Korak A1: hedged trail route resolves idx=0 fast, preserves late BRouter idx=1/2, and honors AbortSignal', async () => {
+  const { routeSegAlts } = await import('./js/nav/route-api.js');
+  const origFetch = globalThis.fetch;
+  const origStats = globalThis.stats;
+  const origAsc = globalThis.asc;
+  const makeBrouterRes = (lngMid, lenM) => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      features: [{
+        geometry: { coordinates: [[18.40, 43.85, 500], [lngMid, 43.86, 620], [18.42, 43.87, 700]] },
+        properties: { 'track-length': String(lenM), voicehints: [] }
+      }]
+    })
+  });
+  let valhallaCalled = false;
+  let progressiveUpdates = [];
+  globalThis.stats = (pts) => ({ d: pts.length * 1000 });
+  globalThis.asc = () => [200, 0];
+  globalThis.fetch = (url, init) => new Promise((resolve, reject) => {
+    const sig = init && init.signal;
+    if (sig && sig.aborted) { reject(new Error('aborted')); return; }
+    const u = String(url);
+    let delayMs = 20;
+    let payload = null;
+    if (u.includes('brouter.de')) {
+      if (u.includes('alternativeidx=0')) { delayMs = 15; payload = makeBrouterRes(18.41, 2400); }
+      else if (u.includes('alternativeidx=1')) { delayMs = 590; payload = makeBrouterRes(18.402, 2900); }
+      else { delayMs = 640; payload = makeBrouterRes(18.425, 3200); }
+    } else if (u.includes('valhalla')) {
+      valhallaCalled = true;
+      delayMs = 500;
+      payload = { ok: false, status: 503 };
+    } else {
+      delayMs = 500;
+      payload = { ok: false, status: 503 };
+    }
+    const tm = setTimeout(() => {
+      if (sig) sig.removeEventListener('abort', onAb);
+      resolve(payload);
+    }, delayMs);
+    const onAb = () => { clearTimeout(tm); reject(new Error('aborted')); };
+    if (sig) sig.addEventListener('abort', onAb, { once: true });
+  });
+  try {
+    const a = { lat: 43.85, lng: 18.40 }, b = { lat: 43.87, lng: 18.42 };
+    const ctrl = new AbortController();
+    const t0 = Date.now();
+    const res = await routeSegAlts(a, b, 'trail', true, null, {
+      hedged: true,
+      preferBrouter: true,
+      hedgeDelayMs: 700,
+      hardTimeoutMs: 2500,
+      signal: ctrl.signal,
+      onAltsUpdate: (alts) => progressiveUpdates.push(alts)
+    });
+    const elapsed = Date.now() - t0;
+    assert.ok(Array.isArray(res) && res.length === 1 && !res[0].direct, 'Fast idx=0 must win immediately after grace window');
+    assert.equal(valhallaCalled, false, 'Valhalla hedge must not launch when BRouter idx=0 beats hedgeDelayMs');
+    assert.ok(elapsed < 700, `Expected fast settle before hedgeDelayMs, got ${elapsed}ms`);
+
+    // Wait briefly for late idx=1/2 to arrive via onAltsUpdate even though hedged race already settled!
+    await new Promise((r) => setTimeout(r, 240));
+    assert.ok(progressiveUpdates.length >= 1, 'Late BRouter idx=1/2 must survive hedged win and trigger onAltsUpdate');
+    const latest = progressiveUpdates[progressiveUpdates.length - 1];
+    assert.equal(latest.length, 3, `Expected all 3 merged alternatives after late arrival, got ${latest.length}`);
+
+    // Verify AbortSignal returns directFallback('aborted') without throwing
+    const abCtrl = new AbortController();
+    abCtrl.abort();
+    const abRes = await routeSegAlts(a, b, 'trail', true, null, {
+      hedged: true, preferBrouter: true, hedgeDelayMs: 1200, hardTimeoutMs: 6000, signal: abCtrl.signal
+    });
+    assert.equal(abRes.fallbackReason, 'aborted');
+    assert.equal(abRes[0].direct, true);
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.stats = origStats;
+    globalThis.asc = origAsc;
+  }
+});
+
+test('Ruta do Korak A2: buildRouteToProfileAnalysis preserves 0 m sea level and feeds shared 5-band SVG + clean metrics formatting', async () => {
+  const prevHikeMath = globalThis.HikeMath;
+  globalThis.HikeMath = HikeMath;
+  try {
+    const {
+      buildRouteToProfileAnalysis,
+      formatRouteCompactDist,
+      formatRouteElevDelta,
+      formatRouteAltCompactMeta,
+      formatRouteMetricsSummary
+    } = await import('./js/nav/route-card.js');
+    const { buildRouteProfileSvg } = await import('./js/ui/route-plan-svg.js');
+
+    const coastalPts = [
+      { lat: 43.000, lng: 17.500, alt: 0 },
+      { lat: 43.010, lng: 17.510, alt: 165 },
+      { lat: 43.020, lng: 17.520, alt: 340 },
+      { lat: 43.030, lng: 17.530, alt: 120 }
+    ];
+    const analysis = buildRouteToProfileAnalysis(coastalPts);
+    assert.ok(analysis && analysis.hasDem, 'Expected valid DEM analysis');
+    assert.equal(analysis.minEleM, 0, '0 m sea level must be preserved');
+    assert.ok(analysis.samples.length >= 48 && analysis.samples.length <= 96);
+
+    const svgGlance = buildRouteProfileSvg(analysis, [], { compact: true, glove: false });
+    assert.match(svgGlance, /<svg[^>]*vp-rp-svg-glance/);
+    assert.match(svgGlance, /data-rp-polyline="1"/);
+    assert.match(svgGlance, /vp-rp-st-/);
+    assert.doesNotMatch(svgGlance, /\bNaN\b/);
+
+    assert.equal(formatRouteCompactDist(16840), '16.8 km');
+    assert.equal(formatRouteCompactDist(845), '845 m');
+    assert.equal(formatRouteElevDelta(0, true), '0 m');
+    assert.equal(formatRouteElevDelta(-0, true), '0 m');
+    assert.equal(formatRouteElevDelta(359.4, true), '\u2212359 m');
+    assert.equal(formatRouteElevDelta(1160.2, false), '+1160 m');
+    assert.equal(formatRouteAltCompactMeta({ d: 16840, up: 1160 }, 'trail'), '16.8 km · +1160m');
+    assert.equal(formatRouteAltCompactMeta({ d: 16840, up: 0 }, 'trail'), '16.8 km');
+
+    const summary = formatRouteMetricsSummary({
+      distM: 16840, durMs: 5 * 3600000 + 18 * 60000, upM: 1160, dnM: 359, brgText: '341° NNW', pf: 'trail'
+    });
+    const joined = summary.map(s => s.text).join(' · ');
+    assert.match(joined, /16\.8 km/);
+    assert.match(joined, /\+1160 m/);
+    assert.match(joined, /\u2212359 m/);
+    assert.doesNotMatch(joined, /\u22120 m|\bNaN\b/);
+  } finally {
+    globalThis.HikeMath = prevHikeMath;
+  }
+});
+
+test('Ruta do Korak A2: static Field Swiss .vp-card, 0 inline styles, 0 emojis, 2D g-glove & 3-theme CSS contracts', () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const cardSrc = read('./js/nav/route-card.js');
+  const viewSrc = read('./js/nav/route-view.js');
+  const planSrc = read('./js/nav/route-planner.js');
+  const navSrc = read('./js/ui/glove-spatial-nav.js');
+  const cssSrc = read('./css/core/08i-vp-route-to.css');
+
+  const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}★▶＋↻↩▲▼⏱🧭]/u;
+  for (const [name, src] of [['route-card.js', cardSrc], ['route-view.js', viewSrc], ['route-planner.js', planSrc]]) {
+    assert.doesNotMatch(src, /\.style\./, `${name} must have 0 .style. mutations`);
+    assert.doesNotMatch(src, /\bstyle\s*=/, `${name} must have 0 inline style= attributes`);
+    assert.doesNotMatch(src, /\.g-sel\b/, `${name} must have 0 .g-sel classes`);
+    assert.doesNotMatch(src, emojiRe, `${name} must have 0 emojis`);
+    assert.doesNotMatch(src, /NAZAD →/, `${name} must not emit legacy NAZAD footer`);
+  }
+  assert.doesNotMatch(cardSrc, /\bonclick\s*=\s*["']/, 'route-card.js must have 0 inline HTML onclick= attributes');
+  assert.doesNotMatch(cardSrc, /drawProfile\s*\(/, 'route-card.js must never call legacy drawProfile');
+  assert.match(cardSrc, /data-vp-tool="route-to"/);
+  assert.match(cardSrc, /role="radiogroup"/);
+  assert.match(navSrc, /\[data-vp-tool="route-to"\]/);
+  assert.match(cssSrc, /body\.sat-on:not\(\[data-theme="night"\]\):not\(\.g-night\)/);
+  assert.match(cssSrc, /body\[data-theme="night"\]/);
+  assert.match(cssSrc, /minmax\(0,\s*1fr\)/);
+  assert.match(cssSrc, /aspect-ratio:\s*340\s*\/\s*64/);
+  assert.match(cssSrc, /aspect-ratio:\s*340\s*\/\s*96/);
+  assert.match(cssSrc, /aspect-ratio:\s*340\s*\/\s*70/);
+  assert.match(cssSrc, /body\.g-glove[^\n]*button\.gFocus/);
+});
+
+test('Ruta do Korak A3: Auto (car) supplements 1-route winner in background to 3 distinct routes without duplicates and skips supplement when wantAlts=false', async () => {
+  const { routeSegAlts } = await import('./js/nav/route-api.js');
+  const { mergeProgressiveRouteAlts } = await import('./js/nav/route-cache.js');
+  const origFetch = globalThis.fetch;
+  const origStats = globalThis.stats;
+  const origAsc = globalThis.asc;
+  const prevHikeMath = globalThis.HikeMath;
+  globalThis.HikeMath = HikeMath;
+  globalThis.stats = (pts) => ({ d: pts.length * 1000 });
+  globalThis.asc = () => [120, 40];
+
+  // Encode 3 geometrically distinct car corridors (10-14 km apart at midpoint) via Polyline6
+  const encode6 = (coords) => {
+    let out = '', pLat = 0, pLng = 0;
+    const encVal = (v) => {
+      let s = v < 0 ? ~(v << 1) : (v << 1), res = '';
+      while (s >= 0x20) { res += String.fromCharCode((0x20 | (s & 0x1f)) + 63); s >>= 5; }
+      return res + String.fromCharCode(s + 63);
+    };
+    for (const [lat, lng] of coords) {
+      const iLat = Math.round(lat * 1e6), iLng = Math.round(lng * 1e6);
+      out += encVal(iLat - pLat) + encVal(iLng - pLng);
+      pLat = iLat; pLng = iLng;
+    }
+    return out;
+  };
+
+  const c1 = [[43.850, 18.400], [43.860, 18.450], [43.870, 18.500]]; // Primary (Valhalla)
+  const c2 = [[43.850, 18.400], [43.905, 18.450], [43.870, 18.500]]; // Distinct north corridor (OSRM)
+  const c3 = [[43.850, 18.400], [43.810, 18.450], [43.870, 18.500]]; // Distinct south corridor (BRouter)
+
+  const seenUrls = [];
+  let valhallaBodies = [];
+  const updates = [];
+
+  globalThis.fetch = (url, init) => new Promise((resolve, reject) => {
+    const sig = init && init.signal;
+    if (sig && sig.aborted) { reject(new Error('aborted')); return; }
+    const u = String(url);
+    seenUrls.push(u);
+    let delayMs = 15;
+    let payload = { ok: false, status: 503 };
+    if (u.includes('valhalla')) {
+      try { valhallaBodies.push(JSON.parse(init && init.body ? init.body : '{}')); } catch (e) {}
+      delayMs = 12;
+      payload = {
+        ok: true, status: 200,
+        json: async () => ({
+          trip: {
+            summary: { length: 12.2, time: 920, has_highway: true },
+            legs: [{ shape: encode6(c1), maneuvers: [{ street_names: ['M-18'] }] }]
+          }
+        })
+      };
+    } else if (u.includes('routed-car')) {
+      delayMs = 28;
+      payload = {
+        ok: true, status: 200,
+        json: async () => ({
+          code: 'Ok',
+          routes: [
+            // Duplicate of c1 (must be deduplicated!)
+            { distance: 12210, duration: 925, geometry: { coordinates: c1.map(([la, ln]) => [ln, la]) }, legs: [{ steps: [{ ref: 'M-18', name: 'M-18' }] }] },
+            // Distinct corridor c2
+            { distance: 13800, duration: 1050, geometry: { coordinates: c2.map(([la, ln]) => [ln, la]) }, legs: [{ steps: [{ ref: 'R-442', name: 'Sjeverna' }] }] }
+          ]
+        })
+      };
+    } else if (u.includes('brouter.de')) {
+      delayMs = 45;
+      const isAlt1 = u.includes('alternativeidx=1');
+      const coords = isAlt1 ? c3 : c1; // idx=0/2 dup of c1, idx=1 is distinct c3
+      const lenM = isAlt1 ? 14900 : 12220;
+      payload = {
+        ok: true, status: 200,
+        json: async () => ({
+          features: [{
+            geometry: { coordinates: coords.map(([la, ln]) => [ln, la, 550]) },
+            properties: { 'track-length': String(lenM), 'total-time': isAlt1 ? '1140' : '930', voicehints: [] }
+          }]
+        })
+      };
+    }
+    const tm = setTimeout(() => {
+      if (sig) sig.removeEventListener('abort', onAb);
+      resolve(payload);
+    }, delayMs);
+    const onAb = () => { clearTimeout(tm); reject(new Error('aborted')); };
+    if (sig) sig.addEventListener('abort', onAb, { once: true });
+  });
+
+  try {
+    const a = { lat: 43.850, lng: 18.400 }, b = { lat: 43.870, lng: 18.500 };
+    const ctrl = new AbortController();
+    const t0 = Date.now();
+    const initial = await routeSegAlts(a, b, 'car', true, null, {
+      hedged: true, hedgeDelayMs: 600, hardTimeoutMs: 2500, signal: ctrl.signal,
+      carSupplementTimeoutMs: 1500,
+      onAltsUpdate: (alts) => updates.push(alts)
+    });
+    const elapsed = Date.now() - t0;
+    assert.equal(initial.length, 1, 'Valhalla fast winner returns immediately with 1 route');
+    assert.equal(initial[0].engine, 'valhalla');
+    assert.ok(elapsed < 300, `First car render must not block on supplement, got ${elapsed}ms`);
+
+    // Simulate route-planner holding initial seg and merging progressive background updates
+    const seg = { ...initial[0], prof: 'car', alts: null, altIdx: 0 };
+    await new Promise((r) => setTimeout(r, 140));
+    assert.ok(updates.length >= 1, 'Background supplement must emit via onAltsUpdate');
+    for (const incoming of updates) {
+      const m = mergeProgressiveRouteAlts(seg, incoming, 'car');
+      if (m.changed) { seg.alts = m.alts; seg.altIdx = m.altIdx; }
+    }
+    assert.ok(Array.isArray(seg.alts) && seg.alts.length === 3, `Expected 3 distinct merged Auto routes, got ${seg.alts ? seg.alts.length : 0}`);
+    const dists = seg.alts.map((r) => Math.round(r.d)).sort((x, y) => x - y);
+    assert.ok(dists[1] - dists[0] > 500 && dists[2] - dists[1] > 500, `Expected 3 distinct corridors without duplicates, got distances ${dists.join(',')}`);
+    assert.ok(seenUrls.some((u) => u.includes('routed-car') && u.includes('alternatives=3')), 'OSRM car query must send alternatives=3');
+    assert.ok(seenUrls.some((u) => u.includes('profile=car-fast') && u.includes('alternativeidx=1')), 'BRouter car supplement must query car-fast alternativeidx=1');
+
+    // Verify wantAlts=false triggers ZERO supplement calls and sends alternates: 0
+    seenUrls.length = 0;
+    valhallaBodies = [];
+    const singleUpdates = [];
+    const singleRes = await routeSegAlts(a, b, 'car', false, null, {
+      hedged: true, hedgeDelayMs: 600, hardTimeoutMs: 2500, onAltsUpdate: (al) => singleUpdates.push(al)
+    });
+    await new Promise((r) => setTimeout(r, 90));
+    assert.equal(singleRes.length, 1);
+    assert.equal(valhallaBodies[0].alternates, 0);
+    assert.equal(singleUpdates.length, 0, 'wantAlts=false must not emit background supplements');
+    assert.equal(seenUrls.filter((u) => u.includes('routed-car') || u.includes('brouter.de')).length, 0, 'wantAlts=false must not invoke extra car providers when winner succeeds');
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.stats = origStats;
+    globalThis.asc = origAsc;
+    globalThis.HikeMath = prevHikeMath;
+  }
+});
+
+test('Ruta do Korak A3: canonical Cobalt/Sky map & card alignment, Ruta 1/2/3 tabs, routeViaMode preserveDeep + focus restore, routeFitMap top padding', () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const cssSrc = read('./css/core/08i-vp-route-to.css');
+  const cardSrc = read('./js/nav/route-card.js');
+  const viewSrc = read('./js/nav/route-view.js');
+  const planSrc = read('./js/nav/route-planner.js');
+  const backSrc = read('./js/ui/key-back.js');
+
+  assert.doesNotMatch(cssSrc, /#c85a11/i, 'Legacy low-contrast orange #c85a11 must be removed');
+  assert.match(cssSrc, /--rt-acc:\s*#1e40af/i);
+  assert.match(cssSrc, /--rt-line:\s*#2563eb/i);
+  assert.match(cssSrc, /--rt-acc:\s*#38bdf8/i);
+  assert.match(cssSrc, /\.vp-card\[data-vp-tool="route-to"\]\s+\.vp-rp-prof-hd[\s\S]*text-transform:\s*none/);
+  assert.match(cardSrc, /pf === 'trail' \? 'Staza ' : 'Ruta '/);
+  assert.match(cardSrc, /class="vp-rp-prof-box"/);
+  assert.match(cardSrc, /class="vp-rp-prof-empty"/);
+  assert.doesNotMatch(cardSrc, /vp-rt-prof-box/);
+  assert.match(viewSrc, /accent:\s*'#2563EB'/);
+  assert.match(viewSrc, /accent:\s*'#38BDF8'/);
+  assert.match(viewSrc, /radius:\s*6,\s*color:\s*pal\.scrubStroke,\s*weight:\s*2\.2/);
+  assert.match(viewSrc, /stroke:\s*false,\s*weight:\s*0,\s*opacity:\s*0,\s*fillOpacity:\s*0/);
+  assert.match(viewSrc, /paddingTopLeft:\s*topPad/);
+  assert.match(viewSrc, /\[44,\s*76\]/);
+  assert.match(viewSrc, /\[30,\s*56\]/);
+  assert.match(viewSrc, /preserveDeep/);
+  assert.match(viewSrc, /!navState\.routeViaMode/);
+  assert.match(planSrc, /routeCloseCard\(\{\s*preserveDeep:\s*true\s*\}\)/);
+  assert.match(backSrc, /routeInfo\('via'\)/);
+});
+
+
+

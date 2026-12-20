@@ -1,13 +1,28 @@
 // ViaPeak — Core Elevation Fetch & Profile Canvas Renderer (Level 1: imports only ./state.js, 0 top-level side effects)
 import { coreState, $, fmtD } from './state.js';
 
+const SAFE_ELEV_TIMEOUT_MS = 2500;
+
 async function getElev(pts) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+  if (!Array.isArray(pts) || !pts.length) return null;
   const out = [];
   for (let i = 0; i < pts.length; i += 100) {
     const c = pts.slice(i, i + 100);
-    const r = await fetch('https://api.open-meteo.com/v1/elevation?latitude=' + c.map(p => p.lat.toFixed(5)).join(',') + '&longitude=' + c.map(p => p.lng.toFixed(5)).join(','));
-    if (!r.ok) throw 0;
-    out.push(...(await r.json()).elevation);
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tm = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, SAFE_ELEV_TIMEOUT_MS) : null;
+    try {
+      const r = await fetch(
+        'https://api.open-meteo.com/v1/elevation?latitude=' + c.map(p => p.lat.toFixed(5)).join(',') + '&longitude=' + c.map(p => p.lng.toFixed(5)).join(','),
+        ctrl ? { signal: ctrl.signal } : undefined
+      );
+      if (!r.ok) throw 0;
+      const j = await r.json();
+      if (!j || !Array.isArray(j.elevation)) throw 0;
+      out.push(...j.elevation);
+    } finally {
+      if (tm != null) clearTimeout(tm);
+    }
   }
   return out;
 }

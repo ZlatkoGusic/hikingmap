@@ -3,7 +3,8 @@ import {
   uiState,
   gAimActive,
   gOverlayBlocksStatus,
-  gSheetHighlight
+  gSheetHighlight,
+  isIpOpen
 } from './state.js';
 
 let _init = false;
@@ -13,7 +14,7 @@ export function gSyncTouchBar() {
   const menuOpen = $('gMenu').classList.contains('on');
   const shOpen = $('sheet').style.display === 'block';
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
-  const ipOpen = $('ip').style.display === 'block';
+  const ipOpen = isIpOpen($('ip'));
   const dockOpen = ipOpen && $('ip').classList.contains('route-dock');
   const offOpenNow = (typeof gOffHubOn !== 'undefined' && gOffHubOn) || (typeof gOffFrameOn !== 'undefined' && gOffFrameOn);
   const horizOpenNow = typeof gHorizOn !== 'undefined' && gHorizOn;
@@ -109,20 +110,22 @@ export function gSyncTouchBar() {
 
 function syncVpCardBodyClasses() {
   const ipEl = $('ip');
-  const open = Boolean(ipEl && ipEl.classList.contains('vp-host') && ipEl.style.display === 'block');
+  const open = Boolean(ipEl && ipEl.classList.contains('vp-host') && isIpOpen(ipEl));
   const deep = Boolean(open && (ipEl.classList.contains('vp-expanded') || ipEl.querySelector('.vp-card.is-expanded')));
   const rpGlanceProf = Boolean(open && !deep && ipEl.querySelector('.vp-card.vp-rp-glance[data-vp-tool="route-plan"] .vp-rp-prof-box'));
   const msrGlanceProf = Boolean(open && !deep && ipEl.querySelector('.vp-card[data-vp-tool="measure"] .vp-m-prof-box'));
+  const rtGlanceProf = Boolean(open && !deep && ipEl.querySelector('.vp-card[data-vp-tool="route-to"]'));
   document.body.classList.toggle('vp-card-open', open);
   document.body.classList.toggle('vp-card-deep', deep);
   document.body.classList.toggle('vp-rp-glance-prof', rpGlanceProf);
   document.body.classList.toggle('vp-msr-glance-prof', msrGlanceProf);
+  document.body.classList.toggle('vp-rt-glance-prof', rtGlanceProf);
 }
 
 export function gUpdateCross() {
   const cr = $('gCross'), menuOpen = $('gMenu').classList.contains('on'), shOpen = $('sheet').style.display === 'block';
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
-  const dockOpen = $('ip').style.display === 'block' && $('ip').classList.contains('route-dock');
+  const dockOpen = isIpOpen($('ip')) && ($('ip').classList.contains('route-dock') || !!info.querySelector('[data-vp-tool="route-to"]'));
   const hasNav = typeof navT !== 'undefined' && !!navT;
   if (!hasNav && uiState.gNavRulerMode) uiState.gNavRulerMode = false;
   const navRulerActive = hasNav && navT.prof !== 'car' && (uiState.gNavRulerMode || gAimActive());
@@ -170,7 +173,7 @@ function attachVpSwipe(ipEl) {
 
   ipEl.addEventListener('pointerdown', (ev) => {
     if (document.body.classList.contains('g-glove')) return;
-    if (!ipEl.classList.contains('vp-host') || ipEl.style.display !== 'block') return;
+    if (!ipEl.classList.contains('vp-host') || !isIpOpen(ipEl)) return;
     if (ev.pointerType === 'mouse' && ev.button !== 0) return;
     const card = ipEl.querySelector('.vp-card');
     const headBtn = card ? card.querySelector('button.vp-head') : null;
@@ -247,11 +250,12 @@ export function initSheetObservers() {
   }).observe(ipElRoot, { attributes: true, attributeFilter: ['class', 'style'] });
   new MutationObserver(() => {
     const ipEl = $('ip');
-    const isVpHost = Boolean(ipEl && ipEl.classList.contains('vp-host') && ipEl.style.display === 'block');
+    const isVpHost = Boolean(ipEl && ipEl.classList.contains('vp-host') && isIpOpen(ipEl));
     if (isVpHost && !wasVpHost) uiState.gVpMovedSincePick = false;
     wasVpHost = isVpHost;
     syncVpCardBodyClasses();
     if ($('sheet').style.display !== 'block' && $('sb').style.display !== 'block') {
+      if (info.querySelector('[data-vp-tool="route-to"]')) return;
       const keep = gRouteKeepFocus;
       uiState.gSheetIdx = keep != null ? keep : 0;
       setTimeout(() => { gSheetHighlight(0); if (gRouteKeepFocus === keep) gRouteKeepFocus = null; }, 25);

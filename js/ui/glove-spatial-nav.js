@@ -1,5 +1,5 @@
 // ViaPeak — Universal 2D Spatial D-Pad Navigation for .vp-card in g-glove (<= 160 lines)
-import { uiState } from './state.js';
+import { uiState, isIpOpen } from './state.js';
 
 const ROW_TOLERANCE_PX = 14;
 let anchorX = null;
@@ -14,8 +14,10 @@ export function isSpatialNavCardOpen() {
   if (typeof document === 'undefined') return null;
   const ip = typeof $ === 'function' ? $('ip') : document.getElementById('ip');
   const info = typeof $ === 'function' ? $('info') : document.getElementById('info');
-  if (!ip || !info || ip.style.display !== 'block') return null;
-  if (!ip.classList.contains('vp-host') || !ip.classList.contains('vp-expanded')) return null;
+  if (!ip || !info || !isIpOpen(ip) || !ip.classList.contains('vp-host')) return null;
+  const rtCard = info.querySelector('.vp-card[data-vp-tool="route-to"]');
+  if (rtCard) return rtCard;
+  if (!ip.classList.contains('vp-expanded')) return null;
   return info.querySelector('.vp-card[data-vp-tool="marker"], .vp-card[data-vp-tool="point-info"], .vp-card[data-vp-tool="bearing"], .vp-card[data-vp-tool="route-plan"], .vp-card[data-vp-tool="radius"], .vp-card[data-vp-tool="measure"]') || null;
 }
 

@@ -14,6 +14,7 @@ import {
 } from './car-nav-ui.js';
 import { gStartCarNavLoop } from './car-nav.js';
 import { navUpdate } from './nav-update.js';
+import { enrichRoutePtsOfflineDem } from './route-cache.js';
 
 /* --- Vrati me do… (strelica, udaljenost, bearing uživo) --- */
 export function navOpen() { const r = refPt(), a = navState.MK.map(m => ({ m, d: dist(r, m) })).sort((x, y) => x.d - y.d);
@@ -146,21 +147,28 @@ export function navFollow(t) {
   if (typeof syncWakeLock === 'function') syncWakeLock();
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();
-  if (pf !== 'car' && !rt.hasAlt && navigator.onLine) {
-    const n = Math.min(100, rt.pts.length), S = [], idxs = [];
-    for (let i = 0; i < n; i++) { const k = Math.round(i * (rt.pts.length - 1) / Math.max(1, n - 1)); idxs.push(k); S.push(rt.pts[k]); }
-    safeElev(S).then(el => {
+  if (pf !== 'car' && !rt.hasAlt) {
+    (async () => {
+      const applyElev = () => {
+        if (!navState.navT || navState.navT.rt !== rt) return;
+        const up = prepRouteNav({ pts: rt.pts, turns: rt.turns });
+        rt.remUp = up.remUp; rt.remDn = up.remDn; rt.hasAlt = true; navState.navT.lastSnap = null; navState.navT.lastTxtT = 0;
+        navRenderAhead(rt, null, pf); navUpdate();
+      };
+      const dem = await enrichRoutePtsOfflineDem(rt.pts);
+      if (dem && dem.hasAlt) { applyElev(); return; }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      const n = Math.min(100, rt.pts.length), S = [], idxs = [];
+      for (let i = 0; i < n; i++) { const k = Math.round(i * (rt.pts.length - 1) / Math.max(1, n - 1)); idxs.push(k); S.push(rt.pts[k]); }
+      const el = await safeElev(S);
       if (!el || !navState.navT || navState.navT.rt !== rt) return;
       idxs.forEach((k, i) => { rt.pts[k].alt = el[i]; });
       for (let i = 0; i < idxs.length - 1; i++) {
         const a = idxs[i], b = idxs[i + 1];
         for (let k = a + 1; k < b; k++) rt.pts[k].alt = el[i] + ((k - a) / (b - a)) * (el[i + 1] - el[i]);
       }
-      const up = prepRouteNav({ pts: rt.pts, turns: rt.turns });
-      rt.remUp = up.remUp; rt.remDn = up.remDn; rt.hasAlt = true; navState.navT.lastSnap = null; navState.navT.lastTxtT = 0;
-      navRenderAhead(rt, null, pf);
-      navUpdate();
-    });
+      applyElev();
+    })();
   }
 }
 

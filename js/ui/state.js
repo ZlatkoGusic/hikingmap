@@ -166,6 +166,12 @@ export function gViewAtCross(ll, z, anim = false, extraOpts = null) {
   map.setView(ll, tz, opts);
 }
 
+export function isIpOpen(ipEl = null) {
+  const el = ipEl || (typeof $ === 'function' ? $('ip') : (typeof document !== 'undefined' ? document.getElementById('ip') : null));
+  if (!el || el.style.display === 'none') return false;
+  return el.classList.contains('open') || el.style.display === 'block';
+}
+
 export function gOverlayBlocksStatus() {
   const ip = $('ip');
   return $('gMenu').classList.contains('on')
@@ -173,7 +179,7 @@ export function gOverlayBlocksStatus() {
     || $('sheet').style.display === 'block'
     || $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block'
     || calOn
-    || (ip.style.display === 'block' && (ip.classList.contains('route-dock') || ip.classList.contains('vp-host')));
+    || (isIpOpen(ip) && (ip.classList.contains('route-dock') || ip.classList.contains('vp-host')));
 }
 
 export function gClearMenuPin() {
@@ -203,11 +209,13 @@ function isVisibleFocusable(el) {
 export function gSheetItems() {
   if ($('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block') return gSrItems();
   if ($('sheet').style.display === 'block') return [...$('sheet').querySelectorAll($('mkC') ? 'button:not(.icb)' : 'button')].filter(isVisibleFocusable);
-  if ($('ip').style.display === 'block') {
-    if ($('ip').classList.contains('vp-host')) {
-      if (!$('ip').classList.contains('vp-expanded')) return [];
+  const ipEl = $('ip');
+  if (isIpOpen(ipEl)) {
+    if (ipEl.classList.contains('vp-host')) {
+      const isRouteTo = Boolean($('info').querySelector('[data-vp-tool="route-to"]'));
+      if (!isRouteTo && !ipEl.classList.contains('vp-expanded')) return [];
       const btns = [...$('info').querySelectorAll('button:not(.vp-head)')].filter(isVisibleFocusable);
-      if ($('info').querySelector('[data-vp-tool="radius"], [data-vp-tool="marker"], [data-vp-tool="route-plan"], [data-vp-tool="point-info"], [data-vp-tool="bearing"], [data-vp-tool="measure"]')) return btns;
+      if (isRouteTo || $('info').querySelector('[data-vp-tool="radius"], [data-vp-tool="marker"], [data-vp-tool="route-plan"], [data-vp-tool="point-info"], [data-vp-tool="bearing"], [data-vp-tool="measure"]')) return btns;
       return [...btns.filter(b => b.classList.contains('vp-act')), ...btns.filter(b => !b.classList.contains('vp-act'))];
     }
     const btns = [...$('info').querySelectorAll('button')].filter(isVisibleFocusable);
@@ -245,7 +253,7 @@ export function gSheetHighlight(delta = 0) {
 
 export function gVpMarkGloveMoved() {
   const ipEl = $('ip');
-  if (!uiState.gTouchMode && ipEl && ipEl.style.display === 'block' && ipEl.classList.contains('vp-host') && !ipEl.classList.contains('vp-expanded')) {
+  if (!uiState.gTouchMode && isIpOpen(ipEl) && ipEl.classList.contains('vp-host') && !ipEl.classList.contains('vp-expanded')) {
     uiState.gVpMovedSincePick = true;
   }
 }
@@ -258,7 +266,7 @@ export function gVpTryGloveExpand() {
   }
   if (uiState.gVpMovedSincePick) return false;
   const ipEl = $('ip');
-  if (!ipEl || ipEl.style.display !== 'block' || !ipEl.classList.contains('vp-host') || ipEl.classList.contains('vp-expanded')) return false;
+  if (!isIpOpen(ipEl) || !ipEl.classList.contains('vp-host') || ipEl.classList.contains('vp-expanded')) return false;
   const headBtn = $('info') ? $('info').querySelector('button.vp-head') : null;
   if (!headBtn) return false;
   uiState.gSheetIdx = 0;

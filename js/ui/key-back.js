@@ -16,6 +16,7 @@ import { handleMeasureBack } from './measure-card.js';
 import { handleRadiusBack } from './radius-card.js';
 import { handleMarkerBack } from './marker-card.js';
 import { handleRoutePlanBack } from './route-plan-card.js';
+import { handleRouteToBack } from '../nav/route-view.js';
 import { trkHideMap } from './radius-tracks.js';
 import {
   gMkKbdToggle,
@@ -64,15 +65,17 @@ export function handleBackKey(menuOpen) {
     }
     return;
   }
-  if ($('ip').classList.contains('vp-host') && (handlePointInfoBack() || handleBearingBack() || handleMeasureBack() || handleRadiusBack() || handleMarkerBack() || handleRoutePlanBack())) {
+  if ($('ip').classList.contains('vp-host') && (handlePointInfoBack() || handleBearingBack() || handleMeasureBack() || handleRadiusBack() || handleMarkerBack() || handleRoutePlanBack() || handleRouteToBack())) {
     uiState.gVpMovedSincePick = false;
-    gSheetHighlight(0); gUpdateCross(); gTickHud(); return;
+    if (!info.querySelector('[data-vp-tool="route-to"]')) gSheetHighlight(0);
+    gUpdateCross(); gTickHud(); return;
   }
   if (info.textContent.trim() && (!mode || $('ip').classList.contains('route-dock'))) {
     if (info.querySelector('.radPanel') && typeof closeRadiusPanel === 'function') {
       closeRadiusPanel({ trigger: 'escape' });
       return;
     }
+    if (typeof gAbortRouteRequest === 'function') gAbortRouteRequest();
     token++;
     info.innerHTML = ''; prof.style.display = 'none'; $('ip').classList.remove('route-dock', 'rad-panel');
     if (!mode) uiState.gNavRulerMode = false;
@@ -81,7 +84,7 @@ export function handleBackKey(menuOpen) {
   if (pickCb || uiState.gMarkMode) { pickCb = null; uiState.gMarkMode = false; uiState.gMarkDraftPaused = false; uiState.gNavRulerMode = false; gUpdateCross(); gTickHud(); return; }
   if (mode === 'route' && routeViaMode && rSegs.length > 0) {
     routeViaMode = false;
-    routeInfo(); gUpdateCross(); gTickHud(); return;
+    routeInfo('via'); gUpdateCross(); gTickHud(); return;
   }
   if (mode) { mode = null; uiState.gSnapRtIdx = null; uiState.gNavRulerMode = false; resetTools(); info.innerHTML = ''; $('ip').classList.remove('route-dock'); gUpdateCross(); gTickHud(); return; }
   if (uiState.gNavRulerMode) {

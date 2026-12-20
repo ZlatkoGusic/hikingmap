@@ -38,7 +38,8 @@ export function gCheckSnap() {
   }
   uiState.gSnapRtIdx = null;
   if (prevRt !== null) routeDraw();
-  const dockOpen = $('ip').style.display === 'block' && $('ip').classList.contains('route-dock');
+  const ipEl = $('ip');
+  const dockOpen = Boolean(ipEl && (ipEl.classList.contains('open') || ipEl.style.display === 'block') && ipEl.style.display !== 'none' && (ipEl.classList.contains('route-dock') || info.querySelector('[data-vp-tool="route-to"]')));
   if (mode === 'route' && !routeViaMode && rSegs.length > 0 && !dockOpen) {
     const projPts = pts => {
       const step = Math.max(1, Math.floor(pts.length / 90)), out = [];

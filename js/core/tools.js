@@ -30,6 +30,7 @@ export function resetTools() {
   if (typeof gVpMovedSincePick !== 'undefined') gVpMovedSincePick = false;
   coreState.tools.clearLayers();
   if (typeof clearRadius === 'function') clearRadius(true);
+  if (typeof gAbortRouteRequest === 'function') gAbortRouteRequest();
   rPts = []; rSegs = []; coreState.rCenter = coreState.bStart = null;
   routeDestName = ''; routeViaMode = false;
   if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null;
@@ -53,6 +54,8 @@ export function initToolsMapClick() {
     if (typeof gRouteTapBlockUntil !== 'undefined' && Date.now() < gRouteTapBlockUntil) return;
     const ipEl = typeof document !== 'undefined' ? document.getElementById('ip') : null;
     if (ipEl && ipEl.classList.contains('vp-host') && ipEl.classList.contains('vp-expanded')) {
+      const rtDeepBtn = ipEl.querySelector('[data-vp-tool="route-to"][data-vp-state="deep"] #rtDeepBtn');
+      if (rtDeepBtn) { rtDeepBtn.click(); return; }
       if ((typeof gHandlePointInfoBack === 'function' && gHandlePointInfoBack()) ||
           (typeof gHandleBearingBack === 'function' && gHandleBearingBack()) ||
           (typeof gHandleMeasureBack === 'function' && gHandleMeasureBack()) ||
