@@ -37,15 +37,16 @@ export function gSyncTouchBar() {
         hasDrawings
       })
     : { kind: menuOpen ? 'back' : 'hidden', label: 'Nazad / Zatvori' };
+  const backKind = horizOpenNow ? 'hidden' : actSt.kind;
   const backBtn = $('tBackBtn');
   if (backBtn) {
-    if (backBtn.dataset.state !== actSt.kind) backBtn.dataset.state = actSt.kind;
+    if (backBtn.dataset.state !== backKind) backBtn.dataset.state = backKind;
     if (actSt.label && backBtn.getAttribute('aria-label') !== actSt.label) {
       backBtn.setAttribute('aria-label', actSt.label);
       backBtn.title = actSt.label;
     }
   }
-  if (tb) tb.classList.toggle('has-back', actSt.kind !== 'hidden');
+  if (tb) tb.classList.toggle('has-back', backKind !== 'hidden');
   if (typeof updRotLabel === 'function') updRotLabel();
   const curMenuId = menuOpen && uiState.gStack.length ? uiState.gStack[0].id : '';
   const okBtn = $('tOkBtn');

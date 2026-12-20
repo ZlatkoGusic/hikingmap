@@ -181,6 +181,8 @@ async function preloadTilesAtZoom(z, coords) {
   if (tasks.length) await Promise.all(tasks);
 }
 
+export function decodeDemTileWorker(z, x, y, cacheOnly = true) { return decodeTileFromWorker(z, x, y, cacheOnly); }
+
 export function clearDemQueryCache() {
   tileLru.clear();
   if (demWorker) {

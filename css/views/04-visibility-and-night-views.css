@@ -51,14 +51,15 @@
     }
   }
 
-  /* Single bottom red Back button for Horizon & Offline overlays (no top-right X buttons anywhere) */
+  /* Single bottom red Back button for Offline overlays; Horizon uses unified #hzCloseBtn */
+  body.horiz-on #tBackBtn,
+  body.horiz-on #gTouchBar,
   body.horiz-on #tLocBtn,
   body.horiz-on #tOkBtn,
   body.horiz-on #tMenuBtn,
   body.off-ui-on #tLocBtn,
   body.off-ui-on #tOkBtn,
   body.off-ui-on #tMenuBtn { display: none !important; }
-  body.g-touch.horiz-on #hzMapZoom { bottom: calc(70px + var(--safe-b)) !important; }
   body.g-touch #gOffHub .ohBody { padding-bottom: calc(82px + var(--safe-b)) !important; }
   body.g-touch #gOffFrame.on { padding-bottom: calc(74px + var(--safe-b)) !important; }
 
@@ -139,28 +140,6 @@
     background: rgba(224, 164, 88, .18) !important;
     color: #e7e1d6 !important;
     border-color: #e0a458 !important;
-  }
-  body[data-theme="night"] #gHoriz {
-    background: #0f1419 !important;
-    color: #e7e1d6 !important;
-  }
-  body[data-theme="night"] #gHoriz .hzHd,
-  body[data-theme="night"] #gHoriz .hzFoot,
-  body[data-theme="night"] #gHoriz .hzDrHd,
-  body[data-theme="night"] #gHoriz .hzDrawer {
-    background: #141b22 !important;
-    border-color: rgba(203, 189, 166, .15) !important;
-    color: #e7e1d6 !important;
-  }
-  body[data-theme="night"] #gHoriz .hzBtn,
-  body[data-theme="night"] #gHoriz .hzSwBtn,
-  body[data-theme="night"] #gHoriz .hzAct.sec,
-  body[data-theme="night"] #gHoriz .hzInfoBox,
-  body[data-theme="night"] #gHoriz .hzListRow,
-  body[data-theme="night"] #hzMapZoom button {
-    background: #1c2630 !important;
-    border-color: rgba(203, 189, 166, .18) !important;
-    color: #e7e1d6 !important;
   }
   body[data-theme="night"] .ohNotice {
     background: rgba(224, 164, 88, .12) !important;

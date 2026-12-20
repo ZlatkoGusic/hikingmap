@@ -11,7 +11,7 @@ import { sampleHorizonRidgeAngle } from './horizon-profile.js';
 export function calcHorizonPitchRange(profile, viewAzDeg, fovDeg, width, height, pitchOffDeg = 0) {
   const W = Math.max(120, Number(width) || 360);
   const H = Math.max(100, Number(height) || 220);
-  const fov = Math.max(35, Number(fovDeg) || 56);
+  const fov = Math.max(8, Number(fovDeg) || 56);
   const topPad = 30, botPad = 14;
   const plotH = Math.max(40, H - topPad - botPad);
 
@@ -22,8 +22,9 @@ export function calcHorizonPitchRange(profile, viewAzDeg, fovDeg, width, height,
   let localMax = 5;
   if (profile && profile.skyline && profile.skyline.length) {
     const half = fov / 2;
+    const azStep = Math.max(0.5, Math.min(2, fov / 16));
     let mx = -30;
-    for (let d = -half; d <= half; d += 2) {
+    for (let d = -half; d <= half + 1e-6; d += azStep) {
       const a = sampleHorizonRidgeAngle(profile, -1, viewAzDeg + d);
       if (a != null && a > mx) mx = a;
     }
@@ -32,7 +33,7 @@ export function calcHorizonPitchRange(profile, viewAzDeg, fovDeg, width, height,
   const globalMax = profile && Number.isFinite(profile.maxAngle) ? profile.maxAngle : localMax;
   const refMax = Math.max(localMax, Math.min(globalMax, localMax + 3.5));
 
-  // Place highest local peak cleanly below ~42% sky headroom (natural eye framing + label room)
+  // Place highest local peak cleanly below ~44% sky headroom (natural eye framing + label room)
   const skyHeadroom = pSpan * 0.44;
   const clampedOff = Math.max(-18, Math.min(24, Number(pitchOffDeg) || 0));
   const pMax = refMax + skyHeadroom + clampedOff;
@@ -45,7 +46,7 @@ export function calcHorizonPitchRange(profile, viewAzDeg, fovDeg, width, height,
  * viewing sector (meters), used to auto-zoom the bottom 2D topo map to the exact sight horizon.
  */
 export function calcHorizonViewReachM(profile, targets, viewAzDeg, fovDeg) {
-  const fov = Math.max(30, Number(fovDeg) || 56);
+  const fov = Math.max(8, Number(fovDeg) || 56);
   const half = fov / 2;
 
   let maxVisTargetM = 0;
@@ -61,8 +62,9 @@ export function calcHorizonViewReachM(profile, targets, viewAzDeg, fovDeg) {
   let skyReachM = 0;
   if (profile && profile.skylineDist && profile.skylineDist.length) {
     const numRays = profile.numRays || profile.skylineDist.length;
+    const azStep = Math.max(0.5, Math.min(2, fov / 16));
     const dists = [];
-    for (let d = -half; d <= half; d += 2) {
+    for (let d = -half; d <= half + 1e-6; d += azStep) {
       const az = normAngle360(viewAzDeg + d);
       const r = Math.round((az * numRays) / 360) % numRays;
       const sd = profile.skylineDist[r];
@@ -86,11 +88,11 @@ export function calcHorizonViewReachM(profile, targets, viewAzDeg, fovDeg) {
 export function layoutHorizonLabels(targets, viewAzDeg, fovDeg, width, height, pitchMinDeg, pitchMaxDeg) {
   const W = Math.max(100, Number(width) || 360);
   const H = Math.max(100, Number(height) || 240);
-  const fov = Math.max(30, Number(fovDeg) || 84);
+  const fov = Math.max(8, Number(fovDeg) || 56);
   const halfFov = fov / 2;
   const pMin = Number.isFinite(Number(pitchMinDeg)) ? Number(pitchMinDeg) : -6;
   const pMax = Number.isFinite(Number(pitchMaxDeg)) ? Number(pitchMaxDeg) : 22;
-  const pSpan = Math.max(6, pMax - pMin);
+  const pSpan = Math.max(0.5, pMax - pMin);
   const topPad = 30;
   const botPad = 14;
   const plotH = Math.max(40, H - topPad - botPad);
@@ -110,15 +112,13 @@ export function layoutHorizonLabels(targets, viewAzDeg, fovDeg, width, height, p
     inView.push({ ...t, dAz, x, y });
   }
 
-  // Strict line-of-sight only: never display occluded peaks/mountains hidden behind closer ridges
-  const filtered = inView;
-
-  // Find center-reticle locked target (closest to 0 deg within +-14 deg)
+  // Find center-reticle locked target (proportional window: 5..14 deg)
+  const lockWindowDeg = Math.min(14, Math.max(5, halfFov * 0.65));
   let locked = null;
   let bestLockScore = Infinity;
-  for (let i = 0; i < filtered.length; i++) {
-    const t = filtered[i];
-    if (Math.abs(t.dAz) > 14) continue;
+  for (let i = 0; i < inView.length; i++) {
+    const t = inView[i];
+    if (Math.abs(t.dAz) > lockWindowDeg) continue;
     const sc = Math.abs(t.dAz);
     if (sc < bestLockScore) {
       bestLockScore = sc;
@@ -127,16 +127,25 @@ export function layoutHorizonLabels(targets, viewAzDeg, fovDeg, width, height, p
   }
 
   // Sort candidates: locked first, then by score (prominence)
-  const ordered = filtered.slice().sort((a, b) => {
+  const ordered = inView.slice().sort((a, b) => {
     if (a === locked) return -1;
     if (b === locked) return 1;
     return b.score - a.score;
   });
 
+  const isWide = W >= 620;
+  const pillH = isWide ? 23 : 20;
+  const tierStep = isWide ? 26 : 23;
+  const maxEstW = isWide ? 210 : 156;
+  const minEstW = isWide ? 78 : 66;
+  const charW = isWide ? 7.2 : 6.4;
+  const maxDispLen = isWide ? 26 : 19;
+  const diamondClearY = Math.round(pillH * 0.72);
   const placed = [];
   const extraDots = [];
   const tiers = 5;
   const maxLabels = Math.min(11, Math.max(6, Math.floor(W / 34)));
+
   for (let i = 0; i < ordered.length; i++) {
     const t = ordered[i];
     if (t.x < 12 || t.x > W - 12) continue;
@@ -145,22 +154,22 @@ export function layoutHorizonLabels(targets, viewAzDeg, fovDeg, width, height, p
       continue;
     }
     const fullTxt = t.name + ' · ' + t.eleM + 'm';
-    const dispLen = fullTxt.length > 20 ? 18 : fullTxt.length;
-    const estW = Math.min(144, Math.max(66, dispLen * 6.5 + 16));
+    const dispLen = Math.min(fullTxt.length, maxDispLen);
+    const estW = Math.min(maxEstW, Math.max(minEstW, dispLen * charW + (isWide ? 20 : 16)));
     const halfW = estW / 2;
     const lx = Math.max(halfW + 6, Math.min(W - halfW - 6, t.x));
     let chosenY = null;
     for (let tier = 0; tier < tiers; tier++) {
-      const candY = Math.max(topPad + 12, Math.min(t.y - 18 - tier * 23, H - botPad - 10));
+      const candY = Math.max(topPad + Math.ceil(pillH / 2) + 2, Math.min(t.y - 18 - tier * tierStep, H - botPad - 10));
       let collides = false;
       for (let j = 0; j < placed.length; j++) {
         const p = placed[j];
-        if (Math.abs(p.lx - lx) < (p.halfW + halfW + 8) && Math.abs(p.ly - candY) < 21) {
+        if (Math.abs(p.lx - lx) < (p.halfW + halfW + 8) && Math.abs(p.ly - candY) < (pillH + 1)) {
           collides = true;
           break;
         }
         // Keep label pill cleanly clear of already-placed summit diamonds (zero pill-over-diamond overlap)
-        if (Math.abs(p.x - lx) < (halfW + 8) && Math.abs(p.y - candY) < 14) {
+        if (Math.abs(p.x - lx) < (halfW + 8) && Math.abs(p.y - candY) < diamondClearY) {
           collides = true;
           break;
         }
@@ -179,6 +188,7 @@ export function layoutHorizonLabels(targets, viewAzDeg, fovDeg, width, height, p
       lx,
       ly: chosenY,
       halfW,
+      pillH,
       isLocked: t === locked
     });
   }
@@ -238,10 +248,12 @@ export function formatHorizonTargetDetails(target, obs) {
   const lat = Number(target.lat) || 0;
   const lng = Number(target.lng) || 0;
   const coordsTxt = Math.abs(lat).toFixed(4) + '° ' + (lat >= 0 ? 'N' : 'S') + ', ' + Math.abs(lng).toFixed(4) + '° ' + (lng >= 0 ? 'E' : 'W');
+  const relElevTxt = (relElevM >= 0 ? '+' : '−') + Math.abs(relElevM) + ' m';
   return {
     typeLabel,
     eleM,
     relElevM,
+    relElevTxt,
     distM,
     distTxt,
     azDeg: Math.round(normAz),
@@ -261,7 +273,7 @@ export function formatHorizonTargetDetails(target, obs) {
  * EVERY visible peak/hill/mountain without missing anything.
  */
 export function buildHorizonVisibleList(targets, viewAzDeg, fovDeg) {
-  const fov = Math.max(30, Number(fovDeg) || 56);
+  const fov = Math.max(8, Number(fovDeg) || 56);
   const half = fov / 2;
   const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
   const list = Array.isArray(targets) ? targets : [];

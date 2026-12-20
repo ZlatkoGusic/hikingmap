@@ -1,33 +1,53 @@
-// ViaPeak — Dual-resolution Terrarium DEM tile cache, decoder & sampler (Nivo 0)
+// ViaPeak — Dual-resolution Terrarium DEM tile cache & sampler (100% worker-side decoding, 0 main-thread getImageData)
+import { decodeDemTileWorker } from '../core/dem-query.js';
+
 export const gDemTileCache = new Map();
 export const G_DEM_ZOOM_NEAR = 12; // ~27 m/px ultra-sharp nearby hills & ridges (0..12 km)
 export const G_DEM_ZOOM_FAR = 10;  // ~110 m/px wide alpine horizon (12..80 km)
 export const G_DEM_CACHE_NAME = 'hike-dem-v1';
 
-let gDemDecodeCvs = null, gDemDecodeCtx = null;
+const DEM_TILE_PX = 256;
+const DEM_CACHE_LIMIT = 140;
 
+function sampleTilePx(z, tx, ty, px, py) {
+  const n = 1 << z;
+  if (ty < 0 || ty >= n) return null;
+  const wtx = ((tx % n) + n) % n;
+  const grid = gDemTileCache.get(z + '/' + wtx + '/' + ty);
+  if (!grid || grid.length < DEM_TILE_PX * DEM_TILE_PX) return null;
+  const v = grid[py * DEM_TILE_PX + px];
+  return Number.isFinite(v) ? v : null;
+}
+
+/**
+ * Bilinear elevation sampler across decoded Float32Array Terrarium grids,
+ * with seamless cross-tile interpolation at tile seams (x = 255 / y = 255).
+ */
 export function gSampleDemElevAtZoom(lat, lng, z) {
   const hm = globalThis.HikeMath;
+  if (!hm || typeof hm.latLngToTilePx !== 'function') return null;
   const p = hm.latLngToTilePx(lat, lng, z);
-  const key = z + '/' + p.tx + '/' + p.ty;
-  const buf = gDemTileCache.get(key);
-  if (!buf) return null;
   const x0 = p.px, y0 = p.py;
-  const x1 = Math.min(255, x0 + 1), y1 = Math.min(255, y0 + 1);
+  const e00 = sampleTilePx(z, p.tx, p.ty, x0, y0);
+  if (e00 == null) return null;
+
   const fx = Math.max(0, Math.min(1, p.pxF - x0));
   const fy = Math.max(0, Math.min(1, p.pyF - y0));
-  const i00 = (y0 * 256 + x0) * 4;
-  const i10 = (y0 * 256 + x1) * 4;
-  const i01 = (y1 * 256 + x0) * 4;
-  const i11 = (y1 * 256 + x1) * 4;
-  const e00 = hm.decodeTerrariumElev(buf[i00], buf[i00 + 1], buf[i00 + 2]);
-  if (e00 == null) return null;
-  const e10 = hm.decodeTerrariumElev(buf[i10], buf[i10 + 1], buf[i10 + 2]);
-  const e01 = hm.decodeTerrariumElev(buf[i01], buf[i01 + 1], buf[i01 + 2]);
-  const e11 = hm.decodeTerrariumElev(buf[i11], buf[i11 + 1], buf[i11 + 2]);
-  if (e10 == null || e01 == null || e11 == null) return e00;
-  const top = e00 + (e10 - e00) * fx;
-  const bot = e01 + (e11 - e01) * fx;
+
+  const x1Tx = x0 + 1 < DEM_TILE_PX ? p.tx : p.tx + 1;
+  const x1Px = x0 + 1 < DEM_TILE_PX ? x0 + 1 : 0;
+  const y1Ty = y0 + 1 < DEM_TILE_PX ? p.ty : p.ty + 1;
+  const y1Py = y0 + 1 < DEM_TILE_PX ? y0 + 1 : 0;
+
+  const e10 = sampleTilePx(z, x1Tx, p.ty, x1Px, y0);
+  const e01 = sampleTilePx(z, p.tx, y1Ty, x0, y1Py);
+  const e11 = sampleTilePx(z, x1Tx, y1Ty, x1Px, y1Py);
+
+  const v10 = e10 != null ? e10 : e00;
+  const v01 = e01 != null ? e01 : e00;
+  const v11 = e11 != null ? e11 : (e10 != null ? e10 : v01);
+  const top = e00 + (v10 - e00) * fx;
+  const bot = v01 + (v11 - v01) * fx;
   return top + (bot - top) * fy;
 }
 
@@ -38,90 +58,39 @@ export function gSampleDemElev(lat, lng) {
   return gSampleDemElevAtZoom(lat, lng, G_DEM_ZOOM_FAR);
 }
 
-export function gDecodeDemBlob(blob) {
-  return new Promise(resolve => {
-    const url = URL.createObjectURL(blob);
-    const img = new Image();
-    img.onload = () => {
-      try {
-        if (!gDemDecodeCvs) {
-          gDemDecodeCvs = document.createElement('canvas');
-          gDemDecodeCvs.width = 256; gDemDecodeCvs.height = 256;
-          gDemDecodeCtx = gDemDecodeCvs.getContext('2d', { willReadFrequently: true });
-        }
-        gDemDecodeCtx.clearRect(0, 0, 256, 256);
-        gDemDecodeCtx.drawImage(img, 0, 0, 256, 256);
-        const data = new Uint8ClampedArray(gDemDecodeCtx.getImageData(0, 0, 256, 256).data);
-        resolve(data);
-      } catch (e) { resolve(null); }
-      finally { URL.revokeObjectURL(url); }
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
-    img.src = url;
-  });
-}
-
+/**
+ * Loads and decodes a DEM tile off-main-thread via relief-worker.js (`decodeDem`).
+ * Strictly offline-safe: tries Cache Storage first (`cacheOnly: true`); only allows
+ * worker network fetch when `navigator.onLine !== false`.
+ */
 export async function gLoadDemTile(z, tx, ty) {
-  const key = z + '/' + tx + '/' + ty;
+  const n = 1 << z;
+  if (ty < 0 || ty >= n) return false;
+  const wtx = ((tx % n) + n) % n;
+  const key = z + '/' + wtx + '/' + ty;
   if (gDemTileCache.has(key)) return true;
-  const hm = globalThis.HikeMath;
-  const tileUrl = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + z + '/' + tx + '/' + ty + '.png';
-  const canonDemKey = (hm && hm.makeCanonicalTileCacheKey)
-    ? hm.makeCanonicalTileCacheKey('alptopo-dem', z, tx, ty)
-    : ('/__alptopo_cache__/alptopo-dem/' + z + '/' + tx + '/' + ty);
-  let blob = null;
-  let cache = null;
-  try {
-    if (typeof caches !== 'undefined') {
-      cache = await caches.open(G_DEM_CACHE_NAME);
-      let hit = canonDemKey ? await cache.match(canonDemKey) : null;
-      if (!hit || hit.status !== 200) hit = await cache.match(tileUrl);
-      if (hit && hit.status === 200) {
-        const ab = await hit.arrayBuffer();
-        const ok = (hm && hm.isValidCachedTilePayload)
-          ? hm.isValidCachedTilePayload('alptopo-dem', hit.status, ab)
-          : (ab && ab.byteLength >= 64);
-        if (ok) blob = new Blob([ab], { type: 'image/png' });
-      }
-    }
-  } catch (e) {}
-  if (!blob) {
-    try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 7500);
-      const res = await fetch(tileUrl, { mode: 'cors', signal: ctrl.signal });
-      clearTimeout(timer);
-      if (res && res.ok && res.status === 200) {
-        const ab = await res.arrayBuffer();
-        const ok = (hm && hm.isValidCachedTilePayload)
-          ? hm.isValidCachedTilePayload('alptopo-dem', res.status, ab)
-          : (ab && ab.byteLength >= 64);
-        if (ok) {
-          if (cache && canonDemKey) {
-            try { cache.put(canonDemKey, new Response(ab.slice(0), { status: 200, headers: { 'Content-Type': 'image/png' } })).catch(() => {}); } catch (e) {}
-          }
-          blob = new Blob([ab], { type: 'image/png' });
-        }
-      }
-    } catch (e) {}
+
+  let tile = await decodeDemTileWorker(z, wtx, ty, true);
+  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+  if (!tile && isOnline) {
+    tile = await decodeDemTileWorker(z, wtx, ty, false);
   }
-  if (!blob) return false;
-  const data = await gDecodeDemBlob(blob);
-  if (!data) return false;
-  if (gDemTileCache.size > 140) {
+  if (!tile || !tile.grid || tile.grid.length < DEM_TILE_PX * DEM_TILE_PX) return false;
+
+  if (gDemTileCache.size >= DEM_CACHE_LIMIT) {
     const firstKey = gDemTileCache.keys().next().value;
     gDemTileCache.delete(firstKey);
   }
-  gDemTileCache.set(key, data);
+  gDemTileCache.set(key, tile.grid);
   return true;
 }
 
 export async function gLoadDemGridProgressive(obsLat, obsLng, onInnerReady) {
   const hm = globalThis.HikeMath;
   const cNear = hm.latLngToTilePx(obsLat, obsLng, G_DEM_ZOOM_NEAR);
-  const maxNear = Math.pow(2, G_DEM_ZOOM_NEAR) - 1;
+  const maxNear = (1 << G_DEM_ZOOM_NEAR) - 1;
   const cFar = hm.latLngToTilePx(obsLat, obsLng, G_DEM_ZOOM_FAR);
-  const maxFar = Math.pow(2, G_DEM_ZOOM_FAR) - 1;
+  const maxFar = (1 << G_DEM_ZOOM_FAR) - 1;
 
   const innerJobs = [], outerJobs = [];
   // High-res z=12 3x3 ring around observer (~10-12 km) for razor-sharp foreground ridges

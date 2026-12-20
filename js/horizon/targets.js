@@ -35,14 +35,103 @@ function gSaveHorizOsmCache(lat, lng, items) {
   } catch (e) {}
 }
 
+const ML_PEAK_LAYERS = ['at-peak-tier1', 'at-peak-tier2', 'at-peak-tier3'];
+const ML_EXCLUDED_KINDS = new Set(['contour', 'saddle', 'mountain_pass', 'pass', 'col']);
+const ML_DEDUP_RADIUS_M = 80;
+
+function isExcludedMlPeak(props) {
+  if (!props || typeof props !== 'object') return false;
+  const fields = [props.class, props.subclass, props.natural, props.sourceLayer];
+  for (let i = 0; i < fields.length; i++) {
+    const v = typeof fields[i] === 'string' ? fields[i].trim().toLowerCase() : '';
+    if (v && ML_EXCLUDED_KINDS.has(v)) return true;
+  }
+  return false;
+}
+
+function extractMlPeakName(props) {
+  if (!props || typeof props !== 'object') return '';
+  const keys = ['name:bs', 'name:hr', 'name:sr-Latn', 'name', 'name:en', 'name:latin', 'name_int'];
+  for (let i = 0; i < keys.length; i++) {
+    const raw = props[keys[i]];
+    if (typeof raw !== 'string') continue;
+    let s = raw.trim();
+    if (!s) continue;
+    if (s.includes('\n')) s = s.split('\n')[0].trim();
+    if (s.includes(' / ')) s = s.split(' / ')[0].trim();
+    if (s) return typeof tr === 'function' ? tr(s) : s;
+  }
+  return '';
+}
+
+export function gCollectMapLibreHorizonPeaks() {
+  const ml = typeof map !== 'undefined' && map ? (map._ml || map) : null;
+  const hm = globalThis.HikeMath;
+  if (!ml || typeof ml !== 'object' || !hm || typeof hm.haversineApproxM !== 'function') return [];
+  const out = [];
+
+  const ingestFeatures = (feats) => {
+    if (!Array.isArray(feats)) return;
+    for (let i = 0; i < feats.length; i++) {
+      const f = feats[i];
+      if (!f || !f.geometry || f.geometry.type !== 'Point' || !Array.isArray(f.geometry.coordinates) || f.geometry.coordinates.length < 2) continue;
+      if (f.sourceLayer && String(f.sourceLayer).toLowerCase() === 'contour') continue;
+      const props = f.properties || {};
+      if (isExcludedMlPeak(props)) continue;
+      const name = extractMlPeakName(props);
+      if (!name) continue;
+      const lng = Number(f.geometry.coordinates[0]);
+      const lat = Number(f.geometry.coordinates[1]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) continue;
+      if (Math.abs(lat) < 1e-6 && Math.abs(lng) < 1e-6) continue;
+      const rawEle = props.ele !== undefined ? props.ele : props.elevation;
+      const ele = typeof hm.parsePeakElevationM === 'function' ? hm.parsePeakElevationM(rawEle) : null;
+
+      let merged = false;
+      for (let j = 0; j < out.length; j++) {
+        const prev = out[j];
+        if (hm.haversineApproxM(prev.lat, prev.lng, lat, lng) < ML_DEDUP_RADIUS_M) {
+          if (ele != null && (prev.ele == null || ele > prev.ele + 1e-6)) {
+            out[j] = { name: name || prev.name, lat, lng, ele, kind: 'peak', subKind: 'peak', source: 'maplibre' };
+          }
+          merged = true;
+          break;
+        }
+      }
+      if (!merged) out.push({ name, lat, lng, ele, kind: 'peak', subKind: 'peak', source: 'maplibre' });
+    }
+  };
+
+  try {
+    if (typeof ml.querySourceFeatures === 'function' && (!ml.getSource || ml.getSource('openmaptiles'))) {
+      ingestFeatures(ml.querySourceFeatures('openmaptiles', { sourceLayer: 'mountain_peak' }));
+    }
+  } catch (e) {}
+
+  try {
+    if (typeof ml.queryRenderedFeatures === 'function') {
+      const layers = typeof ml.getLayer === 'function'
+        ? ML_PEAK_LAYERS.filter((id) => Boolean(ml.getLayer(id)))
+        : ML_PEAK_LAYERS;
+      if (layers.length) ingestFeatures(ml.queryRenderedFeatures({ layers }));
+    }
+  } catch (e) {}
+
+  return out;
+}
+
 export function gCollectLocalHorizonTargets() {
   const out = [];
-  if (Array.isArray(MK)) {
+  if (typeof MK !== 'undefined' && Array.isArray(MK)) {
     for (let i = 0; i < MK.length; i++) {
       const m = MK[i];
       if (!m || !m.name) continue;
-      if (m.cat === 'vrh' || m.cat === 'vidikovac' || m.cat === 'planina') {
-        out.push({ name: m.name, lat: m.lat, lng: m.lng, ele: m.ele || null, kind: m.cat === 'vidikovac' ? 'viewpoint' : 'peak', subKind: m.cat === 'vidikovac' ? 'viewpoint' : 'peak', source: 'marker' });
+      const cat = typeof m.cat === 'string' ? m.cat.trim().toLowerCase() : '';
+      const isView = cat === 'vidikovac' || cat === 'viewpoint' || cat === 'view';
+      const isPeak = cat === 'peak' || cat === 'vrh' || cat === 'planina';
+      if (isPeak || isView) {
+        const ele = m.ele != null && Number.isFinite(Number(m.ele)) ? Number(m.ele) : null;
+        out.push({ name: m.name, lat: m.lat, lng: m.lng, ele, kind: isView ? 'viewpoint' : 'peak', subKind: isView ? 'viewpoint' : 'peak', source: 'marker' });
       }
     }
   }
@@ -51,10 +140,13 @@ export function gCollectLocalHorizonTargets() {
       const p = OF[i];
       if (!p || !p.n) continue;
       if (p.t === 'peak' || p.t === 'vrh') {
-        out.push({ name: p.n, lat: p.la, lng: p.lo, ele: p.e || null, kind: 'peak', subKind: 'peak', source: 'offline' });
+        const ele = p.e != null && Number.isFinite(Number(p.e)) ? Number(p.e) : null;
+        out.push({ name: p.n, lat: p.la, lng: p.lo, ele, kind: 'peak', subKind: 'peak', source: 'offline' });
       }
     }
   }
+  const mlPeaks = gCollectMapLibreHorizonPeaks();
+  for (let i = 0; i < mlPeaks.length; i++) out.push(mlPeaks[i]);
   return out;
 }
 
@@ -174,6 +266,12 @@ export async function gFetchHorizonOsmTargets(obsLat, obsLng, onPartial) {
     }
     if (added && typeof onPartial === 'function') onPartial(acc.slice());
   };
+
+  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+  if (!isOnline) {
+    await gFetchOpenFreeMapPeaks(obsLat, obsLng, emitBatch).catch(() => {});
+    return acc;
+  }
 
   // Primary global sources: OpenFreeMap global vector tiles (22-78ms, zero rate limits, full OSM peaks) + Wikidata SPARQL
   await Promise.allSettled([

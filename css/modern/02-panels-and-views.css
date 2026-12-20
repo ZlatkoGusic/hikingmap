@@ -146,33 +146,8 @@
     width: 38px; height: 38px; border-radius: 9px; font-size: 19px;
   }
 
-  /* 2.5D Horizon Typography */
-  #gHoriz .hzHd { padding: 7px 9px; gap: 5px; }
-  #gHoriz .hzTitle b { font: 800 12.5px/1.15 system-ui, -apple-system, sans-serif; letter-spacing: .02em; }
-  #gHoriz .hzTitle span { font: 600 11.5px/1.2 system-ui, -apple-system, sans-serif; color: #a3bac7; }
-  #gHoriz .hzSwBtn { font: 700 12.5px/1 system-ui, -apple-system, sans-serif; padding: 7px 9px; border-radius: 7px; }
-  #gHoriz .hzBtn { min-width: 34px; height: 34px; padding: 0 8px; border-radius: 9px; font-size: 13px; }
-  #gHoriz .hzListBtn { font: 700 12.5px/1 ui-monospace, Menlo, monospace; padding: 0 9px; }
-  #gHoriz .hzFoot { padding: 8px 12px; gap: 5px; }
-  #gHoriz .hzTgtName { font: 700 15.5px/1.2 system-ui, -apple-system, sans-serif; }
-  #gHoriz .hzTgtName small { font-size: 13px; }
-  #gHoriz .hzTgtSub { font: 600 12.5px/1.25 system-ui, -apple-system, sans-serif; color: #b4c8d4; }
-  #gHoriz .hzAct { padding: 8px 11px; border-radius: 9px; font: 700 13px/1 system-ui, -apple-system, sans-serif; }
-  #gHoriz .hzDrHd b { font-size: 15px; }
-  #gHoriz .hzDrTab { font-size: 12.5px; padding: 7px 11px; }
-  #gHoriz .hzListRow { padding: 10px 12px; border-radius: 10px; margin-bottom: 6px; }
-  #gHoriz .hzListRowMain b { font-size: 14px; }
-  #gHoriz .hzListRowMain small { font-size: 12px; }
-  #gHoriz .hzListRowR { font-size: 13px; }
-  #gHoriz .hzListRowR span { font-size: 11px; }
-  #gHoriz .hzDrawer { top: 51px; }
-  #gHoriz .hzLoad { font-size: 12px; padding: 6px 10px; border-radius: 8px; }
-  /* Hide bottom map +/− buttons in Glove Mode (hardware +/- deck controls zoom) */
-  body:not(.g-touch) #hzMapZoom { display: none !important; }
-
-  /* Glove Mode high-contrast focus highlights for Offline Maps Hub & Panoramski Horizont */
-  #gOffHub .g-sel,
-  #gHoriz .g-sel {
+  /* Glove Mode high-contrast focus highlights for Offline Maps Hub */
+  #gOffHub .g-sel {
     outline: 3px solid #facc15 !important;
     outline-offset: 1px !important;
     box-shadow: 0 0 0 4px rgba(250, 204, 21, .28), 0 4px 12px rgba(0, 0, 0, .5) !important;
@@ -180,18 +155,8 @@
     position: relative;
     z-index: 4;
   }
-  #gOffHub .ohContBtn.g-sel,
-  #gHoriz .hzListRow.g-sel {
+  #gOffHub .ohContBtn.g-sel {
     background: #1d3c2b !important;
-    color: #ffffff !important;
-  }
-  #gHoriz .hzAct.g-sel {
-    background: #1f5c35 !important;
-    color: #ffffff !important;
-    transform: scale(1.04);
-  }
-  #gHoriz .hzAct.sec.g-sel {
-    background: #1e425a !important;
     color: #ffffff !important;
   }
 

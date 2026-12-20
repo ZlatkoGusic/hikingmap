@@ -44,13 +44,17 @@ export function gHorizSyncMap(force = false) {
     const t = mapPins[i];
     const isL = hz.locked && t.name === hz.locked.name && Math.abs(t.azDeg - hz.locked.azDeg) < 0.5;
     if (isL) continue;
-    const mk = L.circleMarker([t.lat, t.lng], {
+    L.circleMarker([t.lat, t.lng], {
       radius: hz.mode === 'mountains' ? 5.2 : 4.2,
       color: '#0b1218', weight: 1.4,
       fillColor: hz.mode === 'mountains' ? '#f59e0b' : '#9ad67f',
-      fillOpacity: 0.88
+      fillOpacity: 0.88, interactive: false
     }).addTo(hz.layer);
-    mk.on('click', () => {
+    const hit = L.circleMarker([t.lat, t.lng], {
+      radius: 16, stroke: false, weight: 0, opacity: 0,
+      color: 'transparent', fillColor: 'transparent', fillOpacity: 0, interactive: true
+    }).addTo(hz.layer);
+    hit.on('click', () => {
       hz.followComp = false;
       hz.az = t.azDeg;
       hz.pitchOff = 0;
@@ -79,12 +83,41 @@ export function gHorizSyncMap(force = false) {
   if (force && !hz.mapManualZoom) gHorizFrameMap();
 }
 
+function gGetHorizBottomMapRect(mapW, mapH) {
+  let panelBottom = mapH * 0.56;
+  const elHz = typeof $ === 'function' ? $('gHoriz') : null;
+  if (elHz && typeof elHz.getBoundingClientRect === 'function') {
+    const hzRect = elHz.getBoundingClientRect();
+    if (hzRect && Number.isFinite(hzRect.bottom) && hzRect.height > 10) {
+      const container = map && typeof map.getContainer === 'function' ? map.getContainer() : null;
+      const mapTop = (container && typeof container.getBoundingClientRect === 'function')
+        ? container.getBoundingClientRect().top
+        : 0;
+      panelBottom = Math.max(0, hzRect.bottom - mapTop);
+    }
+  }
+  const visTop = Math.max(0, panelBottom + 8);
+  const visBot = Math.max(visTop, mapH - 12);
+  const visH = visBot - visTop;
+  if (!Number.isFinite(visH) || visH < 60) return null;
+  const visLeft = Math.max(12, mapW * 0.06);
+  const visRight = Math.max(visLeft + 80, mapW * 0.85);
+  const visW = Math.max(80, visRight - visLeft);
+  return {
+    visTop, visBot, visLeft, visRight, visW, visH,
+    visCenterX: (visLeft + visRight) * 0.5,
+    visCenterY: (visTop + visBot) * 0.5
+  };
+}
+
 export function gHorizFrameMap() {
   if (!hz.on || !hz.obs) return;
   const L = globalThis.L;
   const hm = globalThis.HikeMath;
   const sz = map.getSize();
   const mapW = sz.x || 360, mapH = sz.y || 640;
+  const rect = gGetHorizBottomMapRect(mapW, mapH);
+  if (!rect) return;
   const obs = hz.obs;
   const reachM = hm.calcHorizonViewReachM(hz.profile, hz.targets, hz.az, hz.fov);
   hz.lastReachM = reachM;
@@ -101,16 +134,6 @@ export function gHorizFrameMap() {
     pts.push(L.latLng(hz.locked.lat, hz.locked.lng));
   }
 
-  // Visible bottom 44% map pane bounds (y: 58%..96%, x: 7%..86% leaving room for right +/- zoom buttons)
-  const visTop = mapH * 0.585;
-  const visBot = mapH * 0.96;
-  const visLeft = mapW * 0.06;
-  const visRight = mapW * 0.85;
-  const visW = Math.max(80, visRight - visLeft);
-  const visH = Math.max(80, visBot - visTop);
-  const visCenterX = (visLeft + visRight) * 0.5;
-  const visCenterY = (visTop + visBot) * 0.5;
-
   const refZ = 10;
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (let i = 0; i < pts.length; i++) {
@@ -122,15 +145,17 @@ export function gHorizFrameMap() {
   }
   const spanX = Math.max(18, maxX - minX);
   const spanY = Math.max(18, maxY - minY);
-  const scale = Math.min(visW / spanX, visH / spanY);
+  const scale = Math.min(rect.visW / spanX, rect.visH / spanY);
   const z = Math.max(7.2, Math.min(13.2, refZ + Math.log2(scale)));
+  if (!Number.isFinite(z)) return;
 
-  // Place bounding box midpoint directly at (visCenterX, visCenterY) inside the visible bottom 44% map pane
+  // Place bounding box midpoint directly at (visCenterX, visCenterY) inside the visible bottom map pane
   const midLL = map.unproject(L.point((minX + maxX) * 0.5, (minY + maxY) * 0.5), refZ);
   const midAtZ = map.project(midLL, z);
-  const dx = visCenterX - mapW * 0.5;
-  const dy = visCenterY - mapH * 0.5;
+  const dx = rect.visCenterX - mapW * 0.5;
+  const dy = rect.visCenterY - mapH * 0.5;
   const centerLL = map.unproject(L.point(midAtZ.x - dx, midAtZ.y - dy), z);
+  if (!centerLL || !Number.isFinite(centerLL.lat) || !Number.isFinite(centerLL.lng)) return;
   hz.lastFrameAz = hz.az;
   hz.framingMap = true;
   try { map.setView(centerLL, z, { animate: false }); } finally { hz.framingMap = false; }
@@ -149,14 +174,18 @@ export function gHorizMapZoom(dir) {
   gHorizSyncFitBtn();
   const sz = map.getSize();
   const mapW = sz.x || 360, mapH = sz.y || 640;
-  const visCenter = L.point(mapW * 0.5, mapH * 0.77);
+  const rect = gGetHorizBottomMapRect(mapW, mapH);
+  if (!rect) return;
+  const visCenter = L.point(rect.visCenterX, rect.visCenterY);
   const anchorLL = map.containerPointToLatLng(visCenter);
   const curZ = map.getZoom();
   const nextZ = Math.max(7, Math.min(16, curZ + (dir > 0 ? 1 : -1)));
   if (Math.abs(nextZ - curZ) < 0.05) return;
   const pAtNext = map.project(anchorLL, nextZ);
+  const dx = visCenter.x - mapW * 0.5;
   const dy = visCenter.y - mapH * 0.5;
-  const nextCenter = map.unproject(L.point(pAtNext.x, pAtNext.y - dy), nextZ);
+  const nextCenter = map.unproject(L.point(pAtNext.x - dx, pAtNext.y - dy), nextZ);
+  if (!nextCenter || !Number.isFinite(nextCenter.lat) || !Number.isFinite(nextCenter.lng)) return;
   hz.framingMap = true;
   try { map.setView(nextCenter, nextZ, { animate: false }); } finally { hz.framingMap = false; }
 }

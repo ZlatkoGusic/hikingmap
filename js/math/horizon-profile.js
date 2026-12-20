@@ -85,16 +85,27 @@ export function computeHorizonProfile(obsLat, obsLng, obsElevM, sampleElevFn, op
   const spanShade = [];
   const spanFlags = [];
 
-  const cosLat = Math.max(0.05, Math.cos((obsLat * Math.PI) / 180));
+  const R_EARTH = 6371008.8;
+  const DEG_TO_RAD = Math.PI / 180;
+  const RAD_TO_DEG = 180 / Math.PI;
+  const obsLatRad = obsLat * DEG_TO_RAD;
+  const sinObsLat = Math.sin(obsLatRad);
+  const cosObsLat = Math.cos(obsLatRad);
+  const sinDelta = new Float64Array(stepCount);
+  const cosDelta = new Float64Array(stepCount);
+  for (let s = 0; s < stepCount; s++) {
+    const angDist = sampleDists[s] / R_EARTH;
+    sinDelta[s] = Math.sin(angDist);
+    cosDelta[s] = Math.cos(angDist);
+  }
   const degPerM_Lat = 1 / 111320;
-  const degPerM_Lng = 1 / (111320 * cosLat);
   // Crisp NW/W alpine directional sunlight vector (normalized)
   const sunX = -0.62, sunY = 0.45, sunZ = 0.64;
 
   for (let r = 0; r < numRays; r++) {
     rayOffsets[r] = spanLo.length;
     const azDeg = (r * 360) / numRays;
-    const azRad = (azDeg * Math.PI) / 180;
+    const azRad = azDeg * DEG_TO_RAD;
     const sinA = Math.sin(azRad);
     const cosA = Math.cos(azRad);
     let b0 = -25, b1 = -25, b2 = -25, b3 = -25, b4 = -25;
@@ -106,8 +117,12 @@ export function computeHorizonProfile(obsLat, obsLng, obsElevM, sampleElevFn, op
 
     for (let s = 0; s < stepCount; s++) {
       const d = sampleDists[s];
-      const lat = obsLat + cosA * d * degPerM_Lat;
-      const lng = obsLng + sinA * d * degPerM_Lng;
+      const sinD = sinDelta[s];
+      const cosD = cosDelta[s];
+      const sinLat = Math.max(-1, Math.min(1, sinObsLat * cosD + cosObsLat * sinD * cosA));
+      const latRad = Math.asin(sinLat);
+      const lat = latRad * RAD_TO_DEG;
+      const lng = obsLng + Math.atan2(sinA * sinD * cosObsLat, cosD - sinObsLat * sinLat) * RAD_TO_DEG;
       const el = typeof sampleElevFn === 'function' ? sampleElevFn(lat, lng) : null;
       if (el != null && Number.isFinite(el)) {
         const ang = calcHorizonElevationAngle(baseElev, el, d);
@@ -121,7 +136,8 @@ export function computeHorizonProfile(obsLat, obsLng, obsElevM, sampleElevFn, op
         if (!firstValid || ang > runMax) {
           // Compute local 3D surface normal & hillshade ONLY on genuinely visible terrain slices
           const hStep = d < 8500 ? Math.max(30, d * 0.025) : Math.max(120, Math.min(350, d * 0.018));
-          const eEast = sampleElevFn(lat, lng + hStep * degPerM_Lng);
+          const localDegPerM_Lng = degPerM_Lat / Math.max(0.05, Math.cos(latRad));
+          const eEast = sampleElevFn(lat, lng + hStep * localDegPerM_Lng);
           const eNorth = sampleElevFn(lat + hStep * degPerM_Lat, lng);
           let shade = 0.56;
           if (eEast != null && Number.isFinite(eEast) && eNorth != null && Number.isFinite(eNorth)) {
@@ -198,7 +214,7 @@ export function computeHorizonProfile(obsLat, obsLng, obsElevM, sampleElevFn, op
 
 /**
  * Linearly interpolates a horizon profile angle array (either a specific depth band
- * 0..3 or `skyline` when depthBand < 0) at fractional azimuth `azDeg`.
+ * 0..4 or `skyline` when depthBand < 0) at fractional azimuth `azDeg`.
  */
 export function sampleHorizonRidgeAngle(profile, depthBand, azDeg) {
   if (!profile || !profile.bands) return null;
@@ -217,30 +233,38 @@ export function sampleHorizonRidgeAngle(profile, depthBand, azDeg) {
 }
 
 /**
- * Strict Line-of-Sight check: returns true ONLY if a target at (azDeg, distM, targetAngleDeg)
- * genuinely clears the intervening terrain along the ray up to `0.95 * distM`.
+ * Interpolates the foreground cumulative blocking angle (degrees) along ray `azDeg`
+ * strictly up to `checkRatio * distM` (default 0.96). Returns null if unobstructed/unavailable.
  */
-export function checkHorizonVisibility(profile, azDeg, distM, targetAngleDeg) {
-  if (!profile || !profile.cumMax || !profile.sampleDists || !profile.stepCount) return true;
-  const dCheck = Math.max(0, Number(distM) * 0.95);
-  if (dCheck < profile.sampleDists[0]) return true;
+export function sampleHorizonBlockingAngle(profile, azDeg, distM, checkRatio = 0.96) {
+  if (!profile || !profile.cumMax || !profile.sampleDists || !profile.stepCount) return null;
+  const ratio = Number.isFinite(Number(checkRatio)) ? Math.max(0.5, Math.min(1, Number(checkRatio))) : 0.96;
+  const dCheck = Math.max(0, Number(distM) * ratio);
+  if (dCheck < profile.sampleDists[0]) return null;
   const numRays = profile.numRays || 360;
   const normAz = normAngle360(azDeg);
   const rf = (normAz * numRays) / 360;
   const r0 = Math.floor(rf) % numRays;
   const r1 = (r0 + 1) % numRays;
   const frac = rf - Math.floor(rf);
-  // Find last sample step strictly before dCheck
   let sIdx = -1;
   for (let s = 0; s < profile.stepCount; s++) {
     if (profile.sampleDists[s] <= dCheck) sIdx = s;
     else break;
   }
-  if (sIdx < 0) return true;
+  if (sIdx < 0) return null;
   const b0 = profile.cumMax[r0 * profile.stepCount + sIdx];
   const b1 = profile.cumMax[r1 * profile.stepCount + sIdx];
-  const blockingAng = (b0 > -24 && b1 > -24) ? (b0 + (b1 - b0) * frac) : Math.max(b0, b1);
-  if (!Number.isFinite(blockingAng) || blockingAng <= -24) return true;
-  // Strict physical visibility: tiny 0.03 deg rounding epsilon only (prevents hidden peaks bleeding over ridges)
-  return Number(targetAngleDeg) >= blockingAng - 0.03;
+  const blockingAng = (b0 > -35 && b1 > -35) ? (b0 + (b1 - b0) * frac) : Math.max(b0, b1);
+  return Number.isFinite(blockingAng) && blockingAng > -35 ? blockingAng : null;
+}
+
+/**
+ * Strict Line-of-Sight check: returns true ONLY if a target at (azDeg, distM, targetAngleDeg)
+ * genuinely clears the intervening terrain along the ray up to `0.96 * distM` (0.04 deg tolerance).
+ */
+export function checkHorizonVisibility(profile, azDeg, distM, targetAngleDeg) {
+  const blockingAng = sampleHorizonBlockingAngle(profile, azDeg, distM, 0.96);
+  if (blockingAng == null || blockingAng <= -30) return true;
+  return Number(targetAngleDeg) >= blockingAng - 0.04;
 }

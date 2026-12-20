@@ -48,15 +48,15 @@ export function gHorizDrawTerrain(ctx, geom) {
   const y0 = angToY(0);
   if (y0 > topPad + 6 && y0 < H - botPad) {
     ctx.save();
-    ctx.strokeStyle = isDay ? 'rgba(15, 23, 42, 0.22)' : 'rgba(226, 232, 240, 0.24)';
+    ctx.strokeStyle = isDay ? 'rgba(15, 23, 42, 0.22)' : 'rgba(186, 206, 228, 0.22)';
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 5]);
     ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(W, y0); ctx.stroke();
     ctx.restore();
   }
 
-  // 2) Direct HiDPI Minimalist Cartographic Relief: pure white to soft pale-gray depth layers
-  //    with delicate relief shading and razor-sharp vector black ridge & skyline contour lines
+  // 2) Direct HiDPI Minimalist Cartographic Relief:
+  //    Day: crisp light alpine layers + black ink ridges; Night: deep alpine slate layers + luminous slate ridges
   if (prof && prof.skyline && prof.skyline.length) {
     const cols = spec.skylineCols;
     const skyPts = [];
@@ -75,14 +75,15 @@ export function gHorizDrawTerrain(ctx, geom) {
       gHzTraceSmoothCurve(ctx, skyPts, true);
       ctx.lineTo(skyPts[skyPts.length - 1].x, H + 2);
       ctx.closePath();
-      // Distant alpine silhouette base (very light pale cool-white for depth separation)
-      ctx.fillStyle = '#e4eaf0';
+      ctx.fillStyle = isDay ? '#e4eaf0' : '#1c2738';
       ctx.fill();
       ctx.clip();
 
-      // 2B) Smooth white-to-light-gray depth bands from far (16-30km) to nearest foreground (0-3km pure white)
+      // 2B) Smooth depth bands from far (16-30km) to nearest foreground (0-3km)
       if (Array.isArray(prof.bands) && prof.bands.length >= 4) {
-        const bandFills = ['#ffffff', '#fafbfd', '#f2f5f8', '#eaeff4'];
+        const bandFills = isDay
+          ? ['#ffffff', '#fafbfd', '#f2f5f8', '#eaeff4']
+          : ['#0b111b', '#101826', '#162030', '#1c2738'];
         for (let b = 3; b >= 0; b--) {
           let seg = [];
           const flushSeg = () => {
@@ -110,7 +111,7 @@ export function gHorizDrawTerrain(ctx, geom) {
         }
       }
 
-      // 2C) Delicate 3D directional hillshade wash from visSpans (soft graphite facet shading on white hills)
+      // 2C) Delicate 3D directional hillshade wash from visSpans (adapted to Day vs Night)
       if (prof.visSpans && prof.numRays) {
         const { rayOffsets, angLo, angHi, distM, shade } = prof.visSpans;
         const numRays = prof.numRays;
@@ -135,18 +136,20 @@ export function gHorizDrawTerrain(ctx, geom) {
             if (yBot < 0 || yTop > H) continue;
             const dKm = Math.max(0.1, distM[i] / 1000);
             const depth = Math.max(0, Math.min(1, Math.log(1 + dKm * 0.24) / Math.log(1 + 80 * 0.24)));
-            const alpha = Math.min(0.145, (0.60 - sVal) * (0.26 - depth * 0.10));
+            const alpha = isDay
+              ? Math.min(0.145, (0.60 - sVal) * (0.26 - depth * 0.10))
+              : Math.min(0.28, (0.60 - sVal) * (0.44 - depth * 0.14));
             if (alpha < 0.012) continue;
             const cTop = Math.max(0, yTop);
             const cBot = Math.min(H, yBot);
             if (cBot <= cTop) continue;
-            ctx.fillStyle = 'rgba(15, 23, 42, ' + alpha.toFixed(3) + ')';
+            ctx.fillStyle = (isDay ? 'rgba(15, 23, 42, ' : 'rgba(3, 6, 12, ') + alpha.toFixed(3) + ')';
             ctx.fillRect(x, cTop, stripW, cBot - cTop + 0.5);
           }
         }
       }
 
-      // 2D) Crisp continuous black interior ridge crest curves separating overlapping mountains
+      // 2D) Crisp continuous interior ridge crest curves separating overlapping mountains
       const ridgeChains = hm.extractHorizonRidgeChains(prof, hz.az, hz.fov);
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
@@ -164,30 +167,32 @@ export function gHorizDrawTerrain(ctx, geom) {
         const rgb = hm.shadeHorizonTerrainPixel(ch.distM, 0.5, false, true);
         const lw = dKm < 5 ? (W >= 768 ? 1.75 : 1.5) : (dKm < 18 ? (W >= 768 ? 1.35 : 1.15) : (W >= 768 ? 1.05 : 0.92));
 
-        // Subtle pure-white inner edge directly below foreground ridge line for crisp overlap clarity
+        // Subtle inner edge directly below foreground ridge line for crisp overlap clarity
         ctx.save();
         ctx.beginPath();
         const haloPts = pts.map(pt => ({ x: pt.x, y: pt.y + 1.0 }));
         gHzTraceSmoothCurve(ctx, haloPts);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.90)';
+        ctx.strokeStyle = isDay ? 'rgba(255, 255, 255, 0.90)' : 'rgba(6, 10, 16, 0.85)';
         ctx.lineWidth = lw + 1.2;
         ctx.stroke();
         ctx.restore();
 
-        // Razor-sharp black ridge contour stroke
+        // Crisp ridge contour stroke (black ink in Day, cool moonlight slate in Night)
         ctx.beginPath();
         gHzTraceSmoothCurve(ctx, pts);
-        ctx.strokeStyle = 'rgb(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ')';
+        ctx.strokeStyle = isDay
+          ? ('rgb(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ')')
+          : (dKm < 5 ? '#8ca5c2' : (dKm < 18 ? '#647c99' : '#4e6580'));
         ctx.lineWidth = lw;
         ctx.stroke();
       }
       ctx.restore(); // end mountain silhouette clip
 
-      // 2E) Razor-sharp outer jet-black skyline line along the full horizon silhouette
+      // 2E) Razor-sharp outer skyline line along the full horizon silhouette
       ctx.save();
       ctx.beginPath();
       gHzTraceSmoothCurve(ctx, skyPts);
-      ctx.strokeStyle = '#0b0f14';
+      ctx.strokeStyle = isDay ? '#0b0f14' : '#8ca5c2';
       ctx.lineWidth = W >= 768 ? 1.9 : 1.65;
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';

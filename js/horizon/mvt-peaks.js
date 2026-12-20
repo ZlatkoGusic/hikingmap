@@ -71,6 +71,7 @@ export async function gLoadMvtPeakTile(tpl, z, tx, ty) {
     }
   } catch (e) {}
   if (!buf) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return [];
     try {
       const ctrl = new AbortController();
       const tid = setTimeout(() => ctrl.abort(), 7500);

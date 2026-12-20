@@ -161,12 +161,13 @@ export class GeoOverlay {
     const fillOp = o.fill === false
       ? 0
       : (o.fillOpacity != null ? Number(o.fillOpacity) : (this._kind === 'circleMarker' ? 1 : 0.2));
+    const noStroke = o.stroke === false || (o.weight != null && Number(o.weight) === 0);
     const props = {
       ovId: this._ovId,
-      color: o.color || '#3388ff',
+      color: noStroke ? 'transparent' : (o.color || '#3388ff'),
       fillColor: o.fillColor || o.color || '#3388ff',
-      weight: o.weight != null ? Number(o.weight) : 3,
-      opacity: o.opacity != null ? Number(o.opacity) : 0.95,
+      weight: noStroke ? 0 : (o.weight != null ? Number(o.weight) : 3),
+      opacity: noStroke ? 0 : (o.opacity != null ? Number(o.opacity) : 0.95),
       fillOpacity: Number.isFinite(fillOp) ? fillOp : 0,
       radius: o.radius != null ? Number(o.radius) : 6,
       dashed: !!(o.dashArray && String(o.dashArray).trim())

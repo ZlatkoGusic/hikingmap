@@ -121,40 +121,47 @@
     <button class="tFab ico" id="tMenuBtn" onclick="gMenuToggle()" aria-label="Glavni meni" title="Glavni meni"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="6.5" x2="20" y2="6.5"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17.5" x2="20" y2="17.5"/></svg></button>
   </div>
 </div>
-<div id="gHoriz" role="region" aria-label="Panoramski horizont">
+<div id="gHoriz" role="region" aria-label="Panoramski horizont" data-hz-map="0">
   <div class="hzHd">
+    <button id="hzCloseBtn" class="hzBtn hzCloseBtn" type="button" onclick="gCloseHorizon()" aria-label="Zatvori horizont" title="Zatvori horizont"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg></button>
     <div class="hzTitle">
-      <b><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg>HORIZONT</b>
-      <span id="hzObsTxt">Moja lokacija</span>
+      <b>HORIZONT</b>
+      <span id="hzObsTxt">— m</span>
     </div>
     <div class="hzSwitch" role="tablist" aria-label="Prikaz vrhova ili planina">
-      <button id="hzModePeaks" class="hzSwBtn on" role="tab" aria-selected="true" onclick="gHorizSetMode('peaks')">Vrhovi</button>
-      <button id="hzModeMtn" class="hzSwBtn" role="tab" aria-selected="false" onclick="gHorizSetMode('mountains')">Planine</button>
+      <button id="hzModePeaks" class="hzSwBtn on" type="button" role="tab" aria-selected="true" onclick="gHorizSetMode('peaks')">Vrhovi</button>
+      <button id="hzModeMtn" class="hzSwBtn" type="button" role="tab" aria-selected="false" onclick="gHorizSetMode('mountains')">Planine</button>
     </div>
-    <button id="hzListBtn" class="hzBtn hzListBtn" onclick="gHorizToggleList()" aria-label="Svi vidljivi vrhovi i planine" title="Svi vidljivi vrhovi i planine"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span id="hzVisCnt">0</span></button>
-    <button id="hzCompBtn" class="hzBtn comp-on" onclick="gHorizToggleCompass()" aria-label="Kompas / Ručno" title="Prati kompas / Ručno okretanje"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/></svg></button>
+    <button id="hzListBtn" class="hzBtn hzListBtn" type="button" onclick="gHorizToggleList()" aria-label="Svi vidljivi vrhovi i planine" title="Svi vidljivi vrhovi i planine"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span id="hzVisCnt">0</span></button>
+    <button id="hzCompBtn" class="hzBtn comp-on" type="button" onclick="gHorizToggleCompass()" aria-label="Kompas / Ručno" title="Prati kompas / Ručno okretanje"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/></svg></button>
   </div>
   <div class="hzStage" id="hzStage">
     <canvas id="gHorizCvs"></canvas>
     <div class="hzLoad" id="hzLoad">Učitavam reljef…</div>
+    <div class="hzZoomPill" id="hzZoomPill" role="group" aria-label="Optički zum panorame">
+      <button id="hzZoomOut" class="hzZBtn" type="button" onclick="gHorizStepZoom(-1)" aria-label="Umanji panoramu">−</button>
+      <button id="hzZoomReset" class="hzZVal" type="button" onclick="gHorizStepZoom(0)" aria-label="Vrati prirodni zum 2.4×" title="Vrati prirodni zum 2.4×">2.4×</button>
+      <button id="hzZoomIn" class="hzZBtn" type="button" onclick="gHorizStepZoom(1)" aria-label="Uvećaj panoramu">+</button>
+    </div>
   </div>
-  <div class="hzFoot">
+  <div class="hzFoot" id="hzFoot">
+    <button id="hzMapToggle" class="hzMapToggle" type="button" onclick="gHorizToggleMap()" aria-expanded="false" aria-label="Otvori ili sakrij donju kartu"><span class="hzGrabBar" aria-hidden="true"></span><span id="hzMapToggleLbl" class="hzMapToggleLbl">Karta ▲</span></button>
     <div class="hzFootTop">
-      <div class="hzTgtName" id="hzTgtName" onclick="gHorizOpenDetail()" style="cursor:pointer" title="Dodirni za sve informacije">Tražim vrhove…</div>
+      <div class="hzTgtName" id="hzTgtName" onclick="gHorizOpenDetail()" title="Dodirni za sve informacije">Tražim vrhove…</div>
       <div class="hzActs">
-        <button class="hzAct" id="hzActRoute" onclick="gHorizAct('route')" disabled><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>Ruta</button>
-        <button class="hzAct sec" id="hzActNav" onclick="gHorizAct('nav')" disabled><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>Vodi</button>
-        <button class="hzAct sec" id="hzActInfo" onclick="gHorizOpenDetail()" disabled aria-label="Sve informacije"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 16v-4M12 8h.01"/></svg></button>
+        <button class="hzAct" id="hzActRoute" type="button" onclick="gHorizAct('route')" disabled><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>Ruta</button>
+        <button class="hzAct sec" id="hzActNav" type="button" onclick="gHorizAct('nav')" disabled><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>Vodi</button>
+        <button class="hzAct sec" id="hzActInfo" type="button" onclick="gHorizOpenDetail()" disabled aria-label="Sve informacije"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 16v-4M12 8h.01"/></svg></button>
       </div>
     </div>
-    <div class="hzTgtSub" id="hzTgtSub" onclick="gHorizOpenDetail()" style="cursor:pointer">Okreni telefon ili klizi prstom po horizontu</div>
+    <div class="hzTgtSub" id="hzTgtSub" onclick="gHorizOpenDetail()">Okreni telefon ili klizi prstom po horizontu</div>
   </div>
   <div id="hzDrawer" class="hzDrawer" aria-hidden="true"></div>
 </div>
 <div id="hzMapZoom" aria-label="Zum donje karte">
-  <button onclick="gHorizMapZoom(1)" aria-label="Uvećaj donju kartu"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-  <button onclick="gHorizMapZoom(-1)" aria-label="Umanji donju kartu"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-  <button id="hzMapFitBtn" class="hzFitBtn fit-on" onclick="gHorizMapZoom(0)" aria-label="Prilagodi kartu dokle seže pogled" title="Prilagodi kartu dokle seže pogled"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22"/></svg></button>
+  <button type="button" onclick="gHorizMapZoom(1)" aria-label="Uvećaj donju kartu"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button type="button" onclick="gHorizMapZoom(-1)" aria-label="Umanji donju kartu"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+  <button id="hzMapFitBtn" class="hzFitBtn fit-on" type="button" onclick="gHorizMapZoom(0)" aria-label="Prilagodi kartu dokle seže pogled" title="Prilagodi kartu dokle seže pogled"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22"/></svg></button>
 </div>
 <div id="gOffHub" role="dialog" aria-label="Offline mape — Alpska Topo">
   <div class="ohHd">

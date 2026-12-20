@@ -1,0 +1,284 @@
+/* ViaPeak — Panoramski Horizont (Field Swiss 3-theme, Fullscreen + Swipe-up Split, Touch-only 1:1 Zoom, 2D g-glove .gFocus) */
+
+#gHoriz,
+#hzMapZoom {
+  --hz-hd-h: 48px;
+  --hz-bg: var(--vp-bg-solid, #fcfbf8);
+  --hz-surf: var(--vp-surface, #f2f0ea);
+  --hz-card: #ffffff;
+  --hz-ink: var(--vp-ink, #1e242b);
+  --hz-ink-2: var(--vp-ink-2, #525d69);
+  --hz-bdr: rgba(30, 36, 43, 0.16);
+  --hz-acc: #c85a11;
+  --hz-acc-bg: rgba(217, 107, 31, 0.12);
+  --hz-acc-bdr: rgba(217, 107, 31, 0.44);
+  --hz-ok: #1d7548;
+  --hz-ok-bg: rgba(29, 117, 72, 0.12);
+  --hz-ok-bdr: rgba(29, 117, 72, 0.36);
+  --hz-pri-bg: #1d7548;
+  --hz-pri-ink: #ffffff;
+  --hz-pill-bg: rgba(252, 251, 248, 0.90);
+  --hz-pill-ink: #1e242b;
+  --hz-pill-bdr: rgba(30, 36, 43, 0.24);
+  --hz-focus: #c85a11;
+  --hz-focus-ring: rgba(200, 90, 17, 0.26);
+  --hz-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+}
+body.sat-on:not([data-theme="night"]):not(.g-night) #gHoriz,
+body.sat-on:not([data-theme="night"]):not(.g-night) #hzMapZoom {
+  --hz-bg: #f8f7f3;
+  --hz-surf: #ece9e1;
+  --hz-card: #ffffff;
+  --hz-bdr: rgba(30, 36, 43, 0.22);
+  --hz-acc: #c96a0b;
+  --hz-acc-bg: rgba(240, 155, 66, 0.20);
+  --hz-acc-bdr: rgba(240, 155, 66, 0.54);
+  --hz-pill-bg: rgba(20, 27, 34, 0.84);
+  --hz-pill-ink: #f7f4ee;
+  --hz-pill-bdr: rgba(240, 155, 66, 0.48);
+  --hz-focus: #d97706;
+  --hz-focus-ring: rgba(240, 155, 66, 0.34);
+}
+body[data-theme="night"] #gHoriz,
+body.g-night #gHoriz,
+body[data-theme="night"] #hzMapZoom,
+body.g-night #hzMapZoom {
+  --hz-bg: #141b22;
+  --hz-surf: #1b242e;
+  --hz-card: #18212b;
+  --hz-ink: #e7e1d6;
+  --hz-ink-2: #b2bcc6;
+  --hz-bdr: rgba(203, 189, 166, 0.20);
+  --hz-acc: #e0a458;
+  --hz-acc-bg: rgba(224, 164, 88, 0.17);
+  --hz-acc-bdr: rgba(224, 164, 88, 0.46);
+  --hz-ok: #6dbb8a;
+  --hz-ok-bg: rgba(109, 187, 138, 0.16);
+  --hz-ok-bdr: rgba(109, 187, 138, 0.40);
+  --hz-pri-bg: #245c3e;
+  --hz-pri-ink: #f2fbf5;
+  --hz-pill-bg: rgba(20, 27, 34, 0.88);
+  --hz-pill-ink: #e7e1d6;
+  --hz-pill-bdr: rgba(203, 189, 166, 0.28);
+  --hz-focus: #e0a458;
+  --hz-focus-ring: rgba(224, 164, 88, 0.32);
+  --hz-shadow: 0 10px 28px rgba(5, 9, 13, 0.62);
+}
+
+/* Hide map chrome while Horizon is open */
+body.horiz-on #gScreen #gScaleBar,
+body.horiz-on #gScreen #tZoomStack,
+body.horiz-on #gScreen #tZoomStack.show { display: none !important; }
+
+/* Main container: Fullscreen default (data-hz-map="0"), Split (data-hz-map="1") */
+#gHoriz {
+  display: none; position: absolute; top: 0; left: 0; right: 0; height: 100%; z-index: 1090;
+  flex-direction: column; background: var(--hz-bg); color: var(--hz-ink); border-bottom: 0;
+  box-shadow: none; user-select: none; overflow: hidden;
+  transition: height 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#gHoriz.on { display: flex; }
+#gHoriz[data-hz-map="1"] { height: 56%; border-bottom: 1.5px solid var(--hz-bdr); box-shadow: var(--hz-shadow); }
+
+/* Header bar: single row, zero clipping on 360px & g-glove 390px */
+#gHoriz .hzHd {
+  height: var(--hz-hd-h); box-sizing: border-box; display: flex; align-items: center; gap: 5px;
+  padding: 5px 8px; background: var(--hz-bg); border-bottom: 1px solid var(--hz-bdr); flex-shrink: 0;
+}
+#gHoriz .hzBtn {
+  min-width: 36px; height: 36px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--hz-bdr);
+  background: var(--hz-card); color: var(--hz-ink); font: 700 12px/1 system-ui, -apple-system, sans-serif;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  cursor: pointer; flex-shrink: 0; -webkit-tap-highlight-color: transparent;
+}
+#gHoriz .hzCloseBtn { min-width: 38px; height: 38px; padding: 0; }
+#gHoriz .hzListBtn { font: 700 12px/1 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; padding: 0 7px; }
+#gHoriz .hzBtn.comp-on,
+#gHoriz .hzListBtn.on { background: var(--hz-acc-bg); border-color: var(--hz-acc-bdr); color: var(--hz-acc); }
+#gHoriz .hzTitle { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+#gHoriz .hzTitle b {
+  font: 800 11.5px/1.1 system-ui, -apple-system, sans-serif; letter-spacing: 0.05em;
+  color: var(--hz-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#gHoriz .hzTitle span {
+  font: 700 11px/1.15 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums;
+  color: var(--hz-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#gHoriz .hzSwitch {
+  display: inline-flex; background: var(--hz-surf); border: 1px solid var(--hz-bdr);
+  border-radius: 9px; padding: 2px; gap: 2px; flex-shrink: 0;
+}
+#gHoriz .hzSwBtn {
+  border: 0; background: transparent; color: var(--hz-ink-2); height: 30px; padding: 0 8px;
+  border-radius: 7px; font: 700 11.5px/1 system-ui, -apple-system, sans-serif; cursor: pointer; white-space: nowrap;
+}
+#gHoriz .hzSwBtn.on { background: var(--hz-pri-bg); color: var(--hz-pri-ink); }
+
+/* Panorama stage & floating Touch-only 1:1 Optical Zoom pill */
+#gHoriz .hzStage {
+  position: relative; flex: 1; min-height: 0; width: 100%; overflow: hidden;
+  touch-action: none; cursor: grab; background: #0f161e;
+}
+#gHoriz .hzStage:active { cursor: grabbing; }
+#gHorizCvs { display: block; width: 100%; height: 100%; }
+#gHoriz .hzLoad {
+  position: absolute; left: 8px; bottom: 10px; padding: 5px 9px; border-radius: 8px;
+  background: var(--hz-pill-bg); border: 1px solid var(--hz-pill-bdr); color: var(--hz-pill-ink);
+  font: 600 11px/1.2 ui-monospace, Menlo, monospace; pointer-events: none; display: none;
+}
+#gHoriz .hzLoad.on { display: block; }
+#gHoriz .hzZoomPill {
+  position: absolute; right: 10px; bottom: 10px; z-index: 6; display: inline-flex; align-items: center;
+  gap: 2px; padding: 2px; border-radius: 999px; background: var(--hz-pill-bg);
+  border: 1px solid var(--hz-pill-bdr); box-shadow: 0 4px 14px rgba(15, 23, 42, 0.24); backdrop-filter: blur(8px);
+}
+#gHoriz .hzZBtn,
+#gHoriz .hzZVal {
+  border: 0; background: transparent; color: var(--hz-pill-ink); height: 32px; border-radius: 999px;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent;
+}
+#gHoriz .hzZBtn { width: 32px; font: 700 17px/1 ui-monospace, Menlo, monospace; }
+#gHoriz .hzZVal { min-width: 44px; padding: 0 6px; font: 800 11.5px/1 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+#gHoriz .hzZBtn:disabled { opacity: 0.32; cursor: default; }
+body.g-glove #gHoriz .hzZoomPill,
+body:not(.g-touch) #gHoriz .hzZoomPill { display: none !important; }
+
+/* Footer + Swipe-up Map Toggle Handle */
+#gHoriz .hzFoot {
+  display: flex; flex-direction: column; gap: 5px; padding: 4px 10px 8px;
+  background: var(--hz-bg); border-top: 1px solid var(--hz-bdr); flex-shrink: 0;
+}
+body.g-touch #gHoriz[data-hz-map="0"] .hzFoot { padding-bottom: calc(8px + var(--safe-b, 0px)); }
+#gHoriz .hzMapToggle {
+  width: 100%; min-height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--hz-ink-2);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  padding: 3px 0 2px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+#gHoriz .hzGrabBar { width: 34px; height: 3.5px; border-radius: 999px; background: var(--hz-bdr); }
+#gHoriz .hzMapToggleLbl {
+  font: 700 10.5px/1 system-ui, -apple-system, sans-serif; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--hz-ink-2);
+}
+#gHoriz .hzFootTop { display: flex; align-items: center; gap: 6px; min-width: 0; }
+#gHoriz .hzTgtName {
+  flex: 1; min-width: 0; cursor: pointer; font: 700 14.5px/1.2 system-ui, -apple-system, sans-serif;
+  color: var(--hz-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#gHoriz .hzTgtName small { color: var(--hz-ok); font-weight: 700; margin-left: 5px; font-size: 12px; }
+#gHoriz .hzTgtSub {
+  cursor: pointer; font: 600 11.5px/1.2 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums;
+  color: var(--hz-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#gHoriz .hzActs { display: flex; gap: 5px; flex-shrink: 0; }
+#gHoriz .hzAct {
+  height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--hz-pri-bg);
+  background: var(--hz-pri-bg); color: var(--hz-pri-ink); font: 700 12px/1 system-ui, -apple-system, sans-serif;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer; white-space: nowrap;
+}
+#gHoriz .hzAct.sec { background: var(--hz-card); border-color: var(--hz-bdr); color: var(--hz-ink); }
+#gHoriz .hzAct:disabled { opacity: 0.35; cursor: default; }
+
+/* Drawer (detail & 360° list) */
+#gHoriz .hzDrawer {
+  display: none; position: absolute; left: 0; right: 0; top: var(--hz-hd-h); bottom: 0; z-index: 20;
+  background: var(--hz-bg); flex-direction: column; overflow: hidden;
+}
+#gHoriz .hzDrawer.on { display: flex; }
+#gHoriz .hzDrHd {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  border-bottom: 1px solid var(--hz-bdr); background: var(--hz-bg); flex-shrink: 0;
+}
+#gHoriz .hzDrHd b {
+  flex: 1; min-width: 0; font: 700 14px/1.2 system-ui, -apple-system, sans-serif;
+  color: var(--hz-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#gHoriz .hzDrTabs { display: inline-flex; background: var(--hz-surf); border: 1px solid var(--hz-bdr); border-radius: 8px; padding: 2px; gap: 2px; }
+#gHoriz .hzDrTab { border: 0; background: transparent; color: var(--hz-ink-2); font: 700 11.5px/1 system-ui, -apple-system, sans-serif; padding: 6px 9px; border-radius: 6px; cursor: pointer; }
+#gHoriz .hzDrTab.on { background: var(--hz-pri-bg); color: var(--hz-pri-ink); }
+#gHoriz .hzDrBody { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 8px 10px 14px; }
+#gHoriz .hzInfoGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+#gHoriz .hzInfoBox { background: var(--hz-card); border: 1px solid var(--hz-bdr); border-radius: 9px; padding: 7px 9px; }
+#gHoriz .hzInfoBox span { display: block; font: 700 9.5px/1.1 ui-monospace, Menlo, monospace; color: var(--hz-ink-2); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 3px; }
+#gHoriz .hzInfoBox b { display: block; font: 700 12.5px/1.2 system-ui, -apple-system, sans-serif; color: var(--hz-ink); font-variant-numeric: tabular-nums; }
+#gHoriz .hzInfoSub { font: 600 11px/1.3 ui-monospace, Menlo, monospace; color: var(--hz-ink-2); margin-bottom: 8px; }
+#gHoriz .hzDrEmpty { padding: 12px 2px; }
+#gHoriz .hzInfoActs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+#gHoriz .hzInfoActs button {
+  min-height: 38px; border: 1px solid var(--hz-pri-bg); background: var(--hz-pri-bg); color: var(--hz-pri-ink);
+  border-radius: 9px; padding: 0 8px; font: 700 12px/1 system-ui, -apple-system, sans-serif;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer;
+}
+#gHoriz .hzInfoActs button.sec { background: var(--hz-card); border-color: var(--hz-bdr); color: var(--hz-ink); }
+#gHoriz .hzListRow {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 1px solid var(--hz-bdr);
+  background: var(--hz-card); color: var(--hz-ink); border-radius: 10px; padding: 9px 11px; margin-bottom: 6px; cursor: pointer;
+}
+#gHoriz .hzListRow.in-view { border-color: var(--hz-ok-bdr); background: var(--hz-ok-bg); }
+#gHoriz .hzListRowMain { flex: 1; min-width: 0; }
+#gHoriz .hzListRowMain b { display: block; font: 700 13px/1.2 system-ui, -apple-system, sans-serif; color: var(--hz-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#gHoriz .hzListRowMain small { display: block; font: 600 11px/1.2 ui-monospace, Menlo, monospace; color: var(--hz-ink-2); margin-top: 2px; }
+#gHoriz .hzListRowR { text-align: right; flex-shrink: 0; font: 700 12px/1.2 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; color: var(--hz-ok); }
+#gHoriz .hzListRowR span { display: block; font-size: 10.5px; color: var(--hz-ink-2); font-weight: 600; margin-top: 2px; }
+#gHoriz .hzBadge {
+  display: inline-block; padding: 2px 5px; border-radius: 5px; background: var(--hz-ok-bg);
+  border: 1px solid var(--hz-ok-bdr); color: var(--hz-ok); font: 700 9.5px/1 ui-monospace, Menlo, monospace; vertical-align: middle; margin-right: 5px;
+}
+
+/* Split bottom-map zoom controls (Touch Split ONLY, hidden in Fullscreen & g-glove) */
+#hzMapZoom {
+  display: none; position: absolute; right: 10px; bottom: calc(12px + var(--safe-b, 0px));
+  z-index: 1085; flex-direction: column; gap: 6px;
+}
+body.g-touch.horiz-on.horiz-map-open #hzMapZoom { display: flex; }
+body.g-glove #hzMapZoom,
+body:not(.g-touch) #hzMapZoom { display: none !important; }
+#hzMapZoom button {
+  width: 38px; height: 36px; border-radius: 10px; border: 1px solid var(--hz-bdr);
+  background: var(--hz-bg); color: var(--hz-ink); box-shadow: var(--hz-shadow);
+  display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+}
+#hzMapZoom button.hzFitBtn.fit-on { background: var(--hz-pri-bg); border-color: var(--hz-pri-bg); color: var(--hz-pri-ink); }
+
+/* 2D g-glove .gFocus high-contrast overrides (>= 2px clearance across all 3 themes) */
+#gHoriz .gFocus {
+  outline: 2.5px solid var(--hz-focus) !important; outline-offset: 2px !important;
+  box-shadow: 0 0 0 4px var(--hz-focus-ring) !important; position: relative; z-index: 5;
+}
+#gHoriz .hzBtn.gFocus,
+#gHoriz .hzSwBtn.gFocus,
+#gHoriz .hzAct.gFocus,
+#gHoriz .hzDrTab.gFocus,
+#gHoriz .hzMapToggle.gFocus,
+#gHoriz .hzListRow.gFocus {
+  background-color: var(--hz-pri-bg) !important; border-color: var(--hz-focus) !important;
+  color: var(--hz-pri-ink) !important;
+}
+#gHoriz .hzMapToggle.gFocus .hzMapToggleLbl,
+#gHoriz .hzListRow.gFocus b,
+#gHoriz .hzListRow.gFocus small,
+#gHoriz .hzListRow.gFocus .hzListRowR,
+#gHoriz .hzListRow.gFocus .hzListRowR span { color: var(--hz-pri-ink) !important; }
+#gHoriz .hzMapToggle.gFocus .hzGrabBar { background: var(--hz-pri-ink) !important; opacity: 0.92; }
+#gHoriz .hzListRow.gFocus .hzBadge {
+  background: rgba(255, 255, 255, 0.18) !important; border-color: rgba(255, 255, 255, 0.45) !important;
+  color: var(--hz-pri-ink) !important;
+}
+
+/* Compact g-glove Split layout (64% height -> >= 125px panorama & ~155px bottom map on 390x667; Touch 56% untouched) */
+body.g-glove #gHoriz { --hz-hd-h: 42px; }
+body.g-glove #gHoriz[data-hz-map="1"] { height: 64%; }
+body.g-glove #gHoriz .hzHd { gap: 5px; padding: 3px 8px; }
+body.g-glove #gHoriz .hzBtn { min-width: 32px; height: 32px; padding: 0 6px; }
+body.g-glove #gHoriz .hzCloseBtn { min-width: 34px; height: 34px; }
+body.g-glove #gHoriz .hzSwBtn { height: 26px; padding: 0 7px; }
+body.g-glove #gHoriz .hzFoot { gap: 3px; padding: 4px 10px 6px; }
+body.g-glove #gHoriz .hzMapToggle { min-height: 22px; padding: 2px 0; gap: 2px; }
+body.g-glove #gHoriz .hzAct { height: 30px; padding: 0 8px; }
+
+@media (max-width: 380px) {
+  #gHoriz .hzHd { gap: 4px; padding: 5px 6px; }
+  #gHoriz .hzSwBtn { padding: 0 7px; font-size: 11px; }
+  #gHoriz .hzBtn { min-width: 34px; padding: 0 6px; }
+  #gHoriz .hzCloseBtn { min-width: 38px; }
+  #gHoriz .hzAct { padding: 0 8px; font-size: 11.5px; }
+}

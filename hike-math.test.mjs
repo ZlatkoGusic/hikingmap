@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import './hike-math.js';
 
 const { HikeMath } = globalThis;
@@ -9584,5 +9585,237 @@ test('measure-profile-svg, measure-card HTML contract & 2D glove-spatial-nav: in
   assert.equal(computeSpatialGridStep(msrRow, 2, 'down', 232).nextIdx, 2);
 });
 
+test('Horizon Korak A1: strict 1:1 optical ratio (pxPerDegY === pxPerDegX) across 1.0x..4.0x zoom and half/full canvas heights', () => {
+  assert.deepEqual(HikeMath.calcHorizonZoomFov(undefined, 1), { zoom: 1, fovDeg: 56 });
+  assert.deepEqual(HikeMath.calcHorizonZoomFov(56, 2.4), { zoom: 2.4, fovDeg: 23.33 });
+  assert.deepEqual(HikeMath.calcHorizonZoomFov(56, 2.8), { zoom: 2.8, fovDeg: 20 });
+  assert.deepEqual(HikeMath.calcHorizonZoomFov(56, 4), { zoom: 4, fovDeg: 14 });
 
+  const flatProf = { numRays: 360, skyline: new Float32Array(360).fill(3), maxAngle: 3 };
+  const fovs = [56, 23.33, 20, 14];
+  const widths = [390, 844];
+  const heights = [300, 844];
+  const topPad = 30, botPad = 14;
+  for (const fov of fovs) {
+    for (const W of widths) {
+      for (const H of heights) {
+        const pr = HikeMath.calcHorizonPitchRange(flatProf, 120, fov, W, H, 0);
+        const pxPerDegX = W / fov;
+        const plotH = Math.max(40, H - topPad - botPad);
+        const pxPerDegY = plotH / pr.pSpan;
+        assert.ok(Math.abs(pxPerDegY - pxPerDegX) < 1e-6, `Expected 1:1 ratio for fov=${fov} W=${W} H=${H}: X=${pxPerDegX} Y=${pxPerDegY}`);
+        assert.ok(Math.abs(pr.pxPerDeg - pxPerDegX) < 1e-6);
+      }
+    }
+  }
+});
 
+test('Horizon Korak A1: layoutHorizonLabels and buildHorizonVisibleList honor narrow optical FOV (23.33 deg and 14 deg) with 0 drift', () => {
+  const W = 390, H = 300;
+  for (const fov of [23.33, 14]) {
+    const viewAz = 100;
+    const dAz = fov * 0.25; // should land strictly at 75% of canvas width
+    const targets = [
+      { name: 'Lisac', eleM: 1348, azDeg: viewAz + dAz, elevAngleDeg: 5.5, anchorAngleDeg: 5.5, distM: 7500, visible: true, score: 1900, depthBand: 1 },
+      { name: 'OutOfFovPeak', eleM: 1500, azDeg: viewAz + fov * 0.65, elevAngleDeg: 4.0, anchorAngleDeg: 4.0, distM: 12000, visible: true, score: 1800, depthBand: 2 }
+    ];
+    const pr = HikeMath.calcHorizonPitchRange(null, viewAz, fov, W, H, 0);
+    const res = HikeMath.layoutHorizonLabels(targets, viewAz, fov, W, H, pr.pMin, pr.pMax);
+    assert.equal(res.placed.length, 1);
+    const expectedX = W * 0.5 + (dAz / fov) * W;
+    assert.ok(Math.abs(res.placed[0].x - expectedX) < 1e-6, `fov=${fov}: expected x=${expectedX}, got ${res.placed[0].x}`);
+    assert.equal(res.placed[0].pillH, 20);
+
+    const vl = HikeMath.buildHorizonVisibleList(targets, viewAz, fov);
+    assert.equal(vl.totalCount, 2);
+    assert.equal(vl.inViewCount, 1);
+    assert.equal(vl.inView[0].name, 'Lisac');
+  }
+  // Wide desktop canvas uses synced pillH = 23 and zero overlaps across dense summits
+  const dense = [];
+  for (let i = 0; i < 12; i++) {
+    dense.push({
+      name: 'Vrh Planine ' + i, eleM: 1400 + i * 25, azDeg: 100 + (i - 5.5) * 1.1,
+      elevAngleDeg: 4 + (i % 3) * 0.6, anchorAngleDeg: 4 + (i % 3) * 0.6,
+      distM: 10000 + i * 500, visible: true, score: 2000 - i * 10, depthBand: 2
+    });
+  }
+  const prWide = HikeMath.calcHorizonPitchRange(null, 100, 23.33, 960, 420, 0);
+  const layWide = HikeMath.layoutHorizonLabels(dense, 100, 23.33, 960, 420, prWide.pMin, prWide.pMax);
+  assert.ok(layWide.placed.length >= 6);
+  for (let i = 0; i < layWide.placed.length; i++) {
+    assert.equal(layWide.placed[i].pillH, 23);
+    for (let j = i + 1; j < layWide.placed.length; j++) {
+      const a = layWide.placed[i], b = layWide.placed[j];
+      const overlap = Math.abs(a.lx - b.lx) < (a.halfW + b.halfW + 8) && Math.abs(a.ly - b.ly) < 24;
+      assert.equal(overlap, false, `Unexpected label collision between ${a.name} and ${b.name}`);
+    }
+  }
+});
+
+test('Horizon Korak A1: spherical raycast azimuth error stays < 0.02 deg at 50 km and 80 km (az=45 deg, lat=44.216)', () => {
+  const obsLat = 44.21603, obsLng = 17.88626;
+  let err50 = null, err80 = null;
+  HikeMath.computeHorizonProfile(obsLat, obsLng, 315, (lat, lng) => {
+    const d = HikeMath.haversineApproxM(obsLat, obsLng, lat, lng);
+    const brg = HikeMath.calcHorizonBearing(obsLat, obsLng, lat, lng);
+    if (Math.abs(brg - 45) < 0.35) {
+      if (d > 48000 && d < 53000) err50 = Math.abs(brg - 45);
+      if (d > 77000 && d <= 81000) err80 = Math.abs(brg - 45);
+    }
+    return 400;
+  }, { numRays: 360, stepCount: 132, maxDistM: 80000 });
+
+  assert.ok(err50 !== null && err50 < 0.02, `Expected < 0.02 deg azimuth error at ~50 km, got ${err50}`);
+  assert.ok(err80 !== null && err80 < 0.02, `Expected < 0.02 deg azimuth error at ~80 km, got ${err80}`);
+});
+
+test('Horizon Korak A1: Zenica LoS (Lisac visible, Jelina occluded) and Z10 distant peak DEM allowance (+90 m at 40 km)', () => {
+  assert.equal(HikeMath.calcHorizonDemCapAllowanceM(5000), 35);
+  assert.equal(HikeMath.calcHorizonDemCapAllowanceM(10500), 35);
+  assert.equal(HikeMath.calcHorizonDemCapAllowanceM(12000), 62.5);
+  assert.equal(HikeMath.calcHorizonDemCapAllowanceM(13500), 90);
+  assert.equal(HikeMath.calcHorizonDemCapAllowanceM(40000), 90);
+
+  const obs = { lat: 44.21603, lng: 17.88626, ele: 315 };
+  const lisac = { name: 'Lisac', lat: 44.2673, lng: 17.8520, ele: 1303, kind: 'peak', subKind: 'peak', source: 'maplibre' };
+  const jelina = { name: 'Jelina', lat: 44.2742, lng: 17.8435, ele: 1331, kind: 'peak', subKind: 'peak', source: 'maplibre' };
+  const farPeakPt = HikeMath.destinationPoint(obs.lat, obs.lng, 40000, 180);
+  const farPeak = { name: 'Daleki Vrh', lat: farPeakPt.lat, lng: farPeakPt.lng, ele: 1600, kind: 'peak', subKind: 'peak', source: 'maplibre' };
+
+  const azLisac = HikeMath.calcHorizonBearing(obs.lat, obs.lng, lisac.lat, lisac.lng);
+  const distLisac = HikeMath.haversineApproxM(obs.lat, obs.lng, lisac.lat, lisac.lng);
+  const azJelina = HikeMath.calcHorizonBearing(obs.lat, obs.lng, jelina.lat, jelina.lng);
+  const distJelina = HikeMath.haversineApproxM(obs.lat, obs.lng, jelina.lat, jelina.lng);
+
+  // Synthetic Zenica terrain: Lisac ridge (~1290 m DEM at 6.31 km, spanning both azLisac 334 deg & azJelina 332 deg)
+  // rises cleanly in front of Jelina (7.31 km, 1331 m -> 7.9 deg < 8.8 deg Lisac crest), occluding Jelina;
+  // South has a 920 m foreground hill at 20 km + Z10 DEM depressed by -65 m (1535 m) at 40 km farPeak summit.
+  const sampleDem = (lat, lng) => {
+    const d = HikeMath.haversineApproxM(obs.lat, obs.lng, lat, lng);
+    if (d < 150) return 315;
+    const brg = HikeMath.calcHorizonBearing(obs.lat, obs.lng, lat, lng);
+    if (Math.abs(HikeMath.shortestAngleDelta(brg, azLisac)) < 4 || Math.abs(HikeMath.shortestAngleDelta(brg, azJelina)) < 3) {
+      const lisacSlope = Math.max(0, 1 - Math.abs(d - distLisac) / 1400);
+      const jelinaSlope = Math.max(0, 1 - Math.abs(d - distJelina) / 1000);
+      const hLisac = 315 + 975 * lisacSlope;
+      const hJelina = 315 + 995 * jelinaSlope;
+      return Math.max(hLisac, hJelina);
+    }
+    if (Math.abs(HikeMath.shortestAngleDelta(brg, 180)) < 3) {
+      const hillSlope = Math.max(0, 1 - Math.abs(d - 20000) / 1400);
+      const farSlope = Math.max(0, 1 - Math.abs(d - 40000) / 1800);
+      return Math.max(315 + 605 * hillSlope, 315 + 1220 * farSlope);
+    }
+    return 315;
+  };
+
+  const prof = HikeMath.computeHorizonProfile(obs.lat, obs.lng, obs.ele, sampleDem, {
+    numRays: 720, stepCount: 132, eyeHeightM: 2, maxDistM: 60000
+  });
+  const projected = HikeMath.projectHorizonTargets(obs, [lisac, jelina, farPeak], prof, {
+    mode: 'peaks', maxDistKm: 60, sampleElevFn: sampleDem
+  });
+
+  const pLisac = projected.find(t => t.name === 'Lisac');
+  const pJelina = projected.find(t => t.name === 'Jelina');
+  const pFar = projected.find(t => t.name === 'Daleki Vrh');
+  assert.ok(pLisac && pLisac.visible === true, 'Lisac must be visible from Zenica');
+  assert.ok(pJelina && pJelina.visible === false, 'Jelina behind Lisac foreground ridge must be occluded');
+  assert.ok(pFar && pFar.visible === true, 'Z10 distant peak at 40km with -65m DEM depression must stay visible');
+
+  // Unified LoS consistency between checkHorizonVisibility and evaluateHorizonTargetLos
+  const ev = HikeMath.evaluateHorizonTargetLos(prof, pJelina.azDeg, pJelina.distM, prof.obsElevM, pJelina.eleM, sampleDem(jelina.lat, jelina.lng));
+  assert.equal(ev.visible, false);
+  assert.equal(HikeMath.checkHorizonVisibility(prof, pJelina.azDeg, pJelina.distM, ev.losAngleDeg), false);
+});
+
+test('Horizon Korak A1: sea-level observer (obsEle = 0 m) is preserved and never coerced to 350 m', () => {
+  const obs = { lat: 42.6407, lng: 18.1082, ele: 0 };
+  const peakPt = HikeMath.destinationPoint(obs.lat, obs.lng, 5000, 90);
+  const prof = HikeMath.computeHorizonProfile(obs.lat, obs.lng, obs.ele, () => 0, {
+    numRays: 180, stepCount: 64, eyeHeightM: 2, maxDistM: 20000
+  });
+  assert.equal(prof.obsElevM, 2);
+  const targets = HikeMath.projectHorizonTargets(obs, [
+    { name: 'Srdj', lat: peakPt.lat, lng: peakPt.lng, ele: 412, kind: 'peak', subKind: 'peak', source: 'maplibre' }
+  ], prof, { mode: 'peaks', maxDistKm: 20, sampleElevFn: () => 400 });
+  const srdj = targets.find(t => t.name === 'Srdj');
+  assert.ok(srdj, 'expected Srdj peak');
+  assert.equal(srdj.relElevM, 412);
+  assert.ok(srdj.elevAngleDeg > 4.5 && srdj.elevAngleDeg < 4.8, `Expected ~4.67 deg from 0 m sea level, got ${srdj.elevAngleDeg}`);
+});
+
+test('Horizon Korak A2: typographic minus in formatHorizonTargetDetails, Fullscreen default, Touch-only zoom & 0 .g-sel/inline styles', () => {
+  const detLower = HikeMath.formatHorizonTargetDetails({
+    name: 'Klanac', eleM: 420, distM: 4500, azDeg: 185, elevAngleDeg: -2.4,
+    kind: 'peak', subKind: 'hill', lat: 44.18, lng: 17.90, depthBand: 1
+  }, { ele: 650 });
+  assert.equal(detLower.relElevM, -230);
+  assert.equal(detLower.relElevTxt, '−230 m');
+  assert.equal(detLower.relElevTxt.includes('-'), false);
+
+  const detHigher = HikeMath.formatHorizonTargetDetails({
+    name: 'Lisac', eleM: 1303, distM: 6300, azDeg: 334, elevAngleDeg: 8.8,
+    kind: 'peak', subKind: 'peak', lat: 44.2673, lng: 17.852, depthBand: 1
+  }, { ele: 315 });
+  assert.equal(detHigher.relElevTxt, '+988 m');
+
+  const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  const hzStart = html.indexOf('<div id="gHoriz"');
+  const hzEnd = html.indexOf('<div id="hzMapZoom"');
+  assert.ok(hzStart > 0 && hzEnd > hzStart);
+  const hzMarkup = html.slice(hzStart, hzEnd);
+  assert.match(hzMarkup, /data-hz-map="0"/);
+  assert.match(hzMarkup, /id="hzCloseBtn"/);
+  assert.match(hzMarkup, /id="hzZoomPill"/);
+  assert.match(hzMarkup, /id="hzMapToggle"/);
+  assert.equal(/style\s*=/.test(hzMarkup), false, 'Expected 0 inline style= attributes inside #gHoriz');
+
+  const drawerSrc = fs.readFileSync(new URL('./js/horizon/drawer.js', import.meta.url), 'utf8');
+  const gloveSrc = fs.readFileSync(new URL('./js/horizon/glove-nav.js', import.meta.url), 'utf8');
+  const gestSrc = fs.readFileSync(new URL('./js/horizon/gestures.js', import.meta.url), 'utf8');
+  const cssSrc = fs.readFileSync(new URL('./css/core/08h-vp-horizon.css', import.meta.url), 'utf8');
+  assert.equal(/style\s*=/.test(drawerSrc), false, 'Expected 0 inline style= in drawer.js');
+  assert.equal(/g-sel/.test(gloveSrc), false, 'Expected 0 legacy .g-sel in glove-nav.js');
+  assert.match(gloveSrc, /gFocus/);
+  assert.match(gestSrc, /g-glove/);
+  assert.match(cssSrc, /body\.sat-on:not\(\[data-theme="night"\]\):not\(\.g-night\)\s+#gHoriz/);
+  assert.match(cssSrc, /body\[data-theme="night"\]\s+#gHoriz/);
+  assert.match(cssSrc, /body\.g-glove\s+#gHoriz\s+\.hzZoomPill/);
+});
+
+test('Horizon Korak A3: normalized deduplication merges Šćit MVT + Šćit (Vranica) catalog + duplicate MVT Šćit into 1 peak', () => {
+  assert.equal(HikeMath.normHorizonKey('Šćit (Vranica)'), 'scit');
+  assert.equal(HikeMath.normHorizonKey('Šćit'), 'scit');
+  assert.equal(HikeMath.normHorizonKey('Čvrsnica — Pločno'), 'cvrsnica plocno');
+
+  const obs = { lat: 44.21603, lng: 17.88626, ele: 430 };
+  const prof = HikeMath.computeHorizonProfile(obs.lat, obs.lng, obs.ele, () => 430, {
+    numRays: 180, stepCount: 64, eyeHeightM: 2, maxDistM: 50000
+  });
+  const mvtScit1 = { name: 'Šćit', lat: 43.9914, lng: 17.7983, ele: 1781, kind: 'peak', subKind: 'peak', source: 'maplibre' };
+  const mvtScit2 = { name: 'Šćit', lat: 43.9885, lng: 17.7965, ele: 1781, kind: 'peak', subKind: 'peak', source: 'openfreemap' }; // ~350 m away
+  const catScitParen = { name: 'Šćit (Vranica)', lat: 43.9852, lng: 17.7920, ele: 1781, kind: 'peak', subKind: 'peak', source: 'osm' }; // ~850 m away
+  const mvtScitOffset = { name: 'Šćit', lat: 43.9630, lng: 17.7750, ele: 1781, kind: 'peak', subKind: 'peak', source: 'maplibre' }; // ~3.7 km offset same ele
+  // Distinct peak nearby (190 m away, ele diff 18 m <= 35 m) -> spatial merge into 1
+  const altNameA = { name: 'Kosa A', lat: 44.2500, lng: 17.8500, ele: 1120, kind: 'peak', subKind: 'peak', source: 'maplibre' };
+  const altNameB = { name: 'Kosa B', lat: 44.2516, lng: 17.8505, ele: 1105, kind: 'peak', subKind: 'peak', source: 'osm' };
+  // Distinct far peak with same base name (> 70 km, different ele) -> must NOT merge
+  const ozrenSa = { name: 'Ozren (Sarajevo)', lat: 43.9381, lng: 18.4589, ele: 1532, kind: 'peak', subKind: 'peak', source: 'curated' };
+  const ozrenDo = { name: 'Ozren (Doboj)', lat: 44.5858, lng: 18.2733, ele: 918, kind: 'peak', subKind: 'peak', source: 'curated' };
+
+  const projected = HikeMath.projectHorizonTargets(obs, [mvtScit1, mvtScit2, catScitParen, mvtScitOffset, altNameA, altNameB, ozrenSa, ozrenDo], prof, {
+    mode: 'peaks', maxDistKm: 60, sampleElevFn: () => 430
+  });
+  const scitEntries = projected.filter(t => HikeMath.normHorizonKey(t.name) === 'scit');
+  assert.equal(scitEntries.length, 1, `Expected strictly 1 Šćit entry, got ${scitEntries.length}`);
+  assert.equal(scitEntries[0].eleM, 1781);
+  assert.equal(scitEntries[0].mountain, 'Vranica');
+
+  const kosaEntries = projected.filter(t => /^Kosa\s/.test(t.name));
+  assert.equal(kosaEntries.length, 1, `Expected spatial <=250m merge for Kosa A/B, got ${kosaEntries.length}`);
+
+  const ozrenEntries = projected.filter(t => HikeMath.normHorizonKey(t.name) === 'ozren');
+  assert.equal(ozrenEntries.length, 2, 'Distinct Ozren peaks >70 km apart must remain separate');
+});

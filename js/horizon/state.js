@@ -1,11 +1,12 @@
 // ViaPeak — 2.5D Terrain Horizon shared state, constants & Nivo 0 helpers
 export const G_HORIZ_FOV = 56;
-export const G_HORIZ_DEFAULT_ZOOM = 1.7;
+export const G_HORIZ_DEFAULT_ZOOM = 2.4;
 export const G_HORIZ_DEFAULT_FOV = Math.round((G_HORIZ_FOV / G_HORIZ_DEFAULT_ZOOM) * 100) / 100;
 
 export const hz = {
   on: false,
   mode: 'peaks',
+  mapOpen: false,
   followComp: true,
   az: 0,
   zoom: G_HORIZ_DEFAULT_ZOOM,
@@ -53,8 +54,7 @@ export function gGetHorizonSamplingSpec() {
 }
 
 export function gBuildHorizonPanoCanvas(profile) {
-  // Terrain is now rendered directly in crisp HiDPI vector & native viewport resolution inside gHorizDraw
-  // (zero upscaling blur from a 360° offscreen bitmap on wide PC screens).
+  // Terrain is rendered directly in crisp HiDPI vector & native viewport resolution inside gHorizDraw
   hz.panoCvs = null;
   hz.panoMeta = profile ? {
     w: profile.numRays || 1800,
@@ -73,4 +73,36 @@ export function gHorizSyncCompBtn() {
   if (!b) return;
   b.classList.toggle('comp-on', hz.followComp);
   b.innerHTML = hz.followComp ? gIco('compass', 'sm') : gIco('hand', 'sm');
+}
+
+export function gHorizSyncZoomUi() {
+  const valBtn = $('hzZoomReset');
+  const outBtn = $('hzZoomOut');
+  const inBtn = $('hzZoomIn');
+  const z = Number.isFinite(hz.zoom) ? hz.zoom : G_HORIZ_DEFAULT_ZOOM;
+  if (valBtn) {
+    valBtn.textContent = z.toFixed(1) + '×';
+    valBtn.classList.toggle('is-default', Math.abs(z - G_HORIZ_DEFAULT_ZOOM) < 0.05);
+  }
+  if (outBtn) outBtn.disabled = z <= 1.02;
+  if (inBtn) inBtn.disabled = z >= 3.98;
+}
+
+export function gHorizSyncMapToggleUi() {
+  const elHz = $('gHoriz');
+  const open = Boolean(hz.mapOpen);
+  if (elHz) elHz.dataset.hzMap = open ? '1' : '0';
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.classList.toggle('horiz-map-open', hz.on && open);
+  }
+  const btn = $('hzMapToggle');
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  const lbl = $('hzMapToggleLbl');
+  if (lbl) lbl.textContent = open ? 'Panorama ▼' : 'Karta ▲';
+}
+
+export function gHorizSyncObsEle(ele) {
+  const el = $('hzObsTxt');
+  if (!el) return;
+  el.textContent = Number.isFinite(ele) ? (Math.round(ele) + ' m') : '— m';
 }

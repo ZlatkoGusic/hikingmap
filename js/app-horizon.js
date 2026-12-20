@@ -7,7 +7,10 @@ import {
   gGetHorizonSamplingSpec,
   gBuildHorizonPanoCanvas,
   gHorizSyncFitBtn,
-  gHorizSyncCompBtn
+  gHorizSyncCompBtn,
+  gHorizSyncZoomUi,
+  gHorizSyncMapToggleUi,
+  gHorizSyncObsEle
 } from './horizon/state.js';
 import {
   G_DEM_CACHE_NAME,
@@ -50,6 +53,10 @@ import {
   gHorizToggleCompass,
   gHorizGloveRenderFocus,
   gHorizGloveKey,
+  gHorizStepZoom,
+  gHorizSetMapOpen,
+  gHorizToggleMap,
+  gHorizCancelMapResize,
   bindHorizonGestures
 } from './horizon/controls.js';
 
@@ -69,6 +76,7 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
   const initZ = hm.calcHorizonZoomFov(G_HORIZ_FOV, G_HORIZ_DEFAULT_ZOOM);
   hz.zoom = initZ.zoom;
   hz.fov = initZ.fovDeg;
+  hz.mapOpen = false;
   hz.gloveZone = 'pano';
   hz.gloveIdx = 0;
   hz.pitchOff = 0;
@@ -76,6 +84,7 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
   hz.panoMeta = null;
   hz.mapManualZoom = false;
   hz.demDone = false;
+  gHorizCancelMapResize();
   gHorizCloseDrawer();
   gHorizSyncFitBtn();
   hz.profile = null;
@@ -93,11 +102,13 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
   if (mapRot) setMapRot(false);
   document.body.classList.add('horiz-on');
   $('gHoriz').classList.add('on');
+  gHorizSyncMapToggleUi();
+  gHorizSyncZoomUi();
   hz.followComp = !!(gotOri || gpsMode);
   hz.az = Number.isFinite(hdg) && (gotOri || gpsMode) ? ((hdg % 360) + 360) % 360 : 295;
   gHorizSyncCompBtn();
   gHorizSetMode(hz.mode);
-  if ($('hzObsTxt')) $('hzObsTxt').textContent = hz.obs.label + (initEle != null ? ' · ' + initEle + ' m' : '');
+  gHorizSyncObsEle(initEle);
   if ($('hzLoad')) { $('hzLoad').textContent = 'Učitavam 2.5D reljef…'; $('hzLoad').classList.add('on'); }
   gUpdateCross(); gTickHud();
   if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
@@ -111,10 +122,11 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
     const demObsEle = gSampleDemElev(pt.lat, pt.lng);
     if (demObsEle != null && Number.isFinite(demObsEle)) {
       hz.obs.ele = Math.round(demObsEle);
-      if ($('hzObsTxt')) $('hzObsTxt').textContent = hz.obs.label + ' · ' + hz.obs.ele + ' m';
+      gHorizSyncObsEle(hz.obs.ele);
     }
     const spec = gGetHorizonSamplingSpec();
-    hz.profile = hm.computeHorizonProfile(pt.lat, pt.lng, hz.obs.ele || 350, gSampleDemElev, {
+    const obsEle = Number.isFinite(hz.obs.ele) ? hz.obs.ele : 350;
+    hz.profile = hm.computeHorizonProfile(pt.lat, pt.lng, obsEle, gSampleDemElev, {
       numRays: spec.numRays, stepCount: spec.stepCount, eyeHeightM: 2, maxDistM: 80000
     });
     gBuildHorizonPanoCanvas(hz.profile);
@@ -164,10 +176,16 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
 function gCloseHorizon() {
   if (!hz.on) return;
   hz.on = false;
+  hz.mapOpen = false;
   hz.reqSeq++;
+  gHorizCancelMapResize();
   gHorizCloseDrawer();
-  document.body.classList.remove('horiz-on');
-  $('gHoriz').classList.remove('on');
+  document.body.classList.remove('horiz-on', 'horiz-map-open');
+  const elHz = $('gHoriz');
+  if (elHz) {
+    elHz.classList.remove('on');
+    elHz.dataset.hzMap = '0';
+  }
   if (hz.layer) { hz.layer.clearLayers(); map.removeLayer(hz.layer); hz.layer = null; }
   if (hz.prevMapRot) setMapRot(true);
   if (hz.prevLocLock && me) { locLock = true; markAutoZoom(650); centerOnMe(Math.max(map.getZoom(), 14), false); }
@@ -214,3 +232,6 @@ window.gHorizAct = gHorizAct;
 window.gHorizMapZoom = gHorizMapZoom;
 window.gHorizPickFromList = gHorizPickFromList;
 window.gHorizSetListTab = gHorizSetListTab;
+window.gHorizStepZoom = gHorizStepZoom;
+window.gHorizToggleMap = gHorizToggleMap;
+window.gHorizSetMapOpen = gHorizSetMapOpen;

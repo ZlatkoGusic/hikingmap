@@ -32,6 +32,7 @@ import * as tileFetch from './js/math/tile-fetch.js';
 import * as tileRecovery from './js/math/tile-recovery.js';
 import * as horizonCatalog from './js/math/horizon-catalog.js';
 import * as horizonProfile from './js/math/horizon-profile.js';
+import * as horizonLos from './js/math/horizon-los.js';
 import * as horizonRenderMath from './js/math/horizon-render-math.js';
 import * as horizonTargets from './js/math/horizon-targets.js';
 import * as horizonLayout from './js/math/horizon-layout.js';
@@ -76,7 +77,7 @@ const api = {
   ...routeCore, ...routeRouting, ...routeGeometry, ...routeElevation, ...roundabout, ...turnsParse, ...turnsOsrm, ...turnsFallback, ...turnsNav,
   ...carSnap, ...carMotion, ...carZoom, ...mvtPeaks, ...mvtDecoder, ...mvtDetail, ...roadLabels,
   ...offlineCatalog, ...offlineTiles, ...offlineCache, ...tileFetch, ...tileRecovery,
-  ...horizonCatalog, ...horizonProfile, ...horizonRenderMath, ...horizonTargets, ...horizonLayout,
+  ...horizonCatalog, ...horizonProfile, ...horizonLos, ...horizonRenderMath, ...horizonTargets, ...horizonLayout,
   ...alptopoReliefPalette, ...alptopoRelief, ...alptopoContours, ...alptopoClassify, ...alptopoLabels,
   ...alptopoStylePalette, ...alptopoRangesWorld, ...alptopoRangesEurope, ...alptopoRangesGlobal, ...alptopoStyleRanges, ...alptopoStyleWater,
   ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport,
@@ -119,6 +120,7 @@ export * from './js/math/tile-fetch.js';
 export * from './js/math/tile-recovery.js';
 export * from './js/math/horizon-catalog.js';
 export * from './js/math/horizon-profile.js';
+export * from './js/math/horizon-los.js';
 export * from './js/math/horizon-render-math.js';
 export * from './js/math/horizon-targets.js';
 export * from './js/math/horizon-layout.js';

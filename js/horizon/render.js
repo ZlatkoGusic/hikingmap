@@ -39,9 +39,9 @@ export function gHorizUpdateFoot() {
     if (!hz.profile) {
       nmEl.textContent = 'Učitavam reljef i vrhove…';
     } else if (hz.placed.length === 0 && hz.extraDots.length === 0) {
-      nmEl.textContent = hz.mode === 'mountains' ? 'Nema vidljivih planina' : 'Nema vidljivih vrhova';
+      nmEl.textContent = hz.mode === 'mountains' ? 'Nema planina' : 'Nema vrhova';
     } else {
-      nmEl.textContent = hz.mode === 'mountains' ? 'Usmjeri ka vidljivoj planini' : 'Usmjeri ka vidljivom vrhu';
+      nmEl.textContent = hz.mode === 'mountains' ? 'Usmjeri ka planini' : 'Usmjeri ka vrhu';
     }
     subEl.textContent = 'Azimut ' + Math.round(((hz.az % 360) + 360) % 360) + '° ' + gHorizDirTxt(hz.az) + ' · Pogled do ' + reachKm + ' km · Klizi za 360°';
     if (bR) bR.disabled = true;
@@ -144,28 +144,20 @@ export function gHorizDraw(forceMap = false) {
   ctx.font = '700 10.5px ui-monospace, Menlo, monospace';
   ctx.fillText(azBadge, W * 0.5, 12.5);
 
-  // 4) Anti-collided strictly-visible peaks/mountains snapped 0.00px onto the continuous 2.5D terrain surface
-  const layout = hm.layoutHorizonLabels(hz.targets, hz.az, hz.fov, W, H, pMin, pMax);
-  const snapTo25D = (it) => {
-    const rawAng = Number.isFinite(Number(it.anchorAngleDeg)) ? Number(it.anchorAngleDeg) : Number(it.elevAngleDeg);
-    const skyAng = prof ? hm.sampleHorizonRidgeAngle(prof, -1, it.azDeg) : null;
+  // 4) Pre-snap strictly-visible targets onto continuous 2.5D skyline BEFORE anti-collision layout (zero post-layout mutation)
+  const preSnapped = [];
+  for (let i = 0; i < hz.targets.length; i++) {
+    const t = hz.targets[i];
+    if (!t || !t.visible) continue;
+    const rawAng = Number.isFinite(Number(t.anchorAngleDeg)) ? Number(t.anchorAngleDeg) : Number(t.elevAngleDeg);
+    const skyAng = prof ? hm.sampleHorizonRidgeAngle(prof, -1, t.azDeg) : null;
     const effAng = skyAng != null ? Math.min(rawAng, skyAng) : rawAng;
-    if (effAng < pMin - 0.6 || effAng > pMax + 0.6) return null;
-    it.y = Math.max(topPad + 2, Math.min(H - botPad, angToY(effAng)));
-    if (it.ly != null && it.ly > it.y - 16) it.ly = Math.max(topPad + 12, it.y - 18);
-    return it;
-  };
-  const snapped = [];
-  for (let i = 0; i < layout.placed.length; i++) {
-    const ok = snapTo25D({ ...layout.placed[i] });
-    if (ok) snapped.push(ok);
+    if (effAng < pMin - 0.6 || effAng > pMax + 0.6) continue;
+    preSnapped.push({ ...t, anchorAngleDeg: effAng });
   }
-  const snappedExtra = [];
-  const rawExtra = Array.isArray(layout.extraDots) ? layout.extraDots : [];
-  for (let i = 0; i < rawExtra.length; i++) {
-    const ok = snapTo25D({ ...rawExtra[i] });
-    if (ok) snappedExtra.push(ok);
-  }
+  const layout = hm.layoutHorizonLabels(preSnapped, hz.az, hz.fov, W, H, pMin, pMax);
+  const snapped = layout.placed;
+  const snappedExtra = Array.isArray(layout.extraDots) ? layout.extraDots : [];
   hz.placed = snapped;
   hz.extraDots = snappedExtra;
   hz.locked = snapped.find(p => p.isLocked) || snappedExtra.find(p => p.isLocked) || null;
@@ -176,8 +168,10 @@ export function gHorizDraw(forceMap = false) {
     const it = snappedExtra[i];
     ctx.save();
     const r = it.isLocked ? 4.8 : 3.2;
-    ctx.fillStyle = it.isLocked ? '#ea580c' : (isMtnMode ? '#b45309' : '#0f172a');
-    ctx.strokeStyle = '#ffffff';
+    ctx.fillStyle = it.isLocked
+      ? (isDay ? '#ea580c' : '#f59e0b')
+      : (isMtnMode ? (isDay ? '#b45309' : '#e0a458') : (isDay ? '#0f172a' : '#cbd5e1'));
+    ctx.strokeStyle = isDay ? '#ffffff' : '#0b111b';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(it.x, it.y - r);
@@ -190,33 +184,52 @@ export function gHorizDraw(forceMap = false) {
     ctx.restore();
   }
 
-  // Draw non-locked first, locked last on top — high-contrast ink & white-halo styling for white-and-black hills
-  const drawOrder = hz.placed.slice().sort((a, b) => (a.isLocked ? 1 : 0) - (b.isLocked ? 1 : 0));
-  for (let i = 0; i < drawOrder.length; i++) {
-    const it = drawOrder[i];
-    const isL = it.isLocked;
-    const isMtn = hz.mode === 'mountains';
-    const depthAlpha = isL ? 1 : (it.depthBand <= 2 ? 0.98 : 0.92);
+  // 3-pass layered peak rendering so no leader line ever crosses through a neighboring pill's text:
+  //   Pass 1: non-locked leader lines & summit diamonds
+  //   Pass 2: non-locked pills strictly above all leader lines
+  //   Pass 3: locked/focused peak last (leader + diamond + pill on top)
+  const wide = W >= 620;
+  const nonLocked = [];
+  let lockedItem = null;
+  for (let i = 0; i < hz.placed.length; i++) {
+    const it = hz.placed[i];
+    const isL = !!it.isLocked;
+    const txt = it.name + ' · ' + it.eleM + 'm';
+    const clipTxt = txt.length > (wide ? 28 : 20) ? it.name.slice(0, wide ? 19 : 12) + '… ' + it.eleM + 'm' : txt;
+    const pillH = it.pillH || (wide ? 23 : 20);
+    const font = (isL ? (wide ? '700 12.5px' : '700 11.5px') : (wide ? '700 11.5px' : '600 10.5px')) + ' system-ui, -apple-system, sans-serif';
+    ctx.font = font;
+    const tw = Math.min(wide ? 210 : 156, ctx.measureText(clipTxt).width + 16);
+    const bx = Math.max(4, Math.min(W - tw - 4, it.lx - tw / 2));
+    const by = it.ly - pillH / 2;
+    const rec = { it, isL, clipTxt, pillH, font, tw, bx, by, depthAlpha: isL ? 1 : (it.depthBand <= 2 ? 0.98 : 0.92) };
+    if (isL) lockedItem = rec;
+    else nonLocked.push(rec);
+  }
 
+  const drawLeaderAndDiamond = (rec) => {
+    const { it, isL, bx, by, tw, pillH, depthAlpha } = rec;
     ctx.save();
     ctx.globalAlpha = depthAlpha;
-    // High-contrast leader line with crisp white halo so it never blends into black ridge lines or vanishes on white hills
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(it.lx, it.ly + 9);
+    ctx.moveTo(bx + tw / 2, by + pillH);
     ctx.lineTo(it.x, it.y);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.strokeStyle = isDay ? 'rgba(255, 255, 255, 0.88)' : 'rgba(11, 17, 27, 0.86)';
     ctx.lineWidth = isL ? 3.8 : 2.8;
     ctx.stroke();
 
-    ctx.strokeStyle = isL ? '#c2410c' : (isMtn ? '#9a3412' : '#0f172a');
+    ctx.strokeStyle = isL
+      ? (isDay ? '#c2410c' : '#f59e0b')
+      : (isMtnMode ? (isDay ? '#9a3412' : '#e0a458') : (isDay ? '#0f172a' : '#94a3b8'));
     ctx.lineWidth = isL ? 2.0 : 1.3;
     ctx.stroke();
 
-    // Ridge-glued summit diamond with crisp white outer ring + high-contrast dark fill
     const r = isL ? 5.0 : (it.depthBand <= 1 ? 4.0 : 3.5);
-    ctx.fillStyle = isL ? '#ea580c' : (isMtn ? '#b45309' : '#0f172a');
-    ctx.strokeStyle = '#ffffff';
+    ctx.fillStyle = isL
+      ? (isDay ? '#ea580c' : '#f59e0b')
+      : (isMtnMode ? (isDay ? '#b45309' : '#e0a458') : (isDay ? '#0f172a' : '#e2e8f0'));
+    ctx.strokeStyle = isDay ? '#ffffff' : '#0b111b';
     ctx.lineWidth = isL ? 2.0 : 1.6;
     ctx.beginPath();
     ctx.moveTo(it.x, it.y - r);
@@ -226,43 +239,44 @@ export function gHorizDraw(forceMap = false) {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
+  };
 
-    // Label pill (adaptive larger crisp type on PC/wide screens)
-    const wide = W >= 620;
-    const txt = it.name + ' · ' + it.eleM + 'm';
-    const clipTxt = txt.length > (wide ? 28 : 20) ? it.name.slice(0, wide ? 19 : 12) + '… ' + it.eleM + 'm' : txt;
-    const pillH = wide ? 23 : 20;
-    ctx.font = (isL ? (wide ? '700 12.5px' : '700 11.5px') : (wide ? '700 11.5px' : '600 10.5px')) + ' system-ui, -apple-system, sans-serif';
-    const tw = Math.min(wide ? 210 : 156, ctx.measureText(clipTxt).width + 16);
-    const bx = Math.max(4, Math.min(W - tw - 4, it.lx - tw / 2));
-    const by = it.ly - pillH / 2;
-
-    // Subtle lift shadow so crisp white pills separate cleanly even when overlapping white ridges
+  const drawPill = (rec) => {
+    const { isL, clipTxt, pillH, font, tw, bx, by, depthAlpha } = rec;
     ctx.save();
-    ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
+    ctx.globalAlpha = depthAlpha;
+    ctx.font = font;
+    ctx.save();
+    ctx.shadowColor = isDay ? 'rgba(15, 23, 42, 0.18)' : 'rgba(3, 6, 12, 0.55)';
     ctx.shadowBlur = 4;
     ctx.shadowOffsetY = 1;
-    if (isL) {
-      ctx.fillStyle = '#0f172a';
-      ctx.strokeStyle = '#f59e0b';
-    } else {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.97)';
-      ctx.strokeStyle = isMtn ? '#9a3412' : '#0f172a';
-    }
-    ctx.lineWidth = isL ? 1.8 : 1.25;
+    ctx.fillStyle = isL
+      ? (isDay ? '#0f172a' : '#101824')
+      : (isDay ? 'rgba(255, 255, 255, 0.97)' : 'rgba(20, 29, 40, 0.94)');
     gHzRoundRect(ctx, bx, by, tw, pillH, 6);
     ctx.fill();
     ctx.restore();
+
     gHzRoundRect(ctx, bx, by, tw, pillH, 6);
-    ctx.strokeStyle = isL ? '#f59e0b' : (isMtn ? '#9a3412' : '#0f172a');
+    ctx.strokeStyle = isL
+      ? '#f59e0b'
+      : (isMtnMode ? (isDay ? '#9a3412' : '#d4974d') : (isDay ? '#0f172a' : '#647c99'));
     ctx.lineWidth = isL ? 1.8 : 1.25;
     ctx.stroke();
 
-    ctx.fillStyle = isL ? '#ffffff' : '#0f172a';
+    ctx.fillStyle = isL ? '#ffffff' : (isDay ? '#0f172a' : '#eef2f6');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(clipTxt, bx + tw / 2, by + pillH / 2 + 0.5);
     ctx.restore();
+  };
+
+  for (let i = 0; i < nonLocked.length; i++) drawLeaderAndDiamond(nonLocked[i]);
+  for (let i = 0; i < nonLocked.length; i++) drawPill(nonLocked[i]);
+  if (lockedItem) {
+    drawLeaderAndDiamond(lockedItem);
+    drawPill(lockedItem);
   }
   ctx.restore();
 

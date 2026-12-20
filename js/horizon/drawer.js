@@ -62,10 +62,11 @@ export function gHorizRenderDrawer() {
   if (hz.drawerMode === 'detail' && hz.detailTgt) {
     const t = hz.detailTgt;
     const det = hm.formatHorizonTargetDetails(t, hz.obs);
-    const relSign = det.relElevM >= 0 ? '+' : '−';
     const subMtn = hz.mode === 'peaks'
       ? (t.mountain ? 'Planina / masiv: ' + esc(t.mountain) : '')
       : (t.peakName && t.peakName !== t.name ? 'Najviši vrh: ' + esc(t.peakName) : '');
+    const angTxt = (det.elevAngleDeg < 0 ? '−' : '+') + Math.abs(det.elevAngleDeg).toFixed(1) + '°';
+    const grdTxt = (det.gradePct < 0 ? '−' : '+') + Math.abs(det.gradePct) + '%';
     dr.innerHTML =
       '<div class="hzDrHd">' +
         '<b><span class="hzBadge">' + esc(det.typeLabel) + '</span>' + esc(t.name) + '</b>' +
@@ -73,19 +74,19 @@ export function gHorizRenderDrawer() {
       '<div class="hzDrBody">' +
         (subMtn ? '<div class="hzInfoSub">' + subMtn + '</div>' : '') +
         '<div class="hzInfoGrid">' +
-          '<div class="hzInfoBox"><span>Nadmorska visina</span><b>' + det.eleM + ' m (' + relSign + Math.abs(det.relElevM) + ' m)</b></div>' +
+          '<div class="hzInfoBox"><span>Nadmorska visina</span><b>' + det.eleM + ' m (' + det.relElevTxt + ')</b></div>' +
           '<div class="hzInfoBox"><span>Udaljenost (zračno)</span><b>' + esc(det.distTxt) + '</b></div>' +
           '<div class="hzInfoBox"><span>Azimut / Pravac</span><b>' + det.azDeg + '° ' + esc(det.dirTxt) + '</b></div>' +
-          '<div class="hzInfoBox"><span>Ugao / Nagib</span><b>' + (det.elevAngleDeg >= 0 ? '+' : '') + det.elevAngleDeg.toFixed(1) + '° · ' + (det.gradePct >= 0 ? '+' : '') + det.gradePct + '%</b></div>' +
+          '<div class="hzInfoBox"><span>Ugao / Nagib</span><b>' + angTxt + ' · ' + grdTxt + '</b></div>' +
           '<div class="hzInfoBox"><span>Sloj dubine</span><b>' + esc(det.depthLabel) + '</b></div>' +
           '<div class="hzInfoBox"><span>Okvirno pješke</span><b>' + (det.estHikeTxt ? esc(det.estHikeTxt) : 'Daleki horizont') + '</b></div>' +
         '</div>' +
         '<div class="hzInfoSub">GPS: ' + esc(det.coordsTxt) + '</div>' +
         '<div class="hzInfoActs">' +
-          '<button onclick="gHorizAct(\'route\', gHorizDetailTgt)">' + gIco('route', 'xs') + ' Ruta do vrha</button>' +
-          '<button class="sec" onclick="gHorizAct(\'nav\', gHorizDetailTgt)">' + gIco('nav', 'xs') + ' Vodi pravcem</button>' +
-          '<button class="sec" onclick="gHorizAct(\'wx\', gHorizDetailTgt)">' + gIco('cloudSun', 'xs') + ' Vrijeme gore</button>' +
-          '<button class="sec" onclick="gHorizAct(\'mark\', gHorizDetailTgt)">' + gIco('pin', 'xs') + ' Spremi marker</button>' +
+          '<button type="button" onclick="gHorizAct(\'route\', gHorizDetailTgt)">' + gIco('route', 'xs') + ' Ruta do vrha</button>' +
+          '<button type="button" class="sec" onclick="gHorizAct(\'nav\', gHorizDetailTgt)">' + gIco('nav', 'xs') + ' Vodi pravcem</button>' +
+          '<button type="button" class="sec" onclick="gHorizAct(\'wx\', gHorizDetailTgt)">' + gIco('cloudSun', 'xs') + ' Vrijeme gore</button>' +
+          '<button type="button" class="sec" onclick="gHorizAct(\'mark\', gHorizDetailTgt)">' + gIco('pin', 'xs') + ' Spremi marker</button>' +
         '</div>' +
       '</div>';
   } else {
@@ -94,23 +95,22 @@ export function gHorizRenderDrawer() {
     const items = hz.listTab === 'all' ? vl.allVisible : vl.inView;
     const rowsHtml = items.length ? items.map((t, idx) => {
       const det = hm.formatHorizonTargetDetails(t, hz.obs);
-      const sign = det.relElevM >= 0 ? '+' : '−';
       const parent = hz.mode === 'peaks' && t.mountain ? ' · ' + esc(t.mountain) : (hz.mode === 'mountains' && t.peakName && t.peakName !== t.name ? ' · vrh ' + esc(t.peakName) : '');
-      return '<button class="hzListRow' + (t.inView ? ' in-view' : '') + '" onclick="gHorizPickFromList(' + idx + ',\'' + hz.listTab + '\')">' +
+      return '<button type="button" class="hzListRow' + (t.inView ? ' in-view' : '') + '" onclick="gHorizPickFromList(' + idx + ',\'' + hz.listTab + '\')">' +
         '<div class="hzListRowMain">' +
           '<b><span class="hzBadge">' + esc(det.typeLabel) + '</span>' + esc(t.name) + '</b>' +
-          '<small>' + det.eleM + ' m (' + sign + Math.abs(det.relElevM) + ' m)' + parent + '</small>' +
+          '<small>' + det.eleM + ' m (' + det.relElevTxt + ')' + parent + '</small>' +
         '</div>' +
         '<div class="hzListRowR">' + esc(det.distTxt) + '<span>' + det.azDeg + '° ' + esc(det.dirTxt) + '</span></div>' +
       '</button>';
-    }).join('') : '<div class="hzInfoSub" style="padding:12px 2px">Nema vidljivih ' + (hz.mode === 'mountains' ? 'planina' : 'vrhova') + ' u ovom prikazu.</div>';
+    }).join('') : '<div class="hzInfoSub hzDrEmpty">Nema vidljivih ' + (hz.mode === 'mountains' ? 'planina' : 'vrhova') + ' u ovom prikazu.</div>';
 
     dr.innerHTML =
       '<div class="hzDrHd">' +
         '<b>Vidljivi ' + (hz.mode === 'mountains' ? 'masivi' : 'vrhovi i brda') + '</b>' +
         '<div class="hzDrTabs">' +
-          '<button class="hzDrTab' + (hz.listTab === 'view' ? ' on' : '') + '" onclick="gHorizSetListTab(\'view\')">U kadru (' + vl.inViewCount + ')</button>' +
-          '<button class="hzDrTab' + (hz.listTab === 'all' ? ' on' : '') + '" onclick="gHorizSetListTab(\'all\')">Svih 360° (' + vl.totalCount + ')</button>' +
+          '<button type="button" class="hzDrTab' + (hz.listTab === 'view' ? ' on' : '') + '" onclick="gHorizSetListTab(\'view\')">U kadru (' + vl.inViewCount + ')</button>' +
+          '<button type="button" class="hzDrTab' + (hz.listTab === 'all' ? ' on' : '') + '" onclick="gHorizSetListTab(\'all\')">Svih 360° (' + vl.totalCount + ')</button>' +
         '</div>' +
       '</div>' +
       '<div class="hzDrBody">' + rowsHtml + '</div>';
@@ -136,6 +136,6 @@ export function gHorizAct(kind, customTgt = null) {
   } else if (kind === 'wx') {
     gOpenWeather(ll, fullName);
   } else if (kind === 'mark') {
-    markForm({ lat: t.lat, lng: t.lng, name: fullName, cat: t.subKind === 'viewpoint' ? 'vidikovac' : 'vrh' });
+    markForm({ lat: t.lat, lng: t.lng, name: fullName, cat: t.subKind === 'viewpoint' ? 'viewpoint' : 'peak' });
   }
 }
