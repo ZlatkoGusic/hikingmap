@@ -77,7 +77,7 @@ export function markInfo(id) {
 
 export async function routeToMark(id) {
   const m = navState.MK.find(x => x.id === id);
-  if (!m || navState.busy) return;
+  if (!m) return;
   return routeToPoint(L.latLng(m.lat, m.lng !== undefined ? m.lng : m.lon), m.name, id);
 }
 

@@ -1,4 +1,4 @@
-// ViaPeak — Network Routing API (Valhalla, OSRM, Progressive BRouter, Staggered Hedge Race & Real AbortSignal)
+// ViaPeak — Network Routing API (Valhalla, OSRM, Progressive BRouter, Multi-Profile Supplement & Real AbortSignal)
 import {
   makeRouteErr,
   classifyHttpStatus,
@@ -6,7 +6,7 @@ import {
   sleepAbortable,
   createFetchWithTimeout,
   runHedgedProviders,
-  runCarAltsSupplement,
+  runAltsSupplement,
   parseValhallaResponse,
   parseOsrmResponse,
   parseBrouterFeature
@@ -14,6 +14,93 @@ import {
 
 const BROUTER_GRACE_MS = 500;
 const BROUTER_ALT_TIMEOUT_MS = 4500;
+
+function createProviderKit(a, b, pf, useWantAlts, headingDeg, snapM, extSignal, opts) {
+  const fetchWithTimeout = createFetchWithTimeout(extSignal);
+  const airDistM = typeof HikeMath !== 'undefined' && typeof HikeMath.haversineApproxM === 'function'
+    ? HikeMath.haversineApproxM(a.lat, a.lng, b.lat, b.lng) : 0;
+  const defaultBudget = airDistM > 25000 ? 6500 : 4500;
+  const supBudget = Math.max(1200, Math.min(6500, Number(opts && (opts.supplementTimeoutMs || opts.carSupplementTimeoutMs)) || defaultBudget));
+
+  const valhalla = async (targetPf, sig, timeoutMs = 9000) => {
+    const startedAt = Date.now();
+    const queryValhalla = async (relaxedFilter, msBudget) => {
+      const body = HikeMath.buildValhallaRequest(a, b, targetPf, { wantAlts: useWantAlts, headingDeg, relaxedFilter, maxSnapRadiusM: snapM });
+      return fetchWithTimeout('https://valhalla1.openstreetmap.de/route', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      }, msBudget, sig);
+    };
+    let r = await queryValhalla(false, timeoutMs);
+    if (!r.ok && targetPf === 'car' && r.status < 500 && r.status !== 429) {
+      const remMs = timeoutMs - (Date.now() - startedAt);
+      if (remMs >= 800 && !(sig && sig.aborted) && !(extSignal && extSignal.aborted)) r = await queryValhalla(true, remMs);
+    }
+    if (!r.ok) throw makeRouteErr(classifyHttpStatus(r.status), r.status);
+    const parsed = parseValhallaResponse(await r.json(), targetPf);
+    if (!parsed.length) throw makeRouteErr('no_route', 200);
+    const ranked = HikeMath.rankRouteAlternatives(parsed, targetPf);
+    if (!ranked.length) throw makeRouteErr('no_route', 200);
+    return ranked;
+  };
+
+  const brouterProfile = async (bProf, targetPf, idx, sig, timeoutMs = 8500) => {
+    const r = await fetchWithTimeout(
+      'https://brouter.de/brouter?lonlats=' + a.lng + ',' + a.lat + '|' + b.lng + ',' + b.lat + '&profile=' + bProf + '&alternativeidx=' + idx + '&format=geojson&turnInstructionMode=3',
+      null, timeoutMs, sig
+    );
+    if (!r.ok) throw makeRouteErr(classifyHttpStatus(r.status), r.status);
+    return parseBrouterFeature(await r.json(), targetPf);
+  };
+
+  const osm = (k, targetPf, sig, timeoutMs = 8500) => async () => {
+    const radParam = snapM > 0 ? '&radiuses=' + snapM + ';' + snapM : '';
+    const altParam = useWantAlts ? '3' : 'false';
+    const r = await fetchWithTimeout(
+      'https://routing.openstreetmap.de/routed-' + k + '/route/v1/driving/' + a.lng + ',' + a.lat + ';' + b.lng + ',' + b.lat + '?overview=full&geometries=geojson&steps=true&alternatives=' + altParam + radParam,
+      null, timeoutMs, sig
+    );
+    if (!r.ok) throw makeRouteErr(classifyHttpStatus(r.status), r.status);
+    const parsed = parseOsrmResponse(await r.json(), targetPf, useWantAlts);
+    const ranked = HikeMath.rankRouteAlternatives(parsed, targetPf);
+    if (!ranked.length) throw makeRouteErr('no_route', 200);
+    return ranked;
+  };
+
+  const buildSupplementPlan = (winEng, reqMs) => {
+    const tasks = [], phase2Tasks = [];
+    if (pf === 'trail') {
+      if (winEng !== 'brouter') [0, 1, 2].forEach((idx) => tasks.push((sig) => brouterProfile('hiking-mountain', 'trail', idx, sig, reqMs)));
+      if (winEng !== 'valhalla') tasks.push((sig) => valhalla('trail', sig, reqMs));
+      if (winEng !== 'osrm') tasks.push((sig) => osm('foot', 'trail', sig, reqMs)());
+    } else if (pf === 'foot') {
+      if (winEng !== 'brouter') [0, 1, 2].forEach((idx) => tasks.push((sig) => brouterProfile('trekking', 'foot', idx, sig, reqMs)));
+      if (winEng !== 'osrm') tasks.push((sig) => osm('foot', 'foot', sig, reqMs)());
+      if (winEng !== 'valhalla') tasks.push((sig) => valhalla('foot', sig, reqMs));
+      [0, 1, 2].forEach((idx) => phase2Tasks.push((sig, remMs) => brouterProfile('shortest', 'foot', idx, sig, remMs)));
+    } else {
+      if (winEng !== 'osrm') tasks.push((sig) => osm('car', 'car', sig, reqMs)());
+      if (winEng !== 'brouter') [0, 1, 2].forEach((idx) => tasks.push((sig) => brouterProfile('car-fast', 'car', idx, sig, reqMs)));
+      if (winEng !== 'valhalla') tasks.push((sig) => valhalla('car', sig, reqMs));
+    }
+    return { tasks, phase2Tasks };
+  };
+
+  return { supBudget, valhalla, brouterProfile, osm, buildSupplementPlan };
+}
+
+export function supplementRouteAlts(a, b, pf, baseAlts, opts = null) {
+  if (!Array.isArray(baseAlts) || !baseAlts.length || baseAlts.length >= 3) return false;
+  if (baseAlts[0].direct || baseAlts[0].mode === 'direct') return false;
+  const extSignal = opts && opts.signal ? opts.signal : null;
+  const onAltsUpdate = opts && typeof opts.onAltsUpdate === 'function' ? opts.onAltsUpdate : null;
+  if (!onAltsUpdate || (extSignal && extSignal.aborted) || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false;
+  const kit = createProviderKit(a, b, pf, true, null, 0, extSignal, opts);
+  const reqMs = Math.max(800, kit.supBudget - 150);
+  const plan = kit.buildSupplementPlan(baseAlts[0].engine || '', reqMs);
+  return runAltsSupplement(baseAlts, plan.tasks, pf, {
+    extSignal, onAltsUpdate, timeoutMs: kit.supBudget, maxTimeoutMs: 6500, phase2Tasks: plan.phase2Tasks
+  });
+}
 
 export async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null, opts = null) {
   const directFallback = (reason) => {
@@ -31,43 +118,8 @@ export async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null,
   const rawSnap = opts && (opts.snapRadiusM != null ? Number(opts.snapRadiusM) : Number(opts.maxSnapRadiusM));
   const snapM = Number.isFinite(rawSnap) && rawSnap > 0 ? Math.min(1000, Math.max(50, Math.round(rawSnap))) : 0;
   const onAltsUpdate = opts && typeof opts.onAltsUpdate === 'function' ? opts.onAltsUpdate : null;
-  const fetchWithTimeout = createFetchWithTimeout(extSignal);
-
-  const valhalla = async (targetPf, sig, timeoutMs = 9000) => {
-    const startedAt = Date.now();
-    const queryValhalla = async (relaxedFilter, msBudget) => {
-      const body = HikeMath.buildValhallaRequest(a, b, targetPf, { wantAlts: useWantAlts, headingDeg, relaxedFilter, maxSnapRadiusM: snapM });
-      return fetchWithTimeout('https://valhalla1.openstreetmap.de/route', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      }, msBudget, sig);
-    };
-    let r = await queryValhalla(false, timeoutMs);
-    if (!r.ok && targetPf === 'car' && r.status < 500 && r.status !== 429) {
-      const remMs = timeoutMs - (Date.now() - startedAt);
-      if (remMs >= 800 && !(sig && sig.aborted) && !(extSignal && extSignal.aborted)) {
-        r = await queryValhalla(true, remMs);
-      }
-    }
-    if (!r.ok) throw makeRouteErr(classifyHttpStatus(r.status), r.status);
-    const j = await r.json();
-    const parsed = parseValhallaResponse(j, targetPf);
-    if (!parsed.length) throw makeRouteErr('no_route', 200);
-    const ranked = HikeMath.rankRouteAlternatives(parsed, targetPf);
-    if (!ranked.length) throw makeRouteErr('no_route', 200);
-    return ranked;
-  };
-
-  const brouterProfile = async (bProf, targetPf, idx, sig, timeoutMs = 8500) => {
-    const r = await fetchWithTimeout(
-      'https://brouter.de/brouter?lonlats=' + a.lng + ',' + a.lat + '|' + b.lng + ',' + b.lat + '&profile=' + bProf + '&alternativeidx=' + idx + '&format=geojson&turnInstructionMode=3',
-      null, timeoutMs, sig
-    );
-    if (!r.ok) throw makeRouteErr(classifyHttpStatus(r.status), r.status);
-    const j = await r.json();
-    return parseBrouterFeature(j, targetPf);
-  };
+  const kit = createProviderKit(a, b, pf, useWantAlts, headingDeg, snapM, extSignal, opts);
+  const { supBudget, valhalla, brouterProfile, osm, buildSupplementPlan } = kit;
 
   const brouterProgressive = async (bProf, targetPf, raceSig, timeoutMs = 8500) => {
     if (!useWantAlts) {
@@ -77,7 +129,6 @@ export async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null,
       throw makeRouteErr('no_route', 200);
     }
     const brouterStartedAt = Date.now();
-    // Bind idx=1 and idx=2 ONLY to external user signal (+ soft timeout), NEVER to race winner cleanup
     const altCtrl = new AbortController();
     const detachAltExt = attachParentAbort(altCtrl, extSignal);
     let primaryWon = false;
@@ -103,7 +154,6 @@ export async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null,
       detachAltExt();
       throw err;
     }
-
     if ((raceSig && raceSig.aborted) || (extSignal && extSignal.aborted)) {
       if (raceSig) raceSig.removeEventListener('abort', onRaceAbort);
       try { altCtrl.abort(); } catch (e) {}
@@ -119,7 +169,6 @@ export async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null,
     if (altTasks.some((t) => !t.state.done)) {
       await Promise.race([allAltsDone, sleepAbortable(graceMs, raceSig || extSignal)]);
     }
-
     if ((raceSig && raceSig.aborted) || (extSignal && extSignal.aborted)) {
       if (raceSig) raceSig.removeEventListener('abort', onRaceAbort);
       try { altCtrl.abort(); } catch (e) {}
@@ -134,8 +183,11 @@ export async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null,
     const initialRanked = HikeMath.rankRouteAlternatives(collected, targetPf);
     const pendingTasks = altTasks.filter((t) => !t.state.done);
 
-    if (pendingTasks.length && onAltsUpdate) {
+    if (pendingTasks.length && onAltsUpdate && initialRanked.length < 3) {
+      initialRanked.supplementActive = true;
       let emittedCount = initialRanked.length;
+      let latestMerged = initialRanked;
+      let doneSent = false;
       pendingTasks.forEach((t) => {
         t.p.then((val) => {
           if (!val || !val.pts || val.pts.length < 2 || (extSignal && extSignal.aborted)) return;
@@ -143,11 +195,24 @@ export async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null,
           const merged = HikeMath.rankRouteAlternatives(collected, targetPf);
           if (merged.length > emittedCount) {
             emittedCount = merged.length;
-            try { onAltsUpdate(merged); } catch (e) {}
+            latestMerged = merged;
+            const isDone = emittedCount >= 3;
+            if (isDone) doneSent = true;
+            try { onAltsUpdate(merged, { done: isDone }); } catch (e) {}
           }
         });
       });
-      allAltsDone.finally(() => detachAltExt());
+      allAltsDone.finally(() => {
+        detachAltExt();
+        if (doneSent || (extSignal && extSignal.aborted)) return;
+        if (emittedCount >= 3) { doneSent = true; try { onAltsUpdate(latestMerged, { done: true }); } catch (e) {} return; }
+        const reqMs = Math.max(800, supBudget - 150);
+        const plan = buildSupplementPlan('brouter', reqMs);
+        const started = runAltsSupplement(latestMerged, plan.tasks, targetPf, {
+          extSignal, onAltsUpdate, timeoutMs: supBudget, maxTimeoutMs: 6500, phase2Tasks: plan.phase2Tasks
+        });
+        if (!started) { doneSent = true; try { onAltsUpdate(latestMerged, { done: true }); } catch (e) {} }
+      });
     } else {
       if (pendingTasks.length) { try { altCtrl.abort(); } catch (e) {} }
       detachAltExt();
@@ -157,35 +222,13 @@ export async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null,
     throw makeRouteErr('no_route', 200);
   };
 
-  const osm = (k, targetPf, sig, timeoutMs = 8500) => async () => {
-    const radParam = snapM > 0 ? '&radiuses=' + snapM + ';' + snapM : '';
-    const altParam = useWantAlts ? (targetPf === 'car' ? '3' : 'true') : 'false';
-    const r = await fetchWithTimeout(
-      'https://routing.openstreetmap.de/routed-' + k + '/route/v1/driving/' + a.lng + ',' + a.lat + ';' + b.lng + ',' + b.lat + '?overview=full&geometries=geojson&steps=true&alternatives=' + altParam + radParam,
-      null, timeoutMs, sig
-    );
-    if (!r.ok) throw makeRouteErr(classifyHttpStatus(r.status), r.status);
-    const j = await r.json();
-    const parsed = parseOsrmResponse(j, targetPf, useWantAlts);
-    const ranked = HikeMath.rankRouteAlternatives(parsed, targetPf);
-    if (!ranked.length) throw makeRouteErr('no_route', 200);
-    return ranked;
-  };
-
-  const maybeSupplementCar = (res) => {
-    if (pf !== 'car' || !useWantAlts || !onAltsUpdate || !Array.isArray(res) || !res.length || res.length >= 3 || res[0].direct || res[0].mode === 'direct') return res;
-    const winEng = res[0].engine || '';
-    const supBudget = Math.max(1200, Math.min(4500, Number(opts && opts.carSupplementTimeoutMs) || 4000));
+  const maybeSupplementAlts = (res) => {
+    if (!useWantAlts || !onAltsUpdate || !Array.isArray(res) || !res.length || res.length >= 3 || res.supplementActive || res[0].direct || res[0].mode === 'direct') return res;
     const reqMs = Math.max(800, supBudget - 150);
-    const tasks = [];
-    if (winEng !== 'osrm') tasks.push((sig) => osm('car', 'car', sig, reqMs)());
-    if (winEng !== 'brouter') {
-      tasks.push((sig) => brouterProfile('car-fast', 'car', 0, sig, reqMs));
-      tasks.push((sig) => brouterProfile('car-fast', 'car', 1, sig, reqMs));
-      tasks.push((sig) => brouterProfile('car-fast', 'car', 2, sig, reqMs));
-    }
-    if (winEng !== 'valhalla') tasks.push((sig) => valhalla('car', sig, reqMs));
-    runCarAltsSupplement(res, tasks, { extSignal, onAltsUpdate, timeoutMs: supBudget });
+    const plan = buildSupplementPlan(res[0].engine || '', reqMs);
+    if (runAltsSupplement(res, plan.tasks, pf, {
+      extSignal, onAltsUpdate, timeoutMs: supBudget, maxTimeoutMs: 6500, phase2Tasks: plan.phase2Tasks
+    })) res.supplementActive = true;
     return res;
   };
 
@@ -195,36 +238,37 @@ export async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null,
   if (pf === 'trail') {
     if (opts && opts.hedged) {
       const providers = opts.preferBrouter
-        ? [(sig) => brouterProgressive('hiking-mountain', 'trail', sig, hardMs), (sig) => valhalla('trail', sig, hardMs), (sig) => osm('foot', 'foot', sig, hardMs)()]
-        : [(sig) => valhalla('trail', sig, hardMs), (sig) => osm('foot', 'foot', sig, hardMs)(), (sig) => brouterProgressive('hiking-mountain', 'trail', sig, hardMs)];
-      return runHedgedProviders(providers, { hedgeDelayMs: delayMs, hardTimeoutMs: hardMs, extSignal, onAllFailed: directFallback });
+        ? [(sig) => brouterProgressive('hiking-mountain', 'trail', sig, hardMs), (sig) => valhalla('trail', sig, hardMs), (sig) => osm('foot', 'trail', sig, hardMs)()]
+        : [(sig) => valhalla('trail', sig, hardMs), (sig) => osm('foot', 'trail', sig, hardMs)(), (sig) => brouterProgressive('hiking-mountain', 'trail', sig, hardMs)];
+      return maybeSupplementAlts(await runHedgedProviders(providers, { hedgeDelayMs: delayMs, hardTimeoutMs: hardMs, extSignal, onAllFailed: directFallback }));
     }
-    try { return await brouterProgressive('hiking-mountain', 'trail', extSignal); } catch (e) { if (extSignal && extSignal.aborted) return directFallback('aborted'); }
-    try { return await valhalla('trail', extSignal); } catch (e) { if (extSignal && extSignal.aborted) return directFallback('aborted'); }
-    try { return await osm('foot', 'foot', extSignal)(); } catch (e) { return directFallback(extSignal && extSignal.aborted ? 'aborted' : 'no_route'); }
+    try { return maybeSupplementAlts(await brouterProgressive('hiking-mountain', 'trail', extSignal)); } catch (e) { if (extSignal && extSignal.aborted) return directFallback('aborted'); }
+    try { return maybeSupplementAlts(await valhalla('trail', extSignal)); } catch (e) { if (extSignal && extSignal.aborted) return directFallback('aborted'); }
+    try { return maybeSupplementAlts(await osm('foot', 'trail', extSignal)()); } catch (e) { return directFallback(extSignal && extSignal.aborted ? 'aborted' : 'no_route'); }
   }
 
   if (pf === 'car') {
     if (opts && opts.hedged) {
-      const res = await runHedgedProviders([
+      return maybeSupplementAlts(await runHedgedProviders([
         (sig) => valhalla('car', sig, hardMs),
         (sig) => osm('car', 'car', sig, hardMs)(),
         (sig) => brouterProgressive('car-fast', 'car', sig, hardMs)
-      ], { hedgeDelayMs: delayMs, hardTimeoutMs: hardMs, extSignal, onAllFailed: directFallback });
-      return maybeSupplementCar(res);
+      ], { hedgeDelayMs: delayMs, hardTimeoutMs: hardMs, extSignal, onAllFailed: directFallback }));
     }
-    try { return maybeSupplementCar(await valhalla('car', extSignal)); } catch (e) { if (extSignal && extSignal.aborted) return directFallback('aborted'); }
-    try { return maybeSupplementCar(await osm('car', 'car', extSignal)()); } catch (e) { if (extSignal && extSignal.aborted) return directFallback('aborted'); }
-    try { return maybeSupplementCar(await brouterProgressive('car-fast', 'car', extSignal)); } catch (e) { if (extSignal && extSignal.aborted) return directFallback('aborted'); }
+    try { return maybeSupplementAlts(await valhalla('car', extSignal)); } catch (e) { if (extSignal && extSignal.aborted) return directFallback('aborted'); }
+    try { return maybeSupplementAlts(await osm('car', 'car', extSignal)()); } catch (e) { if (extSignal && extSignal.aborted) return directFallback('aborted'); }
+    try { return maybeSupplementAlts(await brouterProgressive('car-fast', 'car', extSignal)); } catch (e) { if (extSignal && extSignal.aborted) return directFallback('aborted'); }
     return directFallback('no_route');
   }
 
   if (opts && opts.hedged) {
-    return runHedgedProviders([
+    return maybeSupplementAlts(await runHedgedProviders([
       (sig) => valhalla('foot', sig, hardMs),
-      (sig) => osm('foot', 'foot', sig, hardMs)()
-    ], { hedgeDelayMs: delayMs, hardTimeoutMs: hardMs, extSignal, onAllFailed: directFallback });
+      (sig) => osm('foot', 'foot', sig, hardMs)(),
+      (sig) => brouterProgressive('trekking', 'foot', sig, hardMs)
+    ], { hedgeDelayMs: delayMs, hardTimeoutMs: hardMs, extSignal, onAllFailed: directFallback }));
   }
-  try { return await valhalla('foot', extSignal); } catch (e) { if (extSignal && extSignal.aborted) return directFallback('aborted'); }
-  try { return await osm('foot', 'foot', extSignal)(); } catch (e) { return directFallback(extSignal && extSignal.aborted ? 'aborted' : 'no_route'); }
+  try { return maybeSupplementAlts(await valhalla('foot', extSignal)); } catch (e) { if (extSignal && extSignal.aborted) return directFallback('aborted'); }
+  try { return maybeSupplementAlts(await osm('foot', 'foot', extSignal)()); } catch (e) { if (extSignal && extSignal.aborted) return directFallback('aborted'); }
+  try { return maybeSupplementAlts(await brouterProgressive('trekking', 'foot', extSignal)); } catch (e) { return directFallback(extSignal && extSignal.aborted ? 'aborted' : 'no_route'); }
 }

@@ -47,14 +47,18 @@ export function cloneRouteAlts(alts) {
   if (alts.fallbackReason) out.fallbackReason = alts.fallbackReason;
   return out;
 }
-export function getCachedRouteAlts(key, nowMs = Date.now()) {
+export function getCachedRouteEntry(key, nowMs = Date.now()) {
   if (!key || !routeLru.has(key)) return null;
   const entry = routeLru.get(key);
   if (nowMs - entry.ts > ROUTE_CACHE_TTL_MS) { routeLru.delete(key); return null; }
   routeLru.delete(key); routeLru.set(key, entry);
-  return cloneRouteAlts(entry.alts);
+  return { ts: entry.ts, alts: cloneRouteAlts(entry.alts), complete: entry.complete !== false };
 }
-export function setCachedRouteAlts(key, alts, nowMs = Date.now()) {
+export function getCachedRouteAlts(key, nowMs = Date.now()) {
+  const entry = getCachedRouteEntry(key, nowMs);
+  return entry ? entry.alts : null;
+}
+export function setCachedRouteAlts(key, alts, nowMs = Date.now(), complete = true) {
   if (!key || !Array.isArray(alts) || !alts.length) return false;
   const valid = alts.filter((r) => r && !r.direct && Array.isArray(r.pts) && r.pts.length >= 2);
   if (!valid.length) return false;
@@ -63,8 +67,28 @@ export function setCachedRouteAlts(key, alts, nowMs = Date.now()) {
     const oldest = routeLru.keys().next().value;
     if (oldest !== undefined) routeLru.delete(oldest);
   }
-  routeLru.set(key, { ts: nowMs, alts: cloneRouteAlts(valid) });
+  routeLru.set(key, { ts: nowMs, alts: cloneRouteAlts(valid), complete: Boolean(complete) });
   return true;
+}
+export function createPendingAltsBuffer(applyFn) {
+  let ready = false, pendingAlts = null, pendingDone = false;
+  const onUpdate = (alts, meta) => {
+    const done = Boolean(meta && meta.done);
+    if (!ready) {
+      if (Array.isArray(alts) && alts.length) pendingAlts = alts;
+      if (done) pendingDone = true;
+      return;
+    }
+    return applyFn(alts, { done });
+  };
+  const flush = () => {
+    ready = true;
+    if (!pendingAlts && !pendingDone) return null;
+    const alts = pendingAlts, done = pendingDone;
+    pendingAlts = null; pendingDone = false;
+    return applyFn(alts || [], { done });
+  };
+  return { onUpdate, flush };
 }
 export function clearRouteCache() { routeLru.clear(); }
 export function beginRouteRequest() {
@@ -151,25 +175,21 @@ export async function enrichRouteSegmentOfflineDem(seg, sampleFn = queryElevatio
 
 export function mergeProgressiveRouteAlts(seg, incomingAlts, prof = null) {
   const hm = globalThis.HikeMath, pf = prof || (seg && seg.prof) || 'trail';
-  const existing = seg && Array.isArray(seg.alts) && seg.alts.length ? seg.alts.slice() : (seg && Array.isArray(seg.pts) && seg.pts.length >= 2 ? [seg] : []);
-  const curIdx = seg && Number.isInteger(seg.altIdx) && existing[seg.altIdx] ? seg.altIdx : 0, active = existing[curIdx] || seg || null;
+  const existing = seg && Array.isArray(seg.alts) && seg.alts.length ? seg.alts.slice(0, 3) : (seg && Array.isArray(seg.pts) && seg.pts.length >= 2 ? [seg] : []);
+  const curIdx = seg && Number.isInteger(seg.altIdx) && existing[seg.altIdx] ? seg.altIdx : 0;
   const incoming = Array.isArray(incomingAlts) ? incomingAlts.filter((r) => r && !r.direct && Array.isArray(r.pts) && r.pts.length >= 2) : [];
-  if (!incoming.length) return { alts: existing, altIdx: curIdx, changed: false };
-  const pool = existing.concat(incoming);
-  const ranked = hm && typeof hm.rankRouteAlternatives === 'function' ? hm.rankRouteAlternatives(pool, pf) : pool.slice(0, 3);
-  if (!ranked.length) return { alts: existing, altIdx: curIdx, changed: false };
-  let nextIdx = 0;
-  if (active && Array.isArray(active.pts) && active.pts.length >= 2) {
-    const aMid = active.pts[active.pts.length >> 1];
-    const matchIdx = ranked.findIndex((r) => {
-      if (r === active || r.pts === active.pts) return true;
-      if (!r || !Array.isArray(r.pts) || r.pts.length < 2) return false;
-      const rMid = r.pts[r.pts.length >> 1], dMid = hm && typeof hm.haversineApproxM === 'function' ? hm.haversineApproxM(aMid.lat, aMid.lng, rMid.lat, rMid.lng) : Infinity;
-      return Math.abs((r.d || 0) - (active.d || 0)) < (pf === 'car' ? 120 : 40) && dMid < (pf === 'car' ? 140 : 45);
+  if (!incoming.length || existing.length >= 3) return { alts: existing, altIdx: curIdx, changed: false };
+  const canRank = Boolean(hm && typeof hm.rankRouteAlternatives === 'function');
+  const rankedIncoming = canRank ? hm.rankRouteAlternatives(incoming, pf) : incoming.slice();
+  const out = existing.slice();
+  for (let i = 0; i < rankedIncoming.length && out.length < 3; i++) {
+    const cand = rankedIncoming[i];
+    const isDup = out.some((u) => {
+      if (u === cand || u.pts === cand.pts) return true;
+      if (canRank) return hm.rankRouteAlternatives([u, cand], pf).length < 2;
+      return Math.abs((u.d || 0) - (cand.d || 0)) < (pf === 'car' ? 140 : 45);
     });
-    if (matchIdx >= 0) nextIdx = matchIdx;
-    else { ranked.unshift(active); if (ranked.length > 3) ranked.length = 3; }
+    if (!isDup) out.push(cand);
   }
-  const changed = ranked.length !== existing.length || ranked.some((r, i) => !existing[i] || Math.abs((r.d || 0) - (existing[i].d || 0)) >= 5);
-  return { alts: ranked, altIdx: nextIdx, changed };
+  return { alts: out, altIdx: curIdx, changed: out.length !== existing.length };
 }

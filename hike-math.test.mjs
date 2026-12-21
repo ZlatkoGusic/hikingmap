@@ -10225,7 +10225,7 @@ test('Ruta do Korak A3: canonical Cobalt/Sky map & card alignment, Ruta 1/2/3 ta
   assert.match(viewSrc, /radius:\s*6,\s*color:\s*pal\.scrubStroke,\s*weight:\s*2\.2/);
   assert.match(viewSrc, /stroke:\s*false,\s*weight:\s*0,\s*opacity:\s*0,\s*fillOpacity:\s*0/);
   assert.match(viewSrc, /paddingTopLeft:\s*topPad/);
-  assert.match(viewSrc, /\[44,\s*76\]/);
+  assert.match(viewSrc, /\[44,\s*96\]/);
   assert.match(viewSrc, /\[30,\s*56\]/);
   assert.match(viewSrc, /preserveDeep/);
   assert.match(viewSrc, /!navState\.routeViaMode/);
@@ -10233,5 +10233,343 @@ test('Ruta do Korak A3: canonical Cobalt/Sky map & card alignment, Ruta 1/2/3 ta
   assert.match(backSrc, /routeInfo\('via'\)/);
 });
 
+test('Ruta do Korak A (1): 3-point distance-interpolated rankRouteAlternatives dedup & js/math/route-hybrid.js split parity', async () => {
+  const hybridMod = await import('./js/math/route-hybrid.js');
+  assert.equal(typeof hybridMod.assembleHybridTrailSegment, 'function');
+  assert.equal(HikeMath.assembleHybridTrailSegment, hybridMod.assembleHybridTrailSegment);
 
+  // X-crossing routes share the exact 50% midpoint, but diverge at 25% and 75% -> MUST NOT deduplicate
+  const rCrossA = {
+    d: 3200, ms: 2400000, up: 120, dn: 40, prof: 'trail',
+    pts: [
+      { lat: 44.000, lng: 18.000 },
+      { lat: 44.005, lng: 18.015 },
+      { lat: 44.010, lng: 18.005 },
+      { lat: 44.015, lng: 17.995 },
+      { lat: 44.020, lng: 18.010 }
+    ]
+  };
+  const rCrossB = {
+    d: 3210, ms: 2410000, up: 120, dn: 40, prof: 'trail',
+    pts: [
+      { lat: 44.000, lng: 18.000 },
+      { lat: 44.005, lng: 17.995 },
+      { lat: 44.010, lng: 18.005 },
+      { lat: 44.015, lng: 18.015 },
+      { lat: 44.020, lng: 18.010 }
+    ]
+  };
+  const keptCross = HikeMath.rankRouteAlternatives([rCrossA, rCrossB], 'trail');
+  assert.equal(keptCross.length, 2, 'X-crossing routes sharing midpoint must both be kept');
 
+  // Same corridor with tiny 15 m provider offset -> MUST deduplicate
+  const rSameA = {
+    d: 3100, ms: 2300000, up: 100, dn: 20, prof: 'trail',
+    pts: [
+      { lat: 44.000, lng: 18.000 },
+      { lat: 44.010, lng: 18.010 },
+      { lat: 44.020, lng: 18.020 }
+    ]
+  };
+  const rSameB = {
+    d: 3115, ms: 2310000, up: 100, dn: 20, prof: 'trail',
+    pts: [
+      { lat: 44.000, lng: 18.000 },
+      { lat: 44.01008, lng: 18.01008 },
+      { lat: 44.020, lng: 18.020 }
+    ]
+  };
+  const dedupSame = HikeMath.rankRouteAlternatives([rSameA, rSameB], 'trail');
+  assert.equal(dedupSame.length, 1, 'Nearly identical corridor must deduplicate');
+
+  // 2-vertex synthetic routes with slightly different paths/lengths
+  const r2vA = { d: 2000, ms: 1400000, up: 0, dn: 0, prof: 'foot', pts: [{ lat: 44.0, lng: 18.0 }, { lat: 44.018, lng: 18.0 }] };
+  const r2vB = { d: 2010, ms: 1410000, up: 0, dn: 0, prof: 'foot', pts: [{ lat: 44.0, lng: 18.0 }, { lat: 44.018, lng: 18.0001 }] };
+  assert.equal(HikeMath.rankRouteAlternatives([r2vA, r2vB], 'foot').length, 1, '2-vertex near-identical routes must interpolate cleanly without NaN');
+});
+
+test('Ruta do Korak A (2): multi-profile 3-alt supplement (trail Valhalla->BRouter, OSRM alternatives=3, foot trekking+sequential shortest)', async () => {
+  const { routeSegAlts } = await import('./js/nav/route-api.js');
+  const origFetch = globalThis.fetch;
+  const origStats = globalThis.stats;
+  const origAsc = globalThis.asc;
+  const prevHikeMath = globalThis.HikeMath;
+  globalThis.HikeMath = HikeMath;
+  globalThis.stats = (pts) => ({ d: pts.length * 1000 });
+  globalThis.asc = () => [80, 30];
+
+  const encode6 = (pts) => {
+    let out = '', pLat = 0, pLng = 0;
+    const encVal = (v) => {
+      let s = v < 0 ? ~(v << 1) : (v << 1), res = '';
+      while (s >= 0x20) { res += String.fromCharCode((0x20 | (s & 0x1f)) + 63); s >>= 5; }
+      return res + String.fromCharCode(s + 63);
+    };
+    for (const p of pts) {
+      const iLat = Math.round(p.lat * 1e6), iLng = Math.round(p.lng * 1e6);
+      out += encVal(iLat - pLat) + encVal(iLng - pLng);
+      pLat = iLat; pLng = iLng;
+    }
+    return out;
+  };
+
+  const mkPts = (offsetLng) => [
+    { lat: 44.000, lng: 18.000 },
+    { lat: 44.010, lng: 18.000 + offsetLng },
+    { lat: 44.020, lng: 18.000 }
+  ];
+  const mkBrouter = (offsetLng, distM) => ({
+    type: 'FeatureCollection',
+    features: [{
+      type: 'Feature',
+      properties: { 'track-length': String(distM), 'filtered ascend': '80', 'total-time': '1200' },
+      geometry: { type: 'LineString', coordinates: mkPts(offsetLng).map((p) => [p.lng, p.lat, 500]) }
+    }]
+  });
+  const mkValhalla = (offsetLng, distKm) => ({
+    trip: {
+      summary: { length: distKm, time: 900 },
+      legs: [{ shape: encode6(mkPts(offsetLng)), maneuvers: [] }]
+    }
+  });
+  const mkOsrm = (offsets) => ({
+    code: 'Ok',
+    routes: offsets.map((off, idx) => ({
+      distance: 2500 + idx * 350,
+      duration: 1800 + idx * 200,
+      geometry: { coordinates: mkPts(off).map((p) => [p.lng, p.lat]) },
+      legs: [{ steps: [] }]
+    }))
+  });
+
+  try {
+    // 1) Trail: Valhalla wins with 1 route -> BRouter hiking-mountain supplements to 3 + done: true
+    const seenUrls1 = [];
+    globalThis.fetch = async (url) => {
+      seenUrls1.push(String(url));
+      const u = String(url);
+      if (u.includes('valhalla')) return { ok: true, status: 200, json: async () => mkValhalla(0.0, 2.5) };
+      if (u.includes('brouter') && u.includes('hiking-mountain')) {
+        const idx = u.includes('alternativeidx=1') ? 1 : (u.includes('alternativeidx=2') ? 2 : 0);
+        return { ok: true, status: 200, json: async () => mkBrouter(idx === 0 ? 0.015 : (idx === 1 ? -0.015 : 0.03), 2600 + idx * 200) };
+      }
+      if (u.includes('routing.openstreetmap.de')) {
+        return { ok: true, status: 200, json: async () => mkOsrm([0.0]) };
+      }
+      return { ok: false, status: 500, json: async () => ({}) };
+    };
+    const updates1 = [];
+    const doneP1 = new Promise((resolve) => {
+      routeSegAlts({ lat: 44.0, lng: 18.0 }, { lat: 44.02, lng: 18.0 }, 'trail', true, null, {
+        hedged: true, preferBrouter: false, hedgeDelayMs: 600, hardTimeoutMs: 2500, supplementTimeoutMs: 2000,
+        onAltsUpdate: (alts, meta) => {
+          updates1.push({ count: alts.length, done: Boolean(meta && meta.done) });
+          if (meta && meta.done) resolve(alts);
+        }
+      });
+    });
+    const final1 = await doneP1;
+    assert.equal(final1.length, 3, 'Trail Valhalla winner must supplement to 3 unique routes via BRouter');
+    assert.ok(updates1.some((u) => u.done === true), 'Supplement must emit done: true');
+    assert.ok(seenUrls1.some((u) => u.includes('alternatives=3')), 'OSRM must request alternatives=3');
+
+    // 2) Foot: phase 1 (Valhalla + OSRM + BRouter trekking) yields only 2 unique -> sequential phase 2 shortest adds 3rd and stops before idx=1/2
+    const phase2Calls = [];
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('valhalla')) return { ok: true, status: 200, json: async () => mkValhalla(0.0, 2.4) };
+      if (u.includes('routing.openstreetmap.de')) return { ok: true, status: 200, json: async () => mkOsrm([0.0]) };
+      if (u.includes('profile=trekking')) {
+        return { ok: true, status: 200, json: async () => mkBrouter(0.018, 2700) };
+      }
+      if (u.includes('profile=shortest')) {
+        phase2Calls.push(u);
+        const idx = u.includes('alternativeidx=1') ? 1 : (u.includes('alternativeidx=2') ? 2 : 0);
+        return { ok: true, status: 200, json: async () => mkBrouter(-0.02 - idx * 0.01, 2850 + idx * 100) };
+      }
+      return { ok: false, status: 500, json: async () => ({}) };
+    };
+    const doneP2 = new Promise((resolve) => {
+      routeSegAlts({ lat: 44.0, lng: 18.0 }, { lat: 44.02, lng: 18.0 }, 'foot', true, null, {
+        hedged: true, hedgeDelayMs: 600, hardTimeoutMs: 2500, supplementTimeoutMs: 2500,
+        onAltsUpdate: (alts, meta) => { if (meta && meta.done) resolve(alts); }
+      });
+    });
+    const final2 = await doneP2;
+    assert.equal(final2.length, 3, 'Foot mode must reach 3 unique routes using phase 2 shortest fallback');
+    assert.equal(phase2Calls.length, 1, 'Phase 2 shortest must stop sequentially right after 3rd unique route is found');
+    assert.match(phase2Calls[0], /alternativeidx=0/);
+
+    // 3) Foot: when phase 1 already reaches 3 unique routes, phase 2 shortest is NOT called
+    const phase2Skipped = [];
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('valhalla')) return { ok: true, status: 200, json: async () => mkValhalla(0.0, 2.4) };
+      if (u.includes('routing.openstreetmap.de')) return { ok: true, status: 200, json: async () => mkOsrm([0.015, -0.015]) };
+      if (u.includes('profile=trekking')) return { ok: true, status: 200, json: async () => mkBrouter(0.015, 2600) };
+      if (u.includes('profile=shortest')) { phase2Skipped.push(u); return { ok: true, status: 200, json: async () => mkBrouter(0.03, 2900) }; }
+      return { ok: false, status: 500, json: async () => ({}) };
+    };
+    const doneP3 = new Promise((resolve) => {
+      routeSegAlts({ lat: 44.0, lng: 18.0 }, { lat: 44.02, lng: 18.0 }, 'foot', true, null, {
+        hedged: true, hedgeDelayMs: 600, hardTimeoutMs: 2500, supplementTimeoutMs: 2000,
+        onAltsUpdate: (alts, meta) => { if (meta && meta.done) resolve(alts); }
+      });
+    });
+    const final3 = await doneP3;
+    assert.equal(final3.length, 3);
+    assert.equal(phase2Skipped.length, 0, 'Phase 2 shortest must be skipped when phase 1 already reaches 3 routes');
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.stats = origStats;
+    globalThis.asc = origAsc;
+    globalThis.HikeMath = prevHikeMath;
+  }
+});
+
+test('Ruta do Korak A (3): createPendingAltsBuffer, complete LRU flag, and stable active index in mergeProgressiveRouteAlts', async () => {
+  const {
+    buildRouteCacheKey, getCachedRouteEntry, setCachedRouteAlts, clearRouteCache,
+    createPendingAltsBuffer, mergeProgressiveRouteAlts
+  } = await import('./js/nav/route-cache.js');
+  const prevHikeMath = globalThis.HikeMath;
+  globalThis.HikeMath = HikeMath;
+  try {
+    clearRouteCache();
+    // 1) Early onAltsUpdate buffered before flush, then delivered on flush
+    const received = [];
+    const buf = createPendingAltsBuffer((alts, meta) => received.push({ len: alts.length, done: meta.done }));
+    buf.onUpdate([{ d: 1000 }, { d: 1200 }], { done: false });
+    buf.onUpdate([{ d: 1000 }, { d: 1200 }, { d: 1400 }], { done: true });
+    assert.equal(received.length, 0, 'Callbacks before flush must be buffered');
+    buf.flush();
+    assert.deepEqual(received, [{ len: 3, done: true }], 'Flush must deliver buffered latest alts + done flag');
+    buf.onUpdate([{ d: 900 }], { done: true });
+    assert.equal(received.length, 2, 'Updates after flush must pass straight through');
+
+    // 2) LRU complete flag lifecycle (false -> true)
+    const key = buildRouteCacheKey({ lat: 44.0, lng: 18.0 }, { lat: 44.02, lng: 18.02 }, 'car', true);
+    const rSlow = { d: 3500, ms: 260000, up: 20, dn: 10, prof: 'car', pts: [{ lat: 44.0, lng: 18.0 }, { lat: 44.01, lng: 18.015 }, { lat: 44.02, lng: 18.02 }] };
+    const rFast = { d: 3000, ms: 200000, up: 15, dn: 10, prof: 'car', pts: [{ lat: 44.0, lng: 18.0 }, { lat: 44.01, lng: 17.995 }, { lat: 44.02, lng: 18.02 }] };
+    const rMid = { d: 3250, ms: 230000, up: 18, dn: 10, prof: 'car', pts: [{ lat: 44.0, lng: 18.0 }, { lat: 44.01, lng: 18.03 }, { lat: 44.02, lng: 18.02 }] };
+    setCachedRouteAlts(key, [rSlow], 1000, false);
+    const e1 = getCachedRouteEntry(key, 1500);
+    assert.equal(e1.complete, false);
+    assert.equal(e1.alts.length, 1);
+    setCachedRouteAlts(key, [rSlow, rFast, rMid], 2000, true);
+    const e2 = getCachedRouteEntry(key, 2500);
+    assert.equal(e2.complete, true);
+    assert.equal(e2.alts.length, 3);
+
+    // 3) Stable active index: existing active route stays at index 0 even when faster route arrives
+    const seg = { ...rSlow, alts: [rSlow], altIdx: 0 };
+    const merged = mergeProgressiveRouteAlts(seg, [rFast, rMid], 'car');
+    assert.equal(merged.changed, true);
+    assert.equal(merged.altIdx, 0, 'Active route index must stay anchored at 0');
+    assert.equal(merged.alts[0], rSlow, 'Existing active route must remain in slot 0');
+    assert.equal(merged.alts.length, 3);
+    assert.equal(merged.alts[1], rFast, 'Incoming routes are ranked and appended after existing slots');
+  } finally {
+    clearRouteCache();
+    globalThis.HikeMath = prevHikeMath;
+  }
+});
+
+test('Ruta do Korak A (4): pickRouteAltBadgePoints separation + clean Loading card + Field Swiss circular 1/2/3 map badges', () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const a = { lat: 44.000, lng: 18.000 };
+  const b = { lat: 44.040, lng: 18.000 };
+  const alts3 = [
+    { pts: [a, { lat: 44.020, lng: 18.000 }, b] },
+    { pts: [a, { lat: 44.020, lng: 18.020 }, b] },
+    { pts: [a, { lat: 44.020, lng: 17.980 }, b] }
+  ];
+  const badgePts = HikeMath.pickRouteAltBadgePoints(alts3);
+  assert.equal(badgePts.length, 3);
+  badgePts.forEach((p, idx) => {
+    assert.ok(HikeMath.haversineApproxM(p.lat, p.lng, a.lat, a.lng) > 500, `Badge ${idx + 1} must stay away from start A`);
+    assert.ok(HikeMath.haversineApproxM(p.lat, p.lng, b.lat, b.lng) > 500, `Badge ${idx + 1} must stay away from goal B`);
+  });
+  for (let i = 0; i < 3; i++) {
+    for (let j = i + 1; j < 3; j++) {
+      assert.ok(HikeMath.haversineApproxM(badgePts[i].lat, badgePts[i].lng, badgePts[j].lat, badgePts[j].lng) > 500, `Badges ${i + 1} & ${j + 1} must be separated`);
+    }
+  }
+
+  // Overlapping corridors must still place badges at distinct positions along the line
+  const overlap = [
+    { pts: [a, { lat: 44.020, lng: 18.000 }, b] },
+    { pts: [a, { lat: 44.020, lng: 18.000 }, b] }
+  ];
+  const ovPts = HikeMath.pickRouteAltBadgePoints(overlap);
+  assert.equal(ovPts.length, 2);
+  assert.ok(HikeMath.haversineApproxM(ovPts[0].lat, ovPts[0].lng, ovPts[1].lat, ovPts[1].lng) > 400, 'Overlapping routes must separate badge positions');
+
+  // Clean Loading card + circular map badge contracts
+  const cardSrc = read('./js/nav/route-card.js');
+  const viewSrc = read('./js/nav/route-view.js');
+  const cssSrc = read('./css/core/08i-vp-route-to.css');
+  const loadBlock = cardSrc.slice(cardSrc.indexOf('export function renderRouteLoadingCard'), cardSrc.indexOf('export function renderRouteGpsWaitCard'));
+  assert.doesNotMatch(loadBlock, /buildModeSegmentHtml/, 'Loading card must not render Staza|Pješke|Auto segment');
+  assert.match(loadBlock, /vp-rt-load-sub/);
+  assert.match(loadBlock, /syncGloveFocus\([\s\S]*STAGE_LOADING,\s*null,\s*'close'\)/);
+  assert.match(cardSrc, /fromTransient = prevState === 'loading' \|\| prevState === 'gps-wait'/);
+  assert.match(viewSrc, /pickRouteAltBadgePoints/);
+  assert.match(viewSrc, /vp-rt-map-badge/);
+  assert.doesNotMatch(viewSrc, /alt-badge/);
+  assert.doesNotMatch(viewSrc, /#1\s*·/);
+  assert.match(cssSrc, /\.vp-rt-map-badge/);
+  assert.match(cssSrc, /width:\s*38px;\s*height:\s*38px/);
+  assert.match(cssSrc, /body\[data-theme="night"\]\s+\.vp-rt-map-badge/);
+  assert.match(cssSrc, /body\.sat-on:not\(\[data-theme="night"\]\):not\(\.g-night\)\s+\.vp-rt-map-badge/);
+});
+
+test('Ruta do Korak A (5): smart 25 km resolveDefaultRouteProfile + launch-only wiring & stale navState.busy removal', () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const a = { lat: 44.0, lng: 18.0 };
+  const near = { lat: 44.05, lng: 18.0 }; // ~5.5 km
+  const far = { lat: 44.30, lng: 18.0 };  // ~33.3 km
+  assert.equal(HikeMath.resolveDefaultRouteProfile(a, near), 'trail');
+  assert.equal(HikeMath.resolveDefaultRouteProfile(a, far), 'car');
+  assert.equal(HikeMath.resolveDefaultRouteProfile(null, far), 'trail');
+  assert.equal(HikeMath.resolveDefaultRouteProfile({ lat: NaN, lng: 18 }, far), 'trail');
+  // Boundary: exact threshold stays 'trail' (strictly > thresholdM -> 'car')
+  const dNear = HikeMath.haversineApproxM(a.lat, a.lng, near.lat, near.lng);
+  assert.equal(HikeMath.resolveDefaultRouteProfile(a, near, dNear), 'trail');
+  assert.equal(HikeMath.resolveDefaultRouteProfile(a, near, dNear - 1), 'car');
+
+  const planSrc = read('./js/nav/route-planner.js');
+  const toolsSrc = read('./js/core/tools.js');
+  const mkCardSrc = read('./js/ui/marker-card.js');
+  const mkSrc = read('./js/nav/markers.js');
+  assert.match(planSrc, /resolveDefaultRouteProfile\(origRes\.origin,\s*pt,\s*25000\)/);
+  assert.match(toolsSrc, /resolveDefaultRouteProfile\(a,\s*b,\s*25000\)/);
+  assert.match(mkCardSrc, /startTrailRouteAB\(me,\s*L\.latLng\(mk\.lat,\s*mk\.lon\),\s*mk\.name\)/);
+  const routeToMarkBlock = mkSrc.slice(mkSrc.indexOf('export function routeToMark'), mkSrc.indexOf('export function routeToMark') + 220);
+  assert.doesNotMatch(routeToMarkBlock, /navState\.busy/, 'routeToMark must not be blocked by stale navState.busy');
+});
+
+test('Ruta do Korak A4: active/snap map badge z-index strictly above inactive & Touch routeFitMap topPad clears #gScaleBar', () => {
+  const viewSrc = fs.readFileSync(new URL('./js/nav/route-view.js', import.meta.url), 'utf8');
+  const badgeZMatch = viewSrc.match(/zIndexOffset:\s*isSnap\s*\?\s*(-?\d+)\s*:\s*\(isActive\s*\?\s*(-?\d+)\s*:\s*(-?\d+)\)/);
+  assert.ok(badgeZMatch, 'route-view.js must define snap/active/inactive zIndexOffset for .vp-rt-map-badge');
+  const snapOff = Number(badgeZMatch[1]);
+  const activeOff = Number(badgeZMatch[2]);
+  const inactiveOff = Number(badgeZMatch[3]);
+
+  const inactiveZ = HikeMath.calcBridgeMarkerZIndex({ zIndexOffset: inactiveOff });
+  const activeZ = HikeMath.calcBridgeMarkerZIndex({ zIndexOffset: activeOff });
+  const snapZ = HikeMath.calcBridgeMarkerZIndex({ zIndexOffset: snapOff });
+  const userLocZ = HikeMath.calcBridgeMarkerZIndex({ zIndexOffset: 1000, isUserLocation: true });
+
+  assert.ok(inactiveZ >= 1, `inactiveZ (${inactiveZ}) must be >= 1`);
+  assert.ok(activeZ > inactiveZ, `activeZ (${activeZ}) must be strictly greater than inactiveZ (${inactiveZ})`);
+  assert.ok(snapZ >= activeZ, `snapZ (${snapZ}) must be >= activeZ (${activeZ})`);
+  assert.ok(snapZ < userLocZ, `snapZ (${snapZ}) must remain strictly below user location marker (${userLocZ})`);
+
+  const topPadMatch = viewSrc.match(/const\s+topPad\s*=\s*gTouchMode\s*\?\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]\s*:\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]/);
+  assert.ok(topPadMatch, 'routeFitMap must define Touch and g-glove topPad arrays');
+  assert.ok(Number(topPadMatch[2]) >= 96, `Touch topPad Y (${topPadMatch[2]}) must be >= 96 to clear #gScaleBar`);
+  assert.equal(Number(topPadMatch[3]), 30, 'g-glove topPad X must remain 30');
+  assert.equal(Number(topPadMatch[4]), 56, 'g-glove topPad Y must remain 56');
+});

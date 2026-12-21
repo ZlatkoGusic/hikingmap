@@ -138,15 +138,18 @@ export async function bearingTo(p) {
   return null;
 }
 
-export async function startTrailRouteAB(a, b) {
+export async function startTrailRouteAB(a, b, destName = '') {
   if (!a || !b || typeof L === 'undefined' || typeof routeAdd !== 'function') return;
-  if (typeof setRouteProfile === 'function') setRouteProfile('trail', false);
+  const pf = typeof HikeMath !== 'undefined' && typeof HikeMath.resolveDefaultRouteProfile === 'function'
+    ? HikeMath.resolveDefaultRouteProfile(a, b, 25000) : 'trail';
+  if (typeof setRouteProfile === 'function') setRouteProfile(pf, false);
   else if (typeof rtProfVal !== 'undefined') {
-    rtProfVal = 'trail';
-    try { localStorage.setItem('hike_rtProf', 'trail'); } catch (e) {}
+    rtProfVal = pf;
+    try { localStorage.setItem('hike_rtProf', pf); } catch (e) {}
   }
   coreState.locLock = false;
   setMode('route', true);
+  if (destName) routeDestName = destName;
   await routeAdd(L.latLng(a.lat, a.lng));
   await routeAdd(L.latLng(b.lat, b.lng));
   if (typeof gUpdateCross === 'function') gUpdateCross();

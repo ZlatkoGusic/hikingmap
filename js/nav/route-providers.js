@@ -143,49 +143,88 @@ export function parseBrouterFeature(j, targetPf) {
   return { pts, d, up, dn, durSec, ms, prof: targetPf, turns: HikeMath.parseBrouterTurns(f.properties && f.properties.voicehints, pts), via: '', engine: 'brouter' };
 }
 
-export function runCarAltsSupplement(baseAlts, tasks, opts) {
-  if (!Array.isArray(baseAlts) || !baseAlts.length || baseAlts.length >= 3) return;
-  if (baseAlts[0].direct || baseAlts[0].mode === 'direct') return;
-  if (!Array.isArray(tasks) || !tasks.length) return;
+export function runAltsSupplement(baseAlts, tasks, targetPf = 'car', opts = null) {
+  if (!Array.isArray(baseAlts) || !baseAlts.length || baseAlts.length >= 3) return false;
+  if (baseAlts[0].direct || baseAlts[0].mode === 'direct') return false;
+  const p1 = Array.isArray(tasks) ? tasks : [];
+  const p2 = opts && Array.isArray(opts.phase2Tasks) ? opts.phase2Tasks : [];
+  if (!p1.length && !p2.length) return false;
   const onAltsUpdate = opts && typeof opts.onAltsUpdate === 'function' ? opts.onAltsUpdate : null;
-  if (!onAltsUpdate) return;
+  if (!onAltsUpdate) return false;
   const extSignal = opts && opts.extSignal ? opts.extSignal : null;
-  if ((extSignal && extSignal.aborted) || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+  if ((extSignal && extSignal.aborted) || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false;
 
-  const budgetMs = Math.max(1200, Math.min(4500, Number(opts && opts.timeoutMs) || 4000));
+  const maxBudget = Math.max(4500, Math.min(6500, Number(opts && opts.maxTimeoutMs) || 6500));
+  const budgetMs = Math.max(1200, Math.min(maxBudget, Number(opts && opts.timeoutMs) || 4500));
+  const startedAt = Date.now();
   const supCtrl = new AbortController();
   const detachExt = attachParentAbort(supCtrl, extSignal);
   let finished = false;
+  let doneEmitted = false;
   let emittedCount = baseAlts.length;
+  let latestMerged = baseAlts.slice();
   const pool = baseAlts.slice();
-  const cleanup = () => {
+
+  const emitDone = () => {
+    if (doneEmitted || (extSignal && extSignal.aborted)) return;
+    doneEmitted = true;
+    try { onAltsUpdate(latestMerged, { done: true }); } catch (e) {}
+  };
+
+  const cleanup = (shouldEmitDone = false) => {
     if (finished) return;
     finished = true;
     clearTimeout(hardTm);
     detachExt();
     try { supCtrl.abort(); } catch (e) {}
+    if (shouldEmitDone) emitDone();
   };
-  const hardTm = setTimeout(cleanup, budgetMs);
 
-  Promise.resolve().then(() => {
-    if (finished || supCtrl.signal.aborted || (extSignal && extSignal.aborted)) { cleanup(); return; }
-    const ps = tasks.map((fn) => Promise.resolve().then(() => fn(supCtrl.signal)).then((incoming) => {
-      if (finished || supCtrl.signal.aborted || (extSignal && extSignal.aborted)) return;
-      const list = Array.isArray(incoming) ? incoming : (incoming ? [incoming] : []);
-      let added = false;
-      for (let i = 0; i < list.length; i++) {
-        const r = list[i];
-        if (r && !r.direct && Array.isArray(r.pts) && r.pts.length >= 2 && !pool.includes(r)) { pool.push(r); added = true; }
+  const ingest = (incoming) => {
+    if (finished || supCtrl.signal.aborted || (extSignal && extSignal.aborted)) return;
+    const list = Array.isArray(incoming) ? incoming : (incoming ? [incoming] : []);
+    let added = false;
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      if (r && !r.direct && Array.isArray(r.pts) && r.pts.length >= 2 && !pool.includes(r)) { pool.push(r); added = true; }
+    }
+    if (!added) return;
+    const hm = globalThis.HikeMath;
+    const merged = hm && typeof hm.rankRouteAlternatives === 'function' ? hm.rankRouteAlternatives(pool, targetPf) : pool.slice(0, 3);
+    if (merged.length > emittedCount) {
+      emittedCount = merged.length;
+      latestMerged = merged;
+      if (emittedCount >= 3) {
+        doneEmitted = true;
+        try { onAltsUpdate(merged, { done: true }); } catch (e) {}
+        cleanup(false);
+      } else {
+        try { onAltsUpdate(merged, { done: false }); } catch (e) {}
       }
-      if (!added) return;
-      const hm = globalThis.HikeMath;
-      const merged = hm && typeof hm.rankRouteAlternatives === 'function' ? hm.rankRouteAlternatives(pool, 'car') : pool.slice(0, 3);
-      if (merged.length > emittedCount) {
-        emittedCount = merged.length;
-        try { onAltsUpdate(merged); } catch (e) {}
-        if (emittedCount >= 3) cleanup();
+    }
+  };
+
+  const hardTm = setTimeout(() => cleanup(true), budgetMs);
+
+  Promise.resolve().then(async () => {
+    if (finished || supCtrl.signal.aborted || (extSignal && extSignal.aborted)) { cleanup(false); return; }
+    if (p1.length) {
+      await Promise.all(p1.map((fn) => Promise.resolve().then(() => fn(supCtrl.signal)).then(ingest).catch(() => {})));
+    }
+    if (!finished && emittedCount < 3 && p2.length && !(extSignal && extSignal.aborted)) {
+      for (let i = 0; i < p2.length; i++) {
+        if (finished || emittedCount >= 3 || supCtrl.signal.aborted || (extSignal && extSignal.aborted)) break;
+        const remMs = budgetMs - (Date.now() - startedAt);
+        if (remMs < 400) break;
+        try {
+          const val = await p2[i](supCtrl.signal, Math.max(400, remMs - 100));
+          ingest(val);
+        } catch (e) {}
       }
-    }).catch(() => {}));
-    Promise.all(ps).finally(cleanup);
+    }
+    cleanup(true);
   });
+  return true;
 }
+
+export const runCarAltsSupplement = (baseAlts, tasks, opts) => runAltsSupplement(baseAlts, tasks, 'car', opts);

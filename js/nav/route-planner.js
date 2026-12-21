@@ -1,9 +1,9 @@
 // ViaPeak — Route planner mutations, profile switching, hedged + cached routing, cancellation & route-to-point (Level 3)
 import { navState } from './state.js';
-import { routeSegAlts } from './route-api.js';
+import { routeSegAlts, supplementRouteAlts } from './route-api.js';
 import {
-  buildRouteCacheKey, getCachedRouteAlts, setCachedRouteAlts, beginRouteRequest,
-  abortRouteRequest, isRouteRequestCurrent, enrichRouteSegmentOfflineDem, mergeProgressiveRouteAlts
+  buildRouteCacheKey, getCachedRouteEntry, setCachedRouteAlts, beginRouteRequest,
+  abortRouteRequest, isRouteRequestCurrent, enrichRouteSegmentOfflineDem, mergeProgressiveRouteAlts, createPendingAltsBuffer
 } from './route-cache.js';
 import { routeFitMap, routeDraw, routeInfo, routeCloseCard, routeSetScrubMarker } from './route-view.js';
 import { setRouteCardHandlers, renderRouteLoadingCard, renderRouteGpsWaitCard } from './route-card.js';
@@ -11,11 +11,7 @@ import { setRouteCardHandlers, renderRouteLoadingCard, renderRouteGpsWaitCard } 
 const ROUTE_HEDGE_DELAY_MS = 1200;
 const ROUTE_HARD_TIMEOUT_MS = 6000;
 
-export function cancelActiveRouteRequest() {
-  abortRouteRequest();
-  routeSetScrubMarker(null);
-  navState.busy = false;
-}
+export function cancelActiveRouteRequest() { abortRouteRequest(); routeSetScrubMarker(null); navState.busy = false; }
 
 function clearSnapState(coolMs) {
   if (typeof gSnapRtIdx !== 'undefined') gSnapRtIdx = null;
@@ -25,8 +21,7 @@ function clearSnapState(coolMs) {
 }
 
 function isAbortedResult(alts, signal) {
-  if (signal && signal.aborted) return true;
-  return Boolean(alts && (alts.fallbackReason === 'aborted' || (Array.isArray(alts) && alts[0] && alts[0].fallbackReason === 'aborted')));
+  return Boolean((signal && signal.aborted) || (alts && (alts.fallbackReason === 'aborted' || (Array.isArray(alts) && alts[0] && alts[0].fallbackReason === 'aborted'))));
 }
 
 function makeSeg(al, pf, wantAlts, alts) {
@@ -38,36 +33,42 @@ function makeSeg(al, pf, wantAlts, alts) {
 }
 
 function createProgressiveUpdater(cacheKey, segIdx, pf, req) {
-  return async (incomingAlts) => {
+  return createPendingAltsBuffer(async (incomingAlts, meta) => {
+    const isDone = Boolean(meta && meta.done);
     if (!isRouteRequestCurrent(req.gen, req.signal) || mode !== 'route') return;
     if (navState.rPts.length !== 2 || navState.rSegs.length !== 1 || navState.rtProfVal !== pf) return;
     const seg = navState.rSegs[segIdx];
     if (!seg || seg.prof !== pf || seg.direct) return;
     const merged = mergeProgressiveRouteAlts(seg, incomingAlts, pf);
-    if (!merged.changed) return;
+    if (!merged.changed) {
+      if (isDone && cacheKey) setCachedRouteAlts(cacheKey, seg.alts && seg.alts.length ? seg.alts : [seg], Date.now(), true);
+      return;
+    }
     seg.alts = merged.alts.length > 1 ? merged.alts : null;
     seg.altIdx = merged.altIdx;
     if (pf !== 'car') await enrichRouteSegmentOfflineDem(seg);
     if (!isRouteRequestCurrent(req.gen, req.signal) || navState.rSegs[segIdx] !== seg) return;
-    if (cacheKey) setCachedRouteAlts(cacheKey, merged.alts);
+    if (cacheKey) setCachedRouteAlts(cacheKey, merged.alts, Date.now(), isDone || merged.alts.length >= 3);
     routeDraw(); routeInfo();
-  };
+  });
 }
 
 async function fetchSegmentFast(a, b, pf, wantAlts, headingDeg, req, onAltsUpdate) {
   const key = headingDeg == null ? buildRouteCacheKey(a, b, pf, wantAlts) : '';
-  if (key) {
-    const hit = getCachedRouteAlts(key);
-    if (hit && hit.length) return { aborted: false, alts: hit, key, fromCache: true };
+  const hit = key ? getCachedRouteEntry(key) : null;
+  if (hit && hit.alts.length) {
+    if (!hit.complete && wantAlts && onAltsUpdate && hit.alts.length < 3 && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+      supplementRouteAlts(a, b, pf, hit.alts, { signal: req.signal, onAltsUpdate });
+    }
+    return { aborted: false, alts: hit.alts, key, fromCache: true };
   }
   const alts = await routeSegAlts(a, b, pf, wantAlts, headingDeg, {
     hedged: true, preferBrouter: pf === 'trail', hedgeDelayMs: ROUTE_HEDGE_DELAY_MS,
     hardTimeoutMs: ROUTE_HARD_TIMEOUT_MS, signal: req.signal, onAltsUpdate
   });
-  if (isAbortedResult(alts, req.signal) || !isRouteRequestCurrent(req.gen, req.signal)) {
-    return { aborted: true, alts: null, key, fromCache: false };
-  }
-  if (key && Array.isArray(alts) && alts.length && !alts[0].direct) setCachedRouteAlts(key, alts);
+  if (isAbortedResult(alts, req.signal) || !isRouteRequestCurrent(req.gen, req.signal)) return { aborted: true, alts: null, key, fromCache: false };
+  const isComplete = !wantAlts || !alts.supplementActive || alts.length >= 3;
+  if (key && Array.isArray(alts) && alts.length && !alts[0].direct) setCachedRouteAlts(key, alts, Date.now(), isComplete);
   return { aborted: false, alts, key, fromCache: false };
 }
 
@@ -98,12 +99,14 @@ export async function routeRecalcAll(focusKey = null) {
   const pf = navState.rtProfVal, pi = HikeMath.getRouteProfile(pf);
   const wantAlts = HikeMath.shouldOfferRouteAlternatives(navState.rPts.length);
   const ptsSnap = navState.rPts.slice(), nextSegs = [];
-  renderRouteLoadingCard('Preračunavam rutu (' + pi.short + ')…', pf, focusKey);
+  let progBuf = null;
+  renderRouteLoadingCard('Preračunavam rute · ' + pi.short, pf);
   try {
     for (let i = 1; i < ptsSnap.length; i++) {
       const key = buildRouteCacheKey(ptsSnap[i - 1], ptsSnap[i], pf, wantAlts);
-      const onAltsUpdate = wantAlts && ptsSnap.length === 2 ? createProgressiveUpdater(key, 0, pf, req) : null;
-      const res = await fetchSegmentFast(ptsSnap[i - 1], ptsSnap[i], pf, wantAlts, null, req, onAltsUpdate);
+      const prog = wantAlts && ptsSnap.length === 2 ? createProgressiveUpdater(key, 0, pf, req) : null;
+      if (prog) progBuf = prog;
+      const res = await fetchSegmentFast(ptsSnap[i - 1], ptsSnap[i], pf, wantAlts, null, req, prog ? prog.onUpdate : null);
       if (res.aborted || !isRouteRequestCurrent(req.gen, req.signal) || mode !== 'route') return;
       if (!res.alts || !res.alts.length) {
         navState.routeStatusMsg = 'Ruta za profil „' + pi.short + '“ nije nađena.';
@@ -119,6 +122,7 @@ export async function routeRecalcAll(focusKey = null) {
     }
     navState.rSegs = nextSegs;
     routeDraw(); routeInfo(focusKey); setTimeout(routeFitMap, 60);
+    if (progBuf) progBuf.flush();
   } finally {
     if (isRouteRequestCurrent(req.gen)) navState.busy = false;
   }
@@ -145,10 +149,10 @@ export async function routeAdd(p) {
   navState.busy = true;
   const fromPt = navState.rPts[navState.rPts.length - 2], segIdx = navState.rSegs.length;
   const key = liveDriveHdg == null ? buildRouteCacheKey(fromPt, p, pf, wantAlts) : '';
-  const onAltsUpdate = wantAlts && navState.rPts.length === 2 ? createProgressiveUpdater(key, segIdx, pf, req) : null;
-  renderRouteLoadingCard('Tražim rute (' + pi.short + ')…', pf);
+  const prog = wantAlts && navState.rPts.length === 2 ? createProgressiveUpdater(key, segIdx, pf, req) : null;
+  renderRouteLoadingCard('Tražim rute · ' + pi.short, pf);
   try {
-    const res = await fetchSegmentFast(fromPt, p, pf, wantAlts, liveDriveHdg, req, onAltsUpdate);
+    const res = await fetchSegmentFast(fromPt, p, pf, wantAlts, liveDriveHdg, req, prog ? prog.onUpdate : null);
     if (res.aborted || !isRouteRequestCurrent(req.gen, req.signal) || mode !== 'route' || navState.rPts.length < 2) return;
     if (!res.alts || !res.alts.length) {
       navState.rPts.pop(); routeDraw();
@@ -161,6 +165,7 @@ export async function routeAdd(p) {
     if (!isRouteRequestCurrent(req.gen, req.signal) || mode !== 'route' || navState.rPts.length < 2) return;
     navState.rSegs.push(seg);
     routeDraw(); routeInfo(); syncWakeLock(); setTimeout(routeFitMap, 60);
+    if (prog) prog.flush();
   } finally {
     if (isRouteRequestCurrent(req.gen)) navState.busy = false;
   }
@@ -191,7 +196,7 @@ export async function routeInsertVia(p) {
   const pf = navState.rtProfVal, pi = HikeMath.getRouteProfile(pf);
   const req = beginRouteRequest();
   navState.busy = true;
-  renderRouteLoadingCard('Ubacujem međutačku (' + pi.short + ')…', pf);
+  renderRouteLoadingCard('Ubacujem međutačku · ' + pi.short, pf);
   try {
     const [r1, r2] = await Promise.all([
       fetchSegmentFast(navState.rPts[ins - 1], p, pf, false, null, req, null),
@@ -229,19 +234,20 @@ export async function routePtDelYes(idx) {
     gUpdateCross(); gTickHud(); return;
   }
   navState.rPts.splice(idx, 1); navState.rSegs.splice(idx - 1, 2); routeDraw();
-  const pf = navState.rtProfVal, wantAlts = HikeMath.shouldOfferRouteAlternatives(navState.rPts.length);
+  const pf = navState.rtProfVal, pi = HikeMath.getRouteProfile(pf), wantAlts = HikeMath.shouldOfferRouteAlternatives(navState.rPts.length);
   const req = beginRouteRequest(); navState.busy = true;
-  renderRouteLoadingCard('Preračunavam dionicu…', pf);
+  renderRouteLoadingCard('Preračunavam dionicu · ' + pi.short, pf);
   try {
     const key = buildRouteCacheKey(navState.rPts[idx - 1], navState.rPts[idx], pf, wantAlts);
-    const onAltsUpdate = wantAlts && navState.rPts.length === 2 ? createProgressiveUpdater(key, idx - 1, pf, req) : null;
-    const res = await fetchSegmentFast(navState.rPts[idx - 1], navState.rPts[idx], pf, wantAlts, null, req, onAltsUpdate);
+    const prog = wantAlts && navState.rPts.length === 2 ? createProgressiveUpdater(key, idx - 1, pf, req) : null;
+    const res = await fetchSegmentFast(navState.rPts[idx - 1], navState.rPts[idx], pf, wantAlts, null, req, prog ? prog.onUpdate : null);
     if (res.aborted || !isRouteRequestCurrent(req.gen, req.signal) || mode !== 'route' || navState.rPts.length < 2) return;
     if (res.alts && res.alts.length) {
       const seg = makeSeg(res.alts[0], pf, wantAlts, res.alts);
       if (pf !== 'car') await enrichRouteSegmentOfflineDem(seg);
       if (!isRouteRequestCurrent(req.gen, req.signal) || mode !== 'route' || navState.rPts.length < 2) return;
       navState.rSegs.splice(idx - 1, 0, seg); routeDraw(); routeInfo(); setTimeout(routeFitMap, 60);
+      if (prog) prog.flush();
     } else {
       navState.rPts = navState.rPts.slice(0, idx); navState.rSegs = navState.rSegs.slice(0, Math.max(0, idx - 1));
       routeDraw(); if (navState.rSegs.length) routeInfo(); else routeCloseCard();
@@ -268,6 +274,7 @@ export async function routeToPoint(pt, name = '', retryMarkId = '') {
   }
   sheet(); closeSearch();
   if (typeof gMenuClose === 'function') gMenuClose();
+  setRouteProfile(HikeMath.resolveDefaultRouteProfile(origRes.origin, pt, 25000), false);
   setMode('route', true);
   navState.routeDestName = name || '';
   locLock = false; gSnapMk = null; gSnapTrk = null;

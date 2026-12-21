@@ -155,7 +155,10 @@ export function renderRouteToCard(model) {
   const { ip, infoEl } = getCardHost();
   if (!ip || !infoEl || !model) return;
   const glove = isGloveMode(), deep = Boolean(model.deep), pf = model.pf || 'trail';
-  const prevFocused = glove ? infoEl.querySelector('.gFocus') : null;
+  const prevCard = infoEl.querySelector('[data-vp-tool="route-to"]');
+  const prevState = prevCard ? prevCard.getAttribute('data-vp-state') : '';
+  const fromTransient = prevState === 'loading' || prevState === 'gps-wait';
+  const prevFocused = glove && !fromTransient ? infoEl.querySelector('.gFocus') : null;
   const prevKey = model.preserveFocusKey || (prevFocused ? prevFocused.getAttribute('data-rt-focus') : null);
   openCardHost(ip, deep);
 
@@ -206,18 +209,18 @@ export function renderRouteToCard(model) {
   notifyUiSync();
 }
 
-export function renderRouteLoadingCard(label, pf = navState.rtProfVal, preserveFocusKey = null) {
+export function renderRouteLoadingCard(label, pf = navState.rtProfVal) {
   const { ip, infoEl } = getCardHost();
   if (!ip || !infoEl) return;
-  const prevFocused = isGloveMode() ? infoEl.querySelector('.gFocus') : null;
-  const prevKey = preserveFocusKey || (prevFocused ? prevFocused.getAttribute('data-rt-focus') : null);
+  const title = navState.routeDestName || 'Ruta A → B';
   openCardHost(ip, false);
   infoEl.innerHTML = '<div class="vp-card vp-rt-card vp-rt-loading" data-vp-tool="route-to" data-vp-state="loading">' +
-    '<div class="vp-rt-hd"><div class="vp-rt-title-wrap"><span class="vp-rt-mode-ico">' + (RT_ICO[pf] || RT_ICO.trail) + '</span><span class="vp-rt-title">' + escHtml(label || 'Tražim rute…') + '</span></div>' +
+    '<div class="vp-rt-hd"><div class="vp-rt-title-wrap"><span class="vp-rt-mode-ico">' + (RT_ICO[pf] || RT_ICO.trail) + '</span><span class="vp-rt-title">' + escHtml(title) + '</span></div>' +
     '<button type="button" id="rtCloseBtn" class="vp-rt-close" data-rt-act="close" data-rt-focus="close" aria-label="Odustani">' + RT_ICO.close + '</button></div>' +
-    '<div class="vp-rt-load-bar" aria-hidden="true"><span></span></div>' + buildModeSegmentHtml(pf) + '</div>';
+    '<div class="vp-rt-load-sub">' + escHtml(label || 'Tražim rute…') + '</div>' +
+    '<div class="vp-rt-load-bar" aria-hidden="true"><span></span></div></div>';
   bindCardEvents(infoEl, null);
-  syncGloveFocus(infoEl.querySelector('.vp-card[data-vp-tool="route-to"]'), STAGE_LOADING, prevKey, 'prof-' + pf);
+  syncGloveFocus(infoEl.querySelector('.vp-card[data-vp-tool="route-to"]'), STAGE_LOADING, null, 'close');
   notifyUiSync();
 }
 

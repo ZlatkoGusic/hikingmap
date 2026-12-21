@@ -168,48 +168,62 @@ export function extractRouteCorridorLabel(roadNames) {
   return picked.map(p => p.ref).join(' · ');
 }
 
+function sampleRouteRefs3(pts) {
+  const n = pts.length, cum = new Array(n);
+  cum[0] = 0;
+  for (let i = 1; i < n; i++) {
+    const a = pts[i - 1], b = pts[i];
+    cum[i] = cum[i - 1] + haversineApproxM(a.lat, a.lng !== undefined ? a.lng : a.lon, b.lat, b.lng !== undefined ? b.lng : b.lon);
+  }
+  const total = cum[n - 1];
+  const atFrac = (f) => {
+    if (total <= 0) return { lat: pts[0].lat, lng: pts[0].lng !== undefined ? pts[0].lng : pts[0].lon };
+    const target = total * f;
+    let j = 0;
+    while (j < n - 2 && cum[j + 1] < target) j++;
+    const segLen = cum[j + 1] - cum[j];
+    const t = segLen > 1e-9 ? Math.max(0, Math.min(1, (target - cum[j]) / segLen)) : 0;
+    const p0 = pts[j], p1 = pts[j + 1];
+    const p0Lng = p0.lng !== undefined ? p0.lng : p0.lon, p1Lng = p1.lng !== undefined ? p1.lng : p1.lon;
+    return { lat: p0.lat + (p1.lat - p0.lat) * t, lng: p0Lng + (p1Lng - p0Lng) * t };
+  };
+  return { total, refs: [atFrac(0.25), atFrac(0.5), atFrac(0.75)] };
+}
+
 /**
- * Deduplicates near-identical route candidates and ranks them by real-world travel quality:
- * - car: fastest travel time primary, with road-hierarchy (Autocesta/Magistrala) and
- *   low-turn-count smoothness bonus so highway/magistrala corridors win close ties
- *   over congested/twisty local shortcuts.
- * - foot / trail: fastest Naismith/walking ETA primary.
+ * Deduplicates near-identical candidates via 3 distance-interpolated points (25%/50%/75%)
+ * and ranks by real-world travel quality (car: fastest ETA + highway/smoothness; foot/trail: fastest ETA).
  */
 export function rankRouteAlternatives(routes, profile) {
   if (!Array.isArray(routes) || !routes.length) return [];
   const pf = profile || 'car';
-  const midDist = (p1, p2) => (p1 && p2 ? haversineApproxM(p1.lat, p1.lng, p2.lat, p2.lng) : 0);
-  const uniq = [];
+  const uniq = [], uniqMeta = [];
   for (let i = 0; i < routes.length; i++) {
     const r = routes[i];
     if (!r || !Array.isArray(r.pts) || r.pts.length < 2) continue;
-    const mid = r.pts[r.pts.length >> 1];
-    const dup = uniq.some(u =>
-      Math.abs((u.d || 0) - (r.d || 0)) < (pf === 'car' ? 120 : 40) &&
-      midDist(u.pts[u.pts.length >> 1], mid) < (pf === 'car' ? 140 : 45)
-    );
-    if (!dup) uniq.push(r);
+    const meta = sampleRouteRefs3(r.pts);
+    const lenR = Number(r.d) > 0 ? Number(r.d) : meta.total;
+    const dup = uniqMeta.some((um) => {
+      const refD = Math.max(um.len, lenR, 1);
+      const lenTol = pf === 'car' ? Math.max(140, refD * 0.05) : Math.max(45, refD * 0.04);
+      if (Math.abs(um.len - lenR) > lenTol) return false;
+      const ptTol = pf === 'car' ? Math.max(140, refD * 0.025) : Math.max(45, refD * 0.015);
+      return um.refs.every((p, k) => haversineApproxM(p.lat, p.lng, meta.refs[k].lat, meta.refs[k].lng) <= ptTol);
+    });
+    if (!dup) { uniq.push(r); uniqMeta.push({ len: lenR, refs: meta.refs }); }
   }
 
   const scoreCar = (r) => {
-    const baseSec = (Number(r.ms) || 0) / 1000;
-    const via = String(r.via || '');
+    const baseSec = (Number(r.ms) || 0) / 1000, via = String(r.via || '');
     const hasMajor = !!(r.hasHighway || /\b(A\d|M-\d|E\s?\d)/i.test(via));
     const turnsArr = Array.isArray(r.turns) ? r.turns : [];
-    const turnCount = turnsArr.length;
     const uturnCount = turnsArr.filter(t => t && t.type === 'uturn').length;
     const unnamedTurns = Math.max(0, Number(r.unnamedTurns) || 0);
-    // Proportional smoothness tie-breaker: up to ~90s bonus for staying on Autocesta/Magistrala
-    // on longer corridors (scaled down on short urban hops), +4s per turn, +10s per awkward
-    // U-turn, and +14s per unnamed alley/service turn so calm main boulevards always win.
     const majorBonus = hasMajor ? Math.min(90, Math.max(20, Math.round(baseSec * 0.12))) : 0;
-    return baseSec - majorBonus + turnCount * 4 + uturnCount * 10 + unnamedTurns * 14;
+    return baseSec - majorBonus + turnsArr.length * 4 + uturnCount * 10 + unnamedTurns * 14;
   };
 
-  uniq.sort((x, y) => {
-    if (pf === 'car') return scoreCar(x) - scoreCar(y);
-    return (Number(x.ms) || 0) - (Number(y.ms) || 0);
-  });
+  uniq.sort((x, y) => (pf === 'car' ? scoreCar(x) - scoreCar(y) : (Number(x.ms) || 0) - (Number(y.ms) || 0)));
   return uniq.slice(0, 3);
 }
 
@@ -239,81 +253,3 @@ export function insertRouteWaypoint(pts, newPt, insertBeforeLast) {
     mode: 'append'
   };
 }
-
-function normHybridPt(p) {
-  const lat = Number(p.lat);
-  const lng = Number(p.lng !== undefined ? p.lng : p.lon);
-  const eleRaw = p.eleM !== undefined ? p.eleM : (p.ele !== undefined ? p.ele : p.alt);
-  const eleM = eleRaw != null && Number.isFinite(Number(eleRaw)) ? Number(eleRaw) : null;
-  return { lat, lng, eleM };
-}
-
-function polylineDistM(pts) {
-  let d = 0;
-  for (let i = 1; i < pts.length; i++) d += haversineApproxM(pts[i - 1].lat, pts[i - 1].lng, pts[i].lat, pts[i].lng);
-  return d;
-}
-
-/**
- * 3-layer hybrid trail segment assembler (Cases A / B / C):
- * - Case A: gap <= 35m (non-marker) or <= 20m (v157 marker) -> quiet snap to trail, no mini-tail.
- * - Case B: 35m < gap <= 1000m (or marker with 20m < gap <= 1000m) -> keep exact pin/marker coord
- *   and connect via dashed off-trail approach while main trail stays solid.
- * - Case C: trail < 15m, gap > 1000m, or gapStart + gapEnd >= dist(A, B) -> clean direct dashed line.
- */
-export function assembleHybridTrailSegment(a, b, trailPts, opts = {}) {
-  const ptA = normHybridPt(a);
-  const ptB = normHybridPt(b);
-  const directDistM = haversineApproxM(ptA.lat, ptA.lng, ptB.lat, ptB.lng);
-  const directRes = (gapStartM, gapEndM) => {
-    const pts = [ptA, ptB];
-    return {
-      mode: 'trail', fallback: true, fallbackReason: 'no_route', pending: false, pts, coords: pts,
-      parts: [{ mode: 'offtrail', pts: [ptA, ptB], isApproach: false }],
-      distM: directDistM, hasApproach: false,
-      gapStartM: Math.round(gapStartM || 0), gapEndM: Math.round(gapEndM || 0)
-    };
-  };
-
-  const cleanTrail = Array.isArray(trailPts)
-    ? trailPts.filter((p) => p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng !== undefined ? p.lng : p.lon))).map(normHybridPt)
-    : [];
-  if (cleanTrail.length < 2) return directRes(0, 0);
-
-  const trailStart = cleanTrail[0];
-  const trailEnd = cleanTrail[cleanTrail.length - 1];
-  const gapStartM = haversineApproxM(ptA.lat, ptA.lng, trailStart.lat, trailStart.lng);
-  const gapEndM = haversineApproxM(ptB.lat, ptB.lng, trailEnd.lat, trailEnd.lng);
-  const trailLenM = polylineDistM(cleanTrail);
-  const maxSnapM = Number.isFinite(Number(opts.maxSnapRadiusM)) && opts.maxSnapRadiusM > 0 ? Number(opts.maxSnapRadiusM) : 1000;
-
-  if (trailLenM < 15 || gapStartM > maxSnapM || gapEndM > maxSnapM || (directDistM > 0 && gapStartM + gapEndM >= directDistM)) {
-    return directRes(gapStartM, gapEndM);
-  }
-
-  const aIsMarker = opts.aIsMarker != null ? Boolean(opts.aIsMarker) : Boolean(a && a.markerId);
-  const bIsMarker = opts.bIsMarker != null ? Boolean(opts.bIsMarker) : Boolean(b && b.markerId);
-  const hasStartApproach = gapStartM > (aIsMarker ? 20 : 35);
-  const hasEndApproach = gapEndM > (bIsMarker ? 20 : 35);
-
-  const parts = [];
-  const pts = [];
-  if (hasStartApproach) {
-    parts.push({ mode: 'offtrail', pts: [ptA, { ...trailStart }], isApproach: true });
-    pts.push(ptA);
-  }
-  parts.push({ mode: 'trail', pts: cleanTrail, isApproach: false });
-  for (let i = 0; i < cleanTrail.length; i++) pts.push(cleanTrail[i]);
-  if (hasEndApproach) {
-    parts.push({ mode: 'offtrail', pts: [{ ...trailEnd }, ptB], isApproach: true });
-    pts.push(ptB);
-  }
-
-  const distM = (hasStartApproach ? gapStartM : 0) + trailLenM + (hasEndApproach ? gapEndM : 0);
-  return {
-    mode: 'trail', fallback: false, pending: false, pts, coords: pts, parts, distM,
-    hasApproach: hasStartApproach || hasEndApproach,
-    gapStartM: Math.round(gapStartM), gapEndM: Math.round(gapEndM)
-  };
-}
-

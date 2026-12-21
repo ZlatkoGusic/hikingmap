@@ -109,7 +109,7 @@ function handleAction(act) {
     const mk = snap.marker;
     if (typeof globalThis.gCloseMarkerTool === 'function') globalThis.gCloseMarkerTool();
     if (typeof L !== 'undefined' && typeof globalThis.startTrailRouteAB === 'function' && typeof me !== 'undefined' && me) {
-      globalThis.startTrailRouteAB(me, L.latLng(mk.lat, mk.lon));
+      globalThis.startTrailRouteAB(me, L.latLng(mk.lat, mk.lon), mk.name);
     } else if (typeof globalThis.routeToMark === 'function') {
       globalThis.routeToMark(mk.id);
     }

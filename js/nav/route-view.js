@@ -124,7 +124,7 @@ export function routeFitMap() {
   if (ll.length < 2) return;
   const cardEl = info.querySelector('.vp-rt-card') || $('ip'), cardH = cardEl ? cardEl.getBoundingClientRect().height : 0;
   const dockH = Math.min(Math.round(map.getSize().y * 0.54), cardH > 40 ? Math.round(cardH) : 210);
-  const topPad = gTouchMode ? [44, 76] : [30, 56];
+  const topPad = gTouchMode ? [44, 96] : [30, 56];
   map.fitBounds(L.latLngBounds(ll), { paddingTopLeft: topPad, paddingBottomRight: [24, dockH + (gTouchMode ? 62 : 14)], animate: true });
 }
 
@@ -157,21 +157,40 @@ export function routeDraw() {
         L.polyline(pts, { color: isSnap ? pal.snapHalo : pal.altHalo, weight: isSnap ? 7.5 : 6, opacity: isSnap ? 0.9 : pal.altHaloOpacity, interactive: false }).addTo(tools);
         L.polyline(pts, { color: isSnap ? pal.snapCore : pal.altCore, weight: isSnap ? 4.2 : 3.2, dashArray: isSnap ? null : '6 6', opacity: 0.96, interactive: false }).addTo(tools);
         L.polyline(pts, { color: '#000', weight: 26, opacity: 0, interactive: true }).addTo(tools).on('click', e => { if (typeof gTouchMode !== 'undefined' && !gTouchMode) return; L.DomEvent.stopPropagation(e); routePickAlt(idx, true); });
-        const am = al.pts[al.pts.length >> 1];
-        if (am) L.marker([am.lat, am.lng], { interactive: true, zIndexOffset: isSnap ? 500 : 250, icon: L.divIcon({ className: 'lbl', iconSize: [0, 0], html: '<span class="cr alt-badge' + (isSnap ? ' alt-snap' : '') + '">' + (idx + 1) + '</span>' }) }).addTo(tools).on('click', e => { if (typeof gTouchMode !== 'undefined' && !gTouchMode) return; L.DomEvent.stopPropagation(e); routePickAlt(idx, true); });
       });
     }
     const selPts = s.pts.map(p => [p.lat, p.lng]);
     if (typeof gSnapRouteOpen !== 'undefined' && gSnapRouteOpen) L.polyline(selPts, { color: pal.snapCore, weight: 10.5, opacity: 0.55, interactive: false }).addTo(tools);
     L.polyline(selPts, { color: pal.halo, weight: s.direct ? 7.5 : 8, opacity: pal.haloOpacity, interactive: false }).addTo(tools);
     L.polyline(selPts, { color: s.direct ? pal.directCore : pal.accent, weight: s.direct ? 4 : 4.5, dashArray: s.direct ? '8 7' : null, opacity: 0.99, interactive: false }).addTo(tools);
-    L.polyline(selPts, { color: '#000', weight: 22, opacity: 0, interactive: true }).addTo(tools).on('click', e => {
+    const onActiveTap = (e) => {
       if ((typeof gTouchMode !== 'undefined' && !gTouchMode) || navState.routeViaMode) return;
       L.DomEvent.stopPropagation(e); navState.gRouteTapBlockUntil = Date.now() + 350;
       if (!isRouteCardOpen()) { if (typeof gBeep === 'function') gBeep(true); routeInfo(); }
-    });
-    const m = s.direct ? L.latLng((s.pts[0].lat + s.pts[s.pts.length - 1].lat) / 2, (s.pts[0].lng + s.pts[s.pts.length - 1].lng) / 2) : s.pts[s.pts.length >> 1];
-    if (m) label([m.lat, m.lng], (s.direct ? 'Zračno · ' : showAlts ? '#' + ((s.altIdx || 0) + 1) + ' · ' : '') + fmtD(s.d));
+    };
+    L.polyline(selPts, { color: '#000', weight: 22, opacity: 0, interactive: true }).addTo(tools).on('click', onActiveTap);
+    if (showAlts) {
+      const hm = globalThis.HikeMath;
+      const badgePts = hm && typeof hm.pickRouteAltBadgePoints === 'function' ? hm.pickRouteAltBadgePoints(s.alts) : s.alts.map((a) => a.pts[a.pts.length >> 1]);
+      s.alts.forEach((al, idx) => {
+        const bp = badgePts[idx] || al.pts[al.pts.length >> 1];
+        if (!bp) return;
+        const isActive = idx === (s.altIdx || 0), isSnap = !isActive && typeof gSnapAltIdx !== 'undefined' && gSnapAltIdx === idx;
+        const cls = 'vp-rt-map-badge' + (isActive ? ' is-active' : ' is-alt') + (isSnap ? ' is-snap' : '');
+        L.marker([bp.lat, bp.lng], {
+          interactive: true,
+          zIndexOffset: isSnap ? 650 : (isActive ? 600 : 0),
+          icon: L.divIcon({ className: 'vp-rt-badge-ico', iconSize: [26, 26], iconAnchor: [13, 13], html: '<span class="' + cls + '">' + (idx + 1) + '</span>' })
+        }).addTo(tools).on('click', (e) => {
+          if (isActive) { onActiveTap(e); return; }
+          if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
+          L.DomEvent.stopPropagation(e); routePickAlt(idx, true);
+        });
+      });
+    } else if (s.direct) {
+      const m = L.latLng((s.pts[0].lat + s.pts[s.pts.length - 1].lat) / 2, (s.pts[0].lng + s.pts[s.pts.length - 1].lng) / 2);
+      if (m) label([m.lat, m.lng], 'Zračno · ' + fmtD(s.d));
+    }
   });
   navState.rPts.forEach((p, i) => {
     const isPtSnap = typeof gSnapRtIdx !== 'undefined' && gSnapRtIdx === i, lbl = String.fromCharCode(65 + (i % 26));
