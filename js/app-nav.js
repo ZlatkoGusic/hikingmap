@@ -93,7 +93,6 @@ import {
   mkPick,
   markSave,
   markInfo,
-  wxForMark,
   routeToMark,
   markEdit,
   markDel,
@@ -200,7 +199,7 @@ Object.assign(window, {
   routeExportGpx,
   routeSegAlts,
   gAbortRouteRequest: cancelActiveRouteRequest,
-  // Markers & route-to-point (17)
+  // Markers & route-to-point (16)
   catOf,
   saveMarks,
   drawMarks,
@@ -210,7 +209,6 @@ Object.assign(window, {
   mkPick,
   markSave,
   markInfo,
-  wxForMark,
   routeToPoint,
   routeToMark,
   markEdit,

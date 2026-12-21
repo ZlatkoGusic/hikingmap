@@ -45,7 +45,7 @@ export const gDispNames = ['Standard', 'Sunce (kontrast)'];
 // Populated in-place at runtime (no top-level references to defer layer globals)
 export const gLayers = [];
 
-// 64 mutable UI state properties (gRenKbdOn/gRenKr/gRenKc belong to app-search.js)
+// 62 mutable UI state properties (gRenKbdOn/gRenKr/gRenKc belong to app-search.js)
 export const uiState = {
   gTouchMode: true,
   gStack: [],
@@ -97,9 +97,6 @@ export const uiState = {
   gWxIconUid: 0,
   gWxLastLL: null,
   gWxLastFetchMs: 0,
-  gWxSearchTimer: null,
-  gWxSearchSeq: 0,
-  gWxSearchItems: [],
   gThemeId: 'day',
   gMarkMode: false,
   gMarkDraftPaused: false,

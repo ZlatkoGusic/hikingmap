@@ -75,13 +75,6 @@ export function markInfo(id) {
   }
 }
 
-export function wxForMark(id) {
-  const m = navState.MK.find(x => x.id === id);
-  if (!m) return;
-  gReturnMenu = null;
-  gOpenWeather(L.latLng(m.lat, m.lng !== undefined ? m.lng : m.lon), m.name || '');
-}
-
 export async function routeToMark(id) {
   const m = navState.MK.find(x => x.id === id);
   if (!m || navState.busy) return;

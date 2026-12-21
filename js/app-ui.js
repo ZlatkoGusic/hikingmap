@@ -80,13 +80,6 @@ import {
 } from './ui/touch-mode.js';
 import { wxResetNow, wxSetModel } from './ui/weather-chart.js';
 import { gOpenWeather } from './ui/weather-open.js';
-import {
-  wxClearSearch,
-  wxUseMyLoc,
-  wxPickSearch,
-  wxOnSearchInput,
-  wxOnSearchKey
-} from './ui/weather-search.js';
 import { bindMenuItemsHandlers } from './ui/menu-items.js';
 import {
   initTheme,
@@ -110,7 +103,7 @@ const UI_WINDOW_STATE_KEYS = [
   'gSnapMk', 'gSnapTrk', 'gSnapRtIdx', 'gSnapAltIdx', 'gSnapRouteOpen', 'gSnapCool',
   'gReturnMenu', 'gSearchZone', 'gSearchPrevZone', 'gActiveQuickCat',
   'gMkKbdOn', 'gMkKr', 'gMkKc', 'gRadStr',
-  'gWxOn', 'gWxUnbindWin', 'gWxSearchTimer',
+  'gWxOn', 'gWxUnbindWin',
   'gThemeId', 'gMarkMode', 'gMarkDraftPaused', 'gNavRulerMode', 'gVpMovedSincePick'
 ];
 for (const key of UI_WINDOW_STATE_KEYS) {
@@ -164,12 +157,7 @@ Object.assign(window, {
   trkDelAsk,
   trkDelYes,
   gOpenWeather,
-  wxPickSearch,
   wxSetModel,
-  wxOnSearchInput,
-  wxOnSearchKey,
-  wxClearSearch,
-  wxUseMyLoc,
   wxResetNow,
   gOpenPointInfo: openPointInfo,
   gClosePointInfo: closePointInfo,

@@ -199,30 +199,17 @@ export async function wxResolvePlace(lat, lon, placeReqId, presetName, prefix) {
 export function gOpenWeather(targetPt = null, presetName = '') {
   if (calOn) calToggle(false);
   mode = null; pickCb = null; uiState.gObjPick = false;
-  const allowSearch = !targetPt;
   const pt = targetPt || me || gCrossLatLng();
   const prefix = (targetPt || me) ? '📍' : '🎯';
   const cleanPreset = (presetName || '').trim();
   const initPlace = cleanPreset || `${pt.lat.toFixed(3)}, ${pt.lng.toFixed(3)}`;
   uiState.gWxZone = 'chart';
   uiState.gWxModelFocus = Math.max(0, WX_MODELS_UI.findIndex(m => m.id === uiState.gWxModel));
-  uiState.gWxSearchItems = [];
   const modBtns = WX_MODELS_UI.map(m =>
     `<button type="button" class="wxModBtn${m.id === uiState.gWxModel ? ' active' : ''}" data-model="${m.id}" onclick="wxSetModel('${m.id}')">${m.label}</button>`
   ).join('');
-  const searchHtml = allowSearch
-    ? `<div class="wxSearchBox" id="wxSearchBox">
-        <div class="wxSearchWrap">
-          <input id="wxQ" class="wxSearchInput" type="search" placeholder="Traži mjesto, planinu, vrh…" autocomplete="off" autocapitalize="off" enterkeyhint="search" oninput="wxOnSearchInput(this.value)" onkeydown="wxOnSearchKey(event)">
-          <button type="button" id="wxSearchClr" class="wxSearchClr" onclick="wxClearSearch()" aria-label="Obriši pretragu">✕</button>
-        </div>
-        <button type="button" id="wxSearchMyBtn" class="wxSearchMyBtn" onclick="wxUseMyLoc()" aria-label="Moja lokacija" title="Moja lokacija"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22"/></svg></button>
-        <div id="wxRes" class="wxRes" role="listbox" aria-label="Rezultati pretrage"></div>
-      </div>`
-    : '';
   sheet(
-    `${searchHtml}
-    <div class="wxTopBar">
+    `<div class="wxTopBar">
       <div id="wxLoc" class="wxLoc">${prefix} ${esc(initPlace)}</div>
       <button type="button" id="wxResetBtn" class="wxResetBtn" onclick="wxResetNow()">↺ Sada</button>
     </div>

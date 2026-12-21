@@ -31,7 +31,6 @@ export const label = (ll, html) => L.tooltip({ permanent: true, direction: 'cent
 export const sheet = h => {
   if (typeof gWxOn !== 'undefined') gWxOn = false;
   if (typeof gWxUnbindWin === 'function') { gWxUnbindWin(); gWxUnbindWin = null; }
-  if (typeof gWxSearchTimer !== 'undefined' && gWxSearchTimer) { clearTimeout(gWxSearchTimer); gWxSearchTimer = null; }
   $('sheet').classList.remove('wx-sheet');
   $('sheet').innerHTML = (h ? '<div class="row sheetTopBar"><span class="sheetGrip" aria-hidden="true"></span></div>' + h : '');
   $('sheet').style.display = h ? 'block' : 'none';

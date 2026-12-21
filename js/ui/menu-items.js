@@ -1,4 +1,4 @@
-// ViaPeak — Menu Items Catalog & Builders (Level 5: depends on state, platform, layers, hud-bar, hud, radius-tracks, keyboards, weather-open, touch-mode)
+// ViaPeak — Menu Items Catalog & Builders (Level 5: depends on state, platform, layers, hud-bar, hud, radius-tracks, keyboards, touch-mode)
 import { uiState, gLayers, gDispNames, gCrossLatLng } from './state.js';
 import { HikePlatform, gOpenInstallApp } from './platform.js';
 import { gSelectLayerById, gIsHikingTrailsHighlighted, gToggleHikingTrails } from './layers.js';
@@ -6,7 +6,6 @@ import { gUpdateCross } from './hud-bar.js';
 import { gMenuClose, gTickHud } from './hud.js';
 import { gOpenRadius } from './radius-tracks.js';
 import { gOpenSearch } from './keyboards.js';
-import { gOpenWeather } from './weather-open.js';
 import { gSetTouchMode } from './touch-mode.js';
 
 let onMenuRender = () => {};
@@ -79,7 +78,6 @@ export function gMainItems() {
     { ico: 'pin', tone: 'amber', t: 'Markeri', s: MK.length + ' spremljenih tačaka', sub: 'marks' },
     { ico: 'ruler', tone: 'sky', t: 'Mjerenje', s: 'Udaljenost / Azimut / Visina / Krug', sub: 'measure' },
     { ico: 'mountain', tone: 'green', t: 'Panoramski horizont', s: 'Vrhovi i planine oko tebe · 2.5D', fn: () => { gMenuClose(true); gOpenHorizon(); } },
-    { ico: 'cloudSun', tone: 'sky', t: 'Vrijeme (5 dana)', s: 'Prosjek · ICON · ECMWF · ALADIN', fn: () => { gMenuClose(true); gOpenWeather(); } },
     { ico: 'sunset', tone: 'amber', t: 'Zalazak sunca', s: 'Izlazak / zalazak · Mrak i sumrak', fn: () => { gMenuClose(true); sunOpen(0); } },
     { ico: 'settings', tone: 'slate', t: 'Podešavanja', s: 'Sloj: ' + gLayers[uiState.gLayIdx].name + (uiState.gTouchMode ? '' : ' · Kompas, ekran'), sub: 'tools' }
   );
@@ -122,7 +120,6 @@ export function gSubItems(id) {
       { ico: 'compass', tone: 'sky', t: me ? 'Azimut (GPS → ovdje)' : 'Azimut odavde', s: me ? 'Od moje lokacije · ' + subPt : 'Postavlja tačku A · izaberi cilj B', fn: () => { gMenuClose(); locLock = false; setMode('bearing', true); bearingTo(p); gUpdateCross(); gTickHud(); } },
       { ico: 'circleDot', tone: 'amber', t: 'Radius odavde', s: 'Geodetski krug, reljef (DEM) i markeri', fn: () => { gMenuClose(); gOpenRadius(p); } },
       { ico: 'horizon', tone: 'sky', t: 'Pogled sa ove tačke', s: '360° horizont vrhova i planina', fn: () => { gMenuClose(true); gOpenHorizon(p, nearNm); } },
-      { ico: 'cloudSun', tone: 'sky', t: 'Vrijeme za ovu tačku', s: nearNm || '5-dnevna prognoza · 3 modela', fn: () => { gMenuClose(true); gOpenWeather(p, nearNm); } },
       { ico: 'search', tone: 'slate', t: 'Traži mjesto', s: 'Vrhovi, domovi, benzinske, parking…', fn: () => { gMenuClose(); gOpenSearch(); } }
     ];
   }
