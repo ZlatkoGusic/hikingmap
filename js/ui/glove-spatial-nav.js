@@ -18,7 +18,7 @@ export function isSpatialNavCardOpen() {
   const rtCard = info.querySelector('.vp-card[data-vp-tool="route-to"]');
   if (rtCard) return rtCard;
   if (!ip.classList.contains('vp-expanded')) return null;
-  return info.querySelector('.vp-card[data-vp-tool="marker"], .vp-card[data-vp-tool="point-info"], .vp-card[data-vp-tool="bearing"], .vp-card[data-vp-tool="route-plan"], .vp-card[data-vp-tool="radius"], .vp-card[data-vp-tool="measure"]') || null;
+  return info.querySelector('.vp-card[data-vp-tool="marker"], .vp-card[data-vp-tool="point-info"], .vp-card[data-vp-tool="bearing"], .vp-card[data-vp-tool="route-plan"], .vp-card[data-vp-tool="radius"], .vp-card[data-vp-tool="measure"], .vp-card[data-vp-tool="return-zone"]') || null;
 }
 
 export function getSpatialFocusableItems(container) {

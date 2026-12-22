@@ -2,8 +2,11 @@
 // Runs 100% of 2D DEM Cache-First ('hike-dem-v1') + network fetch + decoding + relief shading
 // off the main thread, returning a transferred ImageBitmap with zero PNG re-encoding.
 import { computeAlpTopoReliefRgba } from '../math/alptopo-relief.js';
+import { enumerateZ12TilesInRadius, buildWorkerReturnZonePayload, RETURN_ZONE_DEM_Z } from '../math/return-zone-iso.js';
 import { DEM_CACHE_NAME, toDemCanonicalKey, createCachedDemFetcher } from './dem-cache-core.js';
 import { makeAbortError } from './dem-dedup.js';
+
+const MAX_DEM_LRU = 36;
 
 function closeBitmapSafe(bmp) {
   if (bmp && typeof bmp.close === 'function') {
@@ -33,6 +36,7 @@ export function createReliefWorkerHandler(deps = {}) {
   let ctx = null;
   let elevGrid = null;
   const activeJobs = new Map();
+  const demLru = new Map();
 
   function openDemCache() {
     if (typeof deps.openCache === 'function') return deps.openCache();
@@ -51,6 +55,7 @@ export function createReliefWorkerHandler(deps = {}) {
 
   function resetDemCacheHandle() {
     demCachePromise = null;
+    demLru.clear();
     if (typeof deps.onClearCache === 'function') {
       try { deps.onClearCache(); } catch (e) {}
     }
@@ -144,55 +149,93 @@ export function createReliefWorkerHandler(deps = {}) {
     return { grid: out, w, h };
   }
 
+  async function readCachedDemGrid(z, x, y, signal) {
+    const key = z + '/' + x + '/' + y;
+    if (demLru.has(key)) {
+      const hit = demLru.get(key);
+      demLru.delete(key);
+      demLru.set(key, hit);
+      return hit;
+    }
+    const cache = await openDemCache();
+    if (!cache || (signal && signal.aborted)) return null;
+    const canonKey = '/__alptopo_cache__/alptopo-dem/' + key;
+    const rawUrl = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + key + '.png';
+    let res = await cache.match(canonKey);
+    if (!res || res.status !== 200) res = await cache.match(rawUrl);
+    if (!res || res.status !== 200 || (signal && signal.aborted)) return null;
+    const blob = await res.blob();
+    if (!blob || blob.size < 64 || (signal && signal.aborted)) return null;
+    const decoded = await decodeDemGridFromBlob(blob, signal);
+    if (signal && signal.aborted) return null;
+    demLru.set(key, decoded);
+    while (demLru.size > MAX_DEM_LRU) demLru.delete(demLru.keys().next().value);
+    return decoded;
+  }
+
   async function handleDecodeDem(msg) {
     if (msg.id == null) return;
     const ac = new AbortController();
     activeJobs.set(msg.id, ac);
     try {
-      let srcBlob = msg.blob || null;
-      if (!srcBlob) {
-        const z = Number(msg.z);
-        const x = Number(msg.x);
-        const y = Number(msg.y);
-        const hasCoords = Number.isInteger(z) && Number.isInteger(x) && Number.isInteger(y);
-        const canonKey = hasCoords
-          ? '/__alptopo_cache__/alptopo-dem/' + z + '/' + x + '/' + y
-          : toDemCanonicalKey(msg.url);
-        const rawUrl = msg.url || (hasCoords
-          ? 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + z + '/' + x + '/' + y + '.png'
-          : '');
-        const cache = await openDemCache();
-        if (ac.signal.aborted) return;
-        if (cache) {
-          let hit = canonKey ? await cache.match(canonKey) : null;
-          if ((!hit || hit.status !== 200) && rawUrl) hit = await cache.match(rawUrl);
-          if (ac.signal.aborted) return;
-          if (hit && hit.status === 200) {
-            const b = await hit.blob();
-            if (b && b.size >= 64) srcBlob = b;
+      const z = Number(msg.z), x = Number(msg.x), y = Number(msg.y);
+      const hasCoords = Number.isInteger(z) && Number.isInteger(x) && Number.isInteger(y);
+      let decoded = (!msg.blob && hasCoords) ? await readCachedDemGrid(z, x, y, ac.signal) : null;
+      if (!decoded) {
+        let srcBlob = msg.blob || null;
+        if (!srcBlob) {
+          const canonKey = toDemCanonicalKey(msg.url);
+          const rawUrl = msg.url || (hasCoords ? 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + z + '/' + x + '/' + y + '.png' : '');
+          const cache = !hasCoords ? await openDemCache() : null;
+          if (cache && !ac.signal.aborted) {
+            let hit = canonKey ? await cache.match(canonKey) : null;
+            if ((!hit || hit.status !== 200) && rawUrl) hit = await cache.match(rawUrl);
+            if (hit && hit.status === 200) { const b = await hit.blob(); if (b && b.size >= 64) srcBlob = b; }
+          }
+          if (!srcBlob && !msg.cacheOnly && rawUrl) {
+            const res = await getDemTile(rawUrl, ac);
+            if (ac.signal.aborted) return;
+            const raw = res && res.data;
+            srcBlob = raw instanceof Blob ? raw : (raw ? new Blob([raw], { type: 'image/png' }) : null);
           }
         }
-        if (!srcBlob && !msg.cacheOnly && rawUrl) {
-          const res = await getDemTile(rawUrl, ac);
-          if (ac.signal.aborted) return;
-          const raw = res && res.data;
-          srcBlob = raw instanceof Blob ? raw : (raw ? new Blob([raw], { type: 'image/png' }) : null);
-        }
+        if (!srcBlob || srcBlob.size < 64) { post({ id: msg.id, miss: true }); return; }
+        decoded = await decodeDemGridFromBlob(srcBlob, ac.signal);
       }
-      if (!srcBlob || srcBlob.size < 64) {
-        post({ id: msg.id, miss: true });
-        return;
-      }
-      const decoded = await decodeDemGridFromBlob(srcBlob, ac.signal);
       if (ac.signal.aborted) return;
-      post({ id: msg.id, w: decoded.w, h: decoded.h, buffer: decoded.grid.buffer }, [decoded.grid.buffer]);
+      const copy = decoded.grid.slice();
+      post({ id: msg.id, w: decoded.w, h: decoded.h, buffer: copy.buffer }, [copy.buffer]);
     } catch (err) {
       if (ac.signal.aborted || (err && err.name === 'AbortError')) return;
-      post({
-        id: msg.id,
-        error: (err && err.message) ? err.message : 'DEM decode failed',
-        workerFallback: Boolean(err && err.workerFallback)
-      });
+      post({ id: msg.id, error: (err && err.message) ? err.message : 'DEM decode failed', workerFallback: Boolean(err && err.workerFallback) });
+    } finally {
+      if (activeJobs.get(msg.id) === ac) activeJobs.delete(msg.id);
+    }
+  }
+
+  async function handleComputeReturnZone(msg) {
+    if (msg.id == null) return;
+    const ac = new AbortController();
+    activeJobs.set(msg.id, ac);
+    try {
+      const lat = Number(msg.lat), lng = Number(msg.lng);
+      const z = Number.isInteger(msg.z) ? msg.z : RETURN_ZONE_DEM_Z;
+      const tiles = enumerateZ12TilesInRadius(lat, lng, msg.radiusM, z);
+      const tileMap = new Map();
+      for (let i = 0; i < tiles.length; i++) {
+        if (ac.signal.aborted) return;
+        const t = tiles[i], decoded = await readCachedDemGrid(t.z, t.x, t.y, ac.signal);
+        if (decoded) tileMap.set(t.key, decoded);
+      }
+      if (ac.signal.aborted) return;
+      const out = buildWorkerReturnZonePayload(lat, lng, tileMap, z);
+      if (!out || ac.signal.aborted) { post({ id: msg.id, error: 'Return zone compute failed' }); return; }
+      const xfer = [out.polarGrid.tRetMin.buffer, out.polarGrid.elevGrid.buffer];
+      if (out.horizon && ArrayBuffer.isView(out.horizon.anglesDeg)) xfer.push(out.horizon.anglesDeg.buffer);
+      post({ id: msg.id, polarGrid: out.polarGrid, horizon: out.horizon, loadedTiles: tileMap.size, totalTiles: tiles.length }, xfer);
+    } catch (err) {
+      if (ac.signal.aborted || (err && err.name === 'AbortError')) return;
+      post({ id: msg.id, error: (err && err.message) ? err.message : 'Return zone failed', workerFallback: Boolean(err && err.workerFallback) });
     } finally {
       if (activeJobs.get(msg.id) === ac) activeJobs.delete(msg.id);
     }
@@ -200,64 +243,37 @@ export function createReliefWorkerHandler(deps = {}) {
 
   async function handleMessage(msg) {
     if (!msg || typeof msg !== 'object') return;
-
-    if (msg.type === 'clearCache') {
-      resetDemCacheHandle();
-      return;
-    }
-
+    if (msg.type === 'clearCache') { resetDemCacheHandle(); return; }
     if (msg.type === 'cancel') {
       const ac = activeJobs.get(msg.id);
-      if (ac) {
-        activeJobs.delete(msg.id);
-        try { ac.abort(); } catch (e) {}
-      }
+      if (ac) { activeJobs.delete(msg.id); try { ac.abort(); } catch (e) {} }
       return;
     }
-
-    if (msg.type === 'decodeDem') {
-      await handleDecodeDem(msg);
-      return;
-    }
-
+    if (msg.type === 'decodeDem') { await handleDecodeDem(msg); return; }
+    if (msg.type === 'computeReturnZone') { await handleComputeReturnZone(msg); return; }
     if (msg.id == null) return;
     const { id, url, blob, mpp, themeId } = msg;
     const ac = new AbortController();
     activeJobs.set(id, ac);
-
     try {
-      let srcBlob = blob || null;
-      let cacheControl;
-      let expires;
-
+      let srcBlob = blob || null, cacheControl, expires;
       if (!srcBlob) {
         if (!url) throw new Error('Missing DEM url in relief worker');
         const res = await getDemTile(url, ac);
         if (ac.signal.aborted) throw makeAbortError('Relief tile request aborted');
         const raw = res && res.data;
-        srcBlob = raw instanceof Blob
-          ? raw
-          : (raw ? new Blob([raw], { type: 'image/png' }) : null);
-        if (!srcBlob || srcBlob.size < 64) {
-          throw new Error('Invalid DEM tile payload');
-        }
+        srcBlob = raw instanceof Blob ? raw : (raw ? new Blob([raw], { type: 'image/png' }) : null);
+        if (!srcBlob || srcBlob.size < 64) throw new Error('Invalid DEM tile payload');
         cacheControl = res && res.cacheControl;
         expires = res && res.expires;
       }
-
       const outBitmap = await renderReliefFromBlob(srcBlob, mpp, themeId || 'day', ac.signal);
-      if (ac.signal.aborted) {
-        closeBitmapSafe(outBitmap);
-        return;
-      }
+      if (ac.signal.aborted) { closeBitmapSafe(outBitmap); return; }
       post({ id, bitmap: outBitmap, cacheControl, expires }, [outBitmap]);
     } catch (err) {
-      if (ac.signal.aborted || (err && err.name === 'AbortError')) {
-        return;
-      }
+      if (ac.signal.aborted || (err && err.name === 'AbortError')) return;
       post({
-        id,
-        error: (err && err.message) ? err.message : 'Relief worker render failed',
+        id, error: (err && err.message) ? err.message : 'Relief worker render failed',
         status: (err && typeof err.status === 'number') ? err.status : undefined,
         workerFallback: Boolean(err && err.workerFallback)
       });
@@ -266,16 +282,10 @@ export function createReliefWorkerHandler(deps = {}) {
     }
   }
 
-  return {
-    handleMessage,
-    resetDemCacheHandle,
-    getActiveCount: () => activeJobs.size
-  };
+  return { handleMessage, resetDemCacheHandle, getActiveCount: () => activeJobs.size };
 }
 
 if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {
   const handler = createReliefWorkerHandler();
-  self.onmessage = (ev) => {
-    handler.handleMessage(ev && ev.data);
-  };
+  self.onmessage = (ev) => { handler.handleMessage(ev && ev.data); };
 }

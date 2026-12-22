@@ -1,4 +1,5 @@
-// ViaPeak — Menu Rendering, Navigation, Theme & Status Tap (Level 6: depends on state, hud-bar, hud, radius-tracks, weather-chart, menu-items)
+// ViaPeak — Menu Rendering, Navigation, Theme & Status Tap
+import { coreState } from '../core/state.js';
 import { uiState, gBeep, gAimActive, gCrossLatLng, gClearMenuPin } from './state.js';
 import { gUpdateCross } from './hud-bar.js';
 import { gMenuClose, gTickHud } from './hud.js';
@@ -47,6 +48,7 @@ export function gApplyTheme(id, save = true) {
   if (typeof gRedrawRadiusOverlay === 'function') gRedrawRadiusOverlay();
   if (typeof gRedrawMarkerLayer === 'function') gRedrawMarkerLayer();
   if (typeof gRedrawRoutePlanOverlay === 'function') gRedrawRoutePlanOverlay();
+  if (coreState.returnZoneApi) coreState.returnZoneApi.redraw();
   if ($('gMenu') && $('gMenu').classList.contains('on')) gMenuRender();
 }
 
@@ -64,6 +66,7 @@ export function gOpenFolderMenu() {
   sheet(); closeSearch();
   if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
   if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
+  if (coreState.returnZoneApi && coreState.returnZoneApi.isCardOpen()) coreState.returnZoneApi.close();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
   el.classList.add('on');
@@ -86,6 +89,7 @@ export function gOpenLayersMenu() {
   sheet(); closeSearch();
   if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
   if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
+  if (coreState.returnZoneApi && coreState.returnZoneApi.isCardOpen()) coreState.returnZoneApi.close();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
   el.classList.add('on');
@@ -108,7 +112,12 @@ export function gOpenCrossMenu(frozenPt = null) {
   uiState.gIdx = 0; uiState.gObjPick = false;
   sheet(); closeSearch();
   if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
+  const rpSnap = typeof gGetPlannedRouteSnapshot === 'function' ? gGetPlannedRouteSnapshot() : null;
+  if (rpSnap && rpSnap.active && rpSnap.waypoints && rpSnap.waypoints.length >= 2 && coreState.returnZoneApi) {
+    coreState.returnZoneApi.stashRouteSnap(rpSnap);
+  }
   if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
+  if (coreState.returnZoneApi && coreState.returnZoneApi.isCardOpen()) coreState.returnZoneApi.close();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
   $('gMenu').classList.add('on');
@@ -219,6 +228,7 @@ export function gMenuToggle(force) {
     sheet(); closeSearch();
     if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
     if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
+    if (coreState.returnZoneApi && coreState.returnZoneApi.isCardOpen()) coreState.returnZoneApi.close();
     token++; info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
     if (calOn) calToggle(false);
     el.classList.add('on'); gMenuRender(true);

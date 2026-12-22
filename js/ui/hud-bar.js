@@ -1,4 +1,5 @@
-// ViaPeak — Touch Action Bar, Crosshair HUD & Sheet/Info MutationObservers (Level 1, uses only ./state.js)
+// ViaPeak — Touch Action Bar, Crosshair HUD & Sheet/Info MutationObservers
+import { coreState } from '../core/state.js';
 import {
   uiState,
   gAimActive,
@@ -19,7 +20,8 @@ export function gSyncTouchBar() {
   const offOpenNow = (typeof gOffHubOn !== 'undefined' && gOffHubOn) || (typeof gOffFrameOn !== 'undefined' && gOffFrameOn);
   const horizOpenNow = typeof gHorizOn !== 'undefined' && gHorizOn;
   const hasInfo = !!info.textContent.trim();
-  const hasTool = !!(mode || pickCb || uiState.gMarkMode || uiState.gObjPick || calOn || (typeof gIsMarkerToolActive === 'function' && gIsMarkerToolActive()) || (typeof gIsRoutePlanToolActive === 'function' && gIsRoutePlanToolActive()));
+  const hasRz = Boolean(coreState.returnZoneApi && coreState.returnZoneApi.isActive());
+  const hasTool = !!(mode || pickCb || uiState.gMarkMode || uiState.gObjPick || calOn || hasRz || (typeof gIsMarkerToolActive === 'function' && gIsMarkerToolActive()) || (typeof gIsRoutePlanToolActive === 'function' && gIsRoutePlanToolActive()));
   const hasDrawings = !!(tools.getLayers().length || trk.getLayers().length);
   const menuCanPop = menuOpen && HikeMath.resolveMenuBackAction(uiState.gStack) === 'pop' && !(uiState.gStack.length === 1 && uiState.gStack[0].root);
   const actSt = (typeof HikeMath !== 'undefined' && HikeMath.getTouchActionButtonState)
@@ -64,7 +66,7 @@ export function gSyncTouchBar() {
           isCalOn: calOn,
           isObjPick: uiState.gObjPick,
           mode,
-          hasPickCb: !!pickCb,
+          hasPickCb: !!(pickCb || (coreState.returnZoneApi && coreState.returnZoneApi.isPickingBase())),
           isMarkMode: uiState.gMarkMode,
           snapped
         })
@@ -141,7 +143,7 @@ export function gUpdateCross() {
   gSyncTouchBar();
 }
 
-const VP_SWIPE_SKIP_SEL = '.vp-prof-wrap, [data-vp-prof-wrap], .vp-prof-box, [data-vp-prof-box], [data-vp-prof-svg], [data-vp-prof-empty], .vp-rp-prof-box, [data-rp-svg], .vp-coord-val, input, textarea, .vp-mk-cat, .vp-mk-col, .vp-mk-reloc-btn, button[data-act], button.vp-act, button.vp-head-undo, button.vp-mini, button.vp-seg, button.vp-copy, button.vp-fmt-btn, button.vp-copy-ico, button.vp-rad-ctl, button.vp-rp-seg, button.vp-rp-pace, button.vp-rp-tool, button.vp-rp-q-undo';
+const VP_SWIPE_SKIP_SEL = '.vp-prof-wrap, [data-vp-prof-wrap], .vp-prof-box, [data-vp-prof-box], [data-vp-prof-svg], [data-vp-prof-empty], .vp-rp-prof-box, [data-rp-svg], .vp-coord-val, input, textarea, .vp-mk-cat, .vp-mk-col, .vp-mk-reloc-btn, button[data-act], button.vp-act, button.vp-head-undo, button.vp-mini, button.vp-seg, button.vp-copy, button.vp-fmt-btn, button.vp-copy-ico, button.vp-rad-ctl, button.vp-rp-seg, button.vp-rp-pace, button.vp-rp-tool, button.vp-rp-q-undo, button.vp-rz-pill';
 
 function attachVpSwipe(ipEl) {
   if (!ipEl) return;

@@ -72,7 +72,10 @@ function buildSolarCardHtml(solar, pt) {
   return '<div class="vp-sec vp-solar vp-pi-solar">' +
     '<div class="vp-sec-hd">' +
       '<span class="vp-sec-t">' + ic('sun') + '<span>Sunce na tački</span></span>' +
-      '<span class="vp-sec-v">' + escHtml(pres.durationText) + '</span>' +
+      '<span class="vp-pi-solar-hd-r">' +
+        '<span class="vp-sec-v">' + escHtml(pres.durationText) + '</span>' +
+        '<button type="button" class="vp-btn vp-pi-rz-btn" data-vp-act="return-zone">Zona povratka</button>' +
+      '</span>' +
     '</div>' +
     '<div class="vp-pi-solar-mid">' +
       '<span class="vp-pi-sun-edge vp-pi-rise">' + ic('sunrise') + '<span>' + escHtml(pres.sunriseText) + '</span></span>' +

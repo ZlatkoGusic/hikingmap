@@ -10573,3 +10573,283 @@ test('Ruta do Korak A4: active/snap map badge z-index strictly above inactive & 
   assert.equal(Number(topPadMatch[3]), 30, 'g-glove topPad X must remain 30');
   assert.equal(Number(topPadMatch[4]), 56, 'g-glove topPad Y must remain 56');
 });
+
+test('Zona povratka (1/7): resolveReturnCutoff — topographic sunset, -6° civil twilight & cached storm cutoff', () => {
+  const lat = 43.8563, lng = 18.4131;
+  const noonMs = new Date(2026, 5, 21, 12, 0, 0, 0).getTime();
+  // Flat horizon vs 18° western mountain ridge (az ~ 250°..310°)
+  const flatAngles = new Float32Array(72).fill(0);
+  const ridgeAngles = new Float32Array(72).fill(0);
+  for (let i = 50; i <= 63; i++) ridgeAngles[i] = 18;
+  const flatRes = HikeMath.resolveReturnCutoff({ lat, lng, nowMs: noonMs, horizonProfile: { anglesDeg: flatAngles, stepDeg: 5, validCount: 72 }, marginMin: 30, useStormCutoff: false });
+  const ridgeRes = HikeMath.resolveReturnCutoff({ lat, lng, nowMs: noonMs, horizonProfile: { anglesDeg: ridgeAngles, stepDeg: 5, validCount: 72 }, marginMin: 30, useStormCutoff: false });
+  assert.equal(flatRes.isAfterSunset, false);
+  assert.equal(ridgeRes.isAfterSunset, false);
+  assert.ok(ridgeRes.topoSunsetMs < flatRes.topoSunsetMs - 15 * 60000, 'Western ridge must move topographic sunset earlier');
+  assert.ok(ridgeRes.eveningLossMin > 15, `Expected eveningLossMin > 15, got ${ridgeRes.eveningLossMin}`);
+  assert.ok(ridgeRes.civilTwilightEndMs > ridgeRes.topoSunsetMs, 'Civil twilight (-6°) must follow topographic sunset');
+  assert.ok(ridgeRes.twilightBudgetMin > ridgeRes.budgetMin, 'Twilight budget must exceed safe sunset budget');
+  assert.equal(ridgeRes.cutoffReason, 'topo_sunset');
+
+  // Cached storm cutoff (15:00 local time, nearby & fresh) overrides later sunset
+  const pad = (n) => String(n).padStart(2, '0');
+  const d15 = new Date(2026, 5, 21, 15, 0, 0, 0);
+  const offsetSec = -d15.getTimezoneOffset() * 60;
+  const iso13 = `${d15.getFullYear()}-${pad(d15.getMonth() + 1)}-${pad(d15.getDate())}T13:00`;
+  const iso15 = `${d15.getFullYear()}-${pad(d15.getMonth() + 1)}-${pad(d15.getDate())}T15:00`;
+  const stormSnap = {
+    ll: { lat, lng },
+    fetchedAtMs: noonMs - 30 * 60000,
+    raw: {
+      offsetSec,
+      hourly: {
+        time: [iso13, iso15],
+        weather_code: [1, 95],
+        precipitation: [0, 6.5],
+        wind_gusts_10m: [12, 62]
+      }
+    }
+  };
+  const stormRes = HikeMath.resolveReturnCutoff({ lat, lng, nowMs: noonMs, horizonProfile: { anglesDeg: flatAngles, stepDeg: 5, validCount: 72 }, marginMin: 30, useStormCutoff: true, weatherSnapshot: stormSnap });
+  assert.equal(stormRes.cutoffReason, 'storm');
+  assert.equal(stormRes.stormActive, true);
+  assert.equal(stormRes.cutoffMs, d15.getTime());
+  assert.ok(stormRes.budgetMin < flatRes.budgetMin - 60, 'Storm at 15:00 must shrink budget significantly');
+
+  // Stale (>6h) or far (>25 km) weather must be ignored
+  const staleRes = HikeMath.evaluateStormCutoff({ ...stormSnap, fetchedAtMs: noonMs - 7 * 3600000 }, lat, lng, noonMs);
+  assert.equal(staleRes.triggered, false);
+  assert.equal(staleRes.reason, 'stale');
+  const farRes = HikeMath.evaluateStormCutoff({ ...stormSnap, ll: { lat: lat + 0.4, lng } }, lat, lng, noonMs);
+  assert.equal(farRes.triggered, false);
+  assert.equal(farRes.reason, 'far');
+  const clearSnap = {
+    ll: { lat, lng },
+    fetchedAtMs: noonMs,
+    raw: { offsetSec, hourly: { time: [iso15], weather_code: [2], precipitation: [0.4], wind_gusts_10m: [20] } }
+  };
+  const clearRes = HikeMath.evaluateStormCutoff(clearSnap, lat, lng, noonMs);
+  assert.equal(clearRes.triggered, false);
+  assert.equal(clearRes.reason, 'clear');
+});
+
+test('Zona povratka (2/7): computeReturnPolarGrid — return-slope asymmetry (summit downhill return > valley uphill return)', () => {
+  const baseLat = 43.85, baseLng = 18.40;
+  // Terrain rises steeply to the North (+25% grade -> summit), drops steeply to the South (-25% grade -> deep valley)
+  // Returning from North summit goes DOWNHILL (-25% -> faster than climbing back up from South valley +25%!)
+  const sampleSlope = (la) => {
+    const dyM = (la - baseLat) * 111320;
+    return 1200 + dyM * 0.25;
+  };
+  const grid = HikeMath.computeReturnPolarGrid(baseLat, baseLng, sampleSlope, { rays: 12, steps: 40, stepM: 120 });
+  assert.ok(grid && grid.tRetMin instanceof Float32Array);
+  assert.equal(grid.partialDem, false);
+  const stride = grid.steps + 1;
+  const tReturnFromNorthSummit = grid.tRetMin[0 * stride + 20]; // az = 0° (North, 2.4 km)
+  const tReturnFromSouthValley = grid.tRetMin[6 * stride + 20]; // az = 180° (South, 2.4 km)
+  assert.ok(tReturnFromNorthSummit < tReturnFromSouthValley * 0.75, `Return from summit (${tReturnFromNorthSummit.toFixed(1)}m) must be significantly faster than climbing out of valley (${tReturnFromSouthValley.toFixed(1)}m)`);
+
+  // Safe polygon radius toward summit (North) must exceed radius toward deep valley (South) for same 45 min budget
+  const poly = HikeMath.interpolateReturnPolygon(grid, 45, 1.0, 0);
+  const northPt = poly.safeRing[0]; // ray 0 = North
+  const southPt = poly.safeRing[6]; // ray 6 = South
+  const northR = HikeMath.haversineApproxM(baseLat, baseLng, northPt[1], northPt[0]);
+  const southR = HikeMath.haversineApproxM(baseLat, baseLng, southPt[1], southPt[0]);
+  assert.ok(northR > southR * 1.25, `Safe radius toward summit (${northR.toFixed(0)}m) must exceed valley (${southR.toFixed(0)}m)`);
+});
+
+test('Zona povratka (3/7): interpolateReturnPolygon & evaluatePointReturn — 0ms shrink, RFC 7946 hole winding & >14.4 km extrapolation', () => {
+  const baseLat = 43.85, baseLng = 18.40;
+  const grid = HikeMath.computeReturnPolarGrid(baseLat, baseLng, () => 1000);
+  const poly120 = HikeMath.interpolateReturnPolygon(grid, 120, 1.0, 150);
+  const poly60 = HikeMath.interpolateReturnPolygon(grid, 60, 1.0, 90);
+  assert.equal(poly120.safeRing.length, HikeMath.RETURN_ZONE_RAYS + 1);
+  assert.equal(poly120.twilightRing.length, HikeMath.RETURN_ZONE_RAYS + 1);
+  assert.ok(poly60.maxRadiusM < poly120.maxRadiusM * 0.6, 'Shrinking budget from 120m to 60m must shrink polygon');
+
+  // RFC 7946 spotlight polygon: outer world ring CCW (+area), inner safe hole CW (-area)
+  assert.ok(poly120.spotlightFeature && poly120.spotlightFeature.geometry.type === 'Polygon');
+  const [outer, hole] = poly120.spotlightFeature.geometry.coordinates;
+  const signedArea = (ring) => {
+    let s = 0;
+    for (let i = 0; i < ring.length - 1; i++) s += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+    return s * 0.5;
+  };
+  assert.ok(signedArea(outer) > 0, 'Outer world ring must be CCW (>0)');
+  assert.ok(signedArea(hole) < 0, 'Inner safe cutout hole must be CW (<0)');
+
+  // Extrapolation beyond 14.4 km must stay finite (0 NaN) and set extrapolated: true
+  const farPt = HikeMath.destinationPoint(baseLat, baseLng, 20000, 90);
+  const ev = HikeMath.evaluatePointReturn(grid, farPt.lat, farPt.lng, 1.0, 120);
+  assert.equal(ev.extrapolated, true);
+  assert.equal(ev.inside, false);
+  assert.ok(Number.isFinite(ev.returnMin) && ev.returnMin > 180);
+  assert.ok(Number.isFinite(ev.distToEdgeM) && ev.distToEdgeM < 0);
+});
+
+test('Zona povratka (4/7): estimateRecentPaceFactor & resolveReturnPace — Tobler-normalized GPS track, clamping & fallback', () => {
+  const baseLat = 43.85, baseLng = 18.40;
+  const t0 = 1780000000000;
+  // Fast uphill hiker: 400 m horizontal + 60 m gain (+15% slope) in 4 min (~6.0 km/h vs Tobler ~3.0 km/h) -> factor > 1.2 clamped <= 1.50
+  const fastUphill = [0, 1, 2, 3, 4].map((i) => {
+    const p = HikeMath.destinationPoint(baseLat, baseLng, i * 100, 0);
+    return { lat: p.lat, lng: p.lng, eleM: 1000 + i * 15, ts: t0 + i * 60000 };
+  });
+  const fastEst = HikeMath.estimateRecentPaceFactor(fastUphill, t0 + 4 * 60000);
+  assert.equal(fastEst.source, 'gps');
+  assert.ok(fastEst.factor > 1.15 && fastEst.factor <= HikeMath.RETURN_ZONE_PACE_MAX);
+
+  // Normal downhill hiker at Tobler downhill speed (~5.3 km/h on -10% grade) must stay near 1.0 (not falsely inflated!)
+  const normalDownhill = [0, 1, 2, 3, 4].map((i) => {
+    const p = HikeMath.destinationPoint(baseLat, baseLng, i * 88, 180);
+    return { lat: p.lat, lng: p.lng, eleM: 1200 - i * 8.8, ts: t0 + i * 60000 };
+  });
+  const downEst = HikeMath.estimateRecentPaceFactor(normalDownhill, t0 + 4 * 60000);
+  assert.equal(downEst.source, 'gps');
+  assert.ok(downEst.factor >= 0.85 && downEst.factor <= 1.15, `Downhill Tobler factor should stay near 1.0, got ${downEst.factor}`);
+
+  // Short/stationary track falls back cleanly to 1.0
+  const shortEst = HikeMath.estimateRecentPaceFactor([{ lat: baseLat, lng: baseLng, eleM: 1000, ts: t0 }, { lat: baseLat, lng: baseLng, eleM: 1000, ts: t0 + 30000 }], t0 + 30000);
+  assert.equal(shortEst.source, 'fallback');
+  assert.equal(shortEst.factor, 1.0);
+  assert.equal(HikeMath.resolveReturnPace('easy', fastUphill, { nowMs: t0 + 4 * 60000 }).factor, 0.80);
+  assert.equal(HikeMath.resolveReturnPace('fast', fastUphill, { nowMs: t0 + 4 * 60000 }).factor, 1.25);
+});
+
+test('Zona povratka (5/7): computeRouteTurnaround — Planiraj rutu (with eleM) & Ruta do (flat without eleM, 0 NaN)', () => {
+  const baseLat = 43.85, baseLng = 18.40;
+  const nowMs = 1780000000000;
+  const planSamples = Array.from({ length: 11 }, (_, i) => {
+    const p = HikeMath.destinationPoint(baseLat, baseLng, i * 600, 45);
+    return { lat: p.lat, lng: p.lng, eleM: 1000 + i * 60 }; // 6 km, +600 m
+  });
+  const taPlan = HikeMath.computeRouteTurnaround(planSamples, null, { nowMs, budgetMin: 90, paceFactor: 1.0 });
+  assert.ok(taPlan && taPlan.reachableEnd === false);
+  assert.ok(Number.isFinite(taPlan.lat) && Number.isFinite(taPlan.lng));
+  assert.ok(taPlan.distM > 1500 && taPlan.distM < 5500, `Expected interpolated turnaround distM, got ${taPlan.distM}`);
+  assert.ok(taPlan.turnaroundMs > nowMs && taPlan.outMin > 0 && taPlan.returnMinAtPoint > 0);
+  assert.ok(Math.abs((taPlan.outMin + taPlan.returnMinAtPoint) - 90) < 0.5);
+
+  // Flat Ruta do points without eleM -> 0 NaN
+  const flatPts = planSamples.map(({ lat, lng }) => ({ lat, lng }));
+  const taFlat = HikeMath.computeRouteTurnaround(flatPts, null, { nowMs, budgetMin: 300, paceFactor: 1.0 });
+  assert.ok(taFlat && taFlat.reachableEnd === true);
+  assert.ok(Number.isFinite(taFlat.distM) && Number.isFinite(taFlat.turnaroundMs));
+});
+
+test('Zona povratka (6/7): computeTomorrowStartMs & Sutra (08:00) simulation after sunset', () => {
+  const lat = 43.8563, lng = 18.4131;
+  const lateNightMs = new Date(2026, 5, 21, 22, 30, 0, 0).getTime();
+  const liveCutoff = HikeMath.resolveReturnCutoff({ lat, lng, nowMs: lateNightMs, marginMin: 30 });
+  assert.equal(liveCutoff.isAfterSunset, true);
+  assert.equal(liveCutoff.budgetMin, 0);
+  const liveDec = HikeMath.computeDecisionMetrics({
+    cutoffMs: liveCutoff.cutoffMs, nowMs: lateNightMs, marginMin: 30,
+    budgetMin: liveCutoff.budgetMin, returnMinFromUser: 0, isAfterSunset: liveCutoff.isAfterSunset
+  });
+  assert.equal(liveDec.status, 'after_sunset');
+
+  const tomMs = HikeMath.computeTomorrowStartMs(lateNightMs);
+  const tomDate = new Date(tomMs);
+  assert.equal(tomDate.getHours(), 8);
+  assert.equal(tomDate.getMinutes(), 0);
+  assert.equal(tomDate.getDate(), 22);
+
+  const tomCutoff = HikeMath.resolveReturnCutoff({ lat, lng, nowMs: tomMs, marginMin: 30 });
+  assert.equal(tomCutoff.isAfterSunset, false);
+  assert.ok(tomCutoff.budgetMin > 600, `Expected full summer daytime budget > 600 min, got ${tomCutoff.budgetMin}`);
+  const tomDec = HikeMath.computeDecisionMetrics({
+    cutoffMs: tomCutoff.cutoffMs, nowMs: tomMs, marginMin: 30,
+    budgetMin: tomCutoff.budgetMin, returnMinFromUser: 0, isAfterSunset: false
+  });
+  assert.equal(tomDec.status, 'safe');
+});
+
+test('Zona povratka (7/7): relief-worker computeReturnZone (cacheOnly, 0 fetch) + Field Swiss hygiene & singleton contracts', async () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const { createReliefWorkerHandler } = await import('./js/bridge/relief-worker.js');
+
+  let fetchCalls = 0;
+  const posted = [];
+  const handler = createReliefWorkerHandler({
+    openCache: async () => ({ match: async () => null }),
+    fetchImpl: async () => { fetchCalls++; throw new Error('Network forbidden in cacheOnly computeReturnZone'); },
+    postMessage: (msg, transfer) => posted.push({ msg, transfer })
+  });
+  await handler.handleMessage({ type: 'computeReturnZone', id: 77, lat: 43.8563, lng: 18.4131, radiusM: 2000, z: 12 });
+  assert.equal(fetchCalls, 0, 'computeReturnZone must perform 0 network fetch calls');
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].msg.id, 77);
+  assert.ok(posted[0].msg.polarGrid && posted[0].msg.polarGrid.tRetMin instanceof Float32Array);
+  assert.equal(posted[0].msg.loadedTiles, 0);
+  assert.ok(posted[0].transfer.every((b) => b instanceof ArrayBuffer), 'All transferables must be valid ArrayBuffers');
+
+  // True Unicode minus & never -0
+  assert.equal(HikeMath.formatSignedMinutes(-0.2), '0 min');
+  assert.equal(HikeMath.formatSignedMinutes(-14), '\u221214 min');
+  assert.equal(HikeMath.formatReturnSlopeLabel(-0.3), '0% ravno');
+  assert.equal(HikeMath.formatReturnSlopeLabel(-8.2), '\u22128% nizbrdo');
+  assert.equal(HikeMath.formatReturnSlopeLabel(8.2), '+8% uzbrdo');
+
+  // Field Swiss hygiene on all new UI/CSS/core Return Zone files
+  const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
+  const uiFiles = [
+    './js/ui/return-zone-view.js',
+    './js/ui/return-zone-card.js',
+    './js/core/return-zone-layer.js',
+    './js/core/return-zone-engine.js',
+    './css/core/08j-vp-return-zone.css'
+  ];
+  for (const rel of uiFiles) {
+    const src = read(rel);
+    assert.doesNotMatch(src, /style\s*=/i, `${rel} must have 0 inline style=`);
+    assert.doesNotMatch(src, /\.g-sel\b|\bg-sel\b/, `${rel} must have 0 .g-sel classes`);
+    assert.doesNotMatch(src, emojiRe, `${rel} must have 0 emojis`);
+    assert.doesNotMatch(src, /getImageData\s*\(/, `${rel} must have 0 main-thread getImageData calls`);
+  }
+  const viewSrc = read('./js/ui/return-zone-view.js');
+  assert.doesNotMatch(viewSrc, /vp-close|&times;|×/, 'Return Zone card must have NO × close button');
+  const piViewSrc = read('./js/ui/point-info-view.js');
+  assert.match(piViewSrc, /data-vp-act="return-zone"/, 'Info tačke must expose inline Zona povratka entry');
+  const coreSrc = read('./js/app-core.js');
+  const uiSrc = read('./js/app-ui.js');
+  assert.doesNotMatch(coreSrc, /window\.gReturnZone|window\.ReturnZone/, 'app-core.js must add 0 new window.* globals');
+  assert.doesNotMatch(uiSrc, /window\.gReturnZone|window\.ReturnZone/, 'app-ui.js must add 0 new window.* globals');
+});
+
+test('Zona povratka (A1b): resolveReturnRouteHandoff (TTL & sanitization) + compact 360px labels & combined offline note', () => {
+  const t0 = 1780000000000;
+  const validSnap = {
+    kind: 'plan',
+    savedAt: t0,
+    pts: [{ lat: 44.216, lng: 17.886, eleM: 320 }, { lat: 44.245, lng: 17.955, eleM: 980 }]
+  };
+  const live = HikeMath.resolveReturnRouteHandoff(validSnap, t0 + 12000, 60000);
+  assert.ok(live && live.kind === 'plan' && live.pts.length === 2);
+  assert.equal(live.pts[1].eleM, 980);
+  assert.equal(HikeMath.resolveReturnRouteHandoff(validSnap, t0 + 61000, 60000), null, 'Expired stash must return null');
+  assert.equal(HikeMath.resolveReturnRouteHandoff({ kind: 'plan', savedAt: t0, pts: [{ lat: 44.2, lng: 17.8 }] }, t0 + 1000, 60000), null);
+
+  const presOpen = HikeMath.buildReturnZonePresentation({
+    cutoff: { hasTopo: true, eveningLossMin: 0, sunsetMs: Date.UTC(2026, 11, 21, 14, 12) },
+    pace: { mode: 'auto', isAuto: false, factor: 1.0, label: 'Normalno' },
+    decision: { status: 'safe', decisionMin: 75, budgetMin: 120, returnMin: 45 },
+    turnaround: { distM: 2700, turnaroundMs: Date.UTC(2026, 11, 21, 13, 14), reachableEnd: false },
+    tzOffsetMin: 60
+  });
+  assert.equal(presOpen.sunsetSub, 'Bez brda');
+  assert.equal(presOpen.paceSub, 'Ručno · 1.0×');
+  assert.equal(presOpen.turnaroundShort, 'Okret 14:14');
+
+  const presOffline = HikeMath.buildReturnZonePresentation({
+    partialDem: true,
+    useStormCutoff: true,
+    cutoff: { hasTopo: false, sunsetMs: Date.UTC(2026, 11, 21, 14, 11), storm: { reason: 'missing' } },
+    decision: { status: 'safe', decisionMin: 90, budgetMin: 120, returnMin: 30 },
+    tzOffsetMin: 60
+  });
+  assert.equal(presOffline.sunsetSub, 'Astro · bez DEM');
+  assert.equal(presOffline.noteText, 'Djelomičan DEM · Oluja: bez keša');
+});
+
+

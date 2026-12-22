@@ -1,4 +1,5 @@
-// ViaPeak — Base Map Layer Catalog, Switching & Hiking Trail Highlight Toggle (Level 1, uses only ./state.js)
+// ViaPeak — Base Map Layer Catalog, Switching & Hiking Trail Highlight Toggle
+import { coreState } from '../core/state.js';
 import { uiState, gLayers } from './state.js';
 
 const HIKING_TRAILS_HL_KEY = 'hike_hiking_trails_hl';
@@ -40,6 +41,7 @@ export function gSelectLayerById(id, save = true) {
     if (typeof gRedrawRadiusOverlay === 'function') gRedrawRadiusOverlay();
     if (typeof gRedrawMarkerLayer === 'function') gRedrawMarkerLayer();
     if (typeof gRedrawRoutePlanOverlay === 'function') gRedrawRoutePlanOverlay();
+    if (coreState.returnZoneApi) coreState.returnZoneApi.redraw();
   }
   if (save) {
     try {

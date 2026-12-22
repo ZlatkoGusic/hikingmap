@@ -1,5 +1,13 @@
-// ViaPeak — Shared Offline-First DEM Query Engine (Level 0, zero internal imports, 100% worker-side decoding)
-// Uses lazy relief-worker.js ('decodeDem') -> transferred Float32Array LRU, tile-seam Horn 3x3, TPI, 10km horizon & batch API.
+// ViaPeak — Shared Offline-First DEM Query Engine (100% worker-side decoding via dem-worker-host.js)
+// Uses shared relief-worker.js ('decodeDem') -> transferred Float32Array LRU, tile-seam Horn 3x3, TPI, 10km horizon & batch API.
+import {
+  canUseDemWorker,
+  resolveDemWorkerUrl,
+  sendWorkerReq,
+  clearWorkerCache
+} from './dem-worker-host.js';
+
+export { canUseDemWorker, resolveDemWorkerUrl };
 
 const DEM_QUERY_ZOOMS = [12, 11, 10, 9, 8];
 const MAX_LRU_TILES = 36;
@@ -11,65 +19,6 @@ const TILE_PX = 256;
 
 const tileLru = new Map();
 const inFlight = new Map();
-const pendingReqs = new Map();
-let demWorker = null;
-let demWorkerBroken = false;
-let nextReqId = 1;
-
-export function canUseDemWorker(env = globalThis) {
-  if (!env || typeof env.Worker !== 'function' || typeof env.OffscreenCanvas === 'undefined' ||
-      typeof env.createImageBitmap !== 'function' || typeof env.document === 'undefined') return false;
-  try {
-    const probe = new env.OffscreenCanvas(1, 1);
-    return Boolean(probe && typeof probe.getContext === 'function' && probe.getContext('2d'));
-  } catch (e) {
-    return false;
-  }
-}
-
-export function resolveDemWorkerUrl() {
-  if (typeof document !== 'undefined' && document.baseURI) return new URL('./js/bridge/relief-worker.js', document.baseURI).href;
-  if (typeof location !== 'undefined' && location.href) return new URL('./js/bridge/relief-worker.js', location.href).href;
-  return './js/bridge/relief-worker.js';
-}
-
-function failAllPending(markBroken) {
-  for (const [, entry] of pendingReqs) { clearTimeout(entry.timer); entry.resolve(null); }
-  pendingReqs.clear();
-  if (markBroken) demWorkerBroken = true;
-}
-
-function ensureDemWorker() {
-  if (demWorkerBroken || !canUseDemWorker()) return null;
-  if (demWorker) return demWorker;
-  try {
-    const w = new Worker(resolveDemWorkerUrl(), { type: 'module' });
-    w.onmessage = (ev) => {
-      const msg = ev && ev.data;
-      if (!msg || msg.id == null) return;
-      const entry = pendingReqs.get(msg.id);
-      if (!entry) return;
-      pendingReqs.delete(msg.id);
-      clearTimeout(entry.timer);
-      if (msg.miss || msg.error || !msg.buffer) {
-        if (msg.workerFallback) demWorkerBroken = true;
-        entry.resolve(null);
-        return;
-      }
-      entry.resolve({ w: Number(msg.w) || TILE_PX, h: Number(msg.h) || TILE_PX, grid: new Float32Array(msg.buffer) });
-    };
-    w.onerror = () => {
-      try { w.terminate(); } catch (e) {}
-      if (demWorker === w) demWorker = null;
-      failAllPending(true);
-    };
-    demWorker = w;
-    return demWorker;
-  } catch (e) {
-    demWorkerBroken = true;
-    return null;
-  }
-}
 
 function lruGet(key) {
   if (!tileLru.has(key)) return null;
@@ -106,28 +55,17 @@ function decodeTileFromWorker(z, x, y, cacheOnly = true) {
   if (cached) return Promise.resolve(cached);
   if (inFlight.has(key)) return inFlight.get(key);
 
-  const worker = ensureDemWorker();
-  if (!worker) return Promise.resolve(null);
-
-  const p = new Promise((resolve) => {
-    const id = nextReqId++;
-    const timer = setTimeout(() => {
-      pendingReqs.delete(id);
-      try { worker.postMessage({ type: 'cancel', id }); } catch (e) {}
-      resolve(null);
-    }, WORKER_TIMEOUT_MS);
-    pendingReqs.set(id, { resolve, timer });
-    try {
-      worker.postMessage({ type: 'decodeDem', id, z, x: wx, y, cacheOnly });
-    } catch (e) {
-      clearTimeout(timer);
-      pendingReqs.delete(id);
-      resolve(null);
-    }
-  }).then((tile) => {
+  const p = sendWorkerReq({ type: 'decodeDem', z, x: wx, y, cacheOnly }, WORKER_TIMEOUT_MS).then((msg) => {
     inFlight.delete(key);
-    if (!tile || !tile.grid) return null;
-    const entry = { z, x: wx, y, w: tile.w, h: tile.h, grid: tile.grid };
+    if (!msg || msg.miss || msg.error || !msg.buffer) return null;
+    const entry = {
+      z,
+      x: wx,
+      y,
+      w: Number(msg.w) || TILE_PX,
+      h: Number(msg.h) || TILE_PX,
+      grid: new Float32Array(msg.buffer)
+    };
     lruSet(key, entry);
     return entry;
   });
@@ -185,9 +123,7 @@ export function decodeDemTileWorker(z, x, y, cacheOnly = true) { return decodeTi
 
 export function clearDemQueryCache() {
   tileLru.clear();
-  if (demWorker) {
-    try { demWorker.postMessage({ type: 'clearCache' }); } catch (e) {}
-  }
+  clearWorkerCache();
 }
 
 export async function queryElevationOfflineFirst(lat, lng, opts = {}) {

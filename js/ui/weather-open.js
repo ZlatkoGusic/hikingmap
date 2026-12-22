@@ -9,6 +9,14 @@ import {
   wxSyncFocusUi
 } from './weather-chart.js';
 
+export function getCachedWeatherSnapshot() {
+  return {
+    raw: uiState.gWxRaw || null,
+    ll: uiState.gWxLastLL || null,
+    fetchedAtMs: Number(uiState.gWxLastFetchMs) || 0
+  };
+}
+
 export function wxBindChart() {
   const wrap = $('wxWrap'), svg = $('wxSvg');
   if (!wrap || !svg) return;

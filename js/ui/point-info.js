@@ -1,4 +1,5 @@
 // ViaPeak — Alat #1: Info tacke Controller (.vp-card Glance -> Deep Dive, 2D g-glove D-pad, 0 inline styles, <= 260 lines)
+import { coreState } from '../core/state.js';
 import { restoreGloveSpatialFocus, resetGloveSpatialAnchor } from './glove-spatial-nav.js';
 import { POINT_INFO_COORD_MODES, formatPointInfoCoords, buildPointInfoCardHtml } from './point-info-view.js';
 
@@ -98,7 +99,11 @@ function runQuickAction(act) {
   const pt = { lat: activePt.lat, lng: activePt.lng }, nm = activeNearNm;
   const ll = typeof L !== 'undefined' && typeof L.latLng === 'function' ? L.latLng(pt.lat, pt.lng) : pt;
 
-  closePointInfo();
+  const isRz = act === 'return-zone';
+  if (isRz && coreState.returnZoneApi && typeof coreState.returnZoneApi.stashLiveRoute === 'function') {
+    coreState.returnZoneApi.stashLiveRoute();
+  }
+  closePointInfo(isRz);
   if (typeof resetTools === 'function') resetTools();
   if (typeof mode !== 'undefined') mode = null;
 
@@ -110,6 +115,7 @@ function runQuickAction(act) {
     bearingTo(ll);
   } else if (act === 'horizon' && typeof gOpenHorizon === 'function') gOpenHorizon(ll, nm);
   else if (act === 'weather' && typeof gOpenWeather === 'function') gOpenWeather(ll, nm);
+  else if (act === 'return-zone' && coreState.returnZoneApi) coreState.returnZoneApi.open(ll, { baseName: nm || 'Početak / Auto' });
 
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();
@@ -157,9 +163,13 @@ function renderCard(loading, focusTarget = null) {
   if (typeof gTickHud === 'function') gTickHud();
 }
 
-export function closePointInfo() {
+export function closePointInfo(keepRouteStash = false) {
+  const wasOpen = activePt !== null;
   reqId++;
   clearTimeout(copiedTimer);
+  if (wasOpen && !keepRouteStash && coreState.returnZoneApi && typeof coreState.returnZoneApi.clearStashedRouteSnap === 'function') {
+    coreState.returnZoneApi.clearStashedRouteSnap();
+  }
   copiedOn = false; expanded = false; activePt = null; activeData = null; activeNearNm = ''; activeUserDemElevM = null;
   resetGloveSpatialAnchor();
   removePin();
@@ -200,6 +210,10 @@ export async function openPointInfo(p) {
     ? hm.isValidPointCoords(p)
     : Boolean(p && p.lat !== null && p.lat !== '' && p.lng !== null && p.lng !== '' && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)));
   if (!validPt) return null;
+  const rpSnap = typeof globalThis.gGetPlannedRouteSnapshot === 'function' ? globalThis.gGetPlannedRouteSnapshot() : null;
+  if (rpSnap && rpSnap.active && rpSnap.waypoints && rpSnap.waypoints.length >= 2 && coreState.returnZoneApi) {
+    coreState.returnZoneApi.stashRouteSnap(rpSnap);
+  }
   if (typeof globalThis.gCloseRoutePlanTool === 'function') globalThis.gCloseRoutePlanTool();
   const myReq = ++reqId;
   activePt = { lat: Number(p.lat), lng: Number(p.lng) };

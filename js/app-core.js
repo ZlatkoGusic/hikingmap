@@ -48,81 +48,9 @@ import {
   clearRadius,
   drawRadius
 } from './core/radius.js';
-import {
-  openMeasureStandby,
-  addMeasurePoint,
-  undoMeasurePoint,
-  clearMeasurePoints,
-  toggleMeasureAreaMode,
-  setMeasureScrubRatio,
-  redrawMeasureOverlay,
-  closeMeasureTool,
-  getMeasureSnapshot
-} from './core/measure-tool.js';
-import {
-  openRadiusTool,
-  handleRadiusMapTap,
-  setRadiusToolMeters,
-  stepRadiusTool,
-  startRadiusPickCenter,
-  cancelRadiusPickCenter,
-  recenterRadiusToGps,
-  fitRadiusBounds,
-  updateRadiusFromGps,
-  redrawRadiusOverlay,
-  closeRadiusTool,
-  isRadiusToolActive,
-  getRadiusSnapshot
-} from './core/radius-tool.js';
-import {
-  initMarkerStore,
-  persistMarkers,
-  syncMarkerMapLayer,
-  redrawMarkerLayer,
-  queryMarkerAtPoint,
-  openMarkerInspect,
-  openMarkerCreate,
-  openMarkerEdit,
-  setMarkerDraftSource,
-  setMarkerDraftCategory,
-  setMarkerDraftColor,
-  toggleMarkerDraftTag,
-  toggleMarkerDraftNote,
-  setMarkerDraftField,
-  saveMarkerDraft,
-  cancelMarkerEdit,
-  startMarkerRelocate,
-  confirmMarkerRelocate,
-  cancelMarkerRelocate,
-  deleteMarkerById,
-  closeMarkerTool,
-  isMarkerToolActive,
-  isMarkerRelocating,
-  getMarkerSnapshot,
-  setMarkersList
-} from './core/marker-tool.js';
-import { getRoutePlanGlLayerIds } from './core/route-plan-layer.js';
-import {
-  openRoutePlan,
-  openRoutePlanFromPoints,
-  addRoutePlanPoint,
-  insertRoutePlanPoint,
-  moveRoutePlanPoint,
-  undoRoutePlanPoint,
-  reverseRoutePlan,
-  returnRoutePlan,
-  clearRoutePlan,
-  setRoutePlanMode,
-  cycleRoutePlanPace,
-  setRoutePlanScrubRatio,
-  savePlannedRoute,
-  exportPlannedRouteGpx,
-  startPlannedRouteNav,
-  closeRoutePlanTool,
-  isRoutePlanToolActive,
-  redrawRoutePlanOverlay,
-  getPlannedRouteSnapshot
-} from './core/route-plan-tool.js';
+import { updateRadiusFromGps } from './core/radius-tool.js';
+import { registerCoreToolExports } from './core/tool-exports.js';
+import { initReturnZoneApi } from './core/return-zone-engine.js';
 import {
   initToolsMapClick,
   setMode,
@@ -164,6 +92,7 @@ bindGpsHandlers({
 initGpsAutoZoomListeners();
 initRadiusListeners();
 initToolsMapClick();
+initReturnZoneApi();
 
 // Locked public window.* contract: 13 stable references + 54 functions (zero TDZ)
 Object.assign(window, {
@@ -242,71 +171,7 @@ Object.assign(window, {
   toggleRadiusFollow,
   clearRadius,
   radiusClick,
-  drawRadius,
-  gOpenMeasureStandby: openMeasureStandby,
-  gAddMeasurePoint: addMeasurePoint,
-  gUndoMeasurePoint: undoMeasurePoint,
-  gClearMeasurePoints: clearMeasurePoints,
-  gToggleMeasureAreaMode: toggleMeasureAreaMode,
-  gSetMeasureScrubRatio: setMeasureScrubRatio,
-  gRedrawMeasureOverlay: redrawMeasureOverlay,
-  gCloseMeasureTool: closeMeasureTool,
-  gGetMeasureSnapshot: getMeasureSnapshot,
-  gOpenRadiusTool: openRadiusTool,
-  gHandleRadiusMapTap: handleRadiusMapTap,
-  gSetRadiusToolMeters: setRadiusToolMeters,
-  gStepRadiusTool: stepRadiusTool,
-  gStartRadiusPickCenter: startRadiusPickCenter,
-  gCancelRadiusPickCenter: cancelRadiusPickCenter,
-  gRecenterRadiusToGps: recenterRadiusToGps,
-  gFitRadiusBounds: fitRadiusBounds,
-  gRedrawRadiusOverlay: redrawRadiusOverlay,
-  gCloseRadiusTool: closeRadiusTool,
-  gIsRadiusToolActive: isRadiusToolActive,
-  gGetRadiusSnapshot: getRadiusSnapshot,
-  gInitMarkerStore: initMarkerStore,
-  gPersistMarkers: persistMarkers,
-  gSyncMarkerMapLayer: syncMarkerMapLayer,
-  gRedrawMarkerLayer: redrawMarkerLayer,
-  gQueryMarkerAtPoint: queryMarkerAtPoint,
-  gOpenMarkerInspect: openMarkerInspect,
-  gOpenMarkerCreate: openMarkerCreate,
-  gOpenMarkerEdit: openMarkerEdit,
-  gSetMarkerDraftSource: setMarkerDraftSource,
-  gSetMarkerDraftCategory: setMarkerDraftCategory,
-  gSetMarkerDraftColor: setMarkerDraftColor,
-  gToggleMarkerDraftTag: toggleMarkerDraftTag,
-  gToggleMarkerDraftNote: toggleMarkerDraftNote,
-  gSetMarkerDraftField: setMarkerDraftField,
-  gSaveMarkerDraft: saveMarkerDraft,
-  gCancelMarkerEdit: cancelMarkerEdit,
-  gStartMarkerRelocate: startMarkerRelocate,
-  gConfirmMarkerRelocate: confirmMarkerRelocate,
-  gCancelMarkerRelocate: cancelMarkerRelocate,
-  gDeleteMarkerById: deleteMarkerById,
-  gCloseMarkerTool: closeMarkerTool,
-  gIsMarkerToolActive: isMarkerToolActive,
-  gIsMarkerRelocating: isMarkerRelocating,
-  gGetMarkerSnapshot: getMarkerSnapshot,
-  gSetMarkersList: setMarkersList,
-  gOpenRoutePlan: openRoutePlan,
-  gOpenRoutePlanFromPoints: openRoutePlanFromPoints,
-  gAddRoutePlanPoint: addRoutePlanPoint,
-  gInsertRoutePlanPoint: insertRoutePlanPoint,
-  gMoveRoutePlanPoint: moveRoutePlanPoint,
-  gUndoRoutePlanPoint: undoRoutePlanPoint,
-  gReverseRoutePlan: reverseRoutePlan,
-  gReturnRoutePlan: returnRoutePlan,
-  gClearRoutePlan: clearRoutePlan,
-  gSetRoutePlanMode: setRoutePlanMode,
-  gCycleRoutePlanPace: cycleRoutePlanPace,
-  gSetRoutePlanScrubRatio: setRoutePlanScrubRatio,
-  gSavePlannedRoute: savePlannedRoute,
-  gExportPlannedRouteGpx: exportPlannedRouteGpx,
-  gStartPlannedRouteNav: startPlannedRouteNav,
-  gCloseRoutePlanTool: closeRoutePlanTool,
-  gIsRoutePlanToolActive: isRoutePlanToolActive,
-  gRedrawRoutePlanOverlay: redrawRoutePlanOverlay,
-  gGetPlannedRouteSnapshot: getPlannedRouteSnapshot,
-  gGetRoutePlanGlLayerIds: getRoutePlanGlLayerIds
+  drawRadius
 });
+
+registerCoreToolExports(window);

@@ -27,6 +27,7 @@ export function resetTools() {
   closeMeasureTool();
   closeRadiusTool();
   closeRoutePlanTool();
+  if (coreState.returnZoneApi) coreState.returnZoneApi.close();
   if (typeof gVpMovedSincePick !== 'undefined') gVpMovedSincePick = false;
   coreState.tools.clearLayers();
   if (typeof clearRadius === 'function') clearRadius(true);
@@ -61,7 +62,8 @@ export function initToolsMapClick() {
           (typeof gHandleMeasureBack === 'function' && gHandleMeasureBack()) ||
           (typeof gHandleRadiusBack === 'function' && gHandleRadiusBack()) ||
           (typeof gHandleMarkerBack === 'function' && gHandleMarkerBack(true)) ||
-          (typeof gHandleRoutePlanBack === 'function' && gHandleRoutePlanBack(true))) {
+          (typeof gHandleRoutePlanBack === 'function' && gHandleRoutePlanBack(true)) ||
+          (coreState.returnZoneApi && typeof coreState.returnZoneApi.handleBack === 'function' && coreState.returnZoneApi.handleBack())) {
         if (typeof gUpdateCross === 'function') gUpdateCross();
         if (typeof gTickHud === 'function') gTickHud();
         return;
@@ -69,6 +71,7 @@ export function initToolsMapClick() {
     }
     if (typeof gIsMarkerRelocating === 'function' && gIsMarkerRelocating()) return;
     const p = e.latlng;
+    if (coreState.returnZoneApi && coreState.returnZoneApi.isPickingBase()) { coreState.returnZoneApi.confirmBaseAt(p); return; }
     if (pickCb) { const f = pickCb; pickCb = null; coreState.info.innerHTML = ''; f(p); gUpdateCross(); gTickHud(); return; }
     sheet();
     if (calOn) { if (!calSunSt) calAlignTo(p); return; }
@@ -101,7 +104,7 @@ export function initToolsMapClick() {
       }
       if (routeViaMode) await routeInsertVia(targetPt);
       else await routeAdd(targetPt);
-    } else if (!coreState.mode && !(typeof gIsRadiusToolActive === 'function' && gIsRadiusToolActive()) && !(typeof gIsMeasureToolActive === 'function' && gIsMeasureToolActive()) && !isRoutePlanToolActive() && MK.length > 0 && e.containerPoint) {
+    } else if (!coreState.mode && !(typeof gIsRadiusToolActive === 'function' && gIsRadiusToolActive()) && !(typeof gIsMeasureToolActive === 'function' && gIsMeasureToolActive()) && !isRoutePlanToolActive() && !(coreState.returnZoneApi && coreState.returnZoneApi.isActive()) && MK.length > 0 && e.containerPoint) {
       const hit = typeof gQueryMarkerAtPoint === 'function' ? gQueryMarkerAtPoint(e.containerPoint, MK) : null;
       if (hit) {
         if (typeof gBeep === 'function') gBeep(true);

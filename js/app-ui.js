@@ -1,4 +1,5 @@
 // ViaPeak — Thin ESM entry for Handheld/Touch UI, Main Menu, 5-Day Weather Ensemble & PWA/Native Bridge
+import { coreState } from './core/state.js';
 import {
   uiState,
   gLayers,
@@ -55,6 +56,11 @@ import {
   handleRoutePlanBack
 } from './ui/route-plan-card.js';
 import {
+  renderReturnZoneCard,
+  closeReturnZoneCard,
+  handleReturnZoneBack
+} from './ui/return-zone-card.js';
+import {
   gRadTap,
   trkHideMap,
   trkDelAsk,
@@ -79,7 +85,7 @@ import {
   initTouchMode
 } from './ui/touch-mode.js';
 import { wxResetNow, wxSetModel } from './ui/weather-chart.js';
-import { gOpenWeather } from './ui/weather-open.js';
+import { gOpenWeather, getCachedWeatherSnapshot } from './ui/weather-open.js';
 import { bindMenuItemsHandlers } from './ui/menu-items.js';
 import {
   initTheme,
@@ -197,3 +203,11 @@ initKeyboardObservers();
 initHudMapListeners();
 initTouchMode();
 initTheme();
+if (coreState.returnZoneApi) {
+  coreState.returnZoneApi.bindUi({
+    renderCard: renderReturnZoneCard,
+    closeCard: closeReturnZoneCard,
+    handleBack: handleReturnZoneBack
+  });
+  coreState.returnZoneApi.bindWeatherGetter(getCachedWeatherSnapshot);
+}

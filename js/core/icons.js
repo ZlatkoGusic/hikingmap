@@ -62,7 +62,8 @@ export const G_ICO_PATHS = {
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   polygon: '<polygon points="12 3 20.5 8.5 17.5 19.5 6.5 19.5 3.5 8.5"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
-  move: '<path d="M12 3v18M3 12h18"/><polyline points="9 6 12 3 15 6"/><polyline points="9 18 12 21 15 18"/><polyline points="6 9 3 12 6 15"/><polyline points="18 9 21 12 18 15"/>'
+  move: '<path d="M12 3v18M3 12h18"/><polyline points="9 6 12 3 15 6"/><polyline points="9 18 12 21 15 18"/><polyline points="6 9 3 12 6 15"/><polyline points="18 9 21 12 18 15"/>',
+  returnZone: '<path d="M3 18h18"/><path d="M5 18 10 10.5 14 15 16.5 12 20 18"/><path d="M15.5 6.5a3 3 0 1 0-4.2 2.7"/><path d="M6.5 7.5H11a3 3 0 0 1 0 6H9.5"/><polyline points="8.5 5 6 7.5 8.5 10"/>'
 };
 
 export function gIco(name, cls = '') {

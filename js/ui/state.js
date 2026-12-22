@@ -1,4 +1,5 @@
-// ViaPeak — Shared UI State, Constants & Level 0 Helpers (No internal imports)
+// ViaPeak — Shared UI State, Constants & Level 0 Helpers
+import { coreState } from '../core/state.js';
 
 export const gRadRows = [
   ['1', '2', '3'],
@@ -147,7 +148,9 @@ export function gBeep(strong = false) {
 }
 
 export function gAimActive() {
-  return !!(pickCb || mode || uiState.gObjPick || (typeof gIsMarkerRelocating === 'function' && gIsMarkerRelocating()));
+  return !!(pickCb || mode || uiState.gObjPick ||
+    (typeof gIsMarkerRelocating === 'function' && gIsMarkerRelocating()) ||
+    (coreState.returnZoneApi && coreState.returnZoneApi.isPickingBase()));
 }
 
 export function gCrossLatLng() {
@@ -212,7 +215,7 @@ export function gSheetItems() {
       const isRouteTo = Boolean($('info').querySelector('[data-vp-tool="route-to"]'));
       if (!isRouteTo && !ipEl.classList.contains('vp-expanded')) return [];
       const btns = [...$('info').querySelectorAll('button:not(.vp-head)')].filter(isVisibleFocusable);
-      if (isRouteTo || $('info').querySelector('[data-vp-tool="radius"], [data-vp-tool="marker"], [data-vp-tool="route-plan"], [data-vp-tool="point-info"], [data-vp-tool="bearing"], [data-vp-tool="measure"]')) return btns;
+      if (isRouteTo || $('info').querySelector('[data-vp-tool="radius"], [data-vp-tool="marker"], [data-vp-tool="route-plan"], [data-vp-tool="point-info"], [data-vp-tool="bearing"], [data-vp-tool="measure"], [data-vp-tool="return-zone"]')) return btns;
       return [...btns.filter(b => b.classList.contains('vp-act')), ...btns.filter(b => !b.classList.contains('vp-act'))];
     }
     const btns = [...$('info').querySelectorAll('button')].filter(isVisibleFocusable);

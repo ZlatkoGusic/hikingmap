@@ -5,6 +5,34 @@ import { travelPlaceTick } from './travel-place.js';
 let watchId = null, firstFix = true;
 let gpsLastPosAt = 0, gpsLastStartAt = 0, gpsLastRestartAt = 0, gpsPermDenied = false, gpsWatchdogTimer = null;
 let onUpdateRadiusCenter = null;
+const RECENT_GPS_WINDOW_MS = 30 * 60 * 1000;
+const RECENT_GPS_MAX_PTS = 200;
+const recentGpsPts = [];
+
+function recordRecentGps(c, nowMs) {
+  if (!c || !Number.isFinite(c.latitude) || !Number.isFinite(c.longitude)) return;
+  if (Math.abs(c.latitude) < 1e-6 && Math.abs(c.longitude) < 1e-6) return;
+  const pt = { lat: c.latitude, lng: c.longitude, alt: Number.isFinite(c.altitude) ? c.altitude : null, t: nowMs };
+  const prev = recentGpsPts.length ? recentGpsPts[recentGpsPts.length - 1] : null;
+  if (prev) {
+    const dt = nowMs - prev.t;
+    const dm = dist(prev, pt);
+    if (dt < 10000 && dm < 15) return;
+  }
+  recentGpsPts.push(pt);
+  const cutoff = nowMs - RECENT_GPS_WINDOW_MS;
+  while (recentGpsPts.length > 0 && recentGpsPts[0].t < cutoff) recentGpsPts.shift();
+  if (recentGpsPts.length > RECENT_GPS_MAX_PTS) recentGpsPts.splice(0, recentGpsPts.length - RECENT_GPS_MAX_PTS);
+}
+
+export function getRecentGpsTrack(nowMs = Date.now()) {
+  const cutoff = nowMs - RECENT_GPS_WINDOW_MS;
+  if (typeof rec !== 'undefined' && rec && Array.isArray(rec.pts) && rec.pts.length >= 2) {
+    const recentRec = rec.pts.filter(p => p && Number.isFinite(p.t) && p.t >= cutoff);
+    if (recentRec.length >= recentGpsPts.length && recentRec.length >= 2) return recentRec;
+  }
+  return recentGpsPts.filter(p => p.t >= cutoff);
+}
 
 export function bindGpsHandlers(h = {}) {
   if (typeof h.onUpdateRadiusCenter === 'function') onUpdateRadiusCenter = h.onUpdateRadiusCenter;
@@ -129,7 +157,11 @@ function onPos(pos) {
       centerOnMe(tz, true, { isGpsTick: true, movedM });
     }
   }
+  recordRecentGps(c, gpsLastPosAt);
   recPoint(pos); navUpdate(); sosTick(pos); travelPlaceTick(pos);
+  if (coreState.returnZoneApi && typeof coreState.returnZoneApi.onGpsTick === 'function') {
+    coreState.returnZoneApi.onGpsTick(coreState.me);
+  }
 }
 
 function onErr(e) {

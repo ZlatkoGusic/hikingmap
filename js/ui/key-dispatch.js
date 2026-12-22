@@ -1,4 +1,5 @@
 // ViaPeak UI — Handheld/Touch key dispatcher & tool tap (extracted 1:1 from js/app-ui.js)
+import { coreState } from '../core/state.js';
 import {
   uiState,
   gKbdRows,
@@ -6,6 +7,7 @@ import {
   gHaptic,
   gBeep,
   gAimActive,
+  gCrossLatLng,
   gSrItems,
   gQuickCatBtns,
   gSheetItems,
@@ -241,6 +243,7 @@ export function gKey(k, fast = false) {
   else if (k === 'right') { gBeep(false); gVpMarkGloveMoved(); gPanDir(1, 0, fast); }
   else if (k === 'ok') {
     if (gVpTryGloveExpand()) { gBeep(true); gUpdateCross(); gTickHud(); }
+    else if (coreState.returnZoneApi && coreState.returnZoneApi.isPickingBase()) { uiState.gVpMovedSincePick = false; gBeep(true); coreState.returnZoneApi.confirmBaseAt(gCrossLatLng()); }
     else if (mode === 'route' && routeViaMode) { gBeep(true); gPickCenter(); }
     else if (uiState.gSnapRtIdx !== null && rPts[uiState.gSnapRtIdx]) { gBeep(true); routePtDelAsk(uiState.gSnapRtIdx); }
     else if (uiState.gSnapAltIdx !== null) { gBeep(true); routePickAlt(uiState.gSnapAltIdx); }
