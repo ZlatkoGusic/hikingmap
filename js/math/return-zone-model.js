@@ -3,7 +3,8 @@ import { haversineApproxM } from './geo.js';
 import { computeSolarHorizon } from './solar-horizon.js';
 import { computeCivilTwilightEndMs, parseStrictFiniteNum } from './point-info-present.js';
 import { aggregateWeatherHour } from './weather.js';
-import { ROUTE_PLAN_PACES, toblerSpeedKmh } from './route-plan-calc.js';
+import { ROUTE_PLAN_PACES } from './route-plan-calc.js';
+import { calcHikingEdgeMinutes } from './return-zone-grid.js';
 
 export const RETURN_ZONE_MARGINS = Object.freeze([0, 30, 60]);
 export const RETURN_ZONE_PACE_MODES = Object.freeze(['auto', 'easy', 'std', 'fast']);
@@ -87,16 +88,9 @@ export function evaluateStormCutoff(weatherSnapshot, baseLat, baseLng, nowMs, li
     if (isThunder || isHeavyRain || isStrongGust) {
       const cause = isThunder ? 'thunder' : (isHeavyRain ? 'rain' : 'gusts');
       return {
-        eligible: true,
-        triggered: true,
-        reason: 'storm',
-        cause,
-        stormMs: Math.max(curMs, slotMs),
-        code: Math.round(agg.code),
-        mm: +agg.mm.toFixed(1),
-        gusts: Math.round(agg.gusts),
-        ageMin,
-        distKm
+        eligible: true, triggered: true, reason: 'storm', cause,
+        stormMs: Math.max(curMs, slotMs), code: Math.round(agg.code),
+        mm: +agg.mm.toFixed(1), gusts: Math.round(agg.gusts), ageMin, distKm
       };
     }
   }
@@ -112,12 +106,28 @@ export function resolveReturnCutoff(params = {}) {
   const tzOffsetMin = parseStrictFiniteNum(params.tzOffsetMin);
   const marginRaw = parseStrictFiniteNum(params.marginMin);
   const marginMin = marginRaw !== null ? Math.max(0, Math.min(180, Math.round(marginRaw))) : 30;
-  const solar = computeSolarHorizon(lat, lng, nowMs, params.horizonProfile || null, { tzOffsetMin });
+  const baseHorizon = params.horizonBase || params.horizonProfile || null;
+  const solar = computeSolarHorizon(lat, lng, nowMs, baseHorizon, { tzOffsetMin });
 
   const astroStatus = solar ? solar.astroStatus : 'normal';
   const astroSunsetMs = solar && Number.isFinite(solar.astroSunsetMs) ? solar.astroSunsetMs : null;
-  const topoSunsetMs = solar && solar.hasTopo && Number.isFinite(solar.topoSunsetMs) ? solar.topoSunsetMs : null;
-  const hasTopo = Boolean(solar && solar.hasTopo && topoSunsetMs !== null);
+  let topoSunsetMs = solar && solar.hasTopo && Number.isFinite(solar.topoSunsetMs) ? solar.topoSunsetMs : null;
+  let hasTopo = Boolean(solar && solar.hasTopo && topoSunsetMs !== null);
+  let sunsetSource = hasTopo ? 'base' : 'astro';
+
+  if (params.horizonUser) {
+    const uLat = parseStrictFiniteNum(params.userLat) ?? lat;
+    const uLng = parseStrictFiniteNum(params.userLng) ?? lng;
+    const solarUser = computeSolarHorizon(uLat, uLng, nowMs, params.horizonUser, { tzOffsetMin });
+    if (solarUser && solarUser.hasTopo && Number.isFinite(solarUser.topoSunsetMs)) {
+      if (!hasTopo || solarUser.topoSunsetMs < topoSunsetMs) {
+        topoSunsetMs = solarUser.topoSunsetMs;
+        hasTopo = true;
+        sunsetSource = 'user';
+      }
+    }
+  }
+
   const sunsetMs = hasTopo ? topoSunsetMs : astroSunsetMs;
   const eveningLossMin = hasTopo && astroSunsetMs !== null
     ? Math.max(0, Math.round((astroSunsetMs - topoSunsetMs) / 60000))
@@ -155,27 +165,14 @@ export function resolveReturnCutoff(params = {}) {
   }
 
   return {
-    nowMs,
-    astroStatus,
-    hasTopo,
-    astroSunsetMs,
-    topoSunsetMs,
-    sunsetMs,
-    eveningLossMin,
-    civilTwilightEndMs,
-    cutoffMs,
-    safeDeadlineMs,
-    cutoffReason,
-    marginMin,
-    budgetMin,
-    twilightBudgetMin,
-    isAfterSunset,
-    stormActive,
-    storm
+    nowMs, astroStatus, hasTopo, sunsetSource, astroSunsetMs, topoSunsetMs, sunsetMs,
+    eveningLossMin, civilTwilightEndMs, cutoffMs, safeDeadlineMs, cutoffReason,
+    marginMin, budgetMin, twilightBudgetMin, isAfterSunset, stormActive, storm
   };
 }
 
-export function estimateRecentPaceFactor(points, opts = {}) {
+export function estimateRecentPaceFactor(points, optsOrNow = {}) {
+  const opts = typeof optsOrNow === 'number' ? { nowMs: optsOrNow } : (optsOrNow || {});
   const list = Array.isArray(points) ? points : [];
   const valid = [];
   for (let i = 0; i < list.length; i++) {
@@ -195,31 +192,49 @@ export function estimateRecentPaceFactor(points, opts = {}) {
   const nowMs = parseStrictFiniteNum(opts.nowMs) ?? valid[valid.length - 1].t;
   const windowMs = Number(opts.windowMs) > 0 ? Number(opts.windowMs) : 30 * 60000;
   const minT = nowMs - windowMs;
+  const eleLookup = typeof opts.eleLookup === 'function' ? opts.eleLookup : null;
 
   let segments = 0;
   let totalDistM = 0;
   let totalSec = 0;
   let weightedRatio = 0;
+  let anchor = null;
+  let chunkDistM = 0;
+  let chunkSec = 0;
 
+  const resetChunk = (pt) => { anchor = pt; chunkDistM = 0; chunkSec = 0; };
   for (let i = 1; i < valid.length; i++) {
-    const a = valid[i - 1];
-    const b = valid[i];
-    if (b.t < minT || a.t > nowMs + 60000) continue;
+    const a = valid[i - 1], b = valid[i];
+    if (b.t < minT || a.t > nowMs + 60000) { resetChunk(null); continue; }
     const dtSec = (b.t - a.t) / 1000;
-    if (dtSec < 4 || dtSec > 600) continue;
+    if (dtSec < 4 || dtSec > 90) { resetChunk(b); continue; }
     const dM = haversineApproxM(a.lat, a.lng, b.lat, b.lng);
-    if (!Number.isFinite(dM) || dM < 8) continue;
-    const speedKmh = (dM / dtSec) * 3.6;
-    if (speedKmh < 0.6 || speedKmh > 14) continue;
-    const grade = (a.alt !== null && b.alt !== null && dM >= 15)
-      ? Math.max(-0.45, Math.min(0.45, (b.alt - a.alt) / dM))
-      : 0;
-    const neutralKmh = toblerSpeedKmh(grade, 1.0);
-    const ratio = speedKmh / Math.max(0.4, neutralKmh);
+    if (!Number.isFinite(dM) || dM < 4) continue;
+    const stepKmh = (dM / dtSec) * 3.6;
+    if (stepKmh < 0.6 || stepKmh > 14) { resetChunk(b); continue; }
+    if (!anchor) anchor = a;
+    chunkDistM += dM;
+    chunkSec += dtSec;
+    if (chunkDistM < 40) continue;
+
+    const actualMin = chunkSec / 60;
+    let dz = 0;
+    if (eleLookup) {
+      const eA = Number(eleLookup(anchor.lat, anchor.lng));
+      const eB = Number(eleLookup(b.lat, b.lng));
+      if (Number.isFinite(eA) && Number.isFinite(eB)) dz = eB - eA;
+    } else if (anchor.alt !== null && b.alt !== null) {
+      const rawDz = b.alt - anchor.alt;
+      const noisyJump = Math.abs(rawDz / chunkDistM) > 0.35 || (chunkDistM < 60 && Math.abs(rawDz) > 15);
+      dz = noisyJump ? 0 : rawDz;
+    }
+    const neutralMin = calcHikingEdgeMinutes(chunkDistM, dz, { tortuosity: 1.0, offRoute: false });
+    const ratio = neutralMin / Math.max(0.05, actualMin);
     segments++;
-    totalDistM += dM;
-    totalSec += dtSec;
-    weightedRatio += ratio * dtSec;
+    totalDistM += chunkDistM;
+    totalSec += chunkSec;
+    weightedRatio += ratio * chunkSec;
+    resetChunk(b);
   }
 
   const durationMin = +(totalSec / 60).toFixed(1);
@@ -227,21 +242,13 @@ export function estimateRecentPaceFactor(points, opts = {}) {
     const raw = weightedRatio / totalSec;
     const clamped = Math.max(RETURN_ZONE_PACE_MIN, Math.min(RETURN_ZONE_PACE_MAX, raw));
     return {
-      factor: +clamped.toFixed(3),
-      isAuto: true,
-      source: 'gps',
-      sampleCount: segments,
-      distM: Math.round(totalDistM),
-      durationMin
+      factor: +clamped.toFixed(3), isAuto: true, source: 'gps',
+      sampleCount: segments, distM: Math.round(totalDistM), durationMin
     };
   }
   return {
-    factor: 1.0,
-    isAuto: false,
-    source: 'fallback',
-    sampleCount: segments,
-    distM: Math.round(totalDistM),
-    durationMin
+    factor: 1.0, isAuto: false, source: 'fallback',
+    sampleCount: segments, distM: Math.round(totalDistM), durationMin
   };
 }
 

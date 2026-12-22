@@ -1,30 +1,30 @@
 // ViaPeak — Route map rendering, scrub marker, dynamic fit, save/GPX export & info observer (Level 2)
+import { coreState } from '../core/state.js';
 import { navState } from './state.js';
 import { enrichRouteSegmentOfflineDem } from './route-cache.js';
-import { setRouteCardHandlers, buildRouteToProfileAnalysis, renderRouteToCard, clearRouteToCardDom } from './route-card.js';
+import { setRouteCardHandlers, buildRouteToProfileAnalysis, buildRouteToRzSnap, updateRouteCardRzUi, renderRouteToCard, clearRouteToCardDom } from './route-card.js';
 
-let infoObserverBound = false;
-let routeScrubLayer = null;
+let infoObserverBound = false, rzSubBound = false, promotingToRz = false, routeScrubLayer = null;
+const rzApi = () => coreState.returnZoneApi;
+function ensureRzSub() {
+  const api = rzApi();
+  if (rzSubBound || !api || typeof api.subscribeOverlay !== 'function') return;
+  rzSubBound = true;
+  api.subscribeOverlay((sum) => updateRouteCardRzUi(sum));
+}
 
-const isRouteCardOpen = () => {
-  const ip = $('ip');
-  return Boolean(ip && (ip.classList.contains('open') || ip.classList.contains('vp-host')) && info.querySelector('[data-vp-tool="route-to"]'));
-};
+const isRouteCardOpen = () => Boolean($('ip') && ($('ip').classList.contains('open') || $('ip').classList.contains('vp-host')) && info.querySelector('[data-vp-tool="route-to"]'));
 
 function getRouteThemeMode() {
-  const body = typeof document !== 'undefined' ? document.body : null;
-  if (body && (body.getAttribute('data-theme') === 'night' || body.classList.contains('g-night'))) return 'night';
-  return Boolean(body && body.classList.contains('sat-on')) ? 'sat' : 'day';
+  const b = typeof document !== 'undefined' ? document.body : null;
+  if (b && (b.getAttribute('data-theme') === 'night' || b.classList.contains('g-night'))) return 'night';
+  return b && b.classList.contains('sat-on') ? 'sat' : 'day';
 }
 
 function getRouteMapPalette() {
-  const theme = getRouteThemeMode();
-  if (theme === 'night') {
-    return { accent: '#38BDF8', halo: '#0B1220', haloOpacity: 0.92, altCore: '#94A3B8', altHalo: '#0B1220', altHaloOpacity: 0.82, directCore: '#F59E0B', snapCore: '#7DD3FC', snapHalo: '#0369A1', start: '#4ADE80', via: '#1E293B', end: '#38BDF8', pinStroke: '#0B1220', scrubFill: '#38BDF8', scrubStroke: '#0B1220' };
-  }
-  if (theme === 'sat') {
-    return { accent: '#38BDF8', halo: '#0B1220', haloOpacity: 0.92, altCore: '#CBD5E1', altHalo: '#0B1220', altHaloOpacity: 0.78, directCore: '#F59E0B', snapCore: '#7DD3FC', snapHalo: '#0369A1', start: '#22C55E', via: '#0F172A', end: '#38BDF8', pinStroke: '#0B1220', scrubFill: '#38BDF8', scrubStroke: '#0B1220' };
-  }
+  const t = getRouteThemeMode();
+  if (t === 'night') return { accent: '#38BDF8', halo: '#0B1220', haloOpacity: 0.92, altCore: '#94A3B8', altHalo: '#0B1220', altHaloOpacity: 0.82, directCore: '#F59E0B', snapCore: '#7DD3FC', snapHalo: '#0369A1', start: '#4ADE80', via: '#1E293B', end: '#38BDF8', pinStroke: '#0B1220', scrubFill: '#38BDF8', scrubStroke: '#0B1220' };
+  if (t === 'sat') return { accent: '#38BDF8', halo: '#0B1220', haloOpacity: 0.92, altCore: '#CBD5E1', altHalo: '#0B1220', altHaloOpacity: 0.78, directCore: '#F59E0B', snapCore: '#7DD3FC', snapHalo: '#0369A1', start: '#22C55E', via: '#0F172A', end: '#38BDF8', pinStroke: '#0B1220', scrubFill: '#38BDF8', scrubStroke: '#0B1220' };
   return { accent: '#2563EB', halo: '#FFFFFF', haloOpacity: 0.94, altCore: '#475569', altHalo: '#FFFFFF', altHaloOpacity: 0.88, directCore: '#D96B1F', snapCore: '#38BDF8', snapHalo: '#0369A1', start: '#16A34A', via: '#1E293B', end: '#2563EB', pinStroke: '#FFFFFF', scrubFill: '#2563EB', scrubStroke: '#FFFFFF' };
 }
 
@@ -35,11 +35,7 @@ export function routeSetScrubMarker(ratio) {
   if (pts.length < 2) return;
   const r = Math.max(0, Math.min(1, Number(ratio))), cum = [0];
   let total = 0;
-  for (let i = 1; i < pts.length; i++) {
-    const step = dist(pts[i - 1], pts[i]);
-    if (Number.isFinite(step) && step > 0) total += step;
-    cum.push(total);
-  }
+  for (let i = 1; i < pts.length; i++) { const step = dist(pts[i - 1], pts[i]); if (Number.isFinite(step) && step > 0) total += step; cum.push(total); }
   let target = pts[Math.round(r * (pts.length - 1))];
   if (total > 0) {
     const goal = r * total;
@@ -57,6 +53,7 @@ export function routeSetScrubMarker(ratio) {
 
 export function routeCloseCard(opts = null) {
   const preserveDeep = Boolean(opts && opts.preserveDeep);
+  if (!preserveDeep && !(opts && opts.keepRzOverlay) && rzApi()) rzApi().stopOverlayOnly('route');
   routeSetScrubMarker(null);
   if (!preserveDeep) navState.routeDeepOpen = false;
   navState.routeStatusMsg = ''; navState.routeStatusOk = false;
@@ -64,9 +61,10 @@ export function routeCloseCard(opts = null) {
 }
 
 export function handleRouteToBack(fromMapTap = false) {
-  const ip = $('ip');
-  if (!ip || !ip.classList.contains('vp-host') || !info.querySelector('[data-vp-tool="route-to"]')) return false;
-  if (navState.routeDeepOpen) { navState.routeDeepOpen = false; routeInfo('deep'); return true; }
+  const ip = $('ip'), card = info.querySelector('[data-vp-tool="route-to"]');
+  if (!ip || !ip.classList.contains('vp-host') || !card) return false;
+  const st = card.getAttribute('data-vp-state');
+  if (st !== 'loading' && st !== 'gps-wait' && navState.routeDeepOpen) { navState.routeDeepOpen = false; routeInfo('deep'); return true; }
   if (fromMapTap) return false;
   if (typeof gAbortRouteRequest === 'function') gAbortRouteRequest();
   routeCloseCard(); return true;
@@ -75,19 +73,33 @@ export function handleRouteToBack(fromMapTap = false) {
 export function initInfoObserver() {
   if (infoObserverBound) return;
   infoObserverBound = true;
+  ensureRzSub();
   setRouteCardHandlers({
     onPickAlt: (idx, fromMap, focusKey) => routePickAlt(idx, fromMap, focusKey),
-    onFollow: () => { if (typeof navFollowRoute === 'function') navFollowRoute(); },
+    onFollow: () => { if (rzApi()) rzApi().stopOverlayOnly('route'); if (typeof navFollowRoute === 'function') navFollowRoute(); },
     onSave: (focusKey) => routeSave(focusKey),
     onGpx: (focusKey) => routeExportGpx(focusKey),
     onUndo: () => { if (navState.rPts.length > 0) routePtDelAsk(navState.rPts.length - 1); },
-    onClose: () => { if (typeof gAbortRouteRequest === 'function') gAbortRouteRequest(); routeCloseCard(); },
     onToggleDeep: (focusKey) => { navState.routeDeepOpen = !navState.routeDeepOpen; routeInfo(focusKey || 'deep'); setTimeout(routeFitMap, 60); },
-    onScrub: (ratio) => routeSetScrubMarker(ratio)
+    onScrub: (ratio) => routeSetScrubMarker(ratio),
+    onRzToggle: () => {
+      ensureRzSub();
+      const api = rzApi(), pf = (navState.rSegs[navState.rSegs.length - 1] && navState.rSegs[navState.rSegs.length - 1].prof) || navState.rtProfVal;
+      if (!api || pf === 'car') return;
+      const cur = api.getOverlaySummary();
+      if (cur && cur.active && cur.source === 'route') api.stopOverlayOnly('route');
+      else { const snap = buildRouteToRzSnap(navState.rSegs, navState.rPts, pf); if (snap) api.setOverlayOnly(true, { source: 'route', routeSnap: snap, baseName: 'Početak rute' }); }
+      updateRouteCardRzUi(api.getOverlaySummary());
+    },
+    onRzOpen: () => {
+      const api = rzApi(); if (!api) return;
+      promotingToRz = true;
+      try { routeCloseCard({ keepRzOverlay: true }); api.promoteOverlayToCard(); } finally { promotingToRz = false; }
+    }
   });
   new MutationObserver(() => {
     const has = !!info.textContent.trim(), ip = $('ip');
-    if (!has || !info.querySelector('[data-vp-tool="route-to"]')) routeSetScrubMarker(null);
+    if (!has || !info.querySelector('[data-vp-tool="route-to"]')) { routeSetScrubMarker(null); if (!navState.routeViaMode && !promotingToRz && rzApi()) rzApi().stopOverlayOnly('route'); }
     ip.classList.toggle('open', has);
     ip.classList.toggle('route-dock', has && !!info.querySelector('.rtDock'));
     ip.classList.toggle('rad-panel', has && !!info.querySelector('.radPanel'));
@@ -226,7 +238,11 @@ export async function routeInfo(preserveFocusKey = null) {
   const totalDurSec = navState.rSegs.every(s => s.durSec != null) ? navState.rSegs.reduce((acc, s) => acc + s.durSec, 0) : null;
   const hasDirect = navState.rSegs.some(s => s.direct), lastPtLbl = String.fromCharCode(65 + ((navState.rPts.length - 1) % 26));
   const title = navState.routeDestName ? (navState.rPts.length > 2 ? 'A→' + lastPtLbl + ' · ' + navState.routeDestName : navState.routeDestName) : 'Ruta A → ' + lastPtLbl;
-  const baseModel = { title, pf, distM: d, directDistM: dist(a, b), brgText: brg(bearing(a, b)), alts, selIdx, directFallback: hasDirect, lastPtLbl, deep: navState.routeDeepOpen, preserveFocusKey };
+  ensureRzSub();
+  const api = rzApi();
+  if (pf === 'car') { if (api) api.stopOverlayOnly('route'); }
+  else if (api) { const rs = buildRouteToRzSnap(navState.rSegs, navState.rPts, pf); if (rs) api.syncOverlayRoute('route', rs); }
+  const baseModel = { title, pf, distM: d, directDistM: dist(a, b), brgText: brg(bearing(a, b)), alts, selIdx, directFallback: hasDirect, lastPtLbl, deep: navState.routeDeepOpen, preserveFocusKey, rzSummary: api ? api.getOverlaySummary() : null };
   const my = ++token;
   if (pf === 'car') {
     navState.routeEstMs = HikeMath.calcRouteEtaMs({ distanceM: d, profile: pf, routerDurationSec: totalDurSec });
@@ -256,14 +272,16 @@ export async function routeInfo(preserveFocusKey = null) {
       }
     }
   }
+  if (api) { const rs = buildRouteToRzSnap(navState.rSegs, navState.rPts, pf); if (rs) api.syncOverlayRoute('route', rs); }
+  const nextRz = api ? api.getOverlaySummary() : null;
   if (!el) {
     navState.routeEstMs = HikeMath.calcRouteEtaMs({ distanceM: d, profile: pf });
-    renderRouteToCard({ ...baseModel, durMs: navState.routeEstMs, upM: null, dnM: null, analysis: null, demLoading: false });
+    renderRouteToCard({ ...baseModel, rzSummary: nextRz, durMs: navState.routeEstMs, upM: null, dnM: null, analysis: null, demLoading: false });
     return;
   }
   const [up, dn] = asc(el);
   navState.routeEstMs = HikeMath.calcRouteEtaMs({ distanceM: d, ascentM: up, profile: pf });
-  renderRouteToCard({ ...baseModel, durMs: navState.routeEstMs, upM: up, dnM: dn, analysis: buildRouteToProfileAnalysis(ptsNow, d), demLoading: false });
+  renderRouteToCard({ ...baseModel, rzSummary: nextRz, durMs: navState.routeEstMs, upM: up, dnM: dn, analysis: buildRouteToProfileAnalysis(ptsNow, d), demLoading: false });
 }
 
 export async function routeSave(focusKey = 'save') {

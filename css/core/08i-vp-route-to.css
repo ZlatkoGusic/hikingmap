@@ -77,13 +77,6 @@ body.g-touch.vp-card-open.vp-rt-glance-prof:not(.vp-card-deep) #gScreen #tZoomSt
   background: var(--rt-acc-bg); border: 1px solid var(--rt-acc-bdr); color: var(--rt-acc);
   font: 800 10px/1.1 system-ui, -apple-system, sans-serif; letter-spacing: 0.03em; text-transform: uppercase;
 }
-#gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] button.vp-rt-close {
-  display: inline-flex !important; align-items: center !important; justify-content: center !important;
-  flex: none !important; width: 38px !important; height: 38px !important;
-  min-width: 38px !important; min-height: 38px !important; margin: 0 !important; padding: 0 !important;
-  border-radius: 10px !important; background: var(--vp-surface) !important; color: var(--vp-ink) !important;
-  border: 1px solid var(--vp-bdr) !important; box-shadow: none !important;
-}
 
 .vp-card[data-vp-tool="route-to"] .vp-rt-metrics {
   display: flex; align-items: baseline; flex-wrap: nowrap; gap: 5px; min-width: 0;
@@ -214,7 +207,6 @@ body.g-touch.vp-card-open.vp-rt-glance-prof:not(.vp-card-deep) #gScreen #tZoomSt
 body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] { padding: 7px 9px 8px; gap: 4px; overflow: visible; }
 body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] .vp-rt-hd { min-height: 30px; }
 body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] .vp-rt-title { font-size: 14px; }
-body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] button.vp-rt-close { width: 32px !important; height: 32px !important; min-width: 32px !important; min-height: 32px !important; }
 body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] .vp-rt-metrics { font-size: 11px; gap: 4px; }
 body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] button.vp-rt-alt { min-height: 38px !important; padding: 3px !important; }
 body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] .vp-rp-prof-box { padding: 3px 6px 4px; gap: 1px; }

@@ -83,6 +83,17 @@ export function buildReturnZoneCardHtml(snap, opts = {}) {
     ? '<div class="vp-rz-turn-line">' + ic('routeTo') + '<span>' + escHtml(pres.turnaroundText) + '</span></div>'
     : '';
 
+  const legItems = [];
+  if (expanded && pres.legendSafeText) {
+    legItems.push('<span class="vp-rz-leg-item"><span class="vp-rz-sw vp-rz-sw-safe is-' + escHtml(pres.status) + '" aria-hidden="true"></span><span>' + escHtml(pres.legendSafeText) + '</span></span>');
+  }
+  if (expanded && pres.legendTwilightText) {
+    legItems.push('<span class="vp-rz-leg-item"><span class="vp-rz-sw vp-rz-sw-twi" aria-hidden="true"></span><span>' + escHtml(pres.legendTwilightText) + '</span></span>');
+  }
+  const legendHtml = legItems.length
+    ? '<div class="vp-rz-legend">' + legItems.join('<span class="vp-rz-leg-sep" aria-hidden="true">·</span>') + '</div>'
+    : '';
+
   const noteStr = pres.noteText || [pres.partialDemNote, pres.stormNote].filter(Boolean).join(' · ');
   const noteHtml = noteStr
     ? '<div class="vp-rz-note">' + escHtml(noteStr) + '</div>'
@@ -91,6 +102,7 @@ export function buildReturnZoneCardHtml(snap, opts = {}) {
   const deepHtml = expanded
     ? '<div class="vp-body">' +
         turnLineHtml +
+        legendHtml +
         buildPaceRowHtml(snap ? snap.paceMode : 'auto') +
         buildMarginRowHtml(snap ? snap.marginMin : 30) +
         buildActionsRowHtml(snap, pres) +

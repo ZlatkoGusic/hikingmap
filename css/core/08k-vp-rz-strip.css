@@ -1,0 +1,175 @@
+/* ViaPeak — Shared Return Zone Route Strip, Header Status Pill & ON/OFF Toggle (3-Theme WCAG 2.1 + g-glove) */
+
+.vp-card[data-vp-tool="route-to"],
+.vp-card[data-vp-tool="route-plan"] {
+  --rz-safe-ink: #1e40af;
+  --rz-safe-bg: rgba(37, 99, 235, 0.12);
+  --rz-safe-bdr: rgba(37, 99, 235, 0.42);
+  --rz-warn-ink: #92400e;
+  --rz-warn-bg: rgba(217, 119, 6, 0.14);
+  --rz-warn-bdr: rgba(217, 119, 6, 0.48);
+  --rz-risk-ink: #b91c1c;
+  --rz-risk-bg: rgba(220, 38, 38, 0.12);
+  --rz-risk-bdr: rgba(220, 38, 38, 0.46);
+  --rz-on-bg: #1d4ed8;
+  --rz-on-ink: #ffffff;
+  --rz-on-bdr: #1e40af;
+}
+
+body.sat-on:not([data-theme="night"]):not(.g-night) .vp-card[data-vp-tool="route-to"],
+body.sat-on:not([data-theme="night"]):not(.g-night) .vp-card[data-vp-tool="route-plan"] {
+  --rz-on-bg: #0f172a;
+  --rz-on-ink: #38bdf8;
+  --rz-on-bdr: #0f172a;
+}
+
+body[data-theme="night"] .vp-card[data-vp-tool="route-to"],
+body.g-night .vp-card[data-vp-tool="route-to"],
+body[data-theme="night"] .vp-card[data-vp-tool="route-plan"],
+body.g-night .vp-card[data-vp-tool="route-plan"] {
+  --rz-safe-ink: #38bdf8;
+  --rz-safe-bg: rgba(56, 189, 248, 0.16);
+  --rz-safe-bdr: rgba(56, 189, 248, 0.48);
+  --rz-warn-ink: #fbbf24;
+  --rz-warn-bg: rgba(251, 191, 36, 0.16);
+  --rz-warn-bdr: rgba(251, 191, 36, 0.48);
+  --rz-risk-ink: #fca5a5;
+  --rz-risk-bg: rgba(248, 113, 113, 0.16);
+  --rz-risk-bdr: rgba(248, 113, 113, 0.48);
+  --rz-on-bg: #38bdf8;
+  --rz-on-ink: #0b1220;
+  --rz-on-bdr: #38bdf8;
+}
+
+#gScreen #ip.vp-host button.vp-rz-strip-pill {
+  display: inline-flex !important; align-items: center !important; justify-content: center !important;
+  flex: 0 0 auto !important; min-height: 28px !important; max-width: 158px !important;
+  margin: 0 !important; padding: 3px 8px !important; border-radius: 999px !important;
+  background: var(--rz-safe-bg) !important; border: 1px solid var(--rz-safe-bdr) !important;
+  color: var(--rz-safe-ink) !important; font: 800 11px/1.1 system-ui, -apple-system, sans-serif !important;
+  font-variant-numeric: tabular-nums !important; white-space: nowrap !important;
+  overflow: hidden !important; text-overflow: ellipsis !important; box-shadow: none !important;
+}
+#gScreen #ip.vp-host button.vp-rz-strip-pill.is-warn {
+  background: var(--rz-warn-bg) !important; border-color: var(--rz-warn-bdr) !important; color: var(--rz-warn-ink) !important;
+}
+#gScreen #ip.vp-host button.vp-rz-strip-pill.is-risk,
+#gScreen #ip.vp-host button.vp-rz-strip-pill.is-after_sunset {
+  background: var(--rz-risk-bg) !important; border-color: var(--rz-risk-bdr) !important; color: var(--rz-risk-ink) !important;
+}
+#gScreen #ip.vp-host button.vp-rz-strip-pill.is-loading {
+  background: var(--vp-surface) !important; border-color: var(--vp-bdr) !important; color: var(--vp-ink) !important;
+}
+
+#gScreen #ip.vp-host button.vp-rz-toggle-row {
+  display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 8px !important;
+  width: 100% !important; min-height: 38px !important; margin: 0 !important; padding: 0 10px !important;
+  border-radius: 10px !important; background: var(--vp-surface) !important; border: 1px solid var(--vp-bdr) !important;
+  color: var(--vp-ink) !important; font: 700 12px/1 system-ui, -apple-system, sans-serif !important; box-shadow: none !important;
+}
+.vp-rz-toggle-lbl { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.vp-rz-toggle-state {
+  flex: none; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--vp-bdr);
+  background: var(--vp-bg-solid, #ffffff); color: var(--vp-ink-2);
+  font: 800 10.5px/1 system-ui, -apple-system, sans-serif; letter-spacing: 0.04em;
+}
+#gScreen #ip.vp-host button.vp-rz-toggle-row.is-on .vp-rz-toggle-state,
+body[data-theme="night"] #gScreen #ip.vp-host button.vp-rz-toggle-row.is-on .vp-rz-toggle-state,
+#gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-4 button.vp-rp-rz-btn.is-rz-on,
+body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-4 button.vp-rp-rz-btn.is-rz-on {
+  background: var(--rz-on-bg) !important; border-color: var(--rz-on-bdr) !important; color: var(--rz-on-ink) !important;
+}
+
+@media (max-width: 375px) {
+  #gScreen #ip.vp-host button.vp-rz-strip-pill { font-size: 10.5px !important; padding: 2px 7px !important; min-height: 26px !important; }
+}
+body.g-glove #gScreen #ip.vp-host button.vp-rz-strip-pill {
+  min-height: 26px !important; padding: 2px 7px !important; font-size: 10.5px !important;
+}
+body.g-glove #gScreen #ip.vp-host button.vp-rz-toggle-row {
+  min-height: 36px !important; font-size: 11.5px !important; padding: 0 9px !important;
+}
+
+/* Map markers: perfectly circular 26x26 Base pin + turnaround badge (bridge z-index 8 < GPS 10) */
+.vp-rz-pin-host {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.vp-rz-base-pin {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  aspect-ratio: 1 / 1;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #2563eb;
+  color: #ffffff;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+}
+.vp-rz-base-pin.is-warn { background: #d97706; }
+.vp-rz-base-pin.is-risk,
+.vp-rz-base-pin.is-after_sunset { background: #dc2626; }
+.vp-rz-pin-ico { width: 12px; height: 12px; fill: currentColor; flex-shrink: 0; }
+
+.vp-rz-turn-badge,
+.vp-rz-turn-pin {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  transform: translate(-50%, -120%);
+  background: #d97706;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+  font-size: 10.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vp-rz-turn-ico { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Deep Dive 1-line map contour legend (never shown in Glance; WCAG >= 5.0:1 Day/Sat, >= 4.5:1 Night) */
+.vp-rz-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 2px 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #334155;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body[data-theme="night"] .vp-rz-legend,
+body.g-night .vp-rz-legend { color: #cbd5e1; }
+.vp-rz-leg-item { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.vp-rz-leg-sep { opacity: 0.55; }
+.vp-rz-sw { display: inline-block; width: 14px; height: 0; flex: none; }
+.vp-rz-sw-safe { border-top: 2.5px solid #2563eb; border-radius: 2px; }
+.vp-rz-sw-safe.is-warn { border-top-color: #d97706; }
+.vp-rz-sw-safe.is-risk,
+.vp-rz-sw-safe.is-after_sunset { border-top-color: #dc2626; }
+.vp-rz-sw-twi { border-top: 2px dashed #4338ca; }
+body[data-theme="night"] .vp-rz-sw-safe,
+body.g-night .vp-rz-sw-safe { border-top-color: #38bdf8; }
+body[data-theme="night"] .vp-rz-sw-safe.is-warn,
+body.g-night .vp-rz-sw-safe.is-warn { border-top-color: #f59e0b; }
+body[data-theme="night"] .vp-rz-sw-safe.is-risk,
+body.g-night .vp-rz-sw-safe.is-risk,
+body[data-theme="night"] .vp-rz-sw-safe.is-after_sunset,
+body.g-night .vp-rz-sw-safe.is-after_sunset { border-top-color: #f87171; }
+body[data-theme="night"] .vp-rz-sw-twi,
+body.g-night .vp-rz-sw-twi { border-top-color: #a78bfa; }
+body.g-glove .vp-rz-legend { font-size: 10px; padding: 0 2px; gap: 5px; }
+

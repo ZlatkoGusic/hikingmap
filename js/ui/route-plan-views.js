@@ -30,6 +30,46 @@ function buildDiffBadge(diff) {
   return '<span class="vp-rp-diff" data-rtdiff="' + diff.level + '">' + escHtml(diff.label) + '</span>';
 }
 
+function isPlanRzOn(rzSummary) {
+  return Boolean(rzSummary && rzSummary.active && rzSummary.source === 'route-plan');
+}
+
+export function buildPlanRzHeaderPill(rzSummary) {
+  if (!isPlanRzOn(rzSummary)) return '';
+  const st = escHtml(rzSummary.status || 'safe');
+  return '<button type="button" class="vp-rz-strip-pill is-' + st + '" data-vp-rp="rz-open" data-vp-act="rz-open" aria-label="Otvori Zonu povratka">' +
+    escHtml(rzSummary.pillText || 'Zona povratka ›') +
+  '</button>';
+}
+
+export function updatePlanCardRzUi(card, hasRoute, rzSummary, onLostPillFocus) {
+  if (!card) return;
+  const on = Boolean(hasRoute && isPlanRzOn(rzSummary));
+  const row = card.querySelector('.vp-head-row');
+  if (row) {
+    const prevPill = row.querySelector('button.vp-rz-strip-pill');
+    if (on) {
+      const nextCls = 'vp-rz-strip-pill is-' + (rzSummary.status || 'safe');
+      const nextText = rzSummary.pillText || 'Zona povratka ›';
+      if (prevPill) {
+        prevPill.className = prevPill.classList.contains('gFocus') ? nextCls + ' gFocus' : nextCls;
+        prevPill.textContent = nextText;
+      } else {
+        row.insertAdjacentHTML('beforeend', buildPlanRzHeaderPill(rzSummary));
+      }
+    } else if (prevPill) {
+      const hadFocus = prevPill.classList.contains('gFocus');
+      prevPill.remove();
+      if (hadFocus && typeof onLostPillFocus === 'function') onLostPillFocus();
+    }
+  }
+  const btn = card.querySelector('button.vp-rp-rz-btn');
+  if (btn) {
+    btn.classList.toggle('is-rz-on', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+}
+
 function buildStatusNotice(snap) {
   if (snap.routing) return 'Tražim stazu…';
   if (snap.loopSameWay) return 'Nema druge staze · povratak istim putem';
@@ -177,12 +217,14 @@ export function buildRoutePlanGlanceHtml(snap, opts = {}) {
   }
 
   const profHtml = buildInlineProfileBlock(snap, { compact: true, glove });
+  const rzPill = buildPlanRzHeaderPill(opts.rzSummary);
   return '<div class="vp-card vp-rp-glance" data-vp-tool="route-plan">' +
     '<div class="vp-grab" data-vp-rp="toggle" aria-hidden="true"><span></span></div>' +
     '<div class="vp-head-row">' +
       '<button type="button" class="vp-btn vp-head" data-vp-rp="toggle" aria-expanded="false">' +
         hero +
       '</button>' +
+      rzPill +
     '</div>' +
     profHtml +
   '</div>';
@@ -202,6 +244,8 @@ export function buildRoutePlanDeepHtml(snap, opts = {}) {
   const modeAria = isTrail
     ? 'Način crtanja: Po stazi (promijeni na Prava linija)'
     : 'Način crtanja: Prava linija (promijeni na Po stazi)';
+  const rzOn = hasRoute && isPlanRzOn(opts.rzSummary);
+  const rzPill = hasRoute ? buildPlanRzHeaderPill(opts.rzSummary) : '';
 
   const profSection = hasRoute
     ? buildInlineProfileBlock(snap, { compact: false, glove })
@@ -213,6 +257,7 @@ export function buildRoutePlanDeepHtml(snap, opts = {}) {
       '<button type="button" class="vp-btn vp-head" data-vp-rp="toggle" aria-expanded="true">' +
         hero +
       '</button>' +
+      rzPill +
     '</div>' +
     '<div class="vp-body">' +
       '<div class="vp-rp-top-ctl">' +
@@ -230,10 +275,11 @@ export function buildRoutePlanDeepHtml(snap, opts = {}) {
         '<button type="button" class="vp-btn vp-rp-tool" data-vp-rp="return"' + (!hasRoute ? ' disabled' : '') + '>' + ico('refresh', 'sm') + '<span>Krug</span></button>' +
         '<button type="button" class="vp-btn vp-rp-tool' + (clearArmed ? ' is-danger' : '') + '" data-vp-rp="clear"' + (count === 0 ? ' disabled' : '') + '>' + ico('trash', 'sm') + '<span>' + clearLbl + '</span></button>' +
       '</div>' +
-      '<div class="vp-acts vp-acts-3">' +
+      '<div class="vp-acts vp-acts-4">' +
         '<button type="button" class="vp-btn vp-act is-primary" data-vp-rp="nav"' + (!hasRoute ? ' disabled' : '') + '>' + ico('play') + '<span>Kreni</span></button>' +
         '<button type="button" class="vp-btn vp-act' + (snap.savedState === 'saved' ? ' is-ok' : '') + '" data-vp-rp="save"' + (!hasRoute ? ' disabled' : '') + '>' + ico('save') + '<span>' + saveLbl + '</span></button>' +
         '<button type="button" class="vp-btn vp-act" data-vp-rp="gpx"' + (!hasRoute ? ' disabled' : '') + '>' + ico('download') + '<span>GPX</span></button>' +
+        '<button type="button" class="vp-btn vp-act vp-rp-rz-btn' + (rzOn ? ' is-rz-on' : '') + '" data-vp-rp="rz-toggle" data-vp-act="rz-toggle" aria-pressed="' + (rzOn ? 'true' : 'false') + '"' + (!hasRoute ? ' disabled' : '') + '>' + ico('returnZone') + '<span>Zona</span></button>' +
       '</div>' +
     '</div>' +
   '</div>';

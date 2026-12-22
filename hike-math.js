@@ -73,6 +73,8 @@ import * as radiusSample from './js/math/radius-sample.js';
 import * as measurePresent from './js/math/measure-present.js';
 import * as returnZoneModel from './js/math/return-zone-model.js';
 import * as returnZoneIso from './js/math/return-zone-iso.js';
+import * as returnZoneGrid from './js/math/return-zone-grid.js';
+import * as returnZoneContour from './js/math/return-zone-contour.js';
 import * as returnZonePresent from './js/math/return-zone-present.js';
 
 const api = {
@@ -87,7 +89,7 @@ const api = {
   ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport,
   ...demTerrain, ...solarHorizon, ...bearingCalc, ...measureCalc, ...radiusCalc, ...markerPresets, ...markerModel, ...markerGpx,
   ...routePlanModel, ...routePlanCalc, ...routePlanGpx, ...pointInfoPresent, ...bearingPresent, ...routeProfileGeom, ...radiusPresent, ...radiusSample, ...measurePresent,
-  ...returnZoneModel, ...returnZoneIso, ...returnZonePresent
+  ...returnZoneModel, ...returnZoneIso, ...returnZoneGrid, ...returnZoneContour, ...returnZonePresent
 };
 
 if (typeof globalThis !== 'undefined') {
@@ -166,6 +168,8 @@ export * from './js/math/radius-sample.js';
 export * from './js/math/measure-present.js';
 export * from './js/math/return-zone-model.js';
 export * from './js/math/return-zone-iso.js';
+export * from './js/math/return-zone-grid.js';
+export * from './js/math/return-zone-contour.js';
 export * from './js/math/return-zone-present.js';
 
 export const HikeMath = api;

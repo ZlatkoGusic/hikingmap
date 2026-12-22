@@ -1,85 +1,41 @@
 // ViaPeak — Return Zone Singleton Engine (owned by app-core.js -> 1 instance in DEV & PROD dist/)
-// One-shot worker DEM grid per base + 60s zero-DEM interpolation timer + active route turnaround.
+// One-shot worker 2D Dijkstra costGrid + dual horizon + 60s zero-DEM Marching Squares timer + overlay-only sync.
 import { coreState } from './state.js';
-import { getRecentGpsTrack } from './gps.js';
 import { computeReturnZoneWorker, cancelReturnZoneCompute } from './return-zone-worker.js';
 import { drawReturnZoneLayer, clearReturnZoneLayer, redrawReturnZoneLayer, fitReturnZoneBounds } from './return-zone-layer.js';
+import {
+  loadReturnZonePrefs, saveReturnZonePrefs, isValidRzPt, normRzPt, resolveInitialRzBase,
+  extractRoutePointsFromSnap, detectLiveRoutePoints, hasBaseMovedBeyond, buildOverlaySummary, createOverlayBus
+} from './return-zone-route-sync.js';
+import { evaluateReturnZoneSnapshot, shouldRefreshUserHorizon } from './return-zone-eval.js';
 
-const PREFS_KEY = 'hike_return_zone_prefs_v1';
-const TICK_MS = 60000;
-
+const TICK_MS = 60000, BASE_SHIFT_RECALC_M = 50;
+const initPrefs = loadReturnZonePrefs();
 let active = false, cardOpen = false, overlayVisible = false, pickingBase = false;
 let basePt = null, baseName = 'Početak / Auto';
-let paceMode = 'auto', marginMin = 30, useStormCutoff = false, simMode = 'live';
-let polarGrid = null, horizonProfile = null, partialDem = false, loading = false;
+let paceMode = initPrefs.paceMode, marginMin = initPrefs.marginMin, useStormCutoff = initPrefs.useStormCutoff, simMode = 'live';
+let costGrid = null, horizonBase = null, horizonUser = null, horizonUserPt = null;
+let partialDem = false, loading = false;
 let computeSeq = 0, minuteTimer = null, lastGpsRefreshAt = 0, lastSnapshot = null;
-let uiRenderCb = null, uiCloseCb = null, weatherGetter = null, stashedRoute = null, sessionRoute = null;
+let uiRenderCb = null, uiCloseCb = null, weatherGetter = null;
+let stashedRoute = null, sessionRoute = null, overlaySource = null, overlayRoute = null;
+const overlayBus = createOverlayBus();
 
-(function loadPrefs() {
-  try {
-    const p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
-    if (p && ['auto', 'easy', 'std', 'fast'].includes(p.paceMode)) paceMode = p.paceMode;
-    if (p && [0, 30, 60].includes(Number(p.marginMin))) marginMin = Number(p.marginMin);
-    if (p && typeof p.useStormCutoff === 'boolean') useStormCutoff = p.useStormCutoff;
-  } catch (e) {}
-})();
+const savePrefs = () => saveReturnZonePrefs({ paceMode, marginMin, useStormCutoff });
+function syncHud() { if (typeof gUpdateCross === 'function') gUpdateCross(); if (typeof gTickHud === 'function') gTickHud(); }
 
-function savePrefs() {
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ paceMode, marginMin, useStormCutoff })); } catch (e) {}
+export function getReturnZoneOverlaySummary() {
+  return buildOverlaySummary(lastSnapshot, overlaySource);
 }
 
-function isValidPt(pt) {
-  if (!pt || typeof pt !== 'object') return false;
-  const lat = Number(pt.lat), lng = Number(pt.lng !== undefined ? pt.lng : pt.lon);
-  return Number.isFinite(lat) && Number.isFinite(lng) && !(Math.abs(lat) < 1e-6 && Math.abs(lng) < 1e-6);
-}
-
-function normPt(pt) {
-  return { lat: Number(pt.lat), lng: Number(pt.lng !== undefined ? pt.lng : pt.lon) };
-}
-
-function syncHud() {
-  if (typeof gUpdateCross === 'function') gUpdateCross();
-  if (typeof gTickHud === 'function') gTickHud();
-}
-
-function detectActiveRoutePoints() {
-  try {
-    if (typeof gGetPlannedRouteSnapshot === 'function') {
-      const snap = gGetPlannedRouteSnapshot();
-      if (snap && snap.active && snap.analysis && Array.isArray(snap.analysis.samples) && snap.analysis.samples.length >= 2) {
-        return { kind: 'plan', pts: snap.analysis.samples };
-      }
-    }
-  } catch (e) {}
-  try {
-    if (typeof rtProfVal !== 'undefined' && rtProfVal === 'car') return null;
-    if (typeof navT !== 'undefined' && navT && navT.prof === 'car') return null;
-    if (typeof rSegs !== 'undefined' && Array.isArray(rSegs) && rSegs.length > 0) {
-      const flat = [];
-      for (let i = 0; i < rSegs.length; i++) {
-        const sPts = rSegs[i] && rSegs[i].pts;
-        if (!Array.isArray(sPts)) continue;
-        for (let j = (i > 0 ? 1 : 0); j < sPts.length; j++) if (isValidPt(sPts[j])) flat.push(sPts[j]);
-      }
-      if (flat.length >= 2) return { kind: 'route-to', pts: flat };
-    }
-    if (typeof rPts !== 'undefined' && Array.isArray(rPts) && rPts.length >= 2) {
-      const valid = rPts.filter(isValidPt);
-      if (valid.length >= 2) return { kind: 'route-to', pts: valid };
-    }
-  } catch (e) {}
-  return sessionRoute;
-}
+function emitOverlaySummary() { overlayBus.emit(getReturnZoneOverlaySummary()); }
 
 function stashRouteSnap(snap) {
-  const pts = snap && snap.analysis && Array.isArray(snap.analysis.samples) ? snap.analysis.samples : (snap && Array.isArray(snap.pts) ? snap.pts : null);
-  if (pts && pts.length >= 2) stashedRoute = { kind: snap.kind || 'plan', pts: pts.slice(), savedAt: Date.now() };
+  const ext = extractRoutePointsFromSnap(snap, snap && snap.kind ? snap.kind : 'plan');
+  if (ext) stashedRoute = { kind: ext.kind, pts: ext.pts.slice(), savedAt: Date.now() };
 }
 function stashLiveRoute() {
-  const prev = sessionRoute; sessionRoute = null;
-  const live = detectActiveRoutePoints();
-  sessionRoute = prev;
+  const live = detectLiveRoutePoints(null);
   if (live) stashedRoute = { kind: live.kind, pts: live.pts.slice(), savedAt: Date.now() };
 }
 function clearStashedRouteSnap() { stashedRoute = null; }
@@ -93,68 +49,51 @@ function startTimer() {
 }
 
 function recomputeDerived(fitAfter = false) {
-  const hm = globalThis.HikeMath;
-  if (!active || !basePt || !hm) return null;
-  const realNowMs = Date.now();
-  const nowMs = simMode === 'tomorrow' && typeof hm.computeTomorrowStartMs === 'function'
-    ? hm.computeTomorrowStartMs(realNowMs) : realNowMs;
-  const weatherSnapshot = typeof weatherGetter === 'function' ? weatherGetter() : null;
-  const cutoff = hm.resolveReturnCutoff({
-    lat: basePt.lat, lng: basePt.lng, nowMs, horizonProfile, marginMin, useStormCutoff, weatherSnapshot
+  const snap = evaluateReturnZoneSnapshot({
+    active, cardOpen, overlayVisible, pickingBase, loading, partialDem,
+    overlaySource, overlayRoute, sessionRoute, basePt, baseName,
+    paceMode, marginMin, useStormCutoff, simMode,
+    costGrid, horizonBase, horizonUser, weatherGetter
   });
-  const pace = hm.resolveReturnPace(paceMode, getRecentGpsTrack(realNowMs), { nowMs: realNowMs });
-  const hasGps = isValidPt(coreState.me);
-  const evalPt = (simMode === 'live' && hasGps) ? normPt(coreState.me) : basePt;
-  const pointEval = polarGrid
-    ? hm.evaluatePointReturn(polarGrid, evalPt.lat, evalPt.lng, pace.factor, cutoff ? cutoff.budgetMin : 0)
-    : { returnMin: 0, returnGradePct: null, distToBaseM: 0, distToEdgeM: 0, inside: true, extrapolated: false };
-  const decision = hm.computeDecisionMetrics({
-    cutoffMs: cutoff ? cutoff.cutoffMs : null, nowMs, marginMin,
-    budgetMin: cutoff ? cutoff.budgetMin : 0, returnMinFromUser: pointEval.returnMin,
-    isAfterSunset: Boolean(cutoff && cutoff.isAfterSunset)
-  });
-  const polygon = polarGrid && cutoff
-    ? hm.interpolateReturnPolygon(polarGrid, cutoff.budgetMin, pace.factor, cutoff.twilightBudgetMin) : null;
-  const activeRoute = detectActiveRoutePoints();
-  const turnaround = activeRoute && cutoff
-    ? hm.computeRouteTurnaround(activeRoute.pts, polarGrid, {
-        nowMs, cutoffMs: cutoff.cutoffMs, marginMin, budgetMin: cutoff.budgetMin, paceFactor: pace.factor
-      }) : null;
-
-  const snap = {
-    active, cardOpen, overlayVisible, pickingBase, loading, partialDem, hasGps,
-    basePt: { ...basePt }, baseName, paceMode, marginMin, useStormCutoff, simMode,
-    cutoff, pace, pointEval, decision, polygon, turnaround
-  };
-  snap.presentation = hm.buildReturnZonePresentation(snap);
+  if (!snap) return null;
   lastSnapshot = snap;
   if (overlayVisible) {
     drawReturnZoneLayer(snap);
-    if (fitAfter && polygon && polygon.bbox) fitReturnZoneBounds(polygon.bbox);
+    if (fitAfter && snap.polygon && snap.polygon.bbox) fitReturnZoneBounds(snap.polygon.bbox);
   }
   if (cardOpen && typeof uiRenderCb === 'function') uiRenderCb(snap);
+  emitOverlaySummary();
   return snap;
 }
 
 async function computeForBase(pt, opts = {}) {
   const hm = globalThis.HikeMath;
   const seq = ++computeSeq;
-  basePt = normPt(pt);
+  basePt = normRzPt(pt);
   if (typeof opts.baseName === 'string' && opts.baseName.trim()) baseName = opts.baseName.trim();
   else if (!opts.keepBaseName) baseName = 'Početak / Auto';
-  loading = true;
-  horizonProfile = null;
-  partialDem = false;
-  polarGrid = hm && typeof hm.computeReturnPolarGrid === 'function'
-    ? hm.computeReturnPolarGrid(basePt.lat, basePt.lng, () => NaN) : null;
-  recomputeDerived(false);
 
-  const res = await computeReturnZoneWorker(basePt.lat, basePt.lng);
+  const curUserPt = (simMode === 'live' && isValidRzPt(coreState.me)) ? normRzPt(coreState.me) : null;
+  if (!opts.keepGridWhileRefreshing) {
+    loading = true;
+    horizonBase = null;
+    horizonUser = null;
+    horizonUserPt = null;
+    partialDem = false;
+    costGrid = hm && typeof hm.computeReturnCostGrid === 'function'
+      ? hm.computeReturnCostGrid(basePt.lat, basePt.lng, () => NaN)
+      : null;
+    recomputeDerived(false);
+  }
+
+  const res = await computeReturnZoneWorker(basePt.lat, basePt.lng, { userPt: curUserPt });
   if (!active || seq !== computeSeq) return;
   loading = false;
-  if (res && res.polarGrid) {
-    polarGrid = res.polarGrid;
-    horizonProfile = res.horizon || null;
+  if (res && res.costGrid) {
+    costGrid = res.costGrid;
+    horizonBase = res.horizonBase || null;
+    horizonUser = res.horizonUser || null;
+    horizonUserPt = curUserPt ? { ...curUserPt } : null;
     partialDem = Boolean(res.partialDem);
   } else {
     partialDem = true;
@@ -162,48 +101,96 @@ async function computeForBase(pt, opts = {}) {
   recomputeDerived(opts.fit !== false);
 }
 
-function resolveInitialBase(pt) {
-  if (isValidPt(pt)) return normPt(pt);
-  if (isValidPt(coreState.me)) return normPt(coreState.me);
-  if (coreState.map && typeof coreState.map.getCenter === 'function') {
-    const c = coreState.map.getCenter();
-    if (isValidPt(c)) return normPt(c);
-  }
-  return { lat: 43.8563, lng: 18.4131 };
+function resetEngineState(clearStashed) {
+  computeSeq++;
+  cancelReturnZoneCompute();
+  stopTimer();
+  active = false; cardOpen = false; overlayVisible = false; pickingBase = false; loading = false;
+  costGrid = null; horizonBase = null; horizonUser = null; horizonUserPt = null; lastSnapshot = null;
+  sessionRoute = null; overlaySource = null; overlayRoute = null;
+  if (clearStashed) stashedRoute = null;
+  clearReturnZoneLayer();
 }
 
 export function openReturnZone(pt = null, opts = {}) {
   const hm = globalThis.HikeMath;
   sessionRoute = hm && typeof hm.resolveReturnRouteHandoff === 'function'
     ? hm.resolveReturnRouteHandoff(stashedRoute, Date.now(), 60000) : null;
-  stashedRoute = null;
+  stashedRoute = null; overlaySource = null; overlayRoute = null;
   active = true; cardOpen = !opts.overlayOnly; overlayVisible = true; pickingBase = false;
   simMode = opts.simMode === 'tomorrow' ? 'tomorrow' : 'live';
   startTimer();
-  computeForBase(resolveInitialBase(pt), { baseName: opts.baseName || '', fit: opts.fit !== false });
+  computeForBase(resolveInitialRzBase(pt), { baseName: opts.baseName || '', fit: opts.fit !== false });
   syncHud();
   return lastSnapshot;
 }
 
 export function closeReturnZone() {
-  if (!active && !cardOpen && !overlayVisible) return;
-  computeSeq++;
-  cancelReturnZoneCompute();
-  stopTimer();
-  active = false; cardOpen = false; overlayVisible = false; pickingBase = false; loading = false;
-  polarGrid = null; horizonProfile = null; lastSnapshot = null; sessionRoute = null; stashedRoute = null;
-  clearReturnZoneLayer();
+  if (!active && !cardOpen && !overlayVisible && !overlaySource) return;
+  resetEngineState(true);
   if (typeof uiCloseCb === 'function') uiCloseCb();
-  syncHud();
+  emitOverlaySummary(); syncHud();
 }
 
-export function setReturnZoneOverlayOnly(enabled, pt = null, opts = {}) {
-  if (!enabled) { closeReturnZone(); return; }
-  openReturnZone(pt, { ...opts, overlayOnly: true });
+export function stopReturnZoneOverlayOnly(source = null) {
+  if (cardOpen) return false;
+  if (source && overlaySource && overlaySource !== source) return false;
+  if (!active && !overlayVisible && !overlaySource) return false;
+  resetEngineState(false);
+  emitOverlaySummary(); syncHud();
+  return true;
+}
+
+export function setReturnZoneOverlayOnly(enabled, optsOrPt = null, extraOpts = {}) {
+  const isCfg = Boolean(optsOrPt && typeof optsOrPt === 'object' && ('source' in optsOrPt || 'routeSnap' in optsOrPt));
+  const opts = isCfg ? optsOrPt : (extraOpts || {});
+  const source = opts.source || 'overlay';
+  if (!enabled) return isCfg ? stopReturnZoneOverlayOnly(opts.source || null) : closeReturnZone();
+  const ext = opts.routeSnap ? extractRoutePointsFromSnap(opts.routeSnap, source) : null;
+  if (isCfg && !ext) { stopReturnZoneOverlayOnly(source); return getReturnZoneOverlaySummary(); }
+  const targetBase = ext ? ext.pts[0] : resolveInitialRzBase(isCfg ? null : optsOrPt);
+  const reuseGrid = Boolean(active && costGrid && !loading && basePt && !hasBaseMovedBeyond(basePt, targetBase, BASE_SHIFT_RECALC_M));
+  overlaySource = source;
+  overlayRoute = ext ? { kind: ext.kind, pts: ext.pts } : null;
+  sessionRoute = overlayRoute;
+  active = true; cardOpen = false; overlayVisible = true; pickingBase = false; simMode = 'live';
+  startTimer();
+  if (reuseGrid) recomputeDerived(false);
+  else computeForBase(targetBase, { baseName: opts.baseName || 'Početak rute', fit: false });
+  syncHud();
+  return getReturnZoneOverlaySummary();
+}
+
+export function syncReturnZoneOverlayRoute(source, routeSnap) {
+  if (!active || !overlayVisible || cardOpen || overlaySource !== source) return null;
+  const ext = extractRoutePointsFromSnap(routeSnap, source);
+  if (!ext) { stopReturnZoneOverlayOnly(source); return null; }
+  overlayRoute = { kind: ext.kind, pts: ext.pts };
+  sessionRoute = overlayRoute;
+  if (hasBaseMovedBeyond(basePt, ext.pts[0], BASE_SHIFT_RECALC_M)) {
+    computeForBase(ext.pts[0], { baseName: 'Početak rute', fit: false });
+  } else {
+    recomputeDerived(false);
+  }
+  return getReturnZoneOverlaySummary();
+}
+
+export function promoteReturnZoneOverlayToCard() {
+  if (!active || !basePt) return false;
+  sessionRoute = overlayRoute || detectLiveRoutePoints(sessionRoute);
+  overlaySource = null; overlayRoute = null; stashedRoute = null;
+  active = true; cardOpen = true; overlayVisible = true; pickingBase = false;
+  if (coreState.mode === 'route' || coreState.mode === 'routeplan' || coreState.mode === 'route-plan') {
+    coreState.mode = null;
+  }
+  recomputeDerived(false);
+  if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
+  syncHud();
+  return true;
 }
 
 export function setReturnZoneBase(pt, name = 'Nova baza') {
-  if (!active || !isValidPt(pt)) return;
+  if (!active || !isValidRzPt(pt)) return;
   pickingBase = false;
   computeForBase(pt, { baseName: name, fit: true });
   syncHud();
@@ -211,38 +198,32 @@ export function setReturnZoneBase(pt, name = 'Nova baza') {
 
 export function startReturnZonePickBase() {
   if (!active) return;
-  pickingBase = true;
-  recomputeDerived(false);
-  syncHud();
+  pickingBase = true; recomputeDerived(false); syncHud();
 }
 
 export function cancelReturnZonePickBase() {
   if (!pickingBase) return false;
-  pickingBase = false;
-  recomputeDerived(false);
-  syncHud();
+  pickingBase = false; recomputeDerived(false); syncHud();
   return true;
 }
 
 export function confirmReturnZoneBaseAt(pt) {
-  if (!pickingBase || !isValidPt(pt)) return false;
-  const n = normPt(pt);
+  if (!pickingBase || !isValidRzPt(pt)) return false;
+  const n = normRzPt(pt);
   setReturnZoneBase(n, n.lat.toFixed(4) + ', ' + n.lng.toFixed(4));
   return true;
 }
 
 export function setReturnZonePace(mode) {
   if (!['auto', 'easy', 'std', 'fast'].includes(mode)) return;
-  paceMode = mode;
-  savePrefs();
+  paceMode = mode; savePrefs();
   if (active) recomputeDerived(false);
 }
 
 export function setReturnZoneMargin(min) {
   const m = Number(min);
   if (![0, 30, 60].includes(m)) return;
-  marginMin = m;
-  savePrefs();
+  marginMin = m; savePrefs();
   if (active) recomputeDerived(false);
 }
 
@@ -252,8 +233,7 @@ export function toggleReturnZoneSim() {
 }
 
 export function toggleReturnZoneStorm() {
-  useStormCutoff = !useStormCutoff;
-  savePrefs();
+  useStormCutoff = !useStormCutoff; savePrefs();
   if (active) recomputeDerived(false);
 }
 
@@ -270,12 +250,20 @@ export function onReturnZoneGpsTick() {
   const now = Date.now();
   if (now - lastGpsRefreshAt < 10000) return;
   lastGpsRefreshAt = now;
+  const curUser = isValidRzPt(coreState.me) ? normRzPt(coreState.me) : null;
+  if (!loading && curUser && shouldRefreshUserHorizon(horizonUserPt, curUser, basePt)) {
+    computeForBase(basePt, { keepBaseName: true, keepGridWhileRefreshing: true, fit: false });
+    return;
+  }
   recomputeDerived(false);
 }
 
 export function initReturnZoneApi() {
   const api = {
-    open: openReturnZone, close: closeReturnZone, setOverlayOnly: setReturnZoneOverlayOnly,
+    open: openReturnZone, close: closeReturnZone,
+    setOverlayOnly: setReturnZoneOverlayOnly, syncOverlayRoute: syncReturnZoneOverlayRoute,
+    stopOverlayOnly: stopReturnZoneOverlayOnly, promoteOverlayToCard: promoteReturnZoneOverlayToCard,
+    getOverlaySummary: getReturnZoneOverlaySummary, subscribeOverlay: overlayBus.subscribe,
     setBase: setReturnZoneBase, startPickBase: startReturnZonePickBase,
     cancelPickBase: cancelReturnZonePickBase, confirmBaseAt: confirmReturnZoneBaseAt,
     setPace: setReturnZonePace, setMargin: setReturnZoneMargin,

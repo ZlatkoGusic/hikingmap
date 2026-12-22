@@ -1,5 +1,5 @@
 // ViaPeak — Return Zone Worker Client (reuses shared relief-worker via dem-worker-host.js)
-// Strictly cacheOnly DEM computation with request cancellation and flat-terrain offline fallback.
+// Strictly cacheOnly DEM computation with 2D costGrid + dual horizon and conservative offline fallback.
 import { allocWorkerReqId, sendWorkerReq, cancelWorkerReq } from './dem-worker-host.js';
 
 const RETURN_ZONE_TIMEOUT_MS = 12000;
@@ -12,13 +12,22 @@ export function cancelReturnZoneCompute() {
   }
 }
 
-function buildFlatFallback(lat, lng) {
-  const hm = globalThis.HikeMath;
-  if (!hm || typeof hm.computeReturnPolarGrid !== 'function') return null;
-  const polarGrid = hm.computeReturnPolarGrid(lat, lng, () => NaN);
+function hydrateHorizon(raw) {
+  if (!raw || !raw.anglesDeg) return null;
   return {
-    polarGrid,
-    horizon: null,
+    ...raw,
+    anglesDeg: raw.anglesDeg instanceof Float32Array ? raw.anglesDeg : new Float32Array(raw.anglesDeg)
+  };
+}
+
+function buildFallbackCostGrid(lat, lng) {
+  const hm = globalThis.HikeMath;
+  if (!hm || typeof hm.computeReturnCostGrid !== 'function') return null;
+  const costGrid = hm.computeReturnCostGrid(lat, lng, () => NaN);
+  return {
+    costGrid,
+    horizonBase: null,
+    horizonUser: null,
     loadedTiles: 0,
     totalTiles: 0,
     partialDem: true,
@@ -35,41 +44,43 @@ export async function computeReturnZoneWorker(lat, lng, opts = {}) {
   const id = allocWorkerReqId();
   activeReqId = id;
 
-  const msg = await sendWorkerReq({
+  const uPt = opts.userPt && typeof opts.userPt === 'object' ? opts.userPt : null;
+  const req = {
     type: 'computeReturnZone',
     id,
     lat: la,
     lng: lo,
-    radiusM: Number(opts.radiusM) || 14400,
-    z: 12
-  }, Number(opts.timeoutMs) || RETURN_ZONE_TIMEOUT_MS);
+    radiusM: Number(opts.radiusM) || 12000
+  };
+  if (uPt && Number.isFinite(Number(uPt.lat)) && Number.isFinite(Number(uPt.lng))) {
+    req.userLat = Number(uPt.lat);
+    req.userLng = Number(uPt.lng);
+  }
+
+  const msg = await sendWorkerReq(req, Number(opts.timeoutMs) || RETURN_ZONE_TIMEOUT_MS);
 
   if (activeReqId !== id) return null;
   activeReqId = null;
 
-  if (msg && !msg.error && msg.polarGrid && msg.polarGrid.tRetMin) {
-    const pg = msg.polarGrid;
-    const tRetMin = pg.tRetMin instanceof Float32Array ? pg.tRetMin : new Float32Array(pg.tRetMin);
-    const elevGrid = pg.elevGrid instanceof Float32Array ? pg.elevGrid : new Float32Array(pg.elevGrid || []);
-    const horizon = msg.horizon && msg.horizon.anglesDeg
-      ? {
-          ...msg.horizon,
-          anglesDeg: msg.horizon.anglesDeg instanceof Float32Array
-            ? msg.horizon.anglesDeg
-            : new Float32Array(msg.horizon.anglesDeg)
-        }
-      : null;
+  if (msg && !msg.error && msg.costGrid && msg.costGrid.costMin) {
+    const cg = msg.costGrid;
+    const costMin = cg.costMin instanceof Float32Array ? cg.costMin : new Float32Array(cg.costMin);
+    const eleM = cg.eleM instanceof Float32Array ? cg.eleM : new Float32Array(cg.eleM || []);
+    const ascentM = cg.ascentM instanceof Uint16Array ? cg.ascentM : new Uint16Array(cg.ascentM || []);
+    const horizonBase = hydrateHorizon(msg.horizonBase || msg.horizon);
+    const horizonUser = hydrateHorizon(msg.horizonUser);
     const loadedTiles = Number(msg.loadedTiles) || 0;
     const totalTiles = Number(msg.totalTiles) || 0;
     return {
-      polarGrid: { ...pg, tRetMin, elevGrid },
-      horizon,
+      costGrid: { ...cg, costMin, eleM, ascentM },
+      horizonBase,
+      horizonUser,
       loadedTiles,
       totalTiles,
-      partialDem: Boolean(pg.partialDem || loadedTiles === 0 || (totalTiles > 0 && loadedTiles < totalTiles)),
+      partialDem: Boolean(msg.partialDem || cg.partialDem || loadedTiles === 0),
       fallback: false
     };
   }
 
-  return buildFlatFallback(la, lo);
+  return buildFallbackCostGrid(la, lo);
 }

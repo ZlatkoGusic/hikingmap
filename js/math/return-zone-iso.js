@@ -3,6 +3,7 @@ import { destinationPoint, haversineApproxM, latLngToTilePx, normAngle360 } from
 import { computeDemHorizonProfile, sampleBilinear } from './dem-terrain.js';
 import { toblerSpeedKmh } from './route-plan-calc.js';
 import { buildSpotlightPolygon } from './radius-present.js';
+import { calcHikingEdgeMinutes, sampleCostGridElev, snapPointToRouteGeo } from './return-zone-grid.js';
 
 export const RETURN_ZONE_RAYS = 60;
 export const RETURN_ZONE_STEP_M = 120;
@@ -151,24 +152,16 @@ export function interpolateReturnPolygon(polarGrid, budgetMin, paceFactor = 1.0,
   const twilight = twiBudget > safeBudget + 1 ? buildRingFromGrid(polarGrid, twiBudget * pf) : { ring: [] };
   const spotlightFeature = safe.ring.length >= 4 ? buildSpotlightPolygon(safe.ring) : null;
 
-  let minLng = polarGrid.baseLng, maxLng = polarGrid.baseLng;
-  let minLat = polarGrid.baseLat, maxLat = polarGrid.baseLat;
+  let minLng = polarGrid.baseLng, maxLng = polarGrid.baseLng, minLat = polarGrid.baseLat, maxLat = polarGrid.baseLat;
   const extendBbox = (ring) => {
     for (let i = 0; i < ring.length; i++) {
       const lng = ring[i][0], lat = ring[i][1];
-      if (lng < minLng) minLng = lng;
-      if (lng > maxLng) maxLng = lng;
-      if (lat < minLat) minLat = lat;
-      if (lat > maxLat) maxLat = lat;
+      if (lng < minLng) minLng = lng; if (lng > maxLng) maxLng = lng;
+      if (lat < minLat) minLat = lat; if (lat > maxLat) maxLat = lat;
     }
   };
-  extendBbox(safe.ring);
-  extendBbox(twilight.ring);
-  return {
-    safeRing: safe.ring, twilightRing: twilight.ring, spotlightFeature,
-    bbox: [minLng, minLat, maxLng, maxLat],
-    maxRadiusM: safe.maxRadiusM, minRadiusM: safe.minRadiusM, cappedAtMax: safe.capped
-  };
+  extendBbox(safe.ring); extendBbox(twilight.ring);
+  return { safeRing: safe.ring, twilightRing: twilight.ring, spotlightFeature, bbox: [minLng, minLat, maxLng, maxLat], maxRadiusM: safe.maxRadiusM, minRadiusM: safe.minRadiusM, cappedAtMax: safe.capped };
 }
 
 function samplePolarScalar(arr, stride, steps, r0, r1, wt, kF) {
@@ -218,7 +211,32 @@ export function evaluatePointReturn(polarGrid, ptLat, ptLng, paceFactor = 1.0, s
   return { returnMin, returnGradePct, distToBaseM, distToEdgeM, inside: sb > 0 && returnMin <= sb + 1e-6, extrapolated };
 }
 
-export function computeRouteTurnaround(routePts, polarGrid = null, opts = {}) {
+function sampleRoutePointElev(grid, lat, lng) {
+  if (!grid) return null;
+  if (grid.eleM && grid.size) {
+    const e = sampleCostGridElev(grid, lat, lng);
+    return Number.isFinite(e) ? e : null;
+  }
+  if (grid.elevGrid) {
+    const d = haversineApproxM(grid.baseLat, grid.baseLng, lat, lng);
+    if (d <= grid.maxRadiusM) {
+      const rPos = (bearingDeg(grid.baseLat, grid.baseLng, lat, lng) / 360) * grid.rays;
+      const r0 = Math.floor(rPos) % grid.rays;
+      const e = samplePolarScalar(grid.elevGrid, grid.steps + 1, grid.steps, r0, (r0 + 1) % grid.rays, rPos - Math.floor(rPos), d / grid.stepM);
+      if (Number.isFinite(e)) return e;
+    }
+  }
+  return null;
+}
+
+function edgePairMin(dM, dzOut, pf) {
+  return {
+    outMin: calcHikingEdgeMinutes(dM, dzOut, { tortuosity: 1.0, offRoute: false }) / pf,
+    retMin: calcHikingEdgeMinutes(dM, -dzOut, { tortuosity: 1.0, offRoute: false }) / pf
+  };
+}
+
+export function computeRouteTurnaround(routePts, gridOrPolar = null, opts = {}) {
   if (!Array.isArray(routePts) || routePts.length < 2) return null;
   const pf = Math.max(0.4, Math.min(2.0, Number(opts.paceFactor) || 1.0));
   const nowMs = Number.isFinite(Number(opts.nowMs)) ? Number(opts.nowMs) : 0;
@@ -235,45 +253,52 @@ export function computeRouteTurnaround(routePts, polarGrid = null, opts = {}) {
     const lat = Number(p.lat), lng = Number(p.lng !== undefined ? p.lng : p.lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
     let eleM = Number.isFinite(Number(p.eleM)) ? Number(p.eleM) : (Number.isFinite(Number(p.alt)) ? Number(p.alt) : null);
-    if (eleM === null && polarGrid && polarGrid.elevGrid) {
-      const d = haversineApproxM(polarGrid.baseLat, polarGrid.baseLng, lat, lng);
-      if (d <= polarGrid.maxRadiusM) {
-        const rPos = (bearingDeg(polarGrid.baseLat, polarGrid.baseLng, lat, lng) / 360) * polarGrid.rays;
-        const r0 = Math.floor(rPos) % polarGrid.rays;
-        const e = samplePolarScalar(polarGrid.elevGrid, polarGrid.steps + 1, polarGrid.steps, r0, (r0 + 1) % polarGrid.rays, rPos - Math.floor(rPos), d / polarGrid.stepM);
-        if (Number.isFinite(e)) eleM = e;
-      }
-    }
+    if (eleM === null && gridOrPolar) eleM = sampleRoutePointElev(gridOrPolar, lat, lng);
     pts.push({ lat, lng, eleM });
   }
   if (pts.length < 2) return null;
-  if (budgetMin <= 0.05) {
-    return { lat: pts[0].lat, lng: pts[0].lng, distM: 0, turnaroundMs: nowMs, outMin: 0, returnMinAtPoint: 0, reachableEnd: false };
+
+  const snapMaxM = Number.isFinite(Number(opts.snapMaxM)) ? Number(opts.snapMaxM) : 250;
+  const uPt = opts.userPt && typeof opts.userPt === 'object' ? opts.userPt : null;
+  const snap = uPt ? snapPointToRouteGeo(pts, uPt.lat, uPt.lng !== undefined ? uPt.lng : uPt.lon, snapMaxM) : null;
+
+  let backDistM = 0, backRetMin = 0, backAscM = 0, backDescM = 0, fwdPts = pts;
+  if (snap) {
+    const snapPt = { lat: snap.lat, lng: snap.lng, eleM: snap.eleM };
+    const backPts = [...pts.slice(0, snap.segIdx + 1), snapPt];
+    for (let i = 1; i < backPts.length; i++) {
+      const a = backPts[i - 1], b = backPts[i], dM = haversineApproxM(a.lat, a.lng, b.lat, b.lng);
+      if (!Number.isFinite(dM) || dM < 0.5) continue;
+      const dzRet = (a.eleM !== null && b.eleM !== null) ? (a.eleM - b.eleM) : 0;
+      backDistM += dM;
+      backRetMin += calcHikingEdgeMinutes(dM, dzRet, { tortuosity: 1.0, offRoute: false }) / pf;
+      if (dzRet > 0) backAscM += dzRet;
+      else if (dzRet < 0) backDescM += -dzRet;
+    }
+    fwdPts = [snapPt, ...pts.slice(snap.segIdx + 1)];
+  }
+  const routeReturn = snap ? { returnMin: backRetMin, ascentM: Math.round(backAscM), descentM: Math.round(backDescM), distToBaseM: backDistM, snapDistM: snap.distM, source: 'route' } : null;
+
+  if (budgetMin <= 0.05 || (snap && backRetMin > budgetMin)) {
+    const p0 = snap ? { lat: snap.lat, lng: snap.lng } : pts[0];
+    return { lat: p0.lat, lng: p0.lng, distM: backDistM, turnaroundMs: nowMs, outMin: 0, returnMinAtPoint: backRetMin, reachableEnd: false, snappedToRoute: Boolean(snap), routeReturn };
   }
 
-  let accDistM = 0, accOutMin = 0, accRetMin = 0;
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i];
-    const dM = haversineApproxM(a.lat, a.lng, b.lat, b.lng);
+  let accDistM = backDistM, accOutMin = 0, accRetMin = backRetMin;
+  for (let i = 1; i < fwdPts.length; i++) {
+    const a = fwdPts[i - 1], b = fwdPts[i], dM = haversineApproxM(a.lat, a.lng, b.lat, b.lng);
     if (!Number.isFinite(dM) || dM < 0.5) continue;
-    const gradeOut = (a.eleM !== null && b.eleM !== null) ? Math.max(-0.6, Math.min(0.6, (b.eleM - a.eleM) / dM)) : 0;
-    const segOutMin = (dM / (toblerSpeedKmh(gradeOut, pf) * 1000)) * 60;
-    const segRetMin = (dM / (toblerSpeedKmh(-gradeOut, pf) * 1000)) * 60;
+    const dzOut = (a.eleM !== null && b.eleM !== null) ? (b.eleM - a.eleM) : 0;
+    const { outMin: segOutMin, retMin: segRetMin } = edgePairMin(dM, dzOut, pf);
     const prevTotal = accOutMin + accRetMin, nextTotal = prevTotal + segOutMin + segRetMin;
     if (nextTotal > budgetMin) {
       const span = nextTotal - prevTotal;
       const frac = span > 1e-6 ? Math.max(0, Math.min(1, (budgetMin - prevTotal) / span)) : 0;
       const outAt = accOutMin + segOutMin * frac;
-      return {
-        lat: a.lat + (b.lat - a.lat) * frac, lng: a.lng + (b.lng - a.lng) * frac,
-        distM: accDistM + dM * frac, turnaroundMs: nowMs + outAt * 60000,
-        outMin: outAt, returnMinAtPoint: accRetMin + segRetMin * frac, reachableEnd: false
-      };
+      return { lat: a.lat + (b.lat - a.lat) * frac, lng: a.lng + (b.lng - a.lng) * frac, distM: accDistM + dM * frac, turnaroundMs: nowMs + outAt * 60000, outMin: outAt, returnMinAtPoint: accRetMin + segRetMin * frac, reachableEnd: false, snappedToRoute: Boolean(snap), routeReturn };
     }
-    accDistM += dM;
-    accOutMin += segOutMin;
-    accRetMin += segRetMin;
+    accDistM += dM; accOutMin += segOutMin; accRetMin += segRetMin;
   }
-  const end = pts[pts.length - 1];
-  return { lat: end.lat, lng: end.lng, distM: accDistM, turnaroundMs: nowMs + accOutMin * 60000, outMin: accOutMin, returnMinAtPoint: accRetMin, reachableEnd: true };
+  const end = fwdPts[fwdPts.length - 1];
+  return { lat: end.lat, lng: end.lng, distM: accDistM, turnaroundMs: nowMs + accOutMin * 60000, outMin: accOutMin, returnMinAtPoint: accRetMin, reachableEnd: true, snappedToRoute: Boolean(snap), routeReturn };
 }

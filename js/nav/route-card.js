@@ -8,15 +8,16 @@ const RT_ICO = {
   trail: '<svg class="vp-rt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l5-8 4 5 3-4 4 7H4z"/><path d="M9 11l3-6 4 7"/></svg>',
   foot: '<svg class="vp-rt-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="5" r="2"/><path d="M10 21l2-6-2-3 2-3 3 2 2 3M9 12l-2 4M14 15l2 6"/></svg>',
   car: '<svg class="vp-rt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14l2-5h10l2 5"/><rect x="4" y="14" width="16" height="5" rx="1.5"/><circle cx="7.5" cy="19" r="1.2"/><circle cx="16.5" cy="19" r="1.2"/></svg>',
-  close: '<svg class="vp-rt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   play: '<svg class="vp-rt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7V5z" fill="currentColor" stroke="none"/></svg>',
+  returnZone: '<svg class="vp-rt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18"/><path d="M5 18 10 10.5 14 15 16.5 12 20 18"/><path d="M15.5 6.5a3 3 0 1 0-4.2 2.7"/><path d="M6.5 7.5H11a3 3 0 0 1 0 6H9.5"/><polyline points="8.5 5 6 7.5 8.5 10"/></svg>',
   chevDown: '<svg class="vp-rt-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   chevUp: '<svg class="vp-rt-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>'
 };
 const PROFILE_TABS = [{ id: 'trail', label: 'Staza' }, { id: 'foot', label: 'Pješke' }, { id: 'car', label: 'Auto' }];
 const handlers = {
   onPickAlt: null, onSetProfile: null, onFollow: null, onVia: null, onSave: null, onGpx: null,
-  onUndo: null, onClose: null, onToggleDeep: null, onScrub: null, onRetryGps: null, onDirectNav: null
+  onUndo: null, onToggleDeep: null, onScrub: null, onRetryGps: null, onDirectNav: null,
+  onRzToggle: null, onRzOpen: null
 };
 
 export function setRouteCardHandlers(partial) { if (partial && typeof partial === 'object') Object.assign(handlers, partial); }
@@ -116,15 +117,72 @@ function openCardHost(ip, deep) {
   if (profEl && profEl.hasAttribute('style')) profEl.removeAttribute('style');
 }
 
+export function buildRouteToRzSnap(rSegs, rPts, pf) {
+  if (pf === 'car' || !Array.isArray(rSegs) || !rSegs.length) return null;
+  return { kind: 'route-to', prof: pf, rSegs, rPts };
+}
+
+function isRouteRzOn(rzSummary, pf) {
+  return Boolean(pf !== 'car' && rzSummary && rzSummary.active && rzSummary.source === 'route');
+}
+
+function buildRzPillHtml(rzSummary, pf) {
+  if (!isRouteRzOn(rzSummary, pf)) return '';
+  const st = escHtml(rzSummary.status || 'safe');
+  return '<button type="button" class="vp-rz-strip-pill is-' + st + '" data-vp-act="rz-open" data-rt-focus="rz-open" aria-label="Otvori Zonu povratka">' + escHtml(rzSummary.pillText || 'Zona povratka ›') + '</button>';
+}
+
+function buildRzToggleRowHtml(rzSummary, pf) {
+  if (pf === 'car') return '';
+  const on = isRouteRzOn(rzSummary, pf);
+  return '<button type="button" class="vp-rz-toggle-row' + (on ? ' is-on' : '') + '" data-vp-act="rz-toggle" data-rt-focus="rz-toggle" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+    '<span class="vp-rz-toggle-lbl">' + RT_ICO.returnZone + '<span>Zona povratka</span></span>' +
+    '<span class="vp-rz-toggle-state">' + (on ? 'ON' : 'OFF') + '</span></button>';
+}
+
+export function updateRouteCardRzUi(rzSummary) {
+  const { infoEl } = getCardHost();
+  const card = infoEl ? infoEl.querySelector('.vp-card[data-vp-tool="route-to"]') : null;
+  if (!card) return;
+  const st = card.getAttribute('data-vp-state');
+  const pf = card.getAttribute('data-rt-prof-active') || 'trail';
+  if (st === 'loading' || st === 'gps-wait' || pf === 'car') return;
+  const on = isRouteRzOn(rzSummary, pf);
+  const hd = card.querySelector('.vp-rt-hd');
+  if (hd) {
+    const prevPill = hd.querySelector('button.vp-rz-strip-pill');
+    if (on) {
+      const nextStatus = 'vp-rz-strip-pill is-' + (rzSummary.status || 'safe');
+      const nextText = rzSummary.pillText || 'Zona povratka ›';
+      if (prevPill) {
+        prevPill.className = prevPill.classList.contains('gFocus') ? nextStatus + ' gFocus' : nextStatus;
+        prevPill.textContent = nextText;
+      } else {
+        hd.insertAdjacentHTML('beforeend', buildRzPillHtml(rzSummary, pf));
+      }
+    } else if (prevPill) {
+      const hadFocus = prevPill.classList.contains('gFocus');
+      prevPill.remove();
+      if (hadFocus) syncGloveFocus(card, STAGE_ROUTE, 'rz-toggle', 'go');
+    }
+  }
+  const tog = card.querySelector('button.vp-rz-toggle-row');
+  if (tog) {
+    tog.classList.toggle('is-on', on);
+    tog.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const stEl = tog.querySelector('.vp-rz-toggle-state');
+    if (stEl) stEl.textContent = on ? 'ON' : 'OFF';
+  }
+}
+
 function bindCardEvents(infoEl, retryArgs) {
   infoEl.onclick = (ev) => {
     if (ev.target && ev.target.closest && ev.target.closest('[data-rp-prof-box="1"], [data-rp-svg="1"]')) { ev.stopPropagation(); return; }
-    const btn = ev.target && ev.target.closest ? ev.target.closest('[data-rt-act]') : null;
+    const btn = ev.target && ev.target.closest ? ev.target.closest('[data-rt-act], [data-vp-act]') : null;
     if (!btn || btn.disabled) return;
     ev.stopPropagation();
-    const act = btn.getAttribute('data-rt-act'), focusKey = btn.getAttribute('data-rt-focus') || '';
-    if (act === 'close' && handlers.onClose) handlers.onClose();
-    else if (act === 'alt' && handlers.onPickAlt) handlers.onPickAlt(Number(btn.getAttribute('data-rt-idx')), true, focusKey);
+    const act = btn.getAttribute('data-rt-act') || btn.getAttribute('data-vp-act'), focusKey = btn.getAttribute('data-rt-focus') || '';
+    if (act === 'alt' && handlers.onPickAlt) handlers.onPickAlt(Number(btn.getAttribute('data-rt-idx')), true, focusKey);
     else if (act === 'go' && handlers.onFollow) handlers.onFollow();
     else if (act === 'deep' && handlers.onToggleDeep) handlers.onToggleDeep(focusKey);
     else if (act === 'prof' && handlers.onSetProfile) handlers.onSetProfile(btn.getAttribute('data-rt-prof'), focusKey);
@@ -134,6 +192,8 @@ function bindCardEvents(infoEl, retryArgs) {
     else if (act === 'undo' && handlers.onUndo) handlers.onUndo();
     else if (act === 'retry' && handlers.onRetryGps) handlers.onRetryGps(retryArgs);
     else if (act === 'direct' && handlers.onDirectNav) handlers.onDirectNav(retryArgs);
+    else if (act === 'rz-toggle' && handlers.onRzToggle) handlers.onRzToggle(focusKey);
+    else if (act === 'rz-open' && handlers.onRzOpen) handlers.onRzOpen();
   };
   infoEl.oninput = null;
 }
@@ -183,7 +243,7 @@ export function renderRouteToCard(model) {
       profHtml = '<div class="vp-rp-prof-empty">' + (model.demLoading ? 'Računam visinski profil…' : 'Visinski profil nije dostupan offline') + '</div>';
     }
   }
-  const deepHtml = deep ? '<div class="vp-rt-deep">' + buildModeSegmentHtml(pf) +
+  const deepHtml = deep ? '<div class="vp-rt-deep">' + buildModeSegmentHtml(pf) + buildRzToggleRowHtml(model.rzSummary, pf) +
     '<div class="vp-rt-sec"><button type="button" class="vp-rt-btn" data-rt-act="via" data-rt-focus="via">+ Tačka</button>' +
     '<button type="button" class="vp-rt-btn" data-rt-act="save" data-rt-focus="save">Spremi</button>' +
     '<button type="button" class="vp-rt-btn" data-rt-act="gpx" data-rt-focus="gpx">GPX</button>' +
@@ -191,9 +251,9 @@ export function renderRouteToCard(model) {
   const statusMsg = navState.routeStatusMsg || (model.directFallback ? 'Offline · zračna linija' : '');
   const statusHtml = statusMsg ? '<div class="vp-rt-status' + (navState.routeStatusOk ? ' is-ok' : '') + '" id="rtFootMsg" role="status">' + escHtml(statusMsg) + '</div>' : '';
 
-  infoEl.innerHTML = '<div class="vp-card vp-rt-card' + (deep ? ' is-expanded' : '') + '" data-vp-tool="route-to" data-vp-state="' + (deep ? 'deep' : 'glance') + '">' +
+  infoEl.innerHTML = '<div class="vp-card vp-rt-card' + (deep ? ' is-expanded' : '') + '" data-vp-tool="route-to" data-vp-state="' + (deep ? 'deep' : 'glance') + '" data-rt-prof-active="' + escHtml(pf) + '">' +
     '<div class="vp-rt-hd"><div class="vp-rt-title-wrap"><span class="vp-rt-mode-ico">' + (RT_ICO[pf] || RT_ICO.trail) + '</span><span class="vp-rt-title">' + escHtml(model.title || 'Ruta A → B') + '</span>' + badgeHtml + '</div>' +
-    '<button type="button" id="rtCloseBtn" class="vp-rt-close" data-rt-act="close" data-rt-focus="close" aria-label="Zatvori rutu">' + RT_ICO.close + '</button></div>' +
+    buildRzPillHtml(model.rzSummary, pf) + '</div>' +
     '<div class="vp-rt-metrics">' + metricsHtml + '</div>' + altsHtml + profHtml +
     '<div class="vp-rt-cta"><button type="button" class="vp-rt-go" data-rt-act="go" data-rt-focus="go">' + RT_ICO.play + '<span>Prati</span></button>' +
     '<button type="button" id="rtDeepBtn" class="vp-rt-deep-btn" data-rt-act="deep" data-rt-focus="deep" aria-expanded="' + (deep ? 'true' : 'false') + '"><span>' + (deep ? 'Sakrij' : 'Opcije') + '</span>' + (deep ? RT_ICO.chevUp : RT_ICO.chevDown) + '</button></div>' +
@@ -215,12 +275,11 @@ export function renderRouteLoadingCard(label, pf = navState.rtProfVal) {
   const title = navState.routeDestName || 'Ruta A → B';
   openCardHost(ip, false);
   infoEl.innerHTML = '<div class="vp-card vp-rt-card vp-rt-loading" data-vp-tool="route-to" data-vp-state="loading">' +
-    '<div class="vp-rt-hd"><div class="vp-rt-title-wrap"><span class="vp-rt-mode-ico">' + (RT_ICO[pf] || RT_ICO.trail) + '</span><span class="vp-rt-title">' + escHtml(title) + '</span></div>' +
-    '<button type="button" id="rtCloseBtn" class="vp-rt-close" data-rt-act="close" data-rt-focus="close" aria-label="Odustani">' + RT_ICO.close + '</button></div>' +
+    '<div class="vp-rt-hd"><div class="vp-rt-title-wrap"><span class="vp-rt-mode-ico">' + (RT_ICO[pf] || RT_ICO.trail) + '</span><span class="vp-rt-title">' + escHtml(title) + '</span></div></div>' +
     '<div class="vp-rt-load-sub">' + escHtml(label || 'Tražim rute…') + '</div>' +
     '<div class="vp-rt-load-bar" aria-hidden="true"><span></span></div></div>';
   bindCardEvents(infoEl, null);
-  syncGloveFocus(infoEl.querySelector('.vp-card[data-vp-tool="route-to"]'), STAGE_LOADING, null, 'close');
+  resetGloveSpatialAnchor(STAGE_LOADING);
   notifyUiSync();
 }
 
@@ -229,8 +288,7 @@ export function renderRouteGpsWaitCard({ destLbl, pt, retryMarkId }) {
   if (!ip || !infoEl) return;
   openCardHost(ip, false);
   infoEl.innerHTML = '<div class="vp-card vp-rt-card vp-rt-wait" data-vp-tool="route-to" data-vp-state="gps-wait">' +
-    '<div class="vp-rt-hd"><div class="vp-rt-title-wrap"><span class="vp-rt-mode-ico">' + RT_ICO.trail + '</span><span class="vp-rt-title">Ruta → ' + escHtml(destLbl || 'Tačka s karte') + '</span></div>' +
-    '<button type="button" id="rtCloseBtn" class="vp-rt-close" data-rt-act="close" data-rt-focus="close" aria-label="Zatvori">' + RT_ICO.close + '</button></div>' +
+    '<div class="vp-rt-hd"><div class="vp-rt-title-wrap"><span class="vp-rt-mode-ico">' + RT_ICO.trail + '</span><span class="vp-rt-title">Ruta → ' + escHtml(destLbl || 'Tačka s karte') + '</span></div></div>' +
     '<div class="vp-rt-wait-msg">Čekam tvoju GPS lokaciju (ili pomjeri kartu na polazište pa pokušaj opet).</div>' +
     '<div class="vp-rt-wait-acts"><button type="button" class="vp-rt-go" data-rt-act="retry" data-rt-focus="retry">Pokušaj opet</button>' +
     '<button type="button" class="vp-rt-btn" data-rt-act="direct" data-rt-focus="direct">Pravac (zračno)</button></div></div>';

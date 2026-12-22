@@ -3,18 +3,17 @@
    * Inline Glance profile, 1:1 round SVG dots, 3 themes, 360px & g-glove 2D D-pad
    * ========================================================================= */
   .vp-card[data-vp-tool="route-plan"] {
-    --vp-rp-line: #2563eb;
-    --vp-rp-line-bg: rgba(37, 99, 235, .12);
-    --vp-rp-line-bdr: rgba(37, 99, 235, .36);
+    --vp-rp-line: #1e40af;
+    --vp-rp-line-bg: rgba(30, 64, 175, .11);
+    --vp-rp-line-bdr: rgba(30, 64, 175, .36);
     padding: 7px 11px 8px;
     gap: 4px;
   }
-  body.sat-on:not([data-theme="night"]):not(.g-night) .vp-card[data-vp-tool="route-plan"],
   body[data-theme="night"] .vp-card[data-vp-tool="route-plan"],
   body.g-night .vp-card[data-vp-tool="route-plan"] {
-    --vp-rp-line: #38bdf8;
-    --vp-rp-line-bg: rgba(56, 189, 248, .16);
-    --vp-rp-line-bdr: rgba(56, 189, 248, .44);
+    --vp-rp-line: #7dd3fc;
+    --vp-rp-line-bg: rgba(56, 189, 248, .18);
+    --vp-rp-line-bdr: rgba(125, 211, 252, .48);
   }
   /* Lift right zoom stack only when Route Planner Glance inline profile is open (>= 8px clearance, 0 effect on g-glove/other tools) */
   body.g-touch.vp-card-open.vp-rp-glance-prof:not(.vp-card-deep) #gScreen #tZoomStack {
@@ -24,8 +23,11 @@
   .vp-card[data-vp-tool="route-plan"] .vp-head-row {
     min-height: 28px;
     align-items: center;
+    gap: 6px;
   }
   .vp-card[data-vp-tool="route-plan"] button.vp-head {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
     min-height: 30px !important;
     padding: 0 !important;
   }
@@ -168,16 +170,30 @@
     font-size: 11px !important;
     white-space: nowrap !important;
   }
+  .vp-card[data-vp-tool="route-plan"] .vp-acts-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
   #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act,
-  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act {
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-4 button.vp-act,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-4 button.vp-act {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
     min-height: 44px !important;
-    padding: 5px 6px !important;
+    padding: 5px 4px !important;
     gap: 3px !important;
-    font-size: 11.5px !important;
+    font-size: 11px !important;
     white-space: nowrap !important;
+    text-align: center !important;
   }
   #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act.is-primary,
-  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act.is-primary {
+  #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-4 button.vp-act.is-primary,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act.is-primary,
+  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-4 button.vp-act.is-primary {
     background: var(--vp-rp-line-bg) !important;
     border-color: var(--vp-rp-line-bdr) !important;
     color: var(--vp-rp-line) !important;
@@ -220,9 +236,12 @@
       padding: 4px 2px !important;
     }
     #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act,
-    body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act {
-      font-size: 11px !important;
-      padding: 5px 4px !important;
+    #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-4 button.vp-act,
+    body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act,
+    body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-4 button.vp-act {
+      font-size: 10.5px !important;
+      padding: 5px 2px !important;
+      gap: 2px !important;
     }
   }
 
@@ -269,8 +288,12 @@
   body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-seg,
   body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-pace,
   body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-tool,
-  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act {
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act,
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-4 button.vp-act {
     min-height: 42px !important;
+    font-size: 10.5px !important;
+    padding: 4px 2px !important;
+    gap: 2px !important;
   }
   body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.gFocus {
     outline: 2px solid var(--vp-rp-line) !important;

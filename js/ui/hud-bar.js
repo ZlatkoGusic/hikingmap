@@ -143,7 +143,7 @@ export function gUpdateCross() {
   gSyncTouchBar();
 }
 
-const VP_SWIPE_SKIP_SEL = '.vp-prof-wrap, [data-vp-prof-wrap], .vp-prof-box, [data-vp-prof-box], [data-vp-prof-svg], [data-vp-prof-empty], .vp-rp-prof-box, [data-rp-svg], .vp-coord-val, input, textarea, .vp-mk-cat, .vp-mk-col, .vp-mk-reloc-btn, button[data-act], button.vp-act, button.vp-head-undo, button.vp-mini, button.vp-seg, button.vp-copy, button.vp-fmt-btn, button.vp-copy-ico, button.vp-rad-ctl, button.vp-rp-seg, button.vp-rp-pace, button.vp-rp-tool, button.vp-rp-q-undo, button.vp-rz-pill';
+const VP_SWIPE_SKIP_SEL = '.vp-prof-wrap, [data-vp-prof-wrap], .vp-prof-box, [data-vp-prof-box], [data-vp-prof-svg], [data-vp-prof-empty], .vp-rp-prof-box, [data-rp-svg], .vp-coord-val, input, textarea, .vp-mk-cat, .vp-mk-col, .vp-mk-reloc-btn, button[data-act], button.vp-act, button.vp-head-undo, button.vp-mini, button.vp-seg, button.vp-copy, button.vp-fmt-btn, button.vp-copy-ico, button.vp-rad-ctl, button.vp-rp-seg, button.vp-rp-pace, button.vp-rp-tool, button.vp-rp-q-undo, button.vp-rz-pill, button.vp-rz-strip-pill, button.vp-rz-toggle-row';
 
 function attachVpSwipe(ipEl) {
   if (!ipEl) return;

@@ -10512,7 +10512,9 @@ test('Ruta do Korak A (4): pickRouteAltBadgePoints separation + clean Loading ca
   const loadBlock = cardSrc.slice(cardSrc.indexOf('export function renderRouteLoadingCard'), cardSrc.indexOf('export function renderRouteGpsWaitCard'));
   assert.doesNotMatch(loadBlock, /buildModeSegmentHtml/, 'Loading card must not render Staza|Pješke|Auto segment');
   assert.match(loadBlock, /vp-rt-load-sub/);
-  assert.match(loadBlock, /syncGloveFocus\([\s\S]*STAGE_LOADING,\s*null,\s*'close'\)/);
+  assert.match(loadBlock, /resetGloveSpatialAnchor\(STAGE_LOADING\)/);
+  assert.doesNotMatch(cardSrc, /rtCloseBtn|vp-rt-close/, 'Ruta do card must have NO × close button');
+  assert.doesNotMatch(cssSrc, /vp-rt-close/, '08i-vp-route-to.css must have NO vp-rt-close rules');
   assert.match(cardSrc, /fromTransient = prevState === 'loading' \|\| prevState === 'gps-wait'/);
   assert.match(viewSrc, /pickRouteAltBadgePoints/);
   assert.match(viewSrc, /vp-rt-map-badge/);
@@ -10699,14 +10701,14 @@ test('Zona povratka (4/7): estimateRecentPaceFactor & resolveReturnPace — Tobl
   assert.equal(fastEst.source, 'gps');
   assert.ok(fastEst.factor > 1.15 && fastEst.factor <= HikeMath.RETURN_ZONE_PACE_MAX);
 
-  // Normal downhill hiker at Tobler downhill speed (~5.3 km/h on -10% grade) must stay near 1.0 (not falsely inflated!)
+  // Normal downhill hiker at DIN 33466 downhill speed (~2.86 km/h = 48 m/min on -10% grade) must stay near 1.0
   const normalDownhill = [0, 1, 2, 3, 4].map((i) => {
-    const p = HikeMath.destinationPoint(baseLat, baseLng, i * 88, 180);
-    return { lat: p.lat, lng: p.lng, eleM: 1200 - i * 8.8, ts: t0 + i * 60000 };
+    const p = HikeMath.destinationPoint(baseLat, baseLng, i * 48, 180);
+    return { lat: p.lat, lng: p.lng, eleM: 1200 - i * 4.8, ts: t0 + i * 60000 };
   });
   const downEst = HikeMath.estimateRecentPaceFactor(normalDownhill, t0 + 4 * 60000);
   assert.equal(downEst.source, 'gps');
-  assert.ok(downEst.factor >= 0.85 && downEst.factor <= 1.15, `Downhill Tobler factor should stay near 1.0, got ${downEst.factor}`);
+  assert.ok(downEst.factor >= 0.85 && downEst.factor <= 1.15, `Downhill DIN 33466 factor should stay near 1.0, got ${downEst.factor}`);
 
   // Short/stationary track falls back cleanly to 1.0
   const shortEst = HikeMath.estimateRecentPaceFactor([{ lat: baseLat, lng: baseLng, eleM: 1000, ts: t0 }, { lat: baseLat, lng: baseLng, eleM: 1000, ts: t0 + 30000 }], t0 + 30000);
@@ -10776,11 +10778,12 @@ test('Zona povratka (7/7): relief-worker computeReturnZone (cacheOnly, 0 fetch) 
     fetchImpl: async () => { fetchCalls++; throw new Error('Network forbidden in cacheOnly computeReturnZone'); },
     postMessage: (msg, transfer) => posted.push({ msg, transfer })
   });
-  await handler.handleMessage({ type: 'computeReturnZone', id: 77, lat: 43.8563, lng: 18.4131, radiusM: 2000, z: 12 });
+  await handler.handleMessage({ type: 'computeReturnZone', id: 77, lat: 43.8563, lng: 18.4131, radiusM: 2000, gridSize: 32, cellM: 150 });
   assert.equal(fetchCalls, 0, 'computeReturnZone must perform 0 network fetch calls');
   assert.equal(posted.length, 1);
   assert.equal(posted[0].msg.id, 77);
-  assert.ok(posted[0].msg.polarGrid && posted[0].msg.polarGrid.tRetMin instanceof Float32Array);
+  assert.ok(posted[0].msg.costGrid && posted[0].msg.costGrid.costMin instanceof Float32Array);
+  assert.ok(posted[0].msg.costGrid.eleM instanceof Float32Array && posted[0].msg.costGrid.ascentM instanceof Uint16Array);
   assert.equal(posted[0].msg.loadedTiles, 0);
   assert.ok(posted[0].transfer.every((b) => b instanceof ArrayBuffer), 'All transferables must be valid ArrayBuffers');
 
@@ -10851,5 +10854,447 @@ test('Zona povratka (A1b): resolveReturnRouteHandoff (TTL & sanitization) + comp
   assert.equal(presOffline.sunsetSub, 'Astro · bez DEM');
   assert.equal(presOffline.noteText, 'Djelomičan DEM · Oluja: bez keša');
 });
+
+test('Zona povratka (A2-1): formatReturnZoneRouteBadge covers all statuses, turnaround, Unicode minus & never -0', () => {
+  const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
+
+  const loading = HikeMath.formatReturnZoneRouteBadge({ loading: true });
+  assert.equal(loading.status, 'loading');
+  assert.equal(loading.pillText, 'Zona · Računam…');
+
+  const dark = HikeMath.formatReturnZoneRouteBadge({ decision: { status: 'after_sunset', decisionMin: -20 } });
+  assert.equal(dark.status, 'after_sunset');
+  assert.equal(dark.pillText, 'Mrak · Sutra ›');
+
+  const turn = HikeMath.formatReturnZoneRouteBadge({
+    decision: { status: 'warn', decisionMin: 18 },
+    turnaround: { distM: 2700, turnaroundMs: Date.UTC(2026, 11, 21, 13, 14), reachableEnd: false },
+    tzOffsetMin: 60
+  });
+  assert.equal(turn.status, 'warn');
+  assert.equal(turn.pillText, 'Okret 2,7 km ›');
+  assert.equal(turn.lineText, 'Okret 2,7 km · 14:14 ›');
+
+  const safe = HikeMath.formatReturnZoneRouteBadge({
+    decision: { status: 'safe', decisionMin: 72 },
+    turnaround: { reachableEnd: true }
+  });
+  assert.equal(safe.status, 'safe');
+  assert.equal(safe.pillText, 'Povratak +1h 12m ›');
+  assert.equal(safe.lineText, 'Ruta sigurna · +1h 12m ›');
+
+  const negZero = HikeMath.formatReturnZoneRouteBadge({ decision: { status: 'risk', decisionMin: -0.2 } });
+  assert.equal(negZero.pillText, 'Povratak 0 min ›');
+  assert.doesNotMatch(negZero.pillText, /\u22120|-0/);
+
+  const risk = HikeMath.formatReturnZoneRouteBadge({ decision: { status: 'risk', decisionMin: -15 } });
+  assert.equal(risk.status, 'risk');
+  assert.equal(risk.pillText, 'Povratak \u221215 min ›');
+
+  for (const out of [loading, dark, turn, safe, negZero, risk]) {
+    assert.doesNotMatch(out.pillText, emojiRe);
+    assert.doesNotMatch(out.lineText, emojiRe);
+  }
+});
+
+test('Zona povratka (A2-2): overlay route sync helpers, Ruta do & Planiraj rutu integration, zero-X & strict boundaries', async () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const syncMod = await import('./js/core/return-zone-route-sync.js');
+
+  assert.equal(syncMod.extractRoutePointsFromSnap({ prof: 'car', rPts: [{ lat: 44.2, lng: 17.8 }, { lat: 44.3, lng: 17.9 }] }), null, 'Car profile must be rejected');
+  assert.equal(syncMod.extractRoutePointsFromSnap({ waypoints: [{ lat: 44.2, lng: 17.8 }] }), null, '< 2 waypoints must be rejected');
+  const ext = syncMod.extractRoutePointsFromSnap({
+    kind: 'plan',
+    waypoints: [{ lat: 44.216, lng: 17.886 }, { lat: 44.265, lng: 17.855 }],
+    segments: [{ pts: [{ lat: 44.216, lng: 17.886, alt: 320 }, { lat: 44.265, lng: 17.855, alt: 1050 }] }]
+  });
+  assert.ok(ext && ext.pts.length === 2 && ext.pts[0].eleM === 320);
+
+  assert.equal(syncMod.hasBaseMovedBeyond({ lat: 44.216, lng: 17.886 }, { lat: 44.2161, lng: 17.886 }, 50), false, '11m shift must reuse grid');
+  assert.equal(syncMod.hasBaseMovedBeyond({ lat: 44.216, lng: 17.886 }, { lat: 44.217, lng: 17.886 }, 50), true, '111m shift must trigger recalc');
+  assert.equal(syncMod.buildOverlaySummary({ active: true, overlayVisible: true, cardOpen: true }, 'route').active, false, 'Full card must not report overlay-only summary');
+
+  const rtCard = read('./js/nav/route-card.js');
+  const rtView = read('./js/nav/route-view.js');
+  const rtPlan = read('./js/nav/route-planner.js');
+  const rpViews = read('./js/ui/route-plan-views.js');
+  const rpCard = read('./js/ui/route-plan-card.js');
+  const stripCss = read('./css/core/08k-vp-rz-strip.css');
+  const layerSrc = read('./js/core/return-zone-layer.js');
+  const menuSrc = read('./js/ui/menu-items.js');
+
+  assert.doesNotMatch(rtCard, /rtCloseBtn|vp-rt-close|&times;|×/, 'Ruta do must have 0 × close buttons');
+  assert.match(rtCard, /data-vp-act="rz-toggle"/);
+  assert.match(rtCard, /data-vp-act="rz-open"/);
+  assert.match(rtView, /stopOverlayOnly\('route'\)/);
+  assert.match(rtView, /promoteOverlayToCard\(\)/);
+  assert.match(rtPlan, /stopOverlayOnly\('route'\)/);
+  assert.match(rpViews, /vp-acts-4/);
+  assert.match(rpViews, /data-vp-rp="rz-toggle" data-vp-act="rz-toggle"/);
+  assert.match(rpViews, /data-vp-rp="rz-open" data-vp-act="rz-open"/);
+  assert.match(rpCard, /stopOverlayOnly\('route-plan'\)/);
+  assert.match(rpCard, /promoteOverlayToCard\(\)/);
+  assert.match(layerSrc, /!snap\.hideBasePin/);
+
+  // Zero direct return-zone-engine imports outside app-core.js
+  for (const rel of ['./js/nav/route-card.js', './js/nav/route-view.js', './js/nav/route-planner.js', './js/ui/route-plan-views.js', './js/ui/route-plan-card.js']) {
+    const s = read(rel);
+    assert.doesNotMatch(s, /return-zone-engine\.js/, `${rel} must use coreState.returnZoneApi, never direct engine import`);
+  }
+
+  // Strict 3-theme separation & Field Swiss hygiene on new CSS/JS
+  const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
+  assert.match(stripCss, /body\.sat-on:not\(\[data-theme="night"\]\):not\(\.g-night\)/);
+  assert.match(stripCss, /body\[data-theme="night"\]/);
+  for (const rel of ['./css/core/08k-vp-rz-strip.css', './js/core/return-zone-route-sync.js', './js/nav/route-card.js', './js/ui/route-plan-views.js']) {
+    const s = read(rel);
+    assert.doesNotMatch(s, /style\s*=/i, `${rel} must have 0 inline style=`);
+    assert.doesNotMatch(s, /\.g-sel\b|\bg-sel\b/, `${rel} must have 0 .g-sel`);
+    const cleaned = rel === './js/ui/route-plan-views.js' ? s.replaceAll('Sačuvano ✓', 'Sačuvano') : s;
+    assert.doesNotMatch(cleaned, emojiRe, `${rel} must have 0 emojis`);
+  }
+
+  // Ruler menu item count unchanged (0 new items)
+  assert.doesNotMatch(menuSrc, /rz-toggle|rz-open/, 'Ruler menu must not add Return Zone overlay entries');
+});
+
+test('Zona povratka (A3-1): SAC/DIN 33466 calibration — Zenica <-> Lisac downhill/uphill & +500/-500m ridge', () => {
+  // 1. Lisac (1300 m) -> Zenica (330 m): 7.6 km air (9.5 km eff @ 1.25x), -970 m downhill
+  const downMin = HikeMath.calcHikingEdgeMinutes(7600, -970, { tortuosity: HikeMath.RETURN_ZONE_TORTUOSITY, offRoute: true });
+  assert.ok(downMin >= 195 && downMin <= 225, `Lisac->Zenica downhill should match DIN 33466 (~201-225 min), got ${downMin.toFixed(1)}`);
+
+  // 2. Zenica (330 m) -> Lisac (1300 m): 7.6 km air (9.5 km eff @ 1.25x), +970 m uphill
+  const upMin = HikeMath.calcHikingEdgeMinutes(7600, +970, { tortuosity: HikeMath.RETURN_ZONE_TORTUOSITY, offRoute: true });
+  assert.ok(upMin >= 258 && upMin <= 285, `Zenica->Lisac uphill should match DIN 33466 (~265 min), got ${upMin.toFixed(1)}`);
+  assert.ok(upMin > downMin + 45, 'Uphill return must be substantially slower than downhill return');
+
+  // 3. Ridge +500 / -500 m over 8 km (4 km up +500 m, 4 km down -500 m): net dh = 0, real cumulative D+/D-
+  const baseLat = 44.216, baseLng = 17.886;
+  const ridgeGrid = HikeMath.computeReturnCostGrid(baseLat, baseLng, (lat, lng) => {
+    const dx = (lng - baseLng) * 111320 * Math.cos((baseLat * Math.PI) / 180);
+    const dy = (lat - baseLat) * 111320;
+    const d = Math.hypot(dx, dy);
+    if (d <= 4000) return 500 + (d / 4000) * 500;
+    return Math.max(500, 1000 - ((d - 4000) / 4000) * 500);
+  }, { size: 120, cellM: 150 });
+  const flatGrid = HikeMath.computeReturnCostGrid(baseLat, baseLng, () => 500, { size: 120, cellM: 150 });
+
+  const pt8km = HikeMath.destinationPoint(baseLat, baseLng, 8000, 90);
+  const evRidge = HikeMath.evaluateGridReturn(ridgeGrid, pt8km.lat, pt8km.lng, 1.0, 300);
+  const evFlat = HikeMath.evaluateGridReturn(flatGrid, pt8km.lat, pt8km.lng, 1.0, 300);
+  assert.ok(evRidge.returnMin > evFlat.returnMin + 60, `Ridge +500/-500m (${evRidge.returnMin.toFixed(1)}) must be >60 min slower than flat (${evFlat.returnMin.toFixed(1)})`);
+  assert.ok(evRidge.ascentM >= 420 && evRidge.ascentM <= 560, `Expected real cumulative ascent ~500m, got ${evRidge.ascentM}`);
+  assert.ok(evRidge.descentM >= 420 && evRidge.descentM <= 560, `Expected real cumulative descent ~500m, got ${evRidge.descentM}`);
+
+  const summary = HikeMath.formatReturnElevSummary(evRidge.ascentM, evRidge.descentM, 0);
+  assert.match(summary, /\+\d+\/\u2212\d+ m/, `Ridge elevation summary must show +D+/−D− m, got ${summary}`);
+  assert.doesNotMatch(summary, /0% ravno/);
+});
+
+test('Zona povratka (A3-2): 2D Reverse Dijkstra direction, cliff barrier (>39°), summit base & Marching Squares sentinel + RFC 7946', () => {
+  const baseLat = 44.216, baseLng = 17.886;
+
+  // Direction asymmetry on a linear east-west slope (+20% going east)
+  const slopeSummitBase = HikeMath.computeReturnCostGrid(baseLat, baseLng, (lat, lng) => {
+    const dx = (lng - baseLng) * 111320 * Math.cos((baseLat * Math.PI) / 180);
+    return 1200 - Math.max(0, dx) * 0.20;
+  }, { size: 48, cellM: 150 });
+  const slopeValleyBase = HikeMath.computeReturnCostGrid(baseLat, baseLng, (lat, lng) => {
+    const dx = (lng - baseLng) * 111320 * Math.cos((baseLat * Math.PI) / 180);
+    return 400 + Math.max(0, dx) * 0.20;
+  }, { size: 48, cellM: 150 });
+  const eastPt = HikeMath.destinationPoint(baseLat, baseLng, 2100, 90);
+  const tUp = HikeMath.evaluateGridReturn(slopeSummitBase, eastPt.lat, eastPt.lng, 1.0, 120).returnMin;
+  const tDown = HikeMath.evaluateGridReturn(slopeValleyBase, eastPt.lat, eastPt.lng, 1.0, 120).returnMin;
+  assert.ok(tUp > tDown + 12, `Returning uphill (${tUp.toFixed(1)}) must be slower than downhill (${tDown.toFixed(1)})`);
+
+  // Cliff barrier (>39°, |grade| > 0.80) across east axis -> Dijkstra must detour around cliff
+  const cliffGrid = HikeMath.computeReturnCostGrid(baseLat, baseLng, (lat, lng) => {
+    const dx = (lng - baseLng) * 111320 * Math.cos((baseLat * Math.PI) / 180);
+    const dy = (lat - baseLat) * 111320;
+    if (dx > 500 && dx < 950 && Math.abs(dy) < 900) return 1500;
+    return 500;
+  }, { size: 48, cellM: 150 });
+  const flatSmall = HikeMath.computeReturnCostGrid(baseLat, baseLng, () => 500, { size: 48, cellM: 150 });
+  const behindCliff = HikeMath.destinationPoint(baseLat, baseLng, 1500, 90);
+  const evDetour = HikeMath.evaluateGridReturn(cliffGrid, behindCliff.lat, behindCliff.lng, 1.0, 200);
+  const evDirect = HikeMath.evaluateGridReturn(flatSmall, behindCliff.lat, behindCliff.lng, 1.0, 200);
+  assert.ok(Number.isFinite(evDetour.returnMin) && evDetour.extrapolated === false, 'Point behind cliff must remain reachable via detour');
+  assert.ok(evDetour.returnMin > evDirect.returnMin * 1.25, `Detour around cliff (${evDetour.returnMin.toFixed(1)}) must exceed direct flat (${evDirect.returnMin.toFixed(1)})`);
+
+  // Steep summit Base (u === baseIdx allowCliff: true) must NOT block neighbors
+  const spireGrid = HikeMath.computeReturnCostGrid(baseLat, baseLng, (lat, lng) => {
+    const dx = (lng - baseLng) * 111320 * Math.cos((baseLat * Math.PI) / 180);
+    const dy = (lat - baseLat) * 111320;
+    return Math.hypot(dx, dy) < 100 ? 1500 : 1200;
+  }, { size: 24, cellM: 150 });
+  const nearSpire = HikeMath.destinationPoint(baseLat, baseLng, 450, 90);
+  const evSpire = HikeMath.evaluateGridReturn(spireGrid, nearSpire.lat, nearSpire.lng, 1.0, 120);
+  assert.ok(Number.isFinite(evSpire.returnMin) && evSpire.extrapolated === false, 'Steep summit Base must allow stepping out to neighbors');
+
+  // Marching Squares with Infinity sentinel border: huge budget caps cleanly as closed ring + RFC 7946 spotlight
+  const polyCapped = HikeMath.extractIsochronePolygon(flatSmall, 999, 1.0, 1050);
+  assert.ok(polyCapped.safeRing.length >= 4, 'Capped budget must still close ring via Infinity sentinel border');
+  assert.deepEqual(polyCapped.safeRing[0], polyCapped.safeRing[polyCapped.safeRing.length - 1], 'Safe ring must be closed');
+  assert.ok(polyCapped.spotlightFeature && polyCapped.spotlightFeature.geometry.coordinates.length === 2, 'RFC 7946 spotlight must have outer + hole');
+
+  const signedArea = (ring) => {
+    let s = 0;
+    for (let i = 0; i < ring.length - 1; i++) s += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+    return s / 2;
+  };
+  assert.ok(signedArea(polyCapped.spotlightFeature.geometry.coordinates[0]) > 0, 'Outer world ring must be CCW');
+  assert.ok(signedArea(polyCapped.spotlightFeature.geometry.coordinates[1]) < 0, 'Inner safe cutout hole must be CW');
+
+  // Zero budget (MRAK) must return null
+  const polyDark = HikeMath.extractIsochronePolygon(flatSmall, 0, 1.0, 0);
+  assert.equal(polyDark, null);
+});
+
+test('Zona povratka (A3-3): Conservative missing-DEM fallback (2.8 km/h vs 5.04 km/h flat Tobler)', () => {
+  const noDemEdge = HikeMath.calcHikingEdgeMinutes(1000, null, { tortuosity: HikeMath.RETURN_ZONE_TORTUOSITY, missingDem: true });
+  assert.ok(noDemEdge > 25 && noDemEdge < 28, `Conservative missing-DEM edge should be ~26.8 min/km, got ${noDemEdge.toFixed(2)}`);
+
+  const baseLat = 44.216, baseLng = 17.886;
+  const noDemGrid = HikeMath.computeReturnCostGrid(baseLat, baseLng, () => NaN, { size: 32, cellM: 150 });
+  assert.equal(noDemGrid.partialDem, true);
+  const pt2km = HikeMath.destinationPoint(baseLat, baseLng, 2000, 90);
+  const ev = HikeMath.evaluateGridReturn(noDemGrid, pt2km.lat, pt2km.lng, 1.0, 60);
+  assert.ok(ev.returnMin > 50, `Missing-DEM 2 km return must be conservative (>50 min), got ${ev.returnMin.toFixed(1)}`);
+});
+
+test('Zona povratka (A3-4): Dual horizon sunset min(Baza, TI) — shaded user valley overrides open Base', () => {
+  const baseLat = 44.216, baseLng = 17.886;
+  const userLat = 44.245, userLng = 17.910;
+  const nowMs = new Date(2026, 5, 21, 13, 0, 0, 0).getTime();
+
+  const openAngles = new Float32Array(72).fill(0);
+  const valleyAngles = new Float32Array(72).fill(0);
+  for (let i = 45; i < 70; i++) valleyAngles[i] = 30;
+
+  const openCutoff = HikeMath.resolveReturnCutoff({
+    lat: baseLat, lng: baseLng, nowMs, marginMin: 30,
+    horizonBase: { anglesDeg: openAngles, stepDeg: 5, validCount: 72 }
+  });
+  const dualCutoff = HikeMath.resolveReturnCutoff({
+    lat: baseLat, lng: baseLng, userLat, userLng, nowMs, marginMin: 30,
+    horizonBase: { anglesDeg: openAngles, stepDeg: 5, validCount: 72 },
+    horizonUser: { anglesDeg: valleyAngles, stepDeg: 5, validCount: 72 }
+  });
+
+  assert.equal(openCutoff.sunsetSource, 'base');
+  assert.equal(dualCutoff.sunsetSource, 'user', 'Shaded user valley must become limiting sunsetSource');
+  assert.ok(dualCutoff.sunsetMs < openCutoff.sunsetMs - 20 * 60000, 'Dual horizon sunset must be strictly earlier (>20 min)');
+  assert.ok(dualCutoff.budgetMin < openCutoff.budgetMin - 20, 'Safe budget must shrink accordingly');
+});
+
+test('Zona povratka (A3-5): Route-aware return & GPS-snapped computeRouteTurnaround', () => {
+  const baseLat = 44.216, baseLng = 17.886;
+  const nowMs = 1780000000000;
+  const routePts = Array.from({ length: 17 }, (_, i) => {
+    const p = HikeMath.destinationPoint(baseLat, baseLng, i * 500, 45);
+    return { lat: p.lat, lng: p.lng, eleM: 400 + i * 50 };
+  });
+
+  const midPt = HikeMath.destinationPoint(routePts[8].lat, routePts[8].lng, 20, 135);
+  const taMid = HikeMath.computeRouteTurnaround(routePts, null, {
+    nowMs, budgetMin: 180, paceFactor: 1.0, userPt: midPt
+  });
+  assert.equal(taMid.snappedToRoute, true);
+  assert.ok(taMid.routeReturn && taMid.routeReturn.source === 'route');
+  assert.ok(Math.abs(taMid.routeReturn.distToBaseM - 4000) < 60, `Expected ~4000m back to A, got ${taMid.routeReturn.distToBaseM}`);
+  assert.equal(taMid.routeReturn.ascentM, 0);
+  assert.ok(Math.abs(taMid.routeReturn.descentM - 400) < 15, `Expected ~400m descent back to A, got ${taMid.routeReturn.descentM}`);
+  assert.ok(taMid.distM > 4000 && taMid.turnaroundMs > nowMs, 'With 180 min budget, turnaround should lie ahead of user');
+
+  const taLate = HikeMath.computeRouteTurnaround(routePts, null, {
+    nowMs, budgetMin: 30, paceFactor: 1.0, userPt: midPt
+  });
+  assert.equal(taLate.snappedToRoute, true);
+  assert.equal(taLate.outMin, 0);
+  assert.equal(taLate.turnaroundMs, nowMs);
+  assert.equal(taLate.reachableEnd, false);
+
+  const farOff = HikeMath.destinationPoint(routePts[8].lat, routePts[8].lng, 800, 135);
+  const taOff = HikeMath.computeRouteTurnaround(routePts, null, {
+    nowMs, budgetMin: 180, paceFactor: 1.0, userPt: farOff
+  });
+  assert.equal(taOff.snappedToRoute, false);
+  assert.equal(taOff.routeReturn, null);
+});
+
+test('Zona povratka (A3-6): Noise- & pause-resistant Auto GPS pace (rejects ±20m spikes, ignores 180s pause, uses DEM eleLookup)', () => {
+  const baseLat = 44.216, baseLng = 17.886;
+  const t0 = 1780000000000;
+
+  const noisyFlat = [];
+  for (let i = 0; i <= 20; i++) {
+    const p = HikeMath.destinationPoint(baseLat, baseLng, i * 16.67, 0);
+    noisyFlat.push({ lat: p.lat, lng: p.lng, eleM: 500 + (i % 2 === 0 ? 20 : -20), ts: t0 + i * 15000 });
+  }
+  const estNoisy = HikeMath.estimateRecentPaceFactor(noisyFlat, { nowMs: t0 + 20 * 15000 });
+  assert.equal(estNoisy.source, 'gps');
+  assert.ok(estNoisy.factor >= 0.85 && estNoisy.factor <= 1.15, `±20m GPS jitter must NOT inflate pace to 1.50x, got ${estNoisy.factor}`);
+
+  const withPause = [];
+  for (let i = 0; i <= 6; i++) {
+    const p = HikeMath.destinationPoint(baseLat, baseLng, i * 66.67, 0);
+    withPause.push({ lat: p.lat, lng: p.lng, eleM: 500, ts: t0 + i * 60000 });
+  }
+  const pauseEnd = t0 + 6 * 60000 + 180000;
+  for (let i = 1; i <= 5; i++) {
+    const p = HikeMath.destinationPoint(baseLat, baseLng, (6 + i) * 66.67, 0);
+    withPause.push({ lat: p.lat, lng: p.lng, eleM: 500, ts: pauseEnd + i * 60000 });
+  }
+  const estPause = HikeMath.estimateRecentPaceFactor(withPause, { nowMs: pauseEnd + 5 * 60000 });
+  assert.equal(estPause.source, 'gps');
+  assert.ok(estPause.factor >= 0.88 && estPause.factor <= 1.12, `180s rest pause must not drag down pace, got ${estPause.factor}`);
+
+  const estDem = HikeMath.estimateRecentPaceFactor(noisyFlat, { nowMs: t0 + 20 * 15000, eleLookup: () => 500 });
+  assert.equal(estDem.source, 'gps');
+  assert.ok(Math.abs(estDem.factor - 1.0) < 0.08, `DEM-backed flat 4 km/h walk should be ~1.0x, got ${estDem.factor}`);
+});
+
+test('Zona povratka (A3-7): relief-worker Z12 -> Z11 -> Z10 cacheOnly cascade + dual horizon (0 network fetch)', async () => {
+  const { createReliefWorkerHandler } = await import('./js/bridge/relief-worker.js');
+  const pngBytes = new Uint8Array(64);
+  pngBytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  let fetchCalls = 0;
+  const posted = [];
+  const rgba600 = new Uint8ClampedArray(256 * 256 * 4);
+  for (let i = 0; i < 256 * 256; i++) {
+    rgba600[i * 4] = 130;
+    rgba600[i * 4 + 1] = 88;
+    rgba600[i * 4 + 2] = 0;
+    rgba600[i * 4 + 3] = 255;
+  }
+
+  const handler = createReliefWorkerHandler({
+    openCache: async () => ({
+      match: async (reqKey) => {
+        const key = String(reqKey);
+        if (key.includes('/alptopo-dem/11/')) {
+          return { ok: true, status: 200, blob: async () => new Blob([pngBytes], { type: 'image/png' }) };
+        }
+        return null;
+      }
+    }),
+    fetchImpl: async () => { fetchCalls++; throw new Error('Network forbidden in cacheOnly cascade'); },
+    createImageBitmap: async () => ({ width: 256, height: 256, close() {} }),
+    createOffscreenCanvas: (w, h) => ({
+      width: w, height: h,
+      getContext: () => ({
+        drawImage() {},
+        getImageData: () => ({ data: rgba600 })
+      })
+    }),
+    postMessage: (msg, transfer) => posted.push({ msg, transfer })
+  });
+
+  const baseLat = 44.216, baseLng = 17.886;
+  const userPt = HikeMath.destinationPoint(baseLat, baseLng, 1200, 90);
+  await handler.handleMessage({
+    type: 'computeReturnZone', id: 88,
+    lat: baseLat, lng: baseLng, userLat: userPt.lat, userLng: userPt.lng,
+    radiusM: 2000, gridSize: 24, cellM: 150
+  });
+
+  assert.equal(fetchCalls, 0, 'Z12->Z11->Z10 cascade must make 0 network fetches');
+  assert.equal(posted.length, 1);
+  const res = posted[0].msg;
+  assert.equal(res.id, 88);
+  assert.ok(res.loadedTiles > 0, `Expected Z11 fallback tiles loaded, got ${res.loadedTiles}`);
+  assert.equal(res.costGrid.demMinZoomUsed, 11, 'Expected demMinZoomUsed === 11');
+  assert.ok(Math.abs(res.costGrid.baseEleM - 600) < 1, `Expected decoded Terrarium 600m, got ${res.costGrid.baseEleM}`);
+  assert.ok(res.horizonBase && res.horizonBase.anglesDeg instanceof Float32Array, 'horizonBase must be computed');
+  assert.ok(res.horizonUser && res.horizonUser.anglesDeg instanceof Float32Array, 'horizonUser must be computed for user >300m from Base');
+});
+
+test('Zona povratka (A3-8): Visual uniformity (indigo twilight, 6 GL layers, 24px icon, 1:1 base pin, Deep legend) & strict hygiene', () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
+
+  const palDay = HikeMath.getReturnZoneMapPalette('safe', 'day');
+  const palSat = HikeMath.getReturnZoneMapPalette('safe', 'sat');
+  const palNight = HikeMath.getReturnZoneMapPalette('safe', 'night');
+  assert.equal(palDay.twi, '#4338CA');
+  assert.equal(palDay.twiHalo, '#FFFFFF');
+  assert.equal(palSat.twi, '#A78BFA');
+  assert.equal(palNight.twi, '#A78BFA');
+  assert.equal(palNight.twiHalo, '#0F172A');
+
+  const layerSrc = read('./js/core/return-zone-layer.js');
+  for (const id of ['vp-rz-spot-fill', 'vp-rz-safe-fill', 'vp-rz-twi-halo', 'vp-rz-twi-line', 'vp-rz-safe-halo', 'vp-rz-safe-line']) {
+    assert.ok(layerSrc.includes(id), `return-zone-layer.js must define layer ${id}`);
+  }
+
+  const rzCss = read('./css/core/08j-vp-return-zone.css');
+  const stripCss = read('./css/core/08k-vp-rz-strip.css');
+  assert.match(rzCss, /\.vp-rz-ico-circle\s*\{[^}]*width:\s*24px[^}]*height:\s*24px[^}]*border-radius:\s*7px/s);
+  assert.match(stripCss, /\.vp-rz-base-pin\s*\{[^}]*box-sizing:\s*border-box[^}]*aspect-ratio:\s*1\s*\/\s*1/s);
+  assert.match(stripCss, /\.vp-rz-legend\b/);
+
+  const viewSrc = read('./js/ui/return-zone-view.js');
+  assert.match(viewSrc, /vp-rz-legend/, 'Deep Dive must render 1-line compact legend');
+
+  const a3Files = [
+    './js/math/return-zone-grid.js',
+    './js/math/return-zone-contour.js',
+    './js/math/return-zone-iso.js',
+    './js/math/return-zone-model.js',
+    './js/math/return-zone-present.js',
+    './js/bridge/relief-worker-rz.js',
+    './js/core/return-zone-worker.js',
+    './js/core/return-zone-eval.js',
+    './js/core/return-zone-engine.js',
+    './js/core/return-zone-layer.js',
+    './js/ui/return-zone-view.js',
+    './css/core/08j-vp-return-zone.css',
+    './css/core/08k-vp-rz-strip.css'
+  ];
+  for (const rel of a3Files) {
+    const s = read(rel);
+    assert.doesNotMatch(s, /style\s*=/i, `${rel} must have 0 inline style=`);
+    assert.doesNotMatch(s, /\.g-sel\b|\bg-sel\b/, `${rel} must have 0 .g-sel`);
+    assert.doesNotMatch(s, emojiRe, `${rel} must have 0 emojis`);
+  }
+  const evalSrc = read('./js/core/return-zone-eval.js');
+  assert.doesNotMatch(evalSrc, /return-zone-engine\.js/, 'return-zone-eval.js must not import return-zone-engine.js');
+});
+
+test('Korak A3b: Planiraj rutu Satelit Dan WCAG isolation, promote mode reset & hygiene', () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
+  const routeCss = read('./css/core/08d-vp-route.css');
+  const planCss = read('./css/core/14-vp-route-plan-card.css');
+  const engJs = read('./js/core/return-zone-engine.js');
+  assert.doesNotMatch(
+    routeCss,
+    /body\.sat-on:not\(\[data-theme="night"\]\):not\(\.g-night\)[^{]*\{[^}]*--vp-rp-line:\s*#38bdf8/i,
+    '08d-vp-route.css must not group Satelit Dan with light-cyan #38bdf8 on translucent light bg'
+  );
+  assert.match(
+    planCss,
+    /body\.sat-on:not\(\[data-theme="night"\]\):not\(\.g-night\)[\s\S]*?button\.vp-rp-seg\.is-active[\s\S]*?background:\s*#0f172a/i,
+    '14-vp-route-plan-card.css must use dark #0f172a bg for active/primary buttons in Satelit Dan'
+  );
+  assert.doesNotMatch(planCss, /#dcf0f7/i, '14-vp-route-plan-card.css must not use #dcf0f7');
+  assert.match(
+    engJs,
+    /promoteReturnZoneOverlayToCard[\s\S]*?coreState\.mode\s*=\s*null/,
+    'promoteReturnZoneOverlayToCard must cleanly reset stale route/routeplan mode to null'
+  );
+  for (const [rel, src] of [
+    ['css/core/08d-vp-route.css', routeCss],
+    ['css/core/14-vp-route-plan-card.css', planCss],
+    ['js/core/return-zone-engine.js', engJs]
+  ]) {
+    assert.doesNotMatch(src, /style\s*=/i, `${rel} must have 0 inline style=`);
+    assert.doesNotMatch(src, /\.g-sel\b|\bg-sel\b/, `${rel} must have 0 .g-sel`);
+    assert.doesNotMatch(src, emojiRe, `${rel} must have 0 emojis`);
+    assert.doesNotMatch(src, /window\.[a-zA-Z_$]/, `${rel} must not add new window.* globals`);
+  }
+});
+
 
 

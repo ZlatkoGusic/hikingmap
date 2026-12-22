@@ -1,18 +1,18 @@
   /* --- Planiranje ruta (Tactical Hybrid Route Planner + K1-K4 Difficulty, 3 themes + Glove) --- */
-  [data-rtdiff="1"] { --rp-dc: #267a4b; --rp-dbg: rgba(38, 122, 75, .14); }
-  [data-rtdiff="2"] { --rp-dc: #1f70b8; --rp-dbg: rgba(31, 112, 184, .14); }
-  [data-rtdiff="3"] { --rp-dc: #d96b1f; --rp-dbg: rgba(217, 107, 31, .16); }
-  [data-rtdiff="4"] { --rp-dc: #c83a32; --rp-dbg: rgba(200, 58, 50, .16); }
+  [data-rtdiff="1"] { --rp-dc: #166534; --rp-dbg: rgba(22, 101, 52, .11); }
+  [data-rtdiff="2"] { --rp-dc: #92400e; --rp-dbg: rgba(146, 64, 14, .11); }
+  [data-rtdiff="3"] { --rp-dc: #9a3412; --rp-dbg: rgba(154, 52, 18, .12); }
+  [data-rtdiff="4"] { --rp-dc: #b91c1c; --rp-dbg: rgba(185, 28, 28, .11); }
 
-  body.sat-on:not([data-theme="night"]):not(.g-night) [data-rtdiff="1"] { --rp-dc: #2f965d; }
-  body.sat-on:not([data-theme="night"]):not(.g-night) [data-rtdiff="2"] { --rp-dc: #2e87d6; }
-  body.sat-on:not([data-theme="night"]):not(.g-night) [data-rtdiff="3"] { --rp-dc: #e0822a; }
-  body.sat-on:not([data-theme="night"]):not(.g-night) [data-rtdiff="4"] { --rp-dc: #dc4a42; }
+  body.sat-on:not([data-theme="night"]):not(.g-night) [data-rtdiff="1"] { --rp-dc: #166534; --rp-dbg: rgba(22, 101, 52, .11); }
+  body.sat-on:not([data-theme="night"]):not(.g-night) [data-rtdiff="2"] { --rp-dc: #92400e; --rp-dbg: rgba(146, 64, 14, .11); }
+  body.sat-on:not([data-theme="night"]):not(.g-night) [data-rtdiff="3"] { --rp-dc: #9a3412; --rp-dbg: rgba(154, 52, 18, .12); }
+  body.sat-on:not([data-theme="night"]):not(.g-night) [data-rtdiff="4"] { --rp-dc: #b91c1c; --rp-dbg: rgba(185, 28, 28, .11); }
 
-  body[data-theme="night"] [data-rtdiff="1"], body.g-night [data-rtdiff="1"] { --rp-dc: #4fb87a; --rp-dbg: rgba(79, 184, 122, .20); }
-  body[data-theme="night"] [data-rtdiff="2"], body.g-night [data-rtdiff="2"] { --rp-dc: #5ba8e8; --rp-dbg: rgba(91, 168, 232, .20); }
-  body[data-theme="night"] [data-rtdiff="3"], body.g-night [data-rtdiff="3"] { --rp-dc: #e0a458; --rp-dbg: rgba(224, 164, 88, .22); }
-  body[data-theme="night"] [data-rtdiff="4"], body.g-night [data-rtdiff="4"] { --rp-dc: #e26259; --rp-dbg: rgba(226, 98, 89, .22); }
+  body[data-theme="night"] [data-rtdiff="1"], body.g-night [data-rtdiff="1"] { --rp-dc: #86efac; --rp-dbg: rgba(134, 239, 172, .16); }
+  body[data-theme="night"] [data-rtdiff="2"], body.g-night [data-rtdiff="2"] { --rp-dc: #fbbf24; --rp-dbg: rgba(251, 191, 36, .16); }
+  body[data-theme="night"] [data-rtdiff="3"], body.g-night [data-rtdiff="3"] { --rp-dc: #fdba74; --rp-dbg: rgba(253, 186, 116, .16); }
+  body[data-theme="night"] [data-rtdiff="4"], body.g-night [data-rtdiff="4"] { --rp-dc: #fca5a5; --rp-dbg: rgba(252, 165, 165, .16); }
 
   #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-head,
   body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-head,
@@ -99,6 +99,13 @@
     background: var(--vp-accent-bg) !important;
     border-color: var(--vp-accent-bdr) !important;
     color: var(--vp-accent) !important;
+  }
+  body.sat-on:not([data-theme="night"]):not(.g-night) #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] button.vp-rp-seg.is-active,
+  body.sat-on:not([data-theme="night"]):not(.g-night) #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-3 button.vp-act.is-primary,
+  body.sat-on:not([data-theme="night"]):not(.g-night) #gScreen #ip.vp-host .vp-card[data-vp-tool="route-plan"] .vp-acts-4 button.vp-act.is-primary {
+    background: #0f172a !important;
+    border-color: #0f172a !important;
+    color: #38bdf8 !important;
   }
   .vp-rp-status {
     font-size: 11px;

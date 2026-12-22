@@ -34,6 +34,35 @@ export function formatReturnSlopeLabel(gradePct) {
   return MINUS + Math.abs(rounded) + '% nizbrdo';
 }
 
+export function getReturnZoneMapPalette(status = 'safe', theme = 'day') {
+  const isDark = theme === 'night' || theme === 'sat';
+  const spotOp = theme === 'night' ? 0.22 : (theme === 'sat' ? 0.19 : 0.15);
+  const fillOp = isDark ? 0.06 : 0.04;
+  const halo = isDark ? '#0F172A' : '#FFFFFF';
+  const haloOp = isDark ? 0.78 : 0.90;
+  const twi = isDark ? '#A78BFA' : '#4338CA';
+  const twiOp = isDark ? 0.92 : 0.90;
+  const twiHalo = isDark ? '#0F172A' : '#FFFFFF';
+  const twiHaloOp = 0.72;
+
+  let core = isDark ? '#38BDF8' : '#2563EB';
+  if (status === 'risk' || status === 'after_sunset') core = isDark ? '#F87171' : '#DC2626';
+  else if (status === 'warn') core = isDark ? '#F59E0B' : '#D97706';
+  return { core, halo, spotOp, fillOp, haloOp, twi, twiOp, twiHalo, twiHaloOp };
+}
+
+export function formatReturnElevSummary(ascentM, descentM, fallbackGradePct = null) {
+  const hasAsc = Number.isFinite(Number(ascentM));
+  const hasDesc = Number.isFinite(Number(descentM));
+  if (!hasAsc && !hasDesc) return formatReturnSlopeLabel(fallbackGradePct);
+  const asc = hasAsc ? Math.max(0, Math.round(Number(ascentM))) : 0;
+  const desc = hasDesc ? Math.max(0, Math.round(Number(descentM))) : 0;
+  if (asc >= 15 && desc >= 15) return '+' + asc + '/' + MINUS + desc + ' m';
+  if (asc >= 15) return '+' + asc + ' m uspon';
+  if (desc >= 15) return MINUS + desc + ' m spust';
+  return 'Ravan povratak';
+}
+
 export function buildReturnZonePresentation(snap = {}) {
   const cutoff = snap.cutoff || null;
   const decision = snap.decision || { status: 'safe', decisionMin: 0, budgetMin: 0, returnMin: 0 };
@@ -56,13 +85,9 @@ export function buildReturnZonePresentation(snap = {}) {
     : (status === 'after_sunset' ? 'Sunce je zašlo' : 'Vrijeme do odluke');
 
   let heroValue = '—';
-  if (loading) {
-    heroValue = '…';
-  } else if (status === 'after_sunset') {
-    heroValue = '0 min';
-  } else {
-    heroValue = formatSignedMinutes(decision.decisionMin);
-  }
+  if (loading) heroValue = '…';
+  else if (status === 'after_sunset') heroValue = '0 min';
+  else heroValue = formatSignedMinutes(decision.decisionMin);
 
   const subParts = [baseName];
   if (simMode === 'tomorrow') subParts.push('Sutra 08:00');
@@ -107,7 +132,9 @@ export function buildReturnZonePresentation(snap = {}) {
     if (ptEval.distToBaseM < 25) {
       returnSub = 'Na bazi';
     } else if (ptEval.extrapolated) {
-      returnSub = 'Van 14,4 km · ' + formatKmComma(ptEval.distToBaseM);
+      returnSub = 'Van 12 km · ' + formatKmComma(ptEval.distToBaseM);
+    } else if (Number.isFinite(Number(ptEval.ascentM)) || Number.isFinite(Number(ptEval.descentM))) {
+      returnSub = formatReturnElevSummary(ptEval.ascentM, ptEval.descentM, ptEval.returnGradePct);
     } else {
       returnSub = formatReturnSlopeLabel(ptEval.returnGradePct);
     }
@@ -121,7 +148,7 @@ export function buildReturnZonePresentation(snap = {}) {
   if (pace.mode === 'auto') {
     paceSub = pace.isAuto ? 'Zadnjih 30 min GPS' : 'Ručno · 1.0×';
   } else {
-    paceSub = pace.factor.toFixed(2).replace(/0$/, '') + '× Tobler';
+    paceSub = pace.factor.toFixed(2).replace(/0$/, '') + '× SAC';
   }
 
   let turnaroundText = null;
@@ -135,7 +162,7 @@ export function buildReturnZonePresentation(snap = {}) {
   }
 
   const partialDemNote = snap.partialDem
-    ? 'Djelomičan DEM · ravna procjena izvan keša'
+    ? 'Djelomičan DEM · konzervativna procjena'
     : null;
 
   let stormNote = null;
@@ -162,24 +189,19 @@ export function buildReturnZonePresentation(snap = {}) {
     noteText = partialDemNote || stormNote || null;
   }
 
+  const legendSafeText = (cutoff && !cutoff.isAfterSunset && Number.isFinite(cutoff.safeDeadlineMs))
+    ? ('Sigurno ' + formatTimeHm(cutoff.safeDeadlineMs, tz))
+    : null;
+  const legendTwilightText = (cutoff && !cutoff.isAfterSunset && !cutoff.stormActive && Number.isFinite(cutoff.civilTwilightEndMs))
+    ? ('Sumrak ' + formatTimeHm(cutoff.civilTwilightEndMs, tz))
+    : null;
+
   return {
-    status,
-    statusLabel,
-    heroLabel,
-    heroValue,
-    heroSub,
-    sunsetLabel,
-    sunsetValue,
-    sunsetSub,
-    returnValue,
-    returnSub,
-    paceValue,
-    paceSub,
-    turnaroundText,
-    turnaroundShort,
-    partialDemNote,
-    stormNote,
-    noteText,
+    status, statusLabel, heroLabel, heroValue, heroSub,
+    sunsetLabel, sunsetValue, sunsetSub,
+    returnValue, returnSub, paceValue, paceSub,
+    turnaroundText, turnaroundShort, partialDemNote, stormNote, noteText,
+    legendSafeText, legendTwilightText,
     simBtnLabel: simMode === 'tomorrow' ? 'Uživo' : 'Sutra',
     stormBtnActive: Boolean(snap.useStormCutoff),
     baseName
@@ -206,3 +228,48 @@ export function resolveReturnRouteHandoff(stashed, nowMs, ttlMs = 60000) {
   }
   return pts.length >= 2 ? { kind: stashed.kind || 'plan', pts } : null;
 }
+
+export function formatReturnZoneRouteBadge(model = {}) {
+  if (!model || typeof model !== 'object') {
+    return { status: 'safe', pillText: 'Zona povratka ›', lineText: 'Zona povratka ›' };
+  }
+  if (model.loading) {
+    return { status: 'loading', pillText: 'Zona · Računam…', lineText: 'Zona povratka · Računam…' };
+  }
+  const decision = model.decision || null;
+  const status = model.status || (decision && decision.status) || 'safe';
+  const tz = Number.isFinite(Number(model.tzOffsetMin)) ? Number(model.tzOffsetMin) : null;
+
+  if (status === 'after_sunset') {
+    return { status: 'after_sunset', pillText: 'Mrak · Sutra ›', lineText: 'Zona · Mrak · Sutra ›' };
+  }
+
+  const tr = model.turnaround || null;
+  if (tr && !tr.reachableEnd && Number.isFinite(Number(tr.distM))) {
+    const kmStr = formatKmComma(tr.distM);
+    const tHm = Number.isFinite(Number(tr.turnaroundMs)) ? formatTimeHm(tr.turnaroundMs, tz) : '';
+    return {
+      status,
+      pillText: 'Okret ' + kmStr + ' ›',
+      lineText: tHm ? ('Okret ' + kmStr + ' · ' + tHm + ' ›') : ('Okret ' + kmStr + ' ›')
+    };
+  }
+
+  const rawMin = decision && Number.isFinite(Number(decision.decisionMin))
+    ? Number(decision.decisionMin)
+    : (Number.isFinite(Number(model.decisionMin)) ? Number(model.decisionMin) : null);
+  if (rawMin != null) {
+    const rounded = Math.round(rawMin);
+    let delta = '0 min';
+    if (rounded > 0) delta = '+' + formatDurationHm(rounded);
+    else if (rounded < 0) delta = MINUS + formatDurationHm(Math.abs(rounded));
+    return {
+      status,
+      pillText: 'Povratak ' + delta + ' ›',
+      lineText: (tr && tr.reachableEnd ? 'Ruta sigurna · ' : 'Povratak ') + delta + ' ›'
+    };
+  }
+
+  return { status, pillText: 'Zona povratka ›', lineText: 'Zona povratka ›' };
+}
+

@@ -1,4 +1,5 @@
 // ViaPeak — Route planner mutations, profile switching, hedged + cached routing, cancellation & route-to-point (Level 3)
+import { coreState } from '../core/state.js';
 import { navState } from './state.js';
 import { routeSegAlts, supplementRouteAlts } from './route-api.js';
 import {
@@ -76,6 +77,7 @@ export function rtProfNext(recalc = false) {
   const list = HikeMath.ROUTE_PROFILES;
   const idx = list.findIndex(p => p.id === navState.rtProfVal);
   navState.rtProfVal = list[(idx + 1) % list.length].id;
+  if (navState.rtProfVal === 'car' && coreState.returnZoneApi) coreState.returnZoneApi.stopOverlayOnly('route');
   try { localStorage.setItem('hike_rtProf', navState.rtProfVal); } catch (e) {}
   if (recalc && navState.rPts.length >= 2) routeRecalcAll();
 }
@@ -84,6 +86,7 @@ export function setRouteProfile(id, recalc = false, focusKey = null) {
   const hit = HikeMath.ROUTE_PROFILES.find(p => p.id === id);
   if (!hit) return navState.rtProfVal;
   navState.rtProfVal = hit.id;
+  if (hit.id === 'car' && coreState.returnZoneApi) coreState.returnZoneApi.stopOverlayOnly('route');
   try { localStorage.setItem('hike_rtProf', navState.rtProfVal); } catch (e) {}
   if (recalc && navState.rPts.length >= 2) routeRecalcAll(focusKey || ('prof-' + hit.id));
   return navState.rtProfVal;

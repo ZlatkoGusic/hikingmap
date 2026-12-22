@@ -2,11 +2,11 @@
 // Runs 100% of 2D DEM Cache-First ('hike-dem-v1') + network fetch + decoding + relief shading
 // off the main thread, returning a transferred ImageBitmap with zero PNG re-encoding.
 import { computeAlpTopoReliefRgba } from '../math/alptopo-relief.js';
-import { enumerateZ12TilesInRadius, buildWorkerReturnZonePayload, RETURN_ZONE_DEM_Z } from '../math/return-zone-iso.js';
 import { DEM_CACHE_NAME, toDemCanonicalKey, createCachedDemFetcher } from './dem-cache-core.js';
 import { makeAbortError } from './dem-dedup.js';
+import { runReturnZoneWorkerCompute } from './relief-worker-rz.js';
 
-const MAX_DEM_LRU = 36;
+const MAX_DEM_LRU = 64;
 
 function closeBitmapSafe(bmp) {
   if (bmp && typeof bmp.close === 'function') {
@@ -218,21 +218,10 @@ export function createReliefWorkerHandler(deps = {}) {
     const ac = new AbortController();
     activeJobs.set(msg.id, ac);
     try {
-      const lat = Number(msg.lat), lng = Number(msg.lng);
-      const z = Number.isInteger(msg.z) ? msg.z : RETURN_ZONE_DEM_Z;
-      const tiles = enumerateZ12TilesInRadius(lat, lng, msg.radiusM, z);
-      const tileMap = new Map();
-      for (let i = 0; i < tiles.length; i++) {
-        if (ac.signal.aborted) return;
-        const t = tiles[i], decoded = await readCachedDemGrid(t.z, t.x, t.y, ac.signal);
-        if (decoded) tileMap.set(t.key, decoded);
-      }
+      const res = await runReturnZoneWorkerCompute(msg, { readCachedDemGrid, signal: ac.signal });
       if (ac.signal.aborted) return;
-      const out = buildWorkerReturnZonePayload(lat, lng, tileMap, z);
-      if (!out || ac.signal.aborted) { post({ id: msg.id, error: 'Return zone compute failed' }); return; }
-      const xfer = [out.polarGrid.tRetMin.buffer, out.polarGrid.elevGrid.buffer];
-      if (out.horizon && ArrayBuffer.isView(out.horizon.anglesDeg)) xfer.push(out.horizon.anglesDeg.buffer);
-      post({ id: msg.id, polarGrid: out.polarGrid, horizon: out.horizon, loadedTiles: tileMap.size, totalTiles: tiles.length }, xfer);
+      if (!res || !res.payload) { post({ id: msg.id, error: 'Return zone compute failed' }); return; }
+      post({ id: msg.id, ...res.payload }, res.transfer);
     } catch (err) {
       if (ac.signal.aborted || (err && err.name === 'AbortError')) return;
       post({ id: msg.id, error: (err && err.message) ? err.message : 'Return zone failed', workerFallback: Boolean(err && err.workerFallback) });
