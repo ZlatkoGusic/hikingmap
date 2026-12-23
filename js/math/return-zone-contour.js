@@ -181,6 +181,14 @@ function extractMainRingCells(grid, threshold) {
   return { ringCells: pool[0].chain, cappedAtMax };
 }
 
+function signedGeoArea(ring) {
+  let a = 0;
+  for (let i = 0; i < ring.length - 1; i++) {
+    a += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+  }
+  return a * 0.5;
+}
+
 function cellsToGeoRing(grid, ringCells, simplifyM = 25) {
   if (!ringCells || ringCells.length < 4) return { ring: [], maxRadiusM: 0, minRadiusM: 0 };
   const tolCells = Math.max(0, Number(simplifyM) || 0) / grid.cellM;
@@ -199,7 +207,28 @@ function cellsToGeoRing(grid, ringCells, simplifyM = 25) {
     ring.push([+lng.toFixed(6), +lat.toFixed(6)]);
   }
   if (ring.length >= 3) ring.push([ring[0][0], ring[0][1]]);
+  // Canonical CCW winding (signedGeoArea > 0): MapLibre line-offset > 0 is strictly OUTWARD, < 0 is strictly INWARD
+  if (ring.length >= 4 && signedGeoArea(ring) < 0) ring.reverse();
   return { ring, maxRadiusM, minRadiusM: Number.isFinite(minRadiusM) ? minRadiusM : 0 };
+}
+
+export function computeDistanceToRingM(pt, ring) {
+  if (!pt || !Array.isArray(ring) || ring.length < 4) return NaN;
+  const lat = Number(pt.lat), lng = Number(pt.lng !== undefined ? pt.lng : pt.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return NaN;
+  const ky = 111320, kx = Math.cos(lat * Math.PI / 180) * 111320;
+  let minD = Infinity;
+  for (let i = 0; i < ring.length - 1; i++) {
+    const a = ring[i], b = ring[i + 1];
+    if (!a || !b) continue;
+    const ax = (a[0] - lng) * kx, ay = (a[1] - lat) * ky;
+    const bx = (b[0] - lng) * kx, by = (b[1] - lat) * ky;
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    const t = l2 > 1e-9 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+    const d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (d < minD) minD = d;
+  }
+  return Number.isFinite(minD) ? minD : NaN;
 }
 
 /**

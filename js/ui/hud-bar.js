@@ -107,6 +107,12 @@ export function gSyncTouchBar() {
     carViewBtn.classList.toggle('show', showCarView);
     if (showCarView && typeof gSyncCarViewBtn === 'function') gSyncCarViewBtn();
   }
+  const navRzBtn = $('navRzBtn');
+  if (navRzBtn) {
+    const rzBlocked = Boolean(menuOpen || shOpen || sbOpen || calOn || dockOpen || offOpenNow || horizOpenNow || ipOpen);
+    navRzBtn.classList.toggle('is-blocked', rzBlocked);
+    if (rzBlocked) navRzBtn.classList.remove('gFocus');
+  }
   syncVpCardBodyClasses();
 }
 
@@ -143,7 +149,7 @@ export function gUpdateCross() {
   gSyncTouchBar();
 }
 
-const VP_SWIPE_SKIP_SEL = '.vp-prof-wrap, [data-vp-prof-wrap], .vp-prof-box, [data-vp-prof-box], [data-vp-prof-svg], [data-vp-prof-empty], .vp-rp-prof-box, [data-rp-svg], .vp-coord-val, input, textarea, .vp-mk-cat, .vp-mk-col, .vp-mk-reloc-btn, button[data-act], button.vp-act, button.vp-head-undo, button.vp-mini, button.vp-seg, button.vp-copy, button.vp-fmt-btn, button.vp-copy-ico, button.vp-rad-ctl, button.vp-rp-seg, button.vp-rp-pace, button.vp-rp-tool, button.vp-rp-q-undo, button.vp-rz-pill, button.vp-rz-strip-pill, button.vp-rz-toggle-row';
+const VP_SWIPE_SKIP_SEL = '.vp-prof-wrap, [data-vp-prof-wrap], .vp-prof-box, [data-vp-prof-box], [data-vp-prof-svg], [data-vp-prof-empty], .vp-rp-prof-box, [data-rp-svg], .vp-coord-val, input, textarea, .vp-mk-src, .vp-mk-cat, .vp-mk-tag, .vp-mk-col, .vp-mk-note-toggle, .vp-mk-reloc-btn, button[data-act], button.vp-act, button.vp-head-undo, button.vp-mini, button.vp-seg, button.vp-copy, button.vp-fmt-btn, button.vp-copy-ico, button.vp-rad-ctl, button.vp-rp-seg, button.vp-rp-pace, button.vp-rp-tool, button.vp-rp-q-undo, button.vp-rz-pill, button.vp-rz-strip-pill, button.vp-rz-toggle-row, button.vp-rt-alt, button.vp-rt-go, button.vp-rt-seg, button.vp-rt-btn';
 
 function attachVpSwipe(ipEl) {
   if (!ipEl) return;
@@ -185,11 +191,14 @@ function attachVpSwipe(ipEl) {
       if (t.closest(VP_SWIPE_SKIP_SEL)) return;
       if (t.closest('svg') && !t.closest('.vp-head, .vp-grab')) return;
     }
+    const isHandle = Boolean(t && t.closest && t.closest('.vp-grab, .vp-head, .vp-head-row'));
+    const mkStage = card.getAttribute('data-vp-tool') === 'marker' ? card.getAttribute('data-vp-stage') : '';
+    if ((mkStage === 'create' || mkStage === 'edit') && !isHandle) return;
     ptrId = ev.pointerId;
     startX = ev.clientX;
     startY = ev.clientY;
     startT = Date.now();
-    fromHandle = Boolean(t && t.closest && t.closest('.vp-grab, .vp-head, .vp-head-row'));
+    fromHandle = isHandle;
     pullCls = '';
   });
 
@@ -245,7 +254,10 @@ export function initSheetObservers() {
   attachVpSwipe(ipElRoot);
   new MutationObserver(() => {
     uiState.gSheetIdx = $('mkC') ? 1 : 0;
-    setTimeout(() => { gSheetHighlight(0); gUpdateCross(); }, 25);
+    setTimeout(() => {
+      if ($('sheet').style.display === 'block' || isIpOpen($('ip'))) gSheetHighlight(0);
+      gUpdateCross();
+    }, 25);
   }).observe($('sheet'), { childList: true, attributes: true, attributeFilter: ['style'] });
   new MutationObserver(() => {
     syncVpCardBodyClasses();
@@ -257,10 +269,10 @@ export function initSheetObservers() {
     wasVpHost = isVpHost;
     syncVpCardBodyClasses();
     if ($('sheet').style.display !== 'block' && $('sb').style.display !== 'block') {
-      if (info.querySelector('[data-vp-tool="route-to"]')) return;
+      if (!isIpOpen(ipEl) || !info.children.length || info.querySelector('[data-vp-tool="route-to"], [data-vp-tool="marker"]')) return;
       const keep = gRouteKeepFocus;
       uiState.gSheetIdx = keep != null ? keep : 0;
-      setTimeout(() => { gSheetHighlight(0); if (gRouteKeepFocus === keep) gRouteKeepFocus = null; }, 25);
+      setTimeout(() => { if (isIpOpen($('ip')) && info.children.length) gSheetHighlight(0); if (gRouteKeepFocus === keep) gRouteKeepFocus = null; }, 25);
     }
   }).observe(info, { childList: true, subtree: true });
 }

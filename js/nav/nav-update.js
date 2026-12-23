@@ -5,6 +5,8 @@ import { sunTimes, hm } from './scale-sun-sos.js';
 import { routeSegAlts } from './route-api.js';
 import { navRenderAhead, prepRouteNav, snapToRoute } from './nav-core.js';
 import {
+  NAV_ICO,
+  formatNavDurationHtml,
   setNavSlopeUi,
   renderReturnPointerUi,
   renderTurnUi,
@@ -12,6 +14,7 @@ import {
   renderRouteWaitingHud,
   renderDirectNavHud
 } from './nav-hud.js';
+import { updatePedestrianCourseUp, getNavAlertPillModel } from './nav-rz-camera.js';
 
 export async function navTryReroute(curNav, pos, snap) {
   if (!curNav || !curNav.rt || curNav.rerouting || !pos) return;
@@ -115,6 +118,7 @@ export function navUpdate() {
         }
       }
       navRenderAhead(rt, s, pf);
+      if (pf !== 'car') updatePedestrianCourseUp(rt, s);
     }
     const pct = rt.totalD > 0 ? Math.min(100, Math.round(s.doneD / rt.totalD * 100)) : 0;
     if (!meMoved && nowMs - navState.navT.lastTxtT < 900 && navState.navT.startT != null) return;
@@ -165,9 +169,9 @@ export function navUpdate() {
       }
     }
     const now = new Date(), eta = new Date(now.getTime() + ms), sun = sunTimes(now, me.lat, me.lng);
-    $('navB').textContent = atEnd ? '✓ Gotovo' : (pf === 'car' ? HikeMath.fmtDurationShort(ms) : '⏱ ' + HikeMath.fmtDurationShort(ms));
+    $('navB').innerHTML = formatNavDurationHtml(ms, atEnd, pf);
     if ($('navBLbl')) $('navBLbl').textContent = atEnd ? 'STATUS' : 'VOŽNJE';
-    if ($('navEta')) $('navEta').innerHTML = atEnd ? '' : renderTrailEtaHtml(eta, sun, true);
+    if ($('navEta')) $('navEta').innerHTML = atEnd ? '' : renderTrailEtaHtml(eta, sun, true, me);
     if (pf === 'car') {
       if ($('navCarLbl')) $('navCarLbl').textContent = 'DOLAZAK';
       if ($('navCarTime')) {
@@ -175,9 +179,8 @@ export function navUpdate() {
         $('navCarTime').classList.remove('is-wait');
       }
       if ($('navCarWarn')) {
-        $('navCarWarn').textContent = !atEnd && sun.ss
-          ? (eta > sun.dusk ? 'Mrak ' + hm(sun.dusk) : (eta > sun.ss ? 'Zal. ' + hm(sun.ss) : ''))
-          : '';
+        const carAlert = !atEnd ? getNavAlertPillModel({ etaDate: eta, sunObj: sun, hasFix: true, refPt: me, profile: 'car' }) : null;
+        $('navCarWarn').textContent = carAlert && carAlert.text ? carAlert.text : '';
       }
     }
     const slope = pf !== 'car' && rt.hasAlt && !atEnd ? HikeMath.calcRouteSlopePct(rt.pts, rt.cumD, s.doneD, 80) : null;
@@ -189,14 +192,7 @@ export function navUpdate() {
       elevParts.push('Auto');
       $('navE').textContent = elevParts.join(' · ');
     } else {
-      const parts = [];
-      if (curEl != null) parts.push('<b class="curAlt">' + curEl + 'm</b>');
-      if (rt.hasAlt) {
-        const upM = Math.round(s.rUp), dnM = Math.round(s.rDn);
-        if (upM >= dnM && upM > 0) parts.push('▲+' + upM + 'm');
-        else if (dnM > 0) parts.push('▼−' + dnM + 'm');
-      }
-      $('navE').innerHTML = parts.length ? parts.join(' · ') : 'Računam visine…';
+      $('navE').innerHTML = curEl != null ? '<b class="curAlt">' + curEl + ' m</b>' : (rt.hasAlt ? '' : 'Visine…');
     }
     if ($('navPct')) $('navPct').textContent = pct + '%';
     const offLim = 40;
@@ -250,7 +246,7 @@ export function navUpdate() {
         $('navN').textContent = '↻ Preračunavam novu rutu…';
       } else {
         $('nav').classList.remove('rerouting');
-        $('navN').textContent = '⚠ VAN RUTE · ' + fmtD(s.d) + ' · Pravac ' + brg(bearing(me, s.pt));
+        $('navN').innerHTML = '<span class="navFootIco">' + NAV_ICO.warn + '<span>VAN RUTE · ' + esc(fmtD(s.d)) + ' · Pravac ' + esc(brg(bearing(me, s.pt))) + '</span></span>';
       }
       if (nowMs - (navState.navT.lastOffAlert || 0) > 25000) {
         navState.navT.lastOffAlert = nowMs;

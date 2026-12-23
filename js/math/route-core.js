@@ -151,9 +151,19 @@ function interpRouteAtFrac(pts, cum, frac) {
   return { lat: p0.lat + (p1.lat - p0.lat) * t, lng: p0Lng + (p1Lng - p0Lng) * t };
 }
 
+function calcBearingDeg(lat1, lng1, lat2, lng2) {
+  const toRad = d => (d * Math.PI) / 180;
+  const f1 = toRad(lat1), f2 = toRad(lat2), dl = toRad(lng2 - lng1);
+  const y = Math.sin(dl) * Math.cos(f2);
+  const x = Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
 export function pickRouteAltBadgePoints(alts) {
   if (!Array.isArray(alts) || !alts.length) return [];
-  const candFracs = [0.24, 0.30, 0.36, 0.42, 0.48, 0.54, 0.60, 0.66, 0.72, 0.76], fallbackFracs = [0.50, 0.36, 0.64];
+  const candFracs = [];
+  for (let f = 0.12; f <= 0.881; f += 0.04) candFracs.push(+f.toFixed(2));
+  const fallbackFracs = [0.50, 0.30, 0.70];
   const parsed = alts.map((alt) => {
     const pts = alt && Array.isArray(alt.pts) && alt.pts.length >= 2 ? alt.pts : null;
     if (!pts) return null;
@@ -164,14 +174,15 @@ export function pickRouteAltBadgePoints(alts) {
       cum[i] = cum[i - 1] + haversineApproxM(a.lat, a.lng !== undefined ? a.lng : a.lon, b.lat, b.lng !== undefined ? b.lng : b.lon);
     }
     const samples = [];
-    for (let f = 0.15; f <= 0.851; f += 0.05) samples.push(interpRouteAtFrac(pts, cum, f));
-    return { pts, cum, samples };
+    for (let f = 0.12; f <= 0.881; f += 0.04) samples.push(interpRouteAtFrac(pts, cum, f));
+    return { pts, cum, total: cum[cum.length - 1], samples };
   });
   const chosen = [];
   return parsed.map((cur, idx) => {
     if (!cur) return null;
     const fbFrac = fallbackFracs[idx % 3];
     if (parsed.length === 1) { const p = interpRouteAtFrac(cur.pts, cur.cum, 0.50); chosen.push(p); return p; }
+    const minBadgeSepM = Math.max(75, cur.total * 0.16);
     let bestPt = interpRouteAtFrac(cur.pts, cur.cum, fbFrac), bestScore = -Infinity;
     for (let c = 0; c < candFracs.length; c++) {
       const f = candFracs[c], pt = interpRouteAtFrac(cur.pts, cur.cum, f);
@@ -187,11 +198,72 @@ export function pickRouteAltBadgePoints(alts) {
         const d = haversineApproxM(pt.lat, pt.lng, chosen[j].lat, chosen[j].lng);
         if (d < minChosen) minChosen = d;
       }
-      const baseSep = minOther > 1 ? (chosen.length ? Math.min(minOther, minChosen) : minOther) : (chosen.length ? minChosen : 0);
-      const score = baseSep - Math.abs(f - fbFrac) * 8;
+      const sepOther = Number.isFinite(minOther) ? minOther : 0;
+      const sepChosen = chosen.length ? minChosen : sepOther;
+      const baseSep = sepOther > 1 ? Math.min(sepOther, sepChosen) : sepChosen;
+      const crowdPenalty = chosen.length && minChosen < minBadgeSepM ? (minBadgeSepM - minChosen) * 3.5 : 0;
+      const edgePenalty = (f < 0.20 ? (0.20 - f) : (f > 0.80 ? (f - 0.80) : 0)) * 220;
+      const score = baseSep - crowdPenalty - edgePenalty - Math.abs(f - fbFrac) * 12;
       if (score > bestScore) { bestScore = score; bestPt = pt; }
     }
     chosen.push(bestPt);
     return bestPt;
   });
 }
+
+export function computeInitialRouteBearing(pts, snapPt = null, lookAheadMinM = 50, lookAheadMaxM = 100) {
+  if (!Array.isArray(pts) || pts.length < 2) return null;
+  const clean = [];
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], lat = Number(p && p.lat), lng = Number(p && (p.lng !== undefined ? p.lng : p.lon));
+    if (Number.isFinite(lat) && Number.isFinite(lng)) clean.push({ lat, lng });
+  }
+  if (clean.length < 2) return null;
+  const cum = new Array(clean.length);
+  cum[0] = 0;
+  for (let i = 1; i < clean.length; i++) {
+    cum[i] = cum[i - 1] + haversineApproxM(clean[i - 1].lat, clean[i - 1].lng, clean[i].lat, clean[i].lng);
+  }
+  const total = cum[clean.length - 1];
+  if (total < 1) return null;
+  let startDist = 0;
+  if (snapPt && Number.isFinite(Number(snapPt.lat)) && Number.isFinite(Number(snapPt.lng !== undefined ? snapPt.lng : snapPt.lon))) {
+    const sLat = Number(snapPt.lat), sLng = Number(snapPt.lng !== undefined ? snapPt.lng : snapPt.lon);
+    let bestD = Infinity, bestIdx = 0;
+    for (let i = 0; i < clean.length; i++) {
+      const d = haversineApproxM(sLat, sLng, clean[i].lat, clean[i].lng);
+      if (d < bestD) { bestD = d; bestIdx = i; }
+    }
+    if (bestD <= 120) startDist = cum[bestIdx];
+  }
+  const rem = Math.max(0, total - startDist);
+  if (rem < 1) startDist = Math.max(0, total - Math.min(total, lookAheadMinM));
+  const lo = Math.max(10, Number(lookAheadMinM) || 50);
+  const hi = Math.max(lo, Number(lookAheadMaxM) || 100);
+  const lookM = Math.min(total - startDist, Math.max(lo, Math.min(hi, (total - startDist) * 0.25)));
+  const p0 = interpRouteAtFrac(clean, cum, startDist / total);
+  const p1 = interpRouteAtFrac(clean, cum, Math.min(1, (startDist + Math.max(1, lookM)) / total));
+  if (haversineApproxM(p0.lat, p0.lng, p1.lat, p1.lng) < 0.5) return null;
+  return calcBearingDeg(p0.lat, p0.lng, p1.lat, p1.lng);
+}
+
+export function computeNavLookAheadPadding({ navHeightPx = 0, bottomBarHeightPx = 0, canvasHeightPx = 664 } = {}) {
+  const navH = Math.max(0, Math.round(Number(navHeightPx) || 0));
+  const botH = Math.max(0, Math.round(Number(bottomBarHeightPx) || 0));
+  const canH = Math.max(200, Math.round(Number(canvasHeightPx) || 664));
+  const freeH = Math.max(0, canH - navH - botH);
+  let top = navH + Math.round(freeH * 0.28);
+  let bottom = botH + 16;
+  const maxSum = Math.round(canH * 0.55);
+  if (top + bottom > maxSum) {
+    if (bottom >= Math.round(maxSum * 0.45)) {
+      const scale = maxSum / (top + bottom);
+      top = Math.floor(top * scale);
+      bottom = Math.max(0, maxSum - top);
+    } else {
+      top = Math.max(0, maxSum - bottom);
+    }
+  }
+  return { top, bottom, left: 0, right: 0 };
+}
+

@@ -237,12 +237,15 @@ export function gKey(k, fast = false) {
     }
     return;
   }
-  if (k === 'up') { gBeep(false); gVpMarkGloveMoved(); gPanDir(0, -1, fast); }
-  else if (k === 'down') { gBeep(false); gVpMarkGloveMoved(); gPanDir(0, 1, fast); }
-  else if (k === 'left') { gBeep(false); gVpMarkGloveMoved(); gPanDir(-1, 0, fast); }
-  else if (k === 'right') { gBeep(false); gVpMarkGloveMoved(); gPanDir(1, 0, fast); }
-  else if (k === 'ok') {
-    if (gVpTryGloveExpand()) { gBeep(true); gUpdateCross(); gTickHud(); }
+  const navRzBtn = (!uiState.gTouchMode && document.body.classList.contains('nav-on')) ? $('navRzBtn') : null;
+  const navRzFocused = Boolean(navRzBtn && !navRzBtn.classList.contains('hide') && !navRzBtn.classList.contains('is-blocked') && navRzBtn.classList.contains('gFocus'));
+  if (k === 'up' || k === 'down' || k === 'left' || k === 'right') {
+    if (navRzFocused) navRzBtn.classList.remove('gFocus');
+    gBeep(false); gVpMarkGloveMoved();
+    gPanDir(k === 'left' ? -1 : (k === 'right' ? 1 : 0), k === 'up' ? -1 : (k === 'down' ? 1 : 0), fast);
+  } else if (k === 'ok') {
+    if (navRzFocused) { gBeep(true); navRzBtn.click(); }
+    else if (gVpTryGloveExpand()) { gBeep(true); gUpdateCross(); gTickHud(); }
     else if (coreState.returnZoneApi && coreState.returnZoneApi.isPickingBase()) { uiState.gVpMovedSincePick = false; gBeep(true); coreState.returnZoneApi.confirmBaseAt(gCrossLatLng()); }
     else if (mode === 'route' && routeViaMode) { gBeep(true); gPickCenter(); }
     else if (uiState.gSnapRtIdx !== null && rPts[uiState.gSnapRtIdx]) { gBeep(true); routePtDelAsk(uiState.gSnapRtIdx); }

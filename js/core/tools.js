@@ -20,14 +20,15 @@ export function setMode(m, force = false) {
   })[coreState.mode] : 'Alat isključen.';
 }
 
-export function resetTools() {
+export function resetTools(opts = null) {
   if (typeof gClosePointInfo === 'function') gClosePointInfo();
   if (typeof gCloseBearingCard === 'function') gCloseBearingCard();
   if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
   closeMeasureTool();
   closeRadiusTool();
   closeRoutePlanTool();
-  if (coreState.returnZoneApi) coreState.returnZoneApi.close();
+  const keepNavRz = Boolean(opts && opts.keepNavReturnZone && coreState.returnZoneApi && typeof coreState.returnZoneApi.isNavOverlay === 'function' && coreState.returnZoneApi.isNavOverlay());
+  if (coreState.returnZoneApi && !keepNavRz) coreState.returnZoneApi.close();
   if (typeof gVpMovedSincePick !== 'undefined') gVpMovedSincePick = false;
   coreState.tools.clearLayers();
   if (typeof clearRadius === 'function') clearRadius(true);
@@ -55,8 +56,8 @@ export function initToolsMapClick() {
     if (typeof gRouteTapBlockUntil !== 'undefined' && Date.now() < gRouteTapBlockUntil) return;
     const ipEl = typeof document !== 'undefined' ? document.getElementById('ip') : null;
     if (ipEl && ipEl.classList.contains('vp-host') && ipEl.classList.contains('vp-expanded')) {
-      const rtDeepBtn = ipEl.querySelector('[data-vp-tool="route-to"][data-vp-state="deep"] #rtDeepBtn');
-      if (rtDeepBtn) { rtDeepBtn.click(); return; }
+      const rtHeadBtn = ipEl.querySelector('[data-vp-tool="route-to"][data-vp-state="deep"] button.vp-rt-head');
+      if (rtHeadBtn) { rtHeadBtn.click(); return; }
       if ((typeof gHandlePointInfoBack === 'function' && gHandlePointInfoBack()) ||
           (typeof gHandleBearingBack === 'function' && gHandleBearingBack()) ||
           (typeof gHandleMeasureBack === 'function' && gHandleMeasureBack()) ||

@@ -1,7 +1,8 @@
 // ViaPeak — Navigation session lifecycle (menu, direct nav, route/trail follow, stop & cleanup)
+import { coreState } from '../core/state.js';
 import { navState, catOf, mkIc } from './state.js';
 import { unlockTick, syncNavMuteUi } from './audio.js';
-import { updScale } from './scale-sun-sos.js';
+import { updScale, sunTimes } from './scale-sun-sos.js';
 import { navRenderAhead, prepRouteNav } from './nav-core.js';
 import { setMapRot, gSyncSmartLocBtn, updRotLabel, applyHdg } from './compass-heading.js';
 import {
@@ -15,6 +16,7 @@ import {
 import { gStartCarNavLoop } from './car-nav.js';
 import { navUpdate } from './nav-update.js';
 import { enrichRoutePtsOfflineDem } from './route-cache.js';
+import { onNavFollowStart, onNavStopCleanup, syncNavHeightVar } from './nav-rz-camera.js';
 
 /* --- Vrati me do… (strelica, udaljenost, bearing uživo) --- */
 export function navOpen() { const r = refPt(), a = navState.MK.map(m => ({ m, d: dist(r, m) })).sort((x, y) => x.d - y.d);
@@ -30,12 +32,12 @@ export function navPick() { sheet(); locLock = false; info.innerHTML = ''; prof.
 
 export function navFollow(t) {
   if (!t || !t.pts || t.pts.length < 2) return;
-  navStop(); sheet(); closeSearch();
+  navStop({ preserveRz: true }); sheet(); closeSearch();
   if (typeof gMenuClose === 'function') gMenuClose();
   startWatch(); unlockTick();
   trk.clearLayers(); curTrack = null;
   info.innerHTML = ''; prof.style.display = 'none';
-  $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
+  $('ip').style.display = 'none'; $('ip').classList.remove('open', 'vp-host', 'vp-expanded', 'route-dock', 'rad-panel'); $('ip').removeAttribute('data-vp-tool');
   gSnapMk = null; gSnapTrk = null;
   const rt = prepRouteNav(t);
   const pf = t.prof || 'trail';
@@ -140,9 +142,10 @@ export function navFollow(t) {
     updRotLabel();
     gSyncCarViewBtn();
     gSyncSmartLocBtn();
+    onNavFollowStart(rt, 'car');
     if (typeof updScale === 'function') updScale();
   } else {
-    if (me) { locLock = true; markAutoZoom(650); centerOnMe(Math.max(map.getZoom(), 15), true); } else map.fitBounds(L.latLngBounds(ll), { padding: [40, 40] });
+    onNavFollowStart(rt, pf);
   }
   if (typeof syncWakeLock === 'function') syncWakeLock();
   if (typeof gUpdateCross === 'function') gUpdateCross();
@@ -179,9 +182,16 @@ export function navFollowRoute() {
   const pf = (navState.rSegs[0] && navState.rSegs[0].prof) || navState.rtProfVal;
   const estMs = navState.routeEstMs || null;
   const name = navState.routeDestName || 'Planirana ruta';
-  resetTools();
+  const ref = pts[0], sun = ref ? sunTimes(new Date(), ref.lat, ref.lng) : null;
+  const isDarkNow = Boolean(sun && HikeMath.isSolarDarkNow && HikeMath.isSolarDarkNow(Date.now(), sun.dawn ? sun.dawn.getTime() : NaN, sun.dusk ? sun.dusk.getTime() : NaN));
+  const keepNavRz = pf !== 'car' && !isDarkNow;
+  const rzApi = coreState.returnZoneApi;
+  if (keepNavRz && rzApi && rzApi.isOverlayActive && rzApi.isOverlayActive() && (!rzApi.isNavOverlay || !rzApi.isNavOverlay()) && rzApi.transferOverlaySource) {
+    rzApi.transferOverlaySource('route', 'nav', { kind: 'nav', pts, prof: pf });
+  }
+  resetTools({ keepNavReturnZone: keepNavRz });
   mode = null;
-  info.innerHTML = ''; prof.style.display = 'none'; $('ip').classList.remove('route-dock');
+  info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('open', 'vp-host', 'vp-expanded', 'route-dock', 'rad-panel'); $('ip').removeAttribute('data-vp-tool');
   navFollow({ name, pts, turns, prof: pf, estMs });
   gUpdateCross(); gTickHud();
 }
@@ -193,7 +203,7 @@ export function navTo(ll, name) {
   startWatch(); unlockTick();
   if (!mapRot) setMapRot(true);
   info.innerHTML = ''; prof.style.display = 'none';
-  $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
+  $('ip').style.display = 'none'; $('ip').classList.remove('open', 'vp-host', 'vp-expanded', 'route-dock', 'rad-panel'); $('ip').removeAttribute('data-vp-tool');
   gSnapMk = null; gSnapTrk = null;
   navState.navT = { ll, name, done: false };
   navState.navLine = L.polyline([], { color: '#E24B4A', weight: 3, dashArray: '6 7' }).addTo(map);
@@ -205,6 +215,7 @@ export function navTo(ll, name) {
   if ($('navOledBtn')) $('navOledBtn').classList.remove('hide');
   $('navN').textContent = '→ ' + name; $('navProg').firstChild.style.width = '0%';
   navUpdate();
+  requestAnimationFrame(() => syncNavHeightVar());
   if (me) { locLock = true; centerOnMe(Math.max(map.getZoom(), 15), true); }
   else map.setView(ll, Math.max(map.getZoom(), 15));
   if (typeof syncWakeLock === 'function') syncWakeLock();
@@ -237,8 +248,10 @@ export function navCancelStop() {
   } else { gUpdateCross(); gTickHud(); }
 }
 
-export function navStop() {
+export function navStop(opts = null) {
   const wasCar = document.body.classList.contains('nav-car');
+  const wasPedNav = Boolean(navState.navT && navState.navT.rt && navState.navT.prof !== 'car');
+  const preserveRz = Boolean(opts && opts.preserveRz);
   if (navState.navLineCasing) map.removeLayer(navState.navLineCasing);
   if (navState.navLine) map.removeLayer(navState.navLine);
   if (navState.navSnapDot && map.hasLayer(navState.navSnapDot)) map.removeLayer(navState.navSnapDot);
@@ -282,6 +295,7 @@ export function navStop() {
     updRotLabel();
     gSyncCarViewBtn();
   }
+  onNavStopCleanup(wasPedNav, preserveRz);
   gResetTravelPlace();
   if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false);
   if (!rec) gBgWarnPending = false;

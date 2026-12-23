@@ -6,6 +6,7 @@
   /* --- 1. Default Theme: Alpski Dan (Alpine Daylight) --- */
   body,
   body[data-theme="day"] {
+    color-scheme: light;
     --ui-shell: #dde6ee;
     --ui-topbar: #f7fafc;
     --ui-topbar-bdr: #cbd5e1;
@@ -55,8 +56,8 @@
     --ui-nav-bg: rgba(255, 255, 255, .97);
     --ui-nav-ink: #0f172a;
     --ui-nav-sub: #334155;
-    --ui-nav-lbl: #64748b;
-    --ui-nav-eta: #15803d;
+    --ui-nav-lbl: #475569;
+    --ui-nav-eta: #166534;
     --xh-ink: #1e242b;
     --xh-halo: rgba(255, 255, 255, .80);
     --xh-lock: #d96b1f;
@@ -65,6 +66,7 @@
 
   /* --- 2. Night Theme: Alpski škriljac i topli pergament (Alpine Slate & Warm Parchment) --- */
   body[data-theme="night"] {
+    color-scheme: dark;
     --ui-shell: #0f1419;
     --ui-topbar: #0f1419;
     --ui-topbar-bdr: rgba(203, 189, 166, .15);
@@ -116,7 +118,7 @@
     --ui-nav-bg: rgba(20, 27, 34, .94);
     --ui-nav-ink: #e7e1d6;
     --ui-nav-sub: #9aa6b2;
-    --ui-nav-lbl: #6c7a89;
+    --ui-nav-lbl: #94a3b8;
     --ui-nav-eta: #6dbb8a;
     --xh-ink: #e7e1d6;
     --xh-halo: rgba(15, 20, 25, .86);
@@ -124,6 +126,7 @@
     --xh-lock-halo: rgba(15, 20, 25, .90);
   }
   body.g-night {
+    color-scheme: dark;
     --xh-ink: #e7e1d6;
     --xh-halo: rgba(15, 20, 25, .86);
     --xh-lock: #e0a458;

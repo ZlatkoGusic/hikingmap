@@ -1,4 +1,13 @@
-// ViaPeak — MapLibre Bridge Layer Visibility, Overlay/Radius Flush & Layer Mount/Unmount (Level 0: no internal imports)
+// ViaPeak — MapLibre Bridge Layer Visibility, Theme Switch, Overlay/Radius Flush & Layer Mount/Unmount
+import { coreState } from '../core/state.js';
+
+function redrawReturnZoneOverlay() {
+  try {
+    if (coreState.returnZoneApi && typeof coreState.returnZoneApi.redraw === 'function') {
+      coreState.returnZoneApi.redraw();
+    }
+  } catch (err) {}
+}
 
 export const LAYER_GROUPS = {
   topo: ['base-topo-layer'],
@@ -119,11 +128,52 @@ export function applyLayerVisibilities(adapter) {
       adapter._ml.setPaintProperty('app-bg', 'background-color', bg);
     }
   } catch (err) {}
+  redrawReturnZoneOverlay();
   try {
     if (typeof adapter._ml.triggerRepaint === 'function') adapter._ml.triggerRepaint();
   } catch (err) {}
   adapter._scheduleDetailSync();
   adapter._scheduleSegDistSync();
+}
+
+export function setAdapterTheme(adapter, themeId) {
+  const nextTheme = themeId === 'night' ? 'night' : 'day';
+  if (adapter._themeId === nextTheme) return adapter;
+  adapter._themeId = nextTheme;
+  if (!adapter._ml) return adapter;
+  let curTerrain = null;
+  try { curTerrain = (adapter._ml.getTerrain && adapter._ml.getTerrain()) || null; } catch (err) {}
+  const wantTerrain = Boolean(curTerrain || adapter._terrain3dActive);
+  adapter._restoreTerrainOnStyleLoad = wantTerrain;
+  try {
+    const nextStyle = adapter._buildStyleSpec(nextTheme);
+    if (wantTerrain) nextStyle.terrain = curTerrain || { source: 'terrain-dem', exaggeration: 1.3 };
+    adapter._ml.setStyle(nextStyle, { diff: true });
+    if (adapter._styleReady) {
+      adapter._applyLayerVisibilities();
+      redrawReturnZoneOverlay();
+      if (wantTerrain && !adapter._ml.getTerrain() && adapter._ml.getSource('terrain-dem')) {
+        adapter._ml.setTerrain(curTerrain || { source: 'terrain-dem', exaggeration: 1.3 });
+      }
+      if (typeof globalThis.gTerrain3dRedrawTheme === 'function') {
+        try { globalThis.gTerrain3dRedrawTheme(); } catch (err) {}
+      }
+      if (typeof adapter._ml.triggerRepaint === 'function') adapter._ml.triggerRepaint();
+    }
+  } catch (err) {}
+  return adapter;
+}
+
+export function checkVectorTileRecovery(adapter, force) {
+  if (!adapter._styleReady || !adapter._ml || !adapter._vecWatchdog) return;
+  if (adapter._activeBase !== 'alptopo' && adapter._activeBase !== 'vec') return;
+  adapter._vecWatchdog(adapter._ml, {
+    sourceId: 'openmaptiles',
+    isOnline: typeof navigator === 'undefined' || navigator.onLine !== false,
+    isZooming: !!(adapter._ml.isZooming && adapter._ml.isZooming()),
+    isTransitioning: adapter.isTerrainTransitioning(),
+    force: !!force
+  });
 }
 
 export function scheduleOverlaySync(adapter) {

@@ -2,6 +2,7 @@
 import { navState } from './state.js';
 import { playTurnBeep, turnSvg, laneSvg } from './audio.js';
 import { sunTimes, hm } from './scale-sun-sos.js';
+import { getNavAlertPillModel, renderNavAlertPillHtml, rememberNavEtaContext, syncNavRzBtnVisibility } from './nav-rz-camera.js';
 
 export function setNavSlopeUi(sl) {
   const el = $('navSlope');
@@ -80,20 +81,29 @@ export function renderTurnUi(nt, atEnd, doneD = 0) {
   dst.textContent = HikeMath.fmtTurnDist(nt.distM);
 }
 
-export function renderTrailEtaHtml(etaDate, sunObj, hasFix) {
-  const sunDisp = HikeMath.buildTrailNavSunDisplay({
-    etaMs: etaDate ? etaDate.getTime() : NaN,
-    sunsetMs: sunObj && sunObj.ss ? sunObj.ss.getTime() : NaN,
-    duskMs: sunObj && sunObj.dusk ? sunObj.dusk.getTime() : NaN,
-    hasFix,
-    fmtHm: ms => hm(new Date(ms))
-  });
+export const NAV_ICO = {
+  clock: '<svg class="navIco navClkIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  warn: '<svg class="navIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9.5v4.5"/><path d="M12 17h.01"/></svg>',
+  moon: '<svg class="navIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5Z"/></svg>',
+  check: '<svg class="navIco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 9.8 17.2 19 8"/></svg>'
+};
+
+export function formatNavDurationHtml(ms, atEnd, pf) {
+  if (atEnd) return '<span class="navDurWrap">' + NAV_ICO.check + '<span>Gotovo</span></span>';
+  const txt = esc(HikeMath.fmtDurationShort(ms));
+  if (pf === 'car') return txt;
+  return '<span class="navDurWrap">' + NAV_ICO.clock + '<span>' + txt + '</span></span>';
+}
+
+export function renderTrailEtaHtml(etaDate, sunObj, hasFix, refPt = null) {
+  const pf = (navState.navT && navState.navT.prof) || 'trail';
+  rememberNavEtaContext(etaDate, sunObj, hasFix, refPt);
+  syncNavRzBtnVisibility(refPt);
   const etaPart = hasFix && etaDate
     ? '<span class="etaAt">Dolazak <b>' + hm(etaDate) + '</b></span>'
     : '<span class="etaAt is-wait">Čekam GPS</span>';
-  if (!sunDisp.text) return etaPart;
-  const ico = (sunDisp.tone === 'danger' || sunDisp.tone === 'warn') ? '⚠ ' : '☾ ';
-  return etaPart + '<span class="navSun tone-' + sunDisp.tone + '">' + ico + sunDisp.text + '</span>';
+  const pill = getNavAlertPillModel({ etaDate, sunObj, hasFix, refPt, profile: pf });
+  return etaPart + renderNavAlertPillHtml(pill);
 }
 
 export function renderRouteWaitingHud(rt, pf, estTotalMs) {
@@ -114,10 +124,11 @@ export function renderRouteWaitingHud(rt, pf, estTotalMs) {
   });
   $('navD').textContent = dest0.distMain;
   if ($('navDLbl')) $('navDLbl').textContent = dest0.distLbl;
-  $('navB').textContent = pf === 'car' ? HikeMath.fmtDurationShort(estTotalMs) : '⏱ ' + HikeMath.fmtDurationShort(estTotalMs);
+  $('navB').innerHTML = formatNavDurationHtml(estTotalMs, false, pf);
   if ($('navBLbl')) $('navBLbl').textContent = 'VOŽNJE';
-  const sun0 = rt.pts && rt.pts[0] ? sunTimes(new Date(), rt.pts[0].lat, rt.pts[0].lng) : null;
-  if ($('navEta')) $('navEta').innerHTML = renderTrailEtaHtml(null, sun0, false);
+  const ref0 = rt.pts && rt.pts[0] ? rt.pts[0] : null;
+  const sun0 = ref0 ? sunTimes(new Date(), ref0.lat, ref0.lng) : null;
+  if ($('navEta')) $('navEta').innerHTML = renderTrailEtaHtml(null, sun0, false, ref0);
   if (pf === 'car') {
     if ($('navCarLbl')) $('navCarLbl').textContent = 'DOLAZAK';
     if ($('navCarTime')) { $('navCarTime').textContent = 'Čekam GPS…'; $('navCarTime').classList.add('is-wait'); }
@@ -128,9 +139,9 @@ export function renderRouteWaitingHud(rt, pf, estTotalMs) {
     $('navE').textContent = 'Profil: Auto';
   } else if (rt.hasAlt) {
     const s0 = rt.pts[0] && rt.pts[0].alt != null ? Math.round(rt.pts[0].alt) : null;
-    $('navE').innerHTML = (s0 != null ? '<b class="curAlt">' + s0 + 'm</b> · ' : '') + '▲+' + Math.round(rt.remUp[0]) + 'm';
+    $('navE').innerHTML = s0 != null ? '<b class="curAlt">' + s0 + ' m</b>' : 'Visine…';
   } else {
-    $('navE').textContent = 'Računam visine…';
+    $('navE').textContent = 'Visine…';
   }
   if ($('navPct')) $('navPct').textContent = '0%';
   $('navN').textContent = dest0.footText;
@@ -146,7 +157,7 @@ export function renderDirectNavHud() {
     if ($('navDLbl')) $('navDLbl').textContent = 'ZRAČNO';
     $('navB').textContent = 'GPS…';
     const sunWait = navState.navT.ll ? sunTimes(new Date(), navState.navT.ll.lat, navState.navT.ll.lng) : null;
-    if ($('navEta')) $('navEta').innerHTML = renderTrailEtaHtml(null, sunWait, false);
+    if ($('navEta')) $('navEta').innerHTML = renderTrailEtaHtml(null, sunWait, false, navState.navT.ll || null);
     $('navE').textContent = '';
     return;
   }
@@ -158,8 +169,8 @@ export function renderDirectNavHud() {
   const atDirEnd = d < 25;
   $('navD').textContent = atDirEnd ? 'Stigao si!' : fmtD(d);
   if ($('navDLbl')) $('navDLbl').textContent = atDirEnd ? '' : 'ZRAČNO';
-  $('navB').textContent = atDirEnd ? '✓ Gotovo' : '⏱ ' + HikeMath.fmtDurationShort(msDir);
-  if ($('navEta')) $('navEta').innerHTML = atDirEnd ? '' : renderTrailEtaHtml(etaDir, sunDir, true);
+  $('navB').innerHTML = formatNavDurationHtml(msDir, atDirEnd, 'trail');
+  if ($('navEta')) $('navEta').innerHTML = atDirEnd ? '' : renderTrailEtaHtml(etaDir, sunDir, true, me);
   $('navE').textContent = 'Azimut ' + brg(b) + (okH ? '' : ' · sjever gore');
   if (atDirEnd && !navState.navT.done) { navState.navT.done = true; playTurnBeep('done'); }
 }

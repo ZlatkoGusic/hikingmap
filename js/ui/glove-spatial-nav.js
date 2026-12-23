@@ -17,13 +17,19 @@ export function isSpatialNavCardOpen() {
   if (!ip || !info || !isIpOpen(ip) || !ip.classList.contains('vp-host')) return null;
   const rtCard = info.querySelector('.vp-card[data-vp-tool="route-to"]');
   if (rtCard) return rtCard;
+  const mkCard = info.querySelector('.vp-card[data-vp-tool="marker"]:not([data-vp-stage="relocate"])');
+  if (mkCard) return mkCard;
   if (!ip.classList.contains('vp-expanded')) return null;
   return info.querySelector('.vp-card[data-vp-tool="marker"], .vp-card[data-vp-tool="point-info"], .vp-card[data-vp-tool="bearing"], .vp-card[data-vp-tool="route-plan"], .vp-card[data-vp-tool="radius"], .vp-card[data-vp-tool="measure"], .vp-card[data-vp-tool="return-zone"]') || null;
 }
 
 export function getSpatialFocusableItems(container) {
   if (!container || typeof container.querySelectorAll !== 'function') return [];
-  const raw = [...container.querySelectorAll('button:not(.vp-head)')];
+  const tool = container.getAttribute ? container.getAttribute('data-vp-tool') : '';
+  const sel = tool === 'route-to'
+    ? 'button:not(.vp-head), button.vp-rt-head'
+    : (tool === 'marker' ? 'button:not(.vp-head), button.vp-mk-head' : 'button:not(.vp-head)');
+  const raw = [...container.querySelectorAll(sel)];
   const out = [];
   for (let i = 0; i < raw.length; i++) {
     const el = raw[i];

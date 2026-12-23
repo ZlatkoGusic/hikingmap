@@ -47,12 +47,17 @@ export function cloneRouteAlts(alts) {
   if (alts.fallbackReason) out.fallbackReason = alts.fallbackReason;
   return out;
 }
+export function dedupeAltsList(alts) {
+  if (!Array.isArray(alts) || alts.length <= 1) return Array.isArray(alts) ? alts.slice() : [];
+  const hm = globalThis.HikeMath;
+  return hm && typeof hm.dedupeRouteAlternatives === 'function' ? hm.dedupeRouteAlternatives(alts) : alts.slice();
+}
 export function getCachedRouteEntry(key, nowMs = Date.now()) {
   if (!key || !routeLru.has(key)) return null;
   const entry = routeLru.get(key);
   if (nowMs - entry.ts > ROUTE_CACHE_TTL_MS) { routeLru.delete(key); return null; }
   routeLru.delete(key); routeLru.set(key, entry);
-  return { ts: entry.ts, alts: cloneRouteAlts(entry.alts), complete: entry.complete !== false };
+  return { ts: entry.ts, alts: dedupeAltsList(cloneRouteAlts(entry.alts)), complete: entry.complete !== false };
 }
 export function getCachedRouteAlts(key, nowMs = Date.now()) {
   const entry = getCachedRouteEntry(key, nowMs);
@@ -60,7 +65,7 @@ export function getCachedRouteAlts(key, nowMs = Date.now()) {
 }
 export function setCachedRouteAlts(key, alts, nowMs = Date.now(), complete = true) {
   if (!key || !Array.isArray(alts) || !alts.length) return false;
-  const valid = alts.filter((r) => r && !r.direct && Array.isArray(r.pts) && r.pts.length >= 2);
+  const valid = dedupeAltsList(alts.filter((r) => r && !r.direct && Array.isArray(r.pts) && r.pts.length >= 2));
   if (!valid.length) return false;
   if (routeLru.has(key)) routeLru.delete(key);
   else if (routeLru.size >= ROUTE_CACHE_MAX) {
@@ -181,15 +186,17 @@ export function mergeProgressiveRouteAlts(seg, incomingAlts, prof = null) {
   if (!incoming.length || existing.length >= 3) return { alts: existing, altIdx: curIdx, changed: false };
   const canRank = Boolean(hm && typeof hm.rankRouteAlternatives === 'function');
   const rankedIncoming = canRank ? hm.rankRouteAlternatives(incoming, pf) : incoming.slice();
-  const out = existing.slice();
+  const out = dedupeAltsList(existing);
   for (let i = 0; i < rankedIncoming.length && out.length < 3; i++) {
     const cand = rankedIncoming[i];
     const isDup = out.some((u) => {
       if (u === cand || u.pts === cand.pts) return true;
+      if (hm && typeof hm.dedupeRouteAlternatives === 'function' && hm.dedupeRouteAlternatives([u, cand]).length < 2) return true;
       if (canRank) return hm.rankRouteAlternatives([u, cand], pf).length < 2;
       return Math.abs((u.d || 0) - (cand.d || 0)) < (pf === 'car' ? 140 : 45);
     });
     if (!isDup) out.push(cand);
   }
-  return { alts: out, altIdx: curIdx, changed: out.length !== existing.length };
+  const safeIdx = curIdx < out.length ? curIdx : 0;
+  return { alts: out, altIdx: safeIdx, changed: out.length !== existing.length };
 }

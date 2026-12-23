@@ -2,6 +2,11 @@
 if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
+try {
+  if (navigator.storage && typeof navigator.storage.persist === 'function') {
+    navigator.storage.persist().catch(() => {});
+  }
+} catch (e) {}
 startWatch();
 
 setInterval(gTickHud, 1000); gTickHud();

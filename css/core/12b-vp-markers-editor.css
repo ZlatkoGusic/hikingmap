@@ -128,24 +128,25 @@
   .vp-mk-prox {
     padding: 4px 8px;
     border-radius: 8px;
-    background: var(--vp-accent-bg);
-    border: 1px solid var(--vp-accent-bdr);
-    color: var(--vp-accent);
+    background: rgba(154, 52, 18, .10);
+    border: 1px solid rgba(154, 52, 18, .35);
+    color: #9a3412;
     font-size: 11px;
     font-weight: 700;
     line-height: 1.2;
   }
+  body[data-theme="night"] .vp-mk-prox,
+  body.g-night .vp-mk-prox {
+    background: rgba(253, 186, 116, .14);
+    border-color: rgba(253, 186, 116, .42);
+    color: #fdba74;
+  }
 
-  /* Compact Name input + Collapsible + Bilješka button */
+  /* Compact Name input + Textarea Note inside .vp-deep */
   .vp-mk-inputs {
     display: flex;
     flex-direction: column;
     gap: 5px;
-  }
-  .vp-mk-name-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
   }
   .vp-mk-in {
     width: 100%;
@@ -161,26 +162,20 @@
     box-sizing: border-box;
     outline: none;
   }
+  textarea.vp-mk-note-in {
+    height: 46px;
+    min-height: 44px;
+    max-height: 72px;
+    padding: 6px 10px;
+    line-height: 1.3;
+    resize: none;
+  }
   .vp-mk-in:focus {
     border-color: var(--vp-accent);
     box-shadow: 0 0 0 2px var(--vp-accent-bg);
   }
   .vp-mk-in::placeholder {
     color: var(--vp-ink-2);
-    opacity: 0.78;
+    opacity: 1;
     font-weight: 500;
-  }
-  #gScreen #ip.vp-host button.vp-mk-note-toggle,
-  body[data-theme="night"] #gScreen #ip.vp-host button.vp-mk-note-toggle {
-    flex: 0 0 auto !important;
-    height: 36px !important;
-    min-height: 36px !important;
-    padding: 0 10px !important;
-    border-radius: 10px !important;
-    border: 1px solid var(--vp-bdr) !important;
-    background: var(--vp-surface) !important;
-    color: var(--vp-ink-2) !important;
-    font-size: 11.5px !important;
-    font-weight: 700 !important;
-    white-space: nowrap !important;
   }

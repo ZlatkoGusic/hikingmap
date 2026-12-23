@@ -68,7 +68,7 @@ export function handleBackKey(menuOpen) {
   }
   if ($('ip').classList.contains('vp-host') && (handlePointInfoBack() || handleBearingBack() || handleMeasureBack() || handleRadiusBack() || handleMarkerBack() || handleRoutePlanBack() || handleReturnZoneBack() || handleRouteToBack())) {
     uiState.gVpMovedSincePick = false;
-    if (!info.querySelector('[data-vp-tool="route-to"]')) gSheetHighlight(0);
+    if (!info.querySelector('[data-vp-tool="route-to"], [data-vp-tool="marker"]')) gSheetHighlight(0);
     gUpdateCross(); gTickHud(); return;
   }
   if (info.textContent.trim() && (!mode || $('ip').classList.contains('route-dock'))) {
@@ -78,7 +78,9 @@ export function handleBackKey(menuOpen) {
     }
     if (typeof gAbortRouteRequest === 'function') gAbortRouteRequest();
     token++;
-    info.innerHTML = ''; prof.style.display = 'none'; $('ip').classList.remove('route-dock', 'rad-panel');
+    info.onclick = null; info.innerHTML = ''; prof.style.display = 'none';
+    $('ip').classList.remove('open', 'vp-host', 'vp-expanded', 'route-dock', 'rad-panel');
+    if ($('ip').hasAttribute('style')) $('ip').removeAttribute('style');
     if (!mode) uiState.gNavRulerMode = false;
     gSheetHighlight(0); gUpdateCross(); gTickHud(); return;
   }

@@ -1,4 +1,5 @@
-// ViaPeak — MapLibre Bridge Event Binding & Event Emitter (Level 1: depends only on ./geometry.js and ./sprites.js)
+// ViaPeak — MapLibre Bridge Event Binding & Event Emitter (Level 1: depends on ./geometry.js, ./sprites.js, ../core/state.js)
+import { coreState } from '../core/state.js';
 import { Point, LatLng } from './geometry.js';
 import { makeCanvasIcon, registerAlpTopoSprites } from './sprites.js';
 
@@ -19,6 +20,7 @@ export function bindMapEvents(adapter) {
     adapter._applyLayerVisibilities();
     adapter._flushOverlays();
     adapter._flushRadius();
+    try { if (coreState.returnZoneApi && typeof coreState.returnZoneApi.redraw === 'function') coreState.returnZoneApi.redraw(); } catch (err) {}
     adapter._scheduleDetailSync();
     adapter._scheduleSegDistSync();
     const wantTerrain = Boolean(adapter._restoreTerrainOnStyleLoad || adapter._terrain3dActive || adapter._ml.getPitch() > 10);

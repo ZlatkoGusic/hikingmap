@@ -1,280 +1,303 @@
-// ViaPeak — Return Zone MapLibre GL Overlay Layer & Field Swiss Markers (Level 1)
-// GPU-native GeoJSON spotlight + safe/twilight rings with indigo twilight halo, 3-theme WCAG palette, 0 inline styles.
-import { coreState, esc } from './state.js';
+// ViaPeak — Return Zone MapLibre GL Overlay Layer (Exact 4 Layers: Bright Island + Dual Glowing Boundary)
+import { coreState } from './state.js';
 
-const SPOT_SRC_ID = 'vp-rz-spot-src';
-const ZONE_SRC_ID = 'vp-rz-zones-src';
-const SPOT_LYR_ID = 'vp-rz-spot-fill';
-const SAFE_FILL_ID = 'vp-rz-safe-fill';
-const TWI_HALO_ID = 'vp-rz-twi-halo';
-const TWI_LINE_ID = 'vp-rz-twi-line';
-const SAFE_HALO_ID = 'vp-rz-safe-halo';
-const SAFE_LINE_ID = 'vp-rz-safe-line';
-const ALL_LYR_IDS = [SPOT_LYR_ID, SAFE_FILL_ID, TWI_HALO_ID, TWI_LINE_ID, SAFE_HALO_ID, SAFE_LINE_ID];
-const EMPTY_FC = Object.freeze({ type: 'FeatureCollection', features: [] });
+const SRC_SPOT = 'vp-rz-spot-src';
+const SRC_SAFE = 'vp-rz-safe-src';
 
-let mlHooksBound = false;
-let lastSnap = null;
-let spotFc = EMPTY_FC;
-let zoneFc = EMPTY_FC;
+const LYR_SPOT = 'vp-rz-spot-fill';
+const LYR_OUTER_GLOW = 'vp-rz-safe-outer-glow';
+const LYR_AMBER_GLOW = 'vp-rz-safe-amber-glow';
+const LYR_SAFE_LINE = 'vp-rz-safe-line';
+
+const ALL_LAYERS = [LYR_SPOT, LYR_OUTER_GLOW, LYR_AMBER_GLOW, LYR_SAFE_LINE];
+const LEGACY_LAYERS = ['vp-rz-safe-fill', 'vp-rz-twi-halo', 'vp-rz-twi-line', 'vp-rz-safe-halo'];
+const ALL_SOURCES = [SRC_SPOT, SRC_SAFE];
+const LEGACY_SOURCES = ['vp-rz-twi-src'];
+const EMPTY_FC = { type: 'FeatureCollection', features: [] };
+
 let baseMarker = null;
 let turnMarker = null;
+let lastSnap = null;
+let retryBound = false;
 
-const getMl = () => (coreState.map && coreState.map._ml ? coreState.map._ml : null);
+function getMl() { return coreState.map && coreState.map._ml ? coreState.map._ml : null; }
 
-function getThemeMode() {
-  const b = typeof document !== 'undefined' ? document.body : null;
-  if (b && (b.getAttribute('data-theme') === 'night' || b.classList.contains('g-night'))) return 'night';
-  if (b && b.classList.contains('sat-on')) return 'sat';
+function detectTheme() {
+  if (typeof document === 'undefined' || !document.body) return 'day';
+  const b = document.body;
+  if (b.getAttribute('data-theme') === 'night' || b.classList.contains('g-night')) return 'night';
+  if (b.classList.contains('sat-on')) return 'sat';
   return 'day';
 }
 
-export function getReturnZonePalette(status = 'safe', theme = getThemeMode()) {
-  const hm = globalThis.HikeMath;
-  if (hm && typeof hm.getReturnZoneMapPalette === 'function') {
-    return hm.getReturnZoneMapPalette(status, theme);
+function getAnchorBeforeId(ml) {
+  const candidates = ['hike-ov-fill', 'vp-rp-casing', 'vp-msr-casing', 'vp-rad-fill', 'vp-brg-halo', 'vp-mk-halo'];
+  for (let i = 0; i < candidates.length; i++) {
+    if (ml.getLayer(candidates[i])) return candidates[i];
   }
-  const isDark = theme === 'night' || theme === 'sat';
-  return {
-    core: isDark ? '#38BDF8' : '#2563EB',
-    halo: isDark ? '#0F172A' : '#FFFFFF',
-    spotOp: theme === 'night' ? 0.22 : (theme === 'sat' ? 0.19 : 0.15),
-    fillOp: isDark ? 0.06 : 0.04,
-    haloOp: isDark ? 0.78 : 0.90,
-    twi: isDark ? '#A78BFA' : '#4338CA',
-    twiOp: isDark ? 0.92 : 0.90,
-    twiHalo: isDark ? '#0F172A' : '#FFFFFF',
-    twiHaloOp: 0.72
+  return undefined;
+}
+
+function removeLayerSafe(ml, id) {
+  try { if (ml.getLayer(id)) ml.removeLayer(id); } catch (e) {}
+}
+
+function removeSourceSafe(ml, id) {
+  try { if (ml.getSource(id)) ml.removeSource(id); } catch (e) {}
+}
+
+function removeRzLayersAndSources(ml) {
+  if (!ml) return;
+  for (let i = 0; i < ALL_LAYERS.length; i++) removeLayerSafe(ml, ALL_LAYERS[i]);
+  for (let i = 0; i < LEGACY_LAYERS.length; i++) removeLayerSafe(ml, LEGACY_LAYERS[i]);
+  for (let i = 0; i < ALL_SOURCES.length; i++) removeSourceSafe(ml, ALL_SOURCES[i]);
+  for (let i = 0; i < LEGACY_SOURCES.length; i++) removeSourceSafe(ml, LEGACY_SOURCES[i]);
+}
+
+function scheduleStyleRetry(ml) {
+  if (retryBound || !ml || typeof ml.once !== 'function') return;
+  retryBound = true;
+  let fired = false;
+  const retry = () => {
+    if (fired) return;
+    fired = true;
+    retryBound = false;
+    redrawReturnZoneLayer();
   };
-}
-
-function removeMarkerSafe(mk) {
-  if (!mk) return;
-  try { if (coreState.tools && coreState.tools.hasLayer(mk)) coreState.tools.removeLayer(mk); } catch (e) {}
-  try { if (coreState.map && typeof coreState.map.removeLayer === 'function') coreState.map.removeLayer(mk); } catch (e) {}
-}
-
-function buildFeatureCollections(snap) {
-  const poly = snap && snap.polygon;
-  if (!snap || !snap.overlayVisible || !poly) {
-    return { spot: EMPTY_FC, zones: EMPTY_FC };
-  }
-  const spot = poly.spotlightFeature
-    ? { type: 'FeatureCollection', features: [poly.spotlightFeature] }
-    : EMPTY_FC;
-  const features = [];
-  if (Array.isArray(poly.safeRing) && poly.safeRing.length >= 4) {
-    features.push({
-      type: 'Feature',
-      properties: { kind: 'safe' },
-      geometry: { type: 'Polygon', coordinates: [poly.safeRing] }
-    });
-    features.push({
-      type: 'Feature',
-      properties: { kind: 'safe-line' },
-      geometry: { type: 'LineString', coordinates: poly.safeRing }
-    });
-  }
-  if (Array.isArray(poly.twilightRing) && poly.twilightRing.length >= 4) {
-    features.push({
-      type: 'Feature',
-      properties: { kind: 'twilight' },
-      geometry: { type: 'LineString', coordinates: poly.twilightRing }
-    });
-  }
-  return { spot, zones: { type: 'FeatureCollection', features } };
-}
-
-function upsertLineLayer(ml, id, filter, paint, vis, beforeId) {
-  if (!ml.getLayer(id)) {
-    ml.addLayer({
-      id, type: 'line', source: ZONE_SRC_ID, filter,
-      layout: { visibility: vis, 'line-cap': 'round', 'line-join': 'round' },
-      paint
-    }, beforeId);
-  } else {
-    for (const [k, v] of Object.entries(paint)) ml.setPaintProperty(id, k, v);
-    ml.setLayoutProperty(id, 'visibility', vis);
-  }
-}
-
-function ensureGlLayers(pal, visible) {
-  const ml = getMl();
-  if (!ml || !coreState.map || !coreState.map._styleReady) return;
   try {
-    if (!ml.getSource(SPOT_SRC_ID)) ml.addSource(SPOT_SRC_ID, { type: 'geojson', data: spotFc });
-    else {
-      const s = ml.getSource(SPOT_SRC_ID);
-      if (s && typeof s.setData === 'function') s.setData(spotFc);
-    }
-    if (!ml.getSource(ZONE_SRC_ID)) ml.addSource(ZONE_SRC_ID, { type: 'geojson', data: zoneFc });
-    else {
-      const z = ml.getSource(ZONE_SRC_ID);
-      if (z && typeof z.setData === 'function') z.setData(zoneFc);
-    }
-
-    const beforeId = ['hike-ov-fill', 'vp-mk-circle', 'vp-rp-case'].find((id) => ml.getLayer && ml.getLayer(id));
-    const spotVis = visible && spotFc.features.length > 0 ? 'visible' : 'none';
-    const zoneVis = visible && zoneFc.features.length > 0 ? 'visible' : 'none';
-
-    if (!ml.getLayer(SPOT_LYR_ID)) {
-      ml.addLayer({
-        id: SPOT_LYR_ID, type: 'fill', source: SPOT_SRC_ID,
-        layout: { visibility: spotVis },
-        paint: { 'fill-color': '#0B1220', 'fill-opacity': pal.spotOp }
-      }, beforeId);
-    } else {
-      ml.setPaintProperty(SPOT_LYR_ID, 'fill-opacity', pal.spotOp);
-      ml.setLayoutProperty(SPOT_LYR_ID, 'visibility', spotVis);
-    }
-
-    if (!ml.getLayer(SAFE_FILL_ID)) {
-      ml.addLayer({
-        id: SAFE_FILL_ID, type: 'fill', source: ZONE_SRC_ID,
-        filter: ['==', ['get', 'kind'], 'safe'],
-        layout: { visibility: zoneVis },
-        paint: { 'fill-color': pal.core, 'fill-opacity': pal.fillOp }
-      }, beforeId);
-    } else {
-      ml.setPaintProperty(SAFE_FILL_ID, 'fill-color', pal.core);
-      ml.setPaintProperty(SAFE_FILL_ID, 'fill-opacity', pal.fillOp);
-      ml.setLayoutProperty(SAFE_FILL_ID, 'visibility', zoneVis);
-    }
-
-    upsertLineLayer(ml, TWI_HALO_ID, ['==', ['get', 'kind'], 'twilight'], {
-      'line-color': pal.twiHalo, 'line-width': 3.4, 'line-dasharray': [3, 3], 'line-opacity': pal.twiHaloOp
-    }, zoneVis, beforeId);
-
-    upsertLineLayer(ml, TWI_LINE_ID, ['==', ['get', 'kind'], 'twilight'], {
-      'line-color': pal.twi, 'line-width': 1.8, 'line-dasharray': [3, 3], 'line-opacity': pal.twiOp
-    }, zoneVis, beforeId);
-
-    upsertLineLayer(ml, SAFE_HALO_ID, ['==', ['get', 'kind'], 'safe-line'], {
-      'line-color': pal.halo, 'line-width': 5.4, 'line-blur': 1.4, 'line-opacity': pal.haloOp
-    }, zoneVis, beforeId);
-
-    upsertLineLayer(ml, SAFE_LINE_ID, ['==', ['get', 'kind'], 'safe-line'], {
-      'line-color': pal.core, 'line-width': 2.5, 'line-opacity': 0.96
-    }, zoneVis, beforeId);
-  } catch (e) {}
+    ml.once('style.load', retry);
+    ml.once('styledata', retry);
+  } catch (e) { retryBound = false; }
 }
 
-function bindMlHooks() {
-  const ml = getMl();
-  if (mlHooksBound || !ml || typeof ml.on !== 'function') return;
-  mlHooksBound = true;
-  const reensure = () => {
-    if (!lastSnap || !lastSnap.overlayVisible) return;
-    const status = (lastSnap.decision && lastSnap.decision.status) || 'safe';
-    ensureGlLayers(getReturnZonePalette(status), true);
+function hasAllRzLayers(ml) {
+  if (!ml || typeof ml.getLayer !== 'function') return false;
+  for (let i = 0; i < ALL_LAYERS.length; i++) {
+    if (!ml.getLayer(ALL_LAYERS[i])) return false;
+  }
+  return Boolean(ml.getSource(SRC_SPOT) && ml.getSource(SRC_SAFE));
+}
+
+function ensureSourcesAndLayers(ml, style) {
+  if (!ml || typeof ml.getStyle !== 'function' || !ml.getStyle()) return false;
+  for (let i = 0; i < LEGACY_LAYERS.length; i++) removeLayerSafe(ml, LEGACY_LAYERS[i]);
+  for (let i = 0; i < LEGACY_SOURCES.length; i++) removeSourceSafe(ml, LEGACY_SOURCES[i]);
+
+  try {
+    if (!ml.getSource(SRC_SPOT)) ml.addSource(SRC_SPOT, { type: 'geojson', data: EMPTY_FC });
+    if (!ml.getSource(SRC_SAFE)) ml.addSource(SRC_SAFE, { type: 'geojson', data: EMPTY_FC });
+  } catch (e) { return false; }
+
+  const beforeId = getAnchorBeforeId(ml);
+  const addLyr = (def) => {
+    if (ml.getLayer(def.id)) return;
+    try { ml.addLayer(def, beforeId); } catch (e) { try { ml.addLayer(def); } catch (e2) {} }
   };
-  ml.on('style.load', reensure);
-  ml.on('styledata', () => {
-    if (lastSnap && lastSnap.overlayVisible && (!ml.getLayer(SAFE_LINE_ID) || !ml.getLayer(SPOT_LYR_ID))) reensure();
+
+  // 1. Bright island spotlight mask: clean transparent interior, dark risk exterior
+  addLyr({
+    id: LYR_SPOT,
+    type: 'fill',
+    source: SRC_SPOT,
+    paint: { 'fill-color': style.spotColor, 'fill-opacity': style.spotOp }
   });
-  ml.on('idle', () => {
-    if (lastSnap && lastSnap.overlayVisible && !ml.getLayer(SAFE_LINE_ID)) reensure();
+
+  // 2. Outer blue glow (CCW safeRing -> positive line-offset pushes outward into risk area)
+  addLyr({
+    id: LYR_OUTER_GLOW,
+    type: 'line',
+    source: SRC_SAFE,
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': style.outerGlow,
+      'line-width': style.outerGlowWidth,
+      'line-blur': style.outerGlowBlur,
+      'line-opacity': style.outerGlowOp,
+      'line-offset': style.outerGlowOffset
+    }
   });
+
+  // 3. Inner amber glow (negative line-offset pushes inward so blue & amber never muddy)
+  addLyr({
+    id: LYR_AMBER_GLOW,
+    type: 'line',
+    source: SRC_SAFE,
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': style.amberGlow,
+      'line-width': style.amberGlowWidth,
+      'line-blur': style.amberGlowBlur,
+      'line-opacity': style.amberGlowOp,
+      'line-offset': style.amberGlowOffset
+    }
+  });
+
+  // 4. Crisp core boundary line (line-offset: 0)
+  addLyr({
+    id: LYR_SAFE_LINE,
+    type: 'line',
+    source: SRC_SAFE,
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': style.core,
+      'line-width': style.coreWidth,
+      'line-opacity': style.coreOp,
+      'line-offset': 0
+    }
+  });
+
+  return hasAllRzLayers(ml);
 }
 
-function syncMarkers(snap) {
-  removeMarkerSafe(baseMarker); baseMarker = null;
-  removeMarkerSafe(turnMarker); turnMarker = null;
-  if (!snap || !snap.overlayVisible || !coreState.map || typeof L === 'undefined') return;
-  const target = coreState.map;
-  const status = (snap.decision && snap.decision.status) || 'safe';
+function updatePaint(ml, style) {
+  const sp = (id, prop, val) => {
+    try { if (ml.getLayer(id)) ml.setPaintProperty(id, prop, val); } catch (e) {}
+  };
+  sp(LYR_SPOT, 'fill-color', style.spotColor);
+  sp(LYR_SPOT, 'fill-opacity', style.spotOp);
+  sp(LYR_OUTER_GLOW, 'line-color', style.outerGlow);
+  sp(LYR_OUTER_GLOW, 'line-width', style.outerGlowWidth);
+  sp(LYR_OUTER_GLOW, 'line-blur', style.outerGlowBlur);
+  sp(LYR_OUTER_GLOW, 'line-opacity', style.outerGlowOp);
+  sp(LYR_OUTER_GLOW, 'line-offset', style.outerGlowOffset);
+  sp(LYR_AMBER_GLOW, 'line-color', style.amberGlow);
+  sp(LYR_AMBER_GLOW, 'line-width', style.amberGlowWidth);
+  sp(LYR_AMBER_GLOW, 'line-blur', style.amberGlowBlur);
+  sp(LYR_AMBER_GLOW, 'line-opacity', style.amberGlowOp);
+  sp(LYR_AMBER_GLOW, 'line-offset', style.amberGlowOffset);
+  sp(LYR_SAFE_LINE, 'line-color', style.core);
+  sp(LYR_SAFE_LINE, 'line-width', style.coreWidth);
+  sp(LYR_SAFE_LINE, 'line-opacity', style.coreOp);
+  sp(LYR_SAFE_LINE, 'line-offset', 0);
+}
 
-  if (!snap.hideBasePin && snap.basePt && Number.isFinite(snap.basePt.lat) && Number.isFinite(snap.basePt.lng)) {
-    const baseSvg = '<svg class="vp-rz-pin-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17 12 6l8 11H4Z"/></svg>';
-    baseMarker = L.marker(L.latLng(snap.basePt.lat, snap.basePt.lng), {
-      icon: L.divIcon({
-        className: 'vp-rz-pin-host',
-        html: '<span class="vp-rz-base-pin is-' + esc(status) + '" title="' + esc(snap.baseName || 'Baza') + '">' + baseSvg + '</span>',
-        iconSize: [26, 26],
-        iconAnchor: [13, 13]
-      }),
-      interactive: false,
-      keyboard: false,
-      zIndexOffset: 100
-    }).addTo(target);
-  }
+function clearMarkers() {
+  if (baseMarker && coreState.map) { try { coreState.map.removeLayer(baseMarker); } catch (e) {} }
+  if (turnMarker && coreState.map) { try { coreState.map.removeLayer(turnMarker); } catch (e) {} }
+  baseMarker = null;
+  turnMarker = null;
+}
 
-  const tr = snap.turnaround;
-  if (tr && Number.isFinite(tr.lat) && Number.isFinite(tr.lng) && !tr.reachableEnd) {
-    const hm = globalThis.HikeMath;
-    const tStr = hm && typeof hm.formatTimeHm === 'function' ? hm.formatTimeHm(tr.turnaroundMs) : '';
-    const uSvg = '<svg class="vp-rz-turn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a4.5 4.5 0 0 1 0 9h-4"/></svg>';
-    turnMarker = L.marker(L.latLng(tr.lat, tr.lng), {
-      icon: L.divIcon({
-        className: 'vp-rz-turn-host',
-        html: '<span class="vp-rz-turn-badge">' + uSvg + (tStr ? '<span class="vp-rz-turn-lbl">' + esc(tStr) + '</span>' : '') + '</span>',
-        iconSize: [0, 0],
-        iconAnchor: [0, 0]
-      }),
-      interactive: false,
-      keyboard: false,
-      zIndexOffset: 100
-    }).addTo(target);
-  }
+function buildBasePinIcon(status) {
+  const cls = 'vp-rz-base-pin is-' + (status || 'safe');
+  const html =
+    '<div class="' + cls + '" aria-label="Baza povratka">' +
+      '<svg class="vp-rz-pin-ico" viewBox="0 0 24 24" aria-hidden="true">' +
+        '<path d="M12 3L3 10.5h2.5V20h5v-5.5h3V20h5v-9.5H21L12 3z"/>' +
+      '</svg>' +
+    '</div>';
+  return L.divIcon({ className: 'vp-rz-pin-host', html, iconSize: [26, 26], iconAnchor: [13, 13] });
+}
+
+function buildTurnPinIcon(turnAtMs) {
+  const d = new Date(turnAtMs);
+  const hmStr = Number.isFinite(d.getTime())
+    ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
+    : 'Okret';
+  const html =
+    '<div class="vp-rz-turn-badge" aria-label="Tačka okreta">' +
+      '<svg class="vp-rz-turn-ico" viewBox="0 0 24 24" aria-hidden="true">' +
+        '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>' +
+      '</svg>' +
+      '<span>Okret ' + hmStr + '</span>' +
+    '</div>';
+  return L.divIcon({ className: 'vp-rz-turn-host', html, iconSize: [1, 1], iconAnchor: [0, 0] });
 }
 
 export function clearReturnZoneLayer() {
   lastSnap = null;
-  spotFc = EMPTY_FC;
-  zoneFc = EMPTY_FC;
-  removeMarkerSafe(baseMarker); baseMarker = null;
-  removeMarkerSafe(turnMarker); turnMarker = null;
-  const ml = getMl();
-  if (!ml) return;
-  try {
-    const s = ml.getSource && ml.getSource(SPOT_SRC_ID);
-    if (s && typeof s.setData === 'function') s.setData(EMPTY_FC);
-    const z = ml.getSource && ml.getSource(ZONE_SRC_ID);
-    if (z && typeof z.setData === 'function') z.setData(EMPTY_FC);
-    for (const id of ALL_LYR_IDS) {
-      if (ml.getLayer && ml.getLayer(id)) ml.setLayoutProperty(id, 'visibility', 'none');
-    }
-  } catch (e) {}
+  clearMarkers();
+  removeRzLayersAndSources(getMl());
 }
 
 export function drawReturnZoneLayer(snap) {
-  if (!snap || !snap.overlayVisible) {
+  lastSnap = snap || null;
+  const ml = getMl();
+  const hm = globalThis.HikeMath;
+  if (!snap || !snap.active || !snap.overlayVisible) {
     clearReturnZoneLayer();
     return;
   }
-  lastSnap = snap;
-  const built = buildFeatureCollections(snap);
-  spotFc = built.spot;
-  zoneFc = built.zones;
+
   const status = (snap.decision && snap.decision.status) || 'safe';
-  bindMlHooks();
-  ensureGlLayers(getReturnZonePalette(status), true);
-  syncMarkers(snap);
+  const poly = snap.polygon;
+  const hasValidZone = status !== 'after_sunset' && Boolean(poly && Array.isArray(poly.safeRing) && poly.safeRing.length >= 4 && poly.spotlightFeature);
+  if (!hasValidZone) {
+    removeRzLayersAndSources(ml);
+    clearMarkers();
+    if (status !== 'after_sunset' && !snap.hideBasePin && coreState.map && typeof L !== 'undefined' && snap.basePt) {
+      baseMarker = L.marker([snap.basePt.lat, snap.basePt.lng], {
+        icon: buildBasePinIcon(status),
+        zIndexOffset: 300,
+        interactive: false
+      }).addTo(coreState.map);
+    }
+    return;
+  }
+
+  const pal = hm && typeof hm.getReturnZoneMapPalette === 'function'
+    ? hm.getReturnZoneMapPalette(status, detectTheme())
+    : {
+        spotColor: '#0F172A', spotOp: 0.34,
+        outerGlow: '#38BDF8', outerGlowWidth: 11, outerGlowBlur: 6, outerGlowOp: 0.46, outerGlowOffset: 2,
+        amberGlow: '#F59E0B', amberGlowWidth: 6, amberGlowBlur: 3, amberGlowOp: 0.62, amberGlowOffset: -2.5,
+        core: '#2563EB', coreWidth: 2.2, coreOp: 0.96
+      };
+
+  if (ml) {
+    const ready = hasAllRzLayers(ml) || ensureSourcesAndLayers(ml, pal);
+    if (ready) {
+      updatePaint(ml, pal);
+      const spotData = { type: 'FeatureCollection', features: [poly.spotlightFeature] };
+      const safeData = {
+        type: 'FeatureCollection',
+        features: [{ type: 'Feature', properties: { kind: 'safe' }, geometry: { type: 'LineString', coordinates: poly.safeRing } }]
+      };
+      try { ml.getSource(SRC_SPOT).setData(spotData); } catch (e) {}
+      try { ml.getSource(SRC_SAFE).setData(safeData); } catch (e) {}
+      try { if (typeof ml.triggerRepaint === 'function') ml.triggerRepaint(); } catch (e) {}
+    } else {
+      scheduleStyleRetry(ml);
+    }
+  }
+
+  clearMarkers();
+  if (coreState.map && typeof L !== 'undefined' && snap.basePt) {
+    if (!snap.hideBasePin) {
+      baseMarker = L.marker([snap.basePt.lat, snap.basePt.lng], {
+        icon: buildBasePinIcon(status),
+        zIndexOffset: 300,
+        interactive: false
+      }).addTo(coreState.map);
+    }
+
+    const ta = snap.turnaround;
+    if (ta && !ta.allSafe && ta.turnPt && Number.isFinite(ta.turnPt.lat) && Number.isFinite(ta.turnPt.lng)) {
+      turnMarker = L.marker([ta.turnPt.lat, ta.turnPt.lng], {
+        icon: buildTurnPinIcon(ta.turnAtMs),
+        zIndexOffset: 350,
+        interactive: false
+      }).addTo(coreState.map);
+    }
+  }
 }
 
 export function redrawReturnZoneLayer() {
-  if (!lastSnap || !lastSnap.overlayVisible) return;
-  const status = (lastSnap.decision && lastSnap.decision.status) || 'safe';
-  ensureGlLayers(getReturnZonePalette(status), true);
-  syncMarkers(lastSnap);
+  if (lastSnap && lastSnap.active && lastSnap.overlayVisible) {
+    drawReturnZoneLayer(lastSnap);
+  }
 }
 
 export function fitReturnZoneBounds(bbox) {
-  if (!coreState.map || !Array.isArray(bbox) || bbox.length < 4) return false;
+  if (!coreState.map || !Array.isArray(bbox) || bbox.length !== 4) return;
   const [minLng, minLat, maxLng, maxLat] = bbox;
-  if (!Number.isFinite(minLng) || !Number.isFinite(minLat) || !Number.isFinite(maxLng) || !Number.isFinite(maxLat)) return false;
-  if (Math.abs(maxLng - minLng) < 1e-5 && Math.abs(maxLat - minLat) < 1e-5) {
-    coreState.map.setView(L.latLng(minLat, minLng), Math.min(14, coreState.map.getZoom() || 13), { animate: true });
-    return true;
-  }
-  const isGlove = typeof document !== 'undefined' && document.body && document.body.classList.contains('g-glove');
-  coreState.map.fitBounds(
-    [[minLat, minLng], [maxLat, maxLng]],
-    {
-      paddingTopLeft: [44, isGlove ? 48 : 96],
-      paddingBottomRight: [44, isGlove ? 184 : 248],
-      maxZoom: 15
-    }
-  );
-  return true;
+  if (![minLng, minLat, maxLng, maxLat].every(Number.isFinite)) return;
+  try {
+    coreState.map.fitBounds([[minLat, minLng], [maxLat, maxLng]], {
+      paddingTopLeft: [36, 70],
+      paddingBottomRight: [36, 200],
+      maxZoom: 14,
+      animate: true
+    });
+  } catch (e) {}
 }

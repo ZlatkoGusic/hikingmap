@@ -123,6 +123,7 @@ import {
   navConfirmStop,
   navCancelStop
 } from './nav/nav-session.js';
+import { initNavRzCamera } from './nav/nav-rz-camera.js';
 
 initNavPersistedState();
 
@@ -256,3 +257,4 @@ initCompassSkyListeners();
 initInfoObserver();
 initMarkers();
 initScaleBar();
+initNavRzCamera();

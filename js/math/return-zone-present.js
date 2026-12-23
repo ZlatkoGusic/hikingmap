@@ -36,19 +36,31 @@ export function formatReturnSlopeLabel(gradePct) {
 
 export function getReturnZoneMapPalette(status = 'safe', theme = 'day') {
   const isDark = theme === 'night' || theme === 'sat';
-  const spotOp = theme === 'night' ? 0.22 : (theme === 'sat' ? 0.19 : 0.15);
-  const fillOp = isDark ? 0.06 : 0.04;
-  const halo = isDark ? '#0F172A' : '#FFFFFF';
-  const haloOp = isDark ? 0.78 : 0.90;
-  const twi = isDark ? '#A78BFA' : '#4338CA';
-  const twiOp = isDark ? 0.92 : 0.90;
-  const twiHalo = isDark ? '#0F172A' : '#FFFFFF';
-  const twiHaloOp = 0.72;
-
+  const spotColor = '#0F172A';
+  const spotOp = theme === 'night' ? 0.54 : (theme === 'sat' ? 0.44 : 0.34);
+  const outerGlow = '#38BDF8';
+  const outerGlowOp = isDark ? 0.66 : 0.46;
+  const amberGlow = isDark ? '#FB923C' : '#F59E0B';
   let core = isDark ? '#38BDF8' : '#2563EB';
   if (status === 'risk' || status === 'after_sunset') core = isDark ? '#F87171' : '#DC2626';
   else if (status === 'warn') core = isDark ? '#F59E0B' : '#D97706';
-  return { core, halo, spotOp, fillOp, haloOp, twi, twiOp, twiHalo, twiHaloOp };
+  return {
+    spotColor,
+    spotOp,
+    outerGlow,
+    outerGlowWidth: 11,
+    outerGlowBlur: 6,
+    outerGlowOp,
+    outerGlowOffset: 2,
+    amberGlow,
+    amberGlowWidth: 6,
+    amberGlowBlur: 3,
+    amberGlowOp: 0.62,
+    amberGlowOffset: -2.5,
+    core,
+    coreWidth: 2.2,
+    coreOp: 0.96
+  };
 }
 
 export function formatReturnElevSummary(ascentM, descentM, fallbackGradePct = null) {
@@ -89,7 +101,9 @@ export function buildReturnZonePresentation(snap = {}) {
   else if (status === 'after_sunset') heroValue = '0 min';
   else heroValue = formatSignedMinutes(decision.decisionMin);
 
-  const subParts = [baseName];
+  const edgeM = ptEval && ptEval.inside ? Number(ptEval.distToEdgeM) : NaN;
+  const nearEdge = !pickingBase && !loading && status !== 'after_sunset' && Number.isFinite(edgeM) && edgeM > 0 && edgeM < 1000;
+  const subParts = nearEdge ? ['Do ivice ' + Math.round(edgeM) + ' m'] : [baseName];
   if (simMode === 'tomorrow') subParts.push('Sutra 08:00');
   if (cutoff && cutoff.stormActive) subParts.push('Rok: oluja');
   else if (cutoff && cutoff.marginMin > 0) subParts.push('Rezerva ' + cutoff.marginMin + ' min');
@@ -192,6 +206,7 @@ export function buildReturnZonePresentation(snap = {}) {
   const legendSafeText = (cutoff && !cutoff.isAfterSunset && Number.isFinite(cutoff.safeDeadlineMs))
     ? ('Sigurno ' + formatTimeHm(cutoff.safeDeadlineMs, tz))
     : null;
+  const legendRiskText = legendSafeText ? 'Rizik' : null;
   const legendTwilightText = (cutoff && !cutoff.isAfterSunset && !cutoff.stormActive && Number.isFinite(cutoff.civilTwilightEndMs))
     ? ('Sumrak ' + formatTimeHm(cutoff.civilTwilightEndMs, tz))
     : null;
@@ -201,7 +216,7 @@ export function buildReturnZonePresentation(snap = {}) {
     sunsetLabel, sunsetValue, sunsetSub,
     returnValue, returnSub, paceValue, paceSub,
     turnaroundText, turnaroundShort, partialDemNote, stormNote, noteText,
-    legendSafeText, legendTwilightText,
+    legendSafeText, legendRiskText, legendTwilightText,
     simBtnLabel: simMode === 'tomorrow' ? 'Uživo' : 'Sutra',
     stormBtnActive: Boolean(snap.useStormCutoff),
     baseName

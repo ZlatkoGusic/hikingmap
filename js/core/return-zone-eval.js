@@ -97,6 +97,11 @@ export function evaluateReturnZoneSnapshot(ctx) {
     ? hm.extractIsochronePolygon(costGrid, cutoff.budgetMin, pace.factor, cutoff.twilightBudgetMin)
     : null;
 
+  if (pointEval && pointEval.inside && polygon && polygon.safeRing && typeof hm.computeDistanceToRingM === 'function') {
+    const ringDistM = hm.computeDistanceToRingM(evalPt, polygon.safeRing);
+    if (Number.isFinite(ringDistM) && ringDistM >= 0) pointEval.distToEdgeM = ringDistM;
+  }
+
   const snap = {
     active: ctx.active,
     cardOpen: ctx.cardOpen,

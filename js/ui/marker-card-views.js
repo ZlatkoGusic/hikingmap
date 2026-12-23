@@ -1,5 +1,6 @@
-// ViaPeak — Tactical Field Marker .vp-card HTML Builders (Swiss Instrument UI, 0 inline styles, <= 350 lines)
+// ViaPeak — Tactical Field Marker .vp-card HTML Builders (Unified Slide-Sheet Standard, 0 inline styles, <= 280 lines)
 import { markerIconSvg } from './marker-icons.js';
+import { MARKER_CHEV_UP_SVG, MARKER_CHEV_DOWN_SVG } from './marker-card-sheet.js';
 
 export const MARKER_COORD_MODES = ['dd', 'dms', 'utm'];
 export const MARKER_COORD_LABELS = { dd: 'DD', dms: 'DMS', utm: 'UTM' };
@@ -38,11 +39,15 @@ export function getQuickTagListForDraft(draft) {
   return out;
 }
 
-export function buildInspectHtml(snap, ui) {
+export function buildInspectHtml(snap, ui = {}) {
   const mk = snap.marker;
   const tel = snap.telemetry;
   const hasGps = Boolean(snap.hasGps);
-  const coordTxt = fmtMarkerCoords(mk, ui.coordFmt);
+  const expanded = Boolean(ui.expanded);
+  const isDelArm = ui.delConfirmId === mk.id;
+  const hm = globalThis.HikeMath;
+  const catDef = hm && hm.getMarkerCategory ? hm.getMarkerCategory(mk.cat) : { id: mk.cat, label: 'Tačka' };
+  const coordTxt = fmtMarkerCoords(mk, ui.coordFmt || 'dd');
   const eleTxt = fmtEle(mk.ele);
 
   const distVal = hasGps && tel && tel.distM != null ? tel.distText : '—';
@@ -67,6 +72,11 @@ export function buildInspectHtml(snap, ui) {
     ? ('Nazad ' + tel.backBearingText)
     : 'Čeka GPS';
 
+  const glanceParts = [coordTxt];
+  if (distVal !== '—') glanceParts.push(distVal);
+  if (azVal !== '—') glanceParts.push(azVal);
+  const glanceSub = glanceParts.join(' · ');
+
   const tags = Array.isArray(mk.tags) ? mk.tags : [];
   const hasMeta = tags.length > 0 || Boolean(mk.note);
   let metaHtml = '';
@@ -78,22 +88,34 @@ export function buildInspectHtml(snap, ui) {
     metaHtml = '<div class="vp-mk-meta-box">' + tagsHtml + noteHtml + '</div>';
   }
 
-  return '<div class="vp-card is-expanded" data-vp-tool="marker" data-vp-stage="inspect" data-cat="' + escHtml(mk.cat) + '" data-mcolor="' + escHtml(mk.color) + '">' +
-    '<div class="vp-grab" aria-hidden="true"><span></span></div>' +
-    '<div class="vp-head-row"><div class="vp-head-static">' +
-      '<span class="vp-mk-head-main">' +
-        '<span class="vp-mk-badge" data-cat="' + escHtml(mk.cat) + '" data-mcolor="' + escHtml(mk.color) + '">' + markerIconSvg(mk.cat) + '</span>' +
-        '<strong class="vp-mk-title">' + escHtml(mk.name) + '</strong>' +
-      '</span>' +
-      '<span class="vp-mk-ele">' + escHtml(eleTxt) + '</span>' +
-    '</div></div>' +
-    '<div class="vp-body">' +
+  const chev = expanded ? MARKER_CHEV_DOWN_SVG : MARKER_CHEV_UP_SVG;
+  const headAria = expanded ? 'Sažmi karticu markera' : 'Proširi karticu markera';
+
+  return '<div class="vp-card' + (expanded ? ' is-expanded' : '') + '" data-vp-tool="marker" data-vp-stage="inspect" data-cat="' + escHtml(mk.cat) + '" data-mcolor="' + escHtml(mk.color) + '">' +
+    '<div class="vp-grab" data-vp-mk="toggle" aria-hidden="true"><span></span></div>' +
+    '<div class="vp-head-row">' +
+      '<button type="button" class="vp-btn vp-head vp-mk-head" data-vp-mk="toggle" aria-expanded="' + (expanded ? 'true' : 'false') + '" aria-label="' + headAria + '">' +
+        '<span class="vp-mk-head-main">' +
+          '<span class="vp-mk-badge" data-cat="' + escHtml(mk.cat) + '" data-mcolor="' + escHtml(mk.color) + '">' + markerIconSvg(mk.cat) + '</span>' +
+          '<span class="vp-mk-head-txt">' +
+            '<strong class="vp-mk-title">' + escHtml(mk.name) + '</strong>' +
+            '<span class="vp-mk-cat-lbl">' + escHtml(catDef.label) + '</span>' +
+          '</span>' +
+        '</span>' +
+        '<span class="vp-mk-head-r">' +
+          '<span class="vp-mk-ele">' + escHtml(eleTxt) + '</span>' +
+          '<span class="vp-mk-chev" aria-hidden="true">' + chev + '</span>' +
+        '</span>' +
+      '</button>' +
+    '</div>' +
+    '<div class="vp-sub vp-mk-sub" data-vp-mk="toggle"><span>' + escHtml(glanceSub) + '</span></div>' +
+    '<div class="vp-body vp-deep">' +
       metaHtml +
       '<div class="vp-coords" data-vp-coords-row="inspect">' +
         '<span class="vp-coord-txt vp-coord-val' + (ui.copiedOn ? ' is-copied' : '') + '" data-vp-mk="copy" role="button" tabindex="0">' +
           escHtml(ui.copiedOn ? 'Kopirano ✓' : coordTxt) + '</span>' +
         '<div class="vp-coords-ctls">' +
-          '<button type="button" class="vp-btn vp-fmt-btn" data-vp-mk="fmt" aria-label="Format koordinata">' + MARKER_COORD_LABELS[ui.coordFmt] + '</button>' +
+          '<button type="button" class="vp-btn vp-fmt-btn" data-vp-mk="fmt" aria-label="Format koordinata">' + MARKER_COORD_LABELS[ui.coordFmt || 'dd'] + '</button>' +
           '<button type="button" class="vp-btn vp-copy-ico' + (ui.copiedOn ? ' is-ok' : '') + '" data-vp-mk="copy" aria-label="Kopiraj koordinate">' + ic(ui.copiedOn ? 'check' : 'copy') + '</button>' +
         '</div>' +
       '</div>' +
@@ -102,28 +124,35 @@ export function buildInspectHtml(snap, ui) {
         '<div class="vp-cell"><span class="vp-k">VIS. RAZLIKA</span><strong class="vp-v">' + escHtml(dEleVal) + '</strong><span class="vp-m">' + escHtml(dEleSub) + '</span></div>' +
         '<div class="vp-cell"><span class="vp-k">AZIMUT</span><strong class="vp-v">' + escHtml(azVal) + '</strong><span class="vp-m">' + escHtml(azSub) + '</span></div>' +
       '</div>' +
-      '<div class="vp-acts vp-acts-4">' +
-        '<button type="button" class="vp-btn vp-act" data-vp-mk="route">' + ic('routeTo') + '<span>Ruta</span></button>' +
+      '<div class="vp-acts vp-acts-5 vp-mk-sec-acts">' +
+        '<button type="button" class="vp-btn vp-act" data-vp-mk="edit">' + ic('edit') + '<span>Uredi</span></button>' +
+        '<button type="button" class="vp-btn vp-act" data-vp-mk="relocate">' + ic('target') + '<span>Pomjeri</span></button>' +
         '<button type="button" class="vp-btn vp-act" data-vp-mk="add-to-route">' + ic('routePlan') + '<span>+ U rutu</span></button>' +
         '<button type="button" class="vp-btn vp-act" data-vp-mk="bearing">' + ic('compass') + '<span>Azimut</span></button>' +
-        '<button type="button" class="vp-btn vp-act" data-vp-mk="edit">' + ic('edit') + '<span>Uredi</span></button>' +
+        '<button type="button" class="vp-btn vp-act' + (isDelArm ? ' is-danger' : '') + '" data-vp-mk="delete">' +
+          ic('trash') + '<span>' + (isDelArm ? 'Potvrdi?' : 'Obriši') + '</span></button>' +
       '</div>' +
+    '</div>' +
+    '<div class="vp-acts vp-acts-1 vp-mk-foot">' +
+      '<button type="button" class="vp-btn vp-act is-primary" data-vp-mk="route">' + ic('routeTo') + '<span>Ruta do</span></button>' +
     '</div></div>';
 }
 
-export function buildEditorHtml(snap, ui) {
+export function buildEditorHtml(snap, ui = {}) {
   const d = snap.draft;
   const hm = globalThis.HikeMath;
   const cats = (hm && hm.MARKER_CATEGORIES) || [];
   const catDef = hm && hm.getMarkerCategory ? hm.getMarkerCategory(d.cat) : { id: d.cat, label: 'Tačka' };
   const isEdit = snap.mode === 'edit';
+  const expanded = typeof ui.expanded === 'boolean' ? ui.expanded : true;
   const glove = Boolean(ui.glove);
   const isDelArm = isEdit && ui.delConfirmId === d.id;
 
   const coordShort = fmtMarkerCoords(d, 'dd');
   const elePart = d.loadingDem ? 'DEM…' : (d.ele != null ? Math.round(d.ele) + ' m' : '');
   const metaRight = elePart ? (coordShort + ' · ' + elePart) : coordShort;
-  const titleTxt = isEdit ? 'Uredi marker' : 'Novi marker';
+  const trimmedName = String(d.name || '').trim();
+  const titleTxt = isEdit ? (trimmedName || 'Uredi marker') : 'Novi marker';
 
   let srcHtml = '';
   if (!isEdit) {
@@ -163,48 +192,48 @@ export function buildEditorHtml(snap, ui) {
 
   let inputsHtml = '';
   if (!glove) {
-    const noteToggleBtn = !d.noteOpen
-      ? '<button type="button" class="vp-btn vp-mk-note-toggle" data-vp-mk="toggle-note">+ Bilješka</button>'
-      : '';
-    const noteInput = d.noteOpen
-      ? '<input type="text" class="vp-mk-in vp-mk-note-in" data-vp-mk-in="note" maxlength="160" placeholder="Bilješka (opciono)" value="' + escHtml(d.note) + '" aria-label="Bilješka">'
-      : '';
     inputsHtml = '<div class="vp-mk-inputs">' +
-      '<div class="vp-mk-name-row">' +
-        '<input type="text" class="vp-mk-in" data-vp-mk-in="name" maxlength="60" placeholder="Naziv markera (npr. ' + escHtml(catDef.label) + ')" value="' + escHtml(d.name) + '" aria-label="Naziv markera">' +
-        noteToggleBtn +
-      '</div>' +
-      noteInput +
+      '<input type="text" class="vp-mk-in" data-vp-mk-in="name" maxlength="60" placeholder="Naziv markera (npr. ' + escHtml(catDef.label) + ')" value="' + escHtml(d.name) + '" aria-label="Naziv markera">' +
+      '<textarea class="vp-mk-in vp-mk-note-in" data-vp-mk-in="note" rows="2" maxlength="160" placeholder="Bilješka (opciono)" aria-label="Bilješka">' + escHtml(d.note) + '</textarea>' +
     '</div>';
   }
 
   const actsHtml = isEdit
-    ? '<div class="vp-acts vp-acts-2">' +
-        '<button type="button" class="vp-btn vp-act is-primary" data-vp-mk="save">' + ic('check') + '<span>Sačuvaj</span></button>' +
+    ? '<div class="vp-acts vp-acts-3 vp-mk-foot">' +
+        '<button type="button" class="vp-btn vp-act is-primary" data-vp-mk="save">' + ic('check') + '<span>Spremi</span></button>' +
+        '<button type="button" class="vp-btn vp-act" data-vp-mk="relocate">' + ic('target') + '<span>Pomjeri</span></button>' +
         '<button type="button" class="vp-btn vp-act' + (isDelArm ? ' is-danger' : '') + '" data-vp-mk="delete">' +
-          ic('trash') + '<span>' + (isDelArm ? 'Potvrdi brisanje?' : 'Obriši') + '</span></button>' +
+          ic('trash') + '<span>' + (isDelArm ? 'Potvrdi?' : 'Obriši') + '</span></button>' +
       '</div>'
-    : '<div class="vp-acts vp-acts-1">' +
-        '<button type="button" class="vp-btn vp-act is-primary" data-vp-mk="save">' + ic('check') + '<span>Sačuvaj</span></button>' +
+    : '<div class="vp-acts vp-acts-2 vp-mk-foot">' +
+        '<button type="button" class="vp-btn vp-act is-primary" data-vp-mk="save">' + ic('check') + '<span>Spremi</span></button>' +
+        '<button type="button" class="vp-btn vp-act" data-vp-mk="cancel">' + ic('x') + '<span>Odustani</span></button>' +
       '</div>';
 
-  return '<div class="vp-card is-expanded" data-vp-tool="marker" data-vp-stage="' + escHtml(snap.mode) + '" data-cat="' + escHtml(d.cat) + '" data-mcolor="' + escHtml(d.color) + '">' +
-    '<div class="vp-grab" aria-hidden="true"><span></span></div>' +
-    '<div class="vp-head-row"><div class="vp-head-static">' +
-      '<span class="vp-mk-head-main">' +
-        '<span class="vp-mk-badge" data-cat="' + escHtml(d.cat) + '" data-mcolor="' + escHtml(d.color) + '">' + markerIconSvg(d.cat) + '</span>' +
-        '<strong class="vp-mk-title">' + escHtml(titleTxt) + '</strong>' +
-      '</span>' +
-      '<span class="vp-mk-tel">' + escHtml(metaRight) + '</span>' +
-    '</div></div>' +
-    '<div class="vp-body">' +
+  const chev = expanded ? MARKER_CHEV_DOWN_SVG : MARKER_CHEV_UP_SVG;
+  const headAria = expanded ? 'Sažmi karticu markera' : 'Proširi karticu markera';
+
+  return '<div class="vp-card' + (expanded ? ' is-expanded' : '') + '" data-vp-tool="marker" data-vp-stage="' + escHtml(snap.mode) + '" data-cat="' + escHtml(d.cat) + '" data-mcolor="' + escHtml(d.color) + '">' +
+    '<div class="vp-grab" data-vp-mk="toggle" aria-hidden="true"><span></span></div>' +
+    '<div class="vp-head-row">' +
+      '<button type="button" class="vp-btn vp-head vp-mk-head" data-vp-mk="toggle" aria-expanded="' + (expanded ? 'true' : 'false') + '" aria-label="' + headAria + '">' +
+        '<span class="vp-mk-head-main">' +
+          '<span class="vp-mk-badge" data-cat="' + escHtml(d.cat) + '" data-mcolor="' + escHtml(d.color) + '">' + markerIconSvg(d.cat) + '</span>' +
+          '<strong class="vp-mk-title">' + escHtml(titleTxt) + '</strong>' +
+        '</span>' +
+        '<span class="vp-mk-chev" aria-hidden="true">' + chev + '</span>' +
+      '</button>' +
+    '</div>' +
+    '<div class="vp-sub vp-mk-sub" data-vp-mk="toggle"><span>' + escHtml(metaRight) + '</span></div>' +
+    '<div class="vp-body vp-deep">' +
       srcHtml +
       catHtml +
       tagsHtml +
       proxHtml +
       inputsHtml +
-      actsHtml +
-    '</div></div>';
+    '</div>' +
+    actsHtml +
+  '</div>';
 }
 
 export function buildRelocateHtml(snap) {

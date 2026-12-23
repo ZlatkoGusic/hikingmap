@@ -87,8 +87,11 @@ export function buildReturnZoneCardHtml(snap, opts = {}) {
   if (expanded && pres.legendSafeText) {
     legItems.push('<span class="vp-rz-leg-item"><span class="vp-rz-sw vp-rz-sw-safe is-' + escHtml(pres.status) + '" aria-hidden="true"></span><span>' + escHtml(pres.legendSafeText) + '</span></span>');
   }
+  if (expanded && pres.legendRiskText) {
+    legItems.push('<span class="vp-rz-leg-item"><span class="vp-rz-sw vp-rz-sw-risk" aria-hidden="true"></span><span>' + escHtml(pres.legendRiskText) + '</span></span>');
+  }
   if (expanded && pres.legendTwilightText) {
-    legItems.push('<span class="vp-rz-leg-item"><span class="vp-rz-sw vp-rz-sw-twi" aria-hidden="true"></span><span>' + escHtml(pres.legendTwilightText) + '</span></span>');
+    legItems.push('<span class="vp-rz-leg-item"><span>' + escHtml(pres.legendTwilightText) + '</span></span>');
   }
   const legendHtml = legItems.length
     ? '<div class="vp-rz-legend">' + legItems.join('<span class="vp-rz-leg-sep" aria-hidden="true">·</span>') + '</div>'

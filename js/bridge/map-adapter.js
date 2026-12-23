@@ -14,6 +14,8 @@ import {
   syncBodyClass,
   applyHikingTrailsHighlight,
   applyLayerVisibilities,
+  setAdapterTheme,
+  checkVectorTileRecovery,
   scheduleOverlaySync,
   flushOverlays,
   flushRadius,
@@ -204,34 +206,7 @@ export class MapLibreAdapter {
 
   getTheme() { return this._themeId || 'day'; }
 
-  setTheme(themeId) {
-    const nextTheme = themeId === 'night' ? 'night' : 'day';
-    if (this._themeId === nextTheme) return this;
-    this._themeId = nextTheme;
-    if (!this._ml) return this;
-    let curTerrain = null;
-    try { curTerrain = (this._ml.getTerrain && this._ml.getTerrain()) || null; } catch (err) {}
-    const wantTerrain = Boolean(curTerrain || this._terrain3dActive);
-    this._restoreTerrainOnStyleLoad = wantTerrain;
-    try {
-      const nextStyle = this._buildStyleSpec(nextTheme);
-      if (wantTerrain) {
-        nextStyle.terrain = curTerrain || { source: 'terrain-dem', exaggeration: 1.3 };
-      }
-      this._ml.setStyle(nextStyle, { diff: true });
-      if (this._styleReady) {
-        this._applyLayerVisibilities();
-        if (wantTerrain && !this._ml.getTerrain() && this._ml.getSource('terrain-dem')) {
-          this._ml.setTerrain(curTerrain || { source: 'terrain-dem', exaggeration: 1.3 });
-        }
-        if (typeof globalThis.gTerrain3dRedrawTheme === 'function') {
-          try { globalThis.gTerrain3dRedrawTheme(); } catch (err) {}
-        }
-        if (typeof this._ml.triggerRepaint === 'function') this._ml.triggerRepaint();
-      }
-    } catch (err) {}
-    return this;
-  }
+  setTheme(themeId) { return setAdapterTheme(this, themeId); }
 
   _syncBodyClass() { return syncBodyClass(this); }
   _applyLayerVisibilities() { return applyLayerVisibilities(this); }
@@ -242,17 +217,7 @@ export class MapLibreAdapter {
     return this._hikingTrailsHighlight;
   }
 
-  _checkVectorTileRecovery(force) {
-    if (!this._styleReady || !this._ml || !this._vecWatchdog) return;
-    if (this._activeBase !== 'alptopo' && this._activeBase !== 'vec') return;
-    this._vecWatchdog(this._ml, {
-      sourceId: 'openmaptiles',
-      isOnline: typeof navigator === 'undefined' || navigator.onLine !== false,
-      isZooming: !!(this._ml.isZooming && this._ml.isZooming()),
-      isTransitioning: this.isTerrainTransitioning(),
-      force: !!force
-    });
-  }
+  _checkVectorTileRecovery(force) { return checkVectorTileRecovery(this, force); }
 
   _scheduleDetailSync() { return scheduleDetailSync(this); }
   _syncAlpTopoDetail() { return syncAlpTopoDetail(this); }

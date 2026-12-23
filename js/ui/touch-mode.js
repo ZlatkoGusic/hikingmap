@@ -7,6 +7,7 @@ import {
 import { gUpdateCross } from './hud-bar.js';
 import { gCheckSnap } from './snap.js';
 import { gMenuClose, gTickHud } from './hud.js';
+import { resumePedestrianNavCourseUp } from '../nav/nav-rz-camera.js';
 
 let _init = false;
 let _onMenuRender = null;
@@ -83,6 +84,15 @@ export function gSetTouchMode(on, silent = false) {
 }
 
 export function gLocCycle() {
+  const isPedNav = typeof navT !== 'undefined' && Boolean(navT && navT.rt && navT.prof !== 'car');
+  if (isPedNav && (!locLock || !mapRot)) {
+    gBeep(true);
+    resumePedestrianNavCourseUp();
+    uiState.gRotHintUntil = Date.now() + 2200;
+    gUpdateCross();
+    gTickHud();
+    return;
+  }
   const b = (map && typeof map.getBearing === 'function') ? Number(map.getBearing()) || 0 : 0;
   const plan = (typeof HikeMath !== 'undefined' && typeof HikeMath.computeSmartNavButtonAction === 'function')
     ? HikeMath.computeSmartNavButtonAction({

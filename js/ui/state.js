@@ -213,9 +213,13 @@ export function gSheetItems() {
   if (isIpOpen(ipEl)) {
     if (ipEl.classList.contains('vp-host')) {
       const isRouteTo = Boolean($('info').querySelector('[data-vp-tool="route-to"]'));
-      if (!isRouteTo && !ipEl.classList.contains('vp-expanded')) return [];
-      const btns = [...$('info').querySelectorAll('button:not(.vp-head)')].filter(isVisibleFocusable);
-      if (isRouteTo || $('info').querySelector('[data-vp-tool="radius"], [data-vp-tool="marker"], [data-vp-tool="route-plan"], [data-vp-tool="point-info"], [data-vp-tool="bearing"], [data-vp-tool="measure"], [data-vp-tool="return-zone"]')) return btns;
+      const isMarkerSheet = Boolean($('info').querySelector('.vp-card[data-vp-tool="marker"]:not([data-vp-stage="relocate"])'));
+      if (!isRouteTo && !isMarkerSheet && !ipEl.classList.contains('vp-expanded')) return [];
+      const sel = isRouteTo
+        ? 'button:not(.vp-head), button.vp-rt-head'
+        : (isMarkerSheet ? 'button:not(.vp-head), button.vp-mk-head' : 'button:not(.vp-head)');
+      const btns = [...$('info').querySelectorAll(sel)].filter(isVisibleFocusable);
+      if (isRouteTo || isMarkerSheet || $('info').querySelector('[data-vp-tool="radius"], [data-vp-tool="marker"], [data-vp-tool="route-plan"], [data-vp-tool="point-info"], [data-vp-tool="bearing"], [data-vp-tool="measure"], [data-vp-tool="return-zone"]')) return btns;
       return [...btns.filter(b => b.classList.contains('vp-act')), ...btns.filter(b => !b.classList.contains('vp-act'))];
     }
     const btns = [...$('info').querySelectorAll('button')].filter(isVisibleFocusable);
@@ -226,11 +230,13 @@ export function gSheetItems() {
 
 export function gSheetHighlight(delta = 0) {
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
+  const navRz = $('navRzBtn');
+  const keepNavRz = Boolean(!uiState.gTouchMode && document.body.classList.contains('nav-on') && navRz && navRz.classList.contains('gFocus') && !navRz.classList.contains('hide') && !navRz.classList.contains('is-blocked'));
   document.querySelectorAll('.gFocus').forEach(el => el.classList.remove('gFocus'));
   if (uiState.gTouchMode) return;
   if (sbOpen && uiState.gSearchZone !== 'sr') return;
   const items = gSheetItems();
-  if (!items.length) { uiState.gSheetIdx = 0; return; }
+  if (!items.length) { uiState.gSheetIdx = 0; if (keepNavRz) navRz.classList.add('gFocus'); return; }
   uiState.gSheetIdx = (uiState.gSheetIdx + delta + items.length) % items.length;
   const el = items[uiState.gSheetIdx];
   el.classList.add('gFocus');

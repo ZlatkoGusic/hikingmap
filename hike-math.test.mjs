@@ -10037,13 +10037,15 @@ test('Ruta do Korak A2: buildRouteToProfileAnalysis preserves 0 m sea level and 
 test('Ruta do Korak A2: static Field Swiss .vp-card, 0 inline styles, 0 emojis, 2D g-glove & 3-theme CSS contracts', () => {
   const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
   const cardSrc = read('./js/nav/route-card.js');
+  const fmtSrc = read('./js/nav/route-card-format.js');
   const viewSrc = read('./js/nav/route-view.js');
+  const drawSrc = read('./js/nav/route-map-draw.js');
   const planSrc = read('./js/nav/route-planner.js');
   const navSrc = read('./js/ui/glove-spatial-nav.js');
   const cssSrc = read('./css/core/08i-vp-route-to.css');
 
   const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}★▶＋↻↩▲▼⏱🧭]/u;
-  for (const [name, src] of [['route-card.js', cardSrc], ['route-view.js', viewSrc], ['route-planner.js', planSrc]]) {
+  for (const [name, src] of [['route-card.js', cardSrc], ['route-card-format.js', fmtSrc], ['route-view.js', viewSrc], ['route-map-draw.js', drawSrc], ['route-planner.js', planSrc]]) {
     assert.doesNotMatch(src, /\.style\./, `${name} must have 0 .style. mutations`);
     assert.doesNotMatch(src, /\bstyle\s*=/, `${name} must have 0 inline style= attributes`);
     assert.doesNotMatch(src, /\.g-sel\b/, `${name} must have 0 .g-sel classes`);
@@ -10053,7 +10055,7 @@ test('Ruta do Korak A2: static Field Swiss .vp-card, 0 inline styles, 0 emojis, 
   assert.doesNotMatch(cardSrc, /\bonclick\s*=\s*["']/, 'route-card.js must have 0 inline HTML onclick= attributes');
   assert.doesNotMatch(cardSrc, /drawProfile\s*\(/, 'route-card.js must never call legacy drawProfile');
   assert.match(cardSrc, /data-vp-tool="route-to"/);
-  assert.match(cardSrc, /role="radiogroup"/);
+  assert.match(fmtSrc, /role="radiogroup"/);
   assert.match(navSrc, /\[data-vp-tool="route-to"\]/);
   assert.match(cssSrc, /body\.sat-on:not\(\[data-theme="night"\]\):not\(\.g-night\)/);
   assert.match(cssSrc, /body\[data-theme="night"\]/);
@@ -10208,6 +10210,7 @@ test('Ruta do Korak A3: canonical Cobalt/Sky map & card alignment, Ruta 1/2/3 ta
   const cssSrc = read('./css/core/08i-vp-route-to.css');
   const cardSrc = read('./js/nav/route-card.js');
   const viewSrc = read('./js/nav/route-view.js');
+  const drawSrc = read('./js/nav/route-map-draw.js');
   const planSrc = read('./js/nav/route-planner.js');
   const backSrc = read('./js/ui/key-back.js');
 
@@ -10220,13 +10223,13 @@ test('Ruta do Korak A3: canonical Cobalt/Sky map & card alignment, Ruta 1/2/3 ta
   assert.match(cardSrc, /class="vp-rp-prof-box"/);
   assert.match(cardSrc, /class="vp-rp-prof-empty"/);
   assert.doesNotMatch(cardSrc, /vp-rt-prof-box/);
-  assert.match(viewSrc, /accent:\s*'#2563EB'/);
-  assert.match(viewSrc, /accent:\s*'#38BDF8'/);
-  assert.match(viewSrc, /radius:\s*6,\s*color:\s*pal\.scrubStroke,\s*weight:\s*2\.2/);
-  assert.match(viewSrc, /stroke:\s*false,\s*weight:\s*0,\s*opacity:\s*0,\s*fillOpacity:\s*0/);
-  assert.match(viewSrc, /paddingTopLeft:\s*topPad/);
-  assert.match(viewSrc, /\[44,\s*96\]/);
-  assert.match(viewSrc, /\[30,\s*56\]/);
+  assert.match(drawSrc, /accent:\s*'#2563EB'/);
+  assert.match(drawSrc, /accent:\s*'#38BDF8'/);
+  assert.match(drawSrc, /radius:\s*6,\s*color:\s*pal\.scrubStroke,\s*weight:\s*2\.2/);
+  assert.match(drawSrc, /stroke:\s*false,\s*weight:\s*0,\s*opacity:\s*0,\s*fillOpacity:\s*0/);
+  assert.match(drawSrc, /paddingTopLeft:\s*topPad/);
+  assert.match(drawSrc, /\[44,\s*96\]/);
+  assert.match(drawSrc, /\[30,\s*56\]/);
   assert.match(viewSrc, /preserveDeep/);
   assert.match(viewSrc, /!navState\.routeViaMode/);
   assert.match(planSrc, /routeCloseCard\(\{\s*preserveDeep:\s*true\s*\}\)/);
@@ -10507,7 +10510,7 @@ test('Ruta do Korak A (4): pickRouteAltBadgePoints separation + clean Loading ca
 
   // Clean Loading card + circular map badge contracts
   const cardSrc = read('./js/nav/route-card.js');
-  const viewSrc = read('./js/nav/route-view.js');
+  const drawSrc = read('./js/nav/route-map-draw.js');
   const cssSrc = read('./css/core/08i-vp-route-to.css');
   const loadBlock = cardSrc.slice(cardSrc.indexOf('export function renderRouteLoadingCard'), cardSrc.indexOf('export function renderRouteGpsWaitCard'));
   assert.doesNotMatch(loadBlock, /buildModeSegmentHtml/, 'Loading card must not render Staza|Pješke|Auto segment');
@@ -10516,10 +10519,10 @@ test('Ruta do Korak A (4): pickRouteAltBadgePoints separation + clean Loading ca
   assert.doesNotMatch(cardSrc, /rtCloseBtn|vp-rt-close/, 'Ruta do card must have NO × close button');
   assert.doesNotMatch(cssSrc, /vp-rt-close/, '08i-vp-route-to.css must have NO vp-rt-close rules');
   assert.match(cardSrc, /fromTransient = prevState === 'loading' \|\| prevState === 'gps-wait'/);
-  assert.match(viewSrc, /pickRouteAltBadgePoints/);
-  assert.match(viewSrc, /vp-rt-map-badge/);
-  assert.doesNotMatch(viewSrc, /alt-badge/);
-  assert.doesNotMatch(viewSrc, /#1\s*·/);
+  assert.match(drawSrc, /pickRouteAltBadgePoints/);
+  assert.match(drawSrc, /vp-rt-map-badge/);
+  assert.doesNotMatch(drawSrc, /alt-badge/);
+  assert.doesNotMatch(drawSrc, /#1\s*·/);
   assert.match(cssSrc, /\.vp-rt-map-badge/);
   assert.match(cssSrc, /width:\s*38px;\s*height:\s*38px/);
   assert.match(cssSrc, /body\[data-theme="night"\]\s+\.vp-rt-map-badge/);
@@ -10552,9 +10555,9 @@ test('Ruta do Korak A (5): smart 25 km resolveDefaultRouteProfile + launch-only 
 });
 
 test('Ruta do Korak A4: active/snap map badge z-index strictly above inactive & Touch routeFitMap topPad clears #gScaleBar', () => {
-  const viewSrc = fs.readFileSync(new URL('./js/nav/route-view.js', import.meta.url), 'utf8');
-  const badgeZMatch = viewSrc.match(/zIndexOffset:\s*isSnap\s*\?\s*(-?\d+)\s*:\s*\(isActive\s*\?\s*(-?\d+)\s*:\s*(-?\d+)\)/);
-  assert.ok(badgeZMatch, 'route-view.js must define snap/active/inactive zIndexOffset for .vp-rt-map-badge');
+  const drawSrc = fs.readFileSync(new URL('./js/nav/route-map-draw.js', import.meta.url), 'utf8');
+  const badgeZMatch = drawSrc.match(/zIndexOffset:\s*isSnap\s*\?\s*(-?\d+)\s*:\s*\(isActive\s*\?\s*(-?\d+)\s*:\s*(-?\d+)\)/);
+  assert.ok(badgeZMatch, 'route-map-draw.js must define snap/active/inactive zIndexOffset for .vp-rt-map-badge');
   const snapOff = Number(badgeZMatch[1]);
   const activeOff = Number(badgeZMatch[2]);
   const inactiveOff = Number(badgeZMatch[3]);
@@ -10569,7 +10572,7 @@ test('Ruta do Korak A4: active/snap map badge z-index strictly above inactive & 
   assert.ok(snapZ >= activeZ, `snapZ (${snapZ}) must be >= activeZ (${activeZ})`);
   assert.ok(snapZ < userLocZ, `snapZ (${snapZ}) must remain strictly below user location marker (${userLocZ})`);
 
-  const topPadMatch = viewSrc.match(/const\s+topPad\s*=\s*gTouchMode\s*\?\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]\s*:\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]/);
+  const topPadMatch = drawSrc.match(/const\s+topPad\s*=\s*gTouchMode\s*\?\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]\s*:\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]/);
   assert.ok(topPadMatch, 'routeFitMap must define Touch and g-glove topPad arrays');
   assert.ok(Number(topPadMatch[2]) >= 96, `Touch topPad Y (${topPadMatch[2]}) must be >= 96 to clear #gScaleBar`);
   assert.equal(Number(topPadMatch[3]), 30, 'g-glove topPad X must remain 30');
@@ -11210,22 +11213,31 @@ test('Zona povratka (A3-7): relief-worker Z12 -> Z11 -> Z10 cacheOnly cascade + 
   assert.ok(res.horizonUser && res.horizonUser.anglesDeg instanceof Float32Array, 'horizonUser must be computed for user >300m from Base');
 });
 
-test('Zona povratka (A3-8): Visual uniformity (indigo twilight, 6 GL layers, 24px icon, 1:1 base pin, Deep legend) & strict hygiene', () => {
+test('Zona povratka (A3-8 / A4): Bright island + dual glowing boundary (4 GL layers, 24px icon, 1:1 base pin, Deep legend) & strict hygiene', () => {
   const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
   const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
 
   const palDay = HikeMath.getReturnZoneMapPalette('safe', 'day');
   const palSat = HikeMath.getReturnZoneMapPalette('safe', 'sat');
   const palNight = HikeMath.getReturnZoneMapPalette('safe', 'night');
-  assert.equal(palDay.twi, '#4338CA');
-  assert.equal(palDay.twiHalo, '#FFFFFF');
-  assert.equal(palSat.twi, '#A78BFA');
-  assert.equal(palNight.twi, '#A78BFA');
-  assert.equal(palNight.twiHalo, '#0F172A');
+  assert.equal(palDay.spotColor, '#0F172A');
+  assert.equal(palDay.spotOp, 0.34);
+  assert.equal(palSat.spotOp, 0.44);
+  assert.equal(palNight.spotOp, 0.54);
+  assert.equal(palDay.outerGlowOffset, 2);
+  assert.equal(palDay.amberGlowOffset, -2.5);
+  assert.equal(palDay.core, '#2563EB');
+  assert.equal(palSat.core, '#38BDF8');
+  assert.equal(palNight.core, '#38BDF8');
 
   const layerSrc = read('./js/core/return-zone-layer.js');
-  for (const id of ['vp-rz-spot-fill', 'vp-rz-safe-fill', 'vp-rz-twi-halo', 'vp-rz-twi-line', 'vp-rz-safe-halo', 'vp-rz-safe-line']) {
+  for (const id of ['vp-rz-spot-fill', 'vp-rz-safe-outer-glow', 'vp-rz-safe-amber-glow', 'vp-rz-safe-line']) {
     assert.ok(layerSrc.includes(id), `return-zone-layer.js must define layer ${id}`);
+  }
+  const addedLayerIds = [...layerSrc.matchAll(/id:\s*(LYR_[A-Z_]+)/g)].map((m) => m[1]);
+  assert.equal(addedLayerIds.length, 4, `return-zone-layer.js must add exact 4 GL layers, got ${addedLayerIds.length}`);
+  for (const removed of ['id: \'vp-rz-safe-fill\'', 'id: \'vp-rz-twi-halo\'', 'id: \'vp-rz-twi-line\'', 'id: \'vp-rz-safe-halo\'']) {
+    assert.ok(!layerSrc.includes(removed), `return-zone-layer.js must not add legacy layer ${removed}`);
   }
 
   const rzCss = read('./css/core/08j-vp-return-zone.css');
@@ -11296,5 +11308,674 @@ test('Korak A3b: Planiraj rutu Satelit Dan WCAG isolation, promote mode reset & 
   }
 });
 
+test('Korak A4-1: Svijetlo ostrvo Return Zone — canonical CCW ring winding, computeDistanceToRingM & Do ivice hint', () => {
+  const base = { lat: 44.2035, lng: 17.9078 };
+  const costGrid = HikeMath.computeReturnCostGrid(base.lat, base.lng, () => 450, { gridSize: 24, cellM: 120, radiusM: 1200 });
+  const poly = HikeMath.extractIsochronePolygon(costGrid, 20, 1.0, 45);
+  assert.ok(poly && Array.isArray(poly.safeRing) && poly.safeRing.length >= 4, 'Expected valid safeRing');
 
+  // Verify canonical CCW winding (signed geographic area > 0) so GL line-offset (+2 outside / -2.5 inside) is deterministic
+  let signed2 = 0;
+  for (let i = 0; i < poly.safeRing.length - 1; i++) {
+    signed2 += poly.safeRing[i][0] * poly.safeRing[i + 1][1] - poly.safeRing[i + 1][0] * poly.safeRing[i][1];
+  }
+  assert.ok(signed2 > 0, `safeRing must be CCW (signed area > 0), got ${signed2}`);
+
+  // computeDistanceToRingM on simple square ring around base
+  const dLat = 0.0045; // ~500m
+  const dLng = 0.0062; // ~500m
+  const sq = [
+    [base.lng - dLng, base.lat - dLat],
+    [base.lng + dLng, base.lat - dLat],
+    [base.lng + dLng, base.lat + dLat],
+    [base.lng - dLng, base.lat + dLat],
+    [base.lng - dLng, base.lat - dLat]
+  ];
+  const distCenter = HikeMath.computeDistanceToRingM(base, sq);
+  assert.ok(Number.isFinite(distCenter) && distCenter > 420 && distCenter < 560, `Expected ~500m from center, got ${distCenter}`);
+  const nearEdgePt = { lat: base.lat + dLat - 0.0005, lng: base.lng }; // ~55m from north edge
+  const distNear = HikeMath.computeDistanceToRingM(nearEdgePt, sq);
+  assert.ok(Number.isFinite(distNear) && distNear > 40 && distNear < 75, `Expected ~55m from edge, got ${distNear}`);
+
+  // heroSub appends "Do ivice: XXX m" when inside && 0 < distToEdgeM < 1000
+  const cutoff = {
+    safeDeadlineMs: new Date(2026, 11, 21, 16, 12, 0).getTime(),
+    civilTwilightEndMs: new Date(2026, 11, 21, 16, 46, 0).getTime(),
+    isAfterSunset: false,
+    stormActive: false,
+    source: 'topo'
+  };
+  const dec = {
+    status: 'safe',
+    marginMin: 42,
+    returnMin: 28,
+    turnaroundMs: new Date(2026, 11, 21, 15, 0, 0).getTime(),
+    effectiveLimitMs: cutoff.safeDeadlineMs
+  };
+  const nearVm = HikeMath.buildReturnZonePresentation({
+    decision: dec, cutoff,
+    pointEval: { inside: true, distM: 1200, distToEdgeM: 342, returnGradePct: -5, returnMin: 28 }
+  });
+  assert.match(nearVm.heroSub, /^Do ivice 342 m/);
+  assert.ok(nearVm.heroSub.length <= 36, `heroSub must be <= 36 chars, got ${nearVm.heroSub.length}`);
+  assert.equal(nearVm.legendRiskText, 'Rizik');
+
+  const farVm = HikeMath.buildReturnZonePresentation({
+    decision: dec, cutoff,
+    pointEval: { inside: true, distM: 200, distToEdgeM: 1450, returnGradePct: 0, returnMin: 8 }
+  });
+  assert.doesNotMatch(farVm.heroSub, /Do ivice/);
+});
+
+test('Korak A4-2: Ruta A->B Focus Mode, 20%-80% badge separation & compact 1-line Deep Dive profile bar', () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const drawSrc = read('./js/nav/route-map-draw.js');
+  const cardSrc = read('./js/nav/route-card.js');
+  const routeCss = read('./css/core/08i-vp-route-to.css');
+
+  // Focus Mode hides unselected alternatives & 1/2/3 map badges while Return Zone is active
+  assert.match(drawSrc, /isReturnZoneFocusActive/);
+  assert.match(drawSrc, /showAlts\s*=\s*!multiSeg\s*&&\s*!rzFocus/);
+  assert.match(drawSrc, /weight:\s*isSnap\s*\?\s*4\.2\s*:\s*2\.6/);
+  assert.match(drawSrc, /opacity:\s*isSnap\s*\?\s*0\.96\s*:\s*0\.46/);
+
+  // Compact 1-line Deep Dive profile summary (.vp-rt-prof-mini) instead of 110px SVG chart
+  assert.match(cardSrc, /if\s*\(deep\)[\s\S]*?vp-rt-prof-mini/);
+  assert.match(routeCss, /\.vp-rt-prof-mini\b/);
+
+  // 3-route badge placement stays strictly inside 20%-80% corridor and avoids clustering
+  const a = { lat: 44.100, lng: 17.900 };
+  const b = { lat: 44.160, lng: 17.900 };
+  const pts = HikeMath.pickRouteAltBadgePoints([
+    { pts: [a, { lat: 44.130, lng: 17.900 }, b] },
+    { pts: [a, { lat: 44.130, lng: 17.902 }, b] },
+    { pts: [a, { lat: 44.130, lng: 17.898 }, b] }
+  ]);
+  assert.equal(pts.length, 3);
+  for (let i = 0; i < 3; i++) {
+    const dStart = HikeMath.haversineApproxM(pts[i].lat, pts[i].lng, a.lat, a.lng);
+    const dEnd = HikeMath.haversineApproxM(pts[i].lat, pts[i].lng, b.lat, b.lng);
+    assert.ok(dStart > 1100 && dEnd > 1100, `Badge ${i + 1} must stay inside 20%-80% span`);
+  }
+  const minPair = Math.min(
+    HikeMath.haversineApproxM(pts[0].lat, pts[0].lng, pts[1].lat, pts[1].lng),
+    HikeMath.haversineApproxM(pts[0].lat, pts[0].lng, pts[2].lat, pts[2].lng),
+    HikeMath.haversineApproxM(pts[1].lat, pts[1].lng, pts[2].lat, pts[2].lng)
+  );
+  assert.ok(minPair > 700, `Expected badges separated >700m, got ${Math.round(minPair)}m`);
+});
+
+test('Korak A4-3: Active #nav zero-overlap (--vp-nav-h), #navRzBtn continuity, 0 emojis & strict engine boundary', () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const html = read('./index.html');
+  const navCss = read('./css/views/01-nav-banner.css');
+  const navCam = read('./js/nav/nav-rz-camera.js');
+  const navHud = read('./js/nav/nav-hud.js');
+  const navUpd = read('./js/nav/nav-update.js');
+  const navSess = read('./js/nav/nav-session.js');
+  const rtView = read('./js/nav/route-view.js');
+  const rpCard = read('./js/ui/route-plan-card.js');
+  const eng = read('./js/core/return-zone-engine.js');
+
+  assert.match(html, /id="navRzBtn"[^>]*data-vp-act="nav-rz-toggle"/);
+  assert.match(navCss, /calc\(var\(--vp-nav-h,\s*156px\)\s*\+\s*12px\)\s*!important/);
+  assert.match(navCam, /--vp-nav-h/);
+  assert.match(navCam, /ResizeObserver/);
+  assert.match(navCam, /coreState\.returnZoneApi/);
+  assert.match(navCam, /transferOverlaySource/);
+  assert.match(navSess, /navStop\(\{\s*preserveRz:\s*true\s*\}\)/);
+  assert.match(navSess, /onNavFollowStart\(rt,\s*pf\)/);
+  assert.match(rtView, /transferOverlaySource\('route',\s*'nav'/);
+  assert.match(rpCard, /transferOverlaySource\('route-plan',\s*'nav'/);
+  assert.match(eng, /export function transferReturnZoneOverlaySource/);
+
+  // Zero emojis in nav-hud.js, nav-update.js, nav-rz-camera.js
+  const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}⏱⚠☾]/u;
+  for (const [name, src] of [['nav-hud.js', navHud.replaceAll("'✓'", "'OK'")], ['nav-update.js', navUpd], ['nav-rz-camera.js', navCam]]) {
+    assert.doesNotMatch(src, emojiRe, `${name} must have 0 emojis`);
+  }
+  assert.match(navHud, /renderNavAlertPillHtml/);
+
+  // Zero direct return-zone-engine.js imports anywhere in js/nav/* or js/ui/*
+  for (const rel of [
+    './js/nav/nav-rz-camera.js', './js/nav/nav-hud.js', './js/nav/nav-update.js',
+    './js/nav/nav-session.js', './js/nav/route-map-draw.js', './js/nav/route-view.js',
+    './js/nav/route-card.js', './js/nav/route-card-format.js', './js/ui/route-plan-card.js'
+  ]) {
+    assert.doesNotMatch(read(rel), /return-zone-engine\.js/, `${rel} must never import return-zone-engine.js directly`);
+  }
+});
+
+test('Korak A4-4: Pedestrian auto Course-Up (computeInitialRouteBearing) & 30/70 look-ahead padding clamp', () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+
+  // Northbound 500m route -> bearing ~0°
+  const northPts = [
+    { lat: 44.2000, lng: 17.9000 },
+    { lat: 44.2025, lng: 17.9000 },
+    { lat: 44.2050, lng: 17.9000 }
+  ];
+  const brgN = HikeMath.computeInitialRouteBearing(northPts);
+  assert.ok(Number.isFinite(brgN) && (brgN < 2 || brgN > 358), `Expected ~0° northbound bearing, got ${brgN}`);
+
+  // Eastbound 500m route -> bearing ~90°
+  const eastPts = [
+    { lat: 44.2000, lng: 17.9000 },
+    { lat: 44.2000, lng: 17.9030 },
+    { lat: 44.2000, lng: 17.9060 }
+  ];
+  const brgE = HikeMath.computeInitialRouteBearing(eastPts);
+  assert.ok(Number.isFinite(brgE) && Math.abs(brgE - 90) < 2, `Expected ~90° eastbound bearing, got ${brgE}`);
+
+  // L-shaped route: user snapped past the 90° turn -> looks ahead east, not north
+  const lPts = [
+    { lat: 44.2000, lng: 17.9000 },
+    { lat: 44.2020, lng: 17.9000 },
+    { lat: 44.2020, lng: 17.9040 }
+  ];
+  const brgSnap = HikeMath.computeInitialRouteBearing(lPts, { lat: 44.2020, lng: 17.9003 });
+  assert.ok(Number.isFinite(brgSnap) && Math.abs(brgSnap - 90) < 3, `Expected ~90° after turn snap, got ${brgSnap}`);
+
+  // Short 30m route (< 50m lookAheadMin) clamps to endpoint without NaN
+  const shortPts = [
+    { lat: 44.2000, lng: 17.9000 },
+    { lat: 44.20027, lng: 17.9000 }
+  ];
+  const brgShort = HikeMath.computeInitialRouteBearing(shortPts);
+  assert.ok(Number.isFinite(brgShort) && (brgShort < 2 || brgShort > 358), `Expected valid short-route bearing, got ${brgShort}`);
+
+  // 30/70 look-ahead padding: normal 360x740 & tiny 390x667 clamp (top + bottom <= 55%)
+  const padTouch = HikeMath.computeNavLookAheadPadding({ navHeightPx: 148, bottomBarHeightPx: 44, canvasHeightPx: 740 });
+  assert.ok(padTouch.top >= 152, `Expected top >= 152, got ${padTouch.top}`);
+  assert.equal(padTouch.bottom, 60);
+  assert.ok(padTouch.top + padTouch.bottom <= Math.round(740 * 0.55) + 1);
+
+  const padSmall = HikeMath.computeNavLookAheadPadding({ navHeightPx: 210, bottomBarHeightPx: 90, canvasHeightPx: 480 });
+  assert.ok(padSmall.top + padSmall.bottom <= Math.round(480 * 0.55), `Padding must clamp <= 55% of canvas height, got ${padSmall.top + padSmall.bottom}`);
+
+  // Touch gLocCycle 1-tap Course-Up restore + gps.js look-ahead preservation
+  const touchSrc = read('./js/ui/touch-mode.js');
+  const gpsSrc = read('./js/core/gps.js');
+  assert.match(touchSrc, /resumePedestrianNavCourseUp/);
+  assert.match(gpsSrc, /computeNavLookAheadPadding/);
+});
+
+test('Korak A4-5: GPS "Ti si ovdje" Field Swiss .vp-card[data-vp-tool="gps-loc"] & global A4 hygiene', () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const gpsSrc = read('./js/core/gps.js');
+  const hostCss = read('./css/core/06-vp-host-and-glove.css');
+  const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
+
+  assert.match(gpsSrc, /data-vp-tool="gps-loc"/);
+  assert.match(gpsSrc, /data-vp-act="gps-close"/);
+  assert.match(gpsSrc, /vp-host/);
+  assert.doesNotMatch(gpsSrc, /border:none;border-radius:8px;background:#3a4a5c/, 'Legacy inline GPS card markup must be removed');
+  assert.match(hostCss, /\.vp-card\[data-vp-tool="gps-loc"\]/);
+
+  for (const rel of [
+    './js/nav/route-map-draw.js',
+    './js/nav/route-card-format.js',
+    './js/nav/nav-rz-camera.js',
+    './css/views/01-nav-banner.css'
+  ]) {
+    const s = read(rel);
+    assert.doesNotMatch(s, /\bstyle\s*=/i, `${rel} must have 0 inline style=`);
+    assert.doesNotMatch(s, /\.g-sel\b|\bg-sel\b/, `${rel} must have 0 .g-sel`);
+    assert.doesNotMatch(s, emojiRe, `${rel} must have 0 emojis`);
+    assert.doesNotMatch(s, /window\.[a-zA-Z_$]/, `${rel} must add 0 new window.* globals`);
+  }
+});
+
+test('Korak A4b-1: resolveNavAlertPill 5-tier priority (Storm > Day RZ ON > Day RZ OFF > Night Zora > Car only Storm)', () => {
+  const fmtHm = (ms) => {
+    const d = new Date(ms);
+    return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+  };
+  const dawnToday = Date.UTC(2026, 11, 21, 6, 42, 0);
+  const sunsetToday = Date.UTC(2026, 11, 21, 16, 15, 0);
+  const duskToday = Date.UTC(2026, 11, 21, 16, 48, 0);
+  const dawnTomorrow = Date.UTC(2026, 11, 22, 6, 43, 0);
+  const noon = Date.UTC(2026, 11, 21, 11, 30, 0);
+
+  // Priority 1: Storm overrides Day RZ ON, Night, and Car
+  const stormPed = HikeMath.resolveNavAlertPill({
+    nowMs: noon, etaMs: noon + 3600000, hasFix: true, profile: 'trail',
+    todayCivilDawnMs: dawnToday, todayCivilDuskMs: duskToday, sunsetMs: sunsetToday, tomorrowCivilDawnMs: dawnTomorrow,
+    stormActive: true, stormMs: Date.UTC(2026, 11, 21, 14, 0, 0), rzActive: true, rzAllSafe: true, fmtHm
+  });
+  assert.equal(stormPed.kind, 'storm');
+  assert.equal(stormPed.tone, 'danger');
+  assert.equal(stormPed.text, 'Oluja 14:00');
+
+  // Priority 2: Day + RZ ON
+  const rzSafe = HikeMath.resolveNavAlertPill({
+    nowMs: noon, etaMs: noon + 3600000, hasFix: true, profile: 'trail',
+    todayCivilDawnMs: dawnToday, todayCivilDuskMs: duskToday, sunsetMs: sunsetToday, tomorrowCivilDawnMs: dawnTomorrow,
+    stormActive: false, rzActive: true, rzStatus: 'safe', rzAllSafe: true, rzBudgetMin: 180, fmtHm
+  });
+  assert.equal(rzSafe.kind, 'rz');
+  assert.equal(rzSafe.tone, 'safe');
+  assert.equal(rzSafe.text, 'Ruta sigurna');
+
+  const rzWarn = HikeMath.resolveNavAlertPill({
+    nowMs: noon, etaMs: noon + 3600000, hasFix: true, profile: 'trail',
+    todayCivilDawnMs: dawnToday, todayCivilDuskMs: duskToday, sunsetMs: sunsetToday, tomorrowCivilDawnMs: dawnTomorrow,
+    stormActive: false, rzActive: true, rzStatus: 'warn', rzAllSafe: false, rzTurnaroundMs: Date.UTC(2026, 11, 21, 14, 15, 0), fmtHm
+  });
+  assert.equal(rzWarn.kind, 'rz');
+  assert.equal(rzWarn.tone, 'warn');
+  assert.equal(rzWarn.text, 'Okret 14:15');
+
+  // Priority 3: Day + RZ OFF -> null before sunset, Zalazak between sunset & dusk, red Mrak at/after dusk
+  const daySafe = HikeMath.resolveNavAlertPill({
+    nowMs: noon, etaMs: Date.UTC(2026, 11, 21, 14, 30, 0), hasFix: true, profile: 'trail',
+    todayCivilDawnMs: dawnToday, todayCivilDuskMs: duskToday, sunsetMs: sunsetToday, tomorrowCivilDawnMs: dawnTomorrow,
+    stormActive: false, rzActive: false, fmtHm
+  });
+  assert.equal(daySafe, null);
+
+  const daySunset = HikeMath.resolveNavAlertPill({
+    nowMs: noon, etaMs: Date.UTC(2026, 11, 21, 16, 25, 0), hasFix: true, profile: 'trail',
+    todayCivilDawnMs: dawnToday, todayCivilDuskMs: duskToday, sunsetMs: sunsetToday, tomorrowCivilDawnMs: dawnTomorrow,
+    stormActive: false, rzActive: false, fmtHm
+  });
+  assert.equal(daySunset.kind, 'dusk');
+  assert.equal(daySunset.tone, 'warn');
+  assert.equal(daySunset.text, 'Zalazak 16:15');
+
+  const dayLate = HikeMath.resolveNavAlertPill({
+    nowMs: noon, etaMs: Date.UTC(2026, 11, 21, 17, 10, 0), hasFix: true, profile: 'trail',
+    todayCivilDawnMs: dawnToday, todayCivilDuskMs: duskToday, sunsetMs: sunsetToday, tomorrowCivilDawnMs: dawnTomorrow,
+    stormActive: false, rzActive: false, fmtHm
+  });
+  assert.equal(dayLate.kind, 'dusk');
+  assert.equal(dayLate.tone, 'danger');
+  assert.equal(dayLate.text, 'Mrak 16:48');
+
+  // Priority 4: Night (22:00 -> D+1 dawn; 01:00 -> D dawn), NEVER red Mrak
+  const night22 = HikeMath.resolveNavAlertPill({
+    nowMs: Date.UTC(2026, 11, 21, 22, 0, 0), etaMs: Date.UTC(2026, 11, 21, 23, 15, 0), hasFix: true, profile: 'trail',
+    todayCivilDawnMs: dawnToday, todayCivilDuskMs: duskToday, sunsetMs: sunsetToday, tomorrowCivilDawnMs: dawnTomorrow,
+    stormActive: false, rzActive: true, fmtHm
+  });
+  assert.equal(night22.kind, 'dawn');
+  assert.equal(night22.tone, 'dawn');
+  assert.equal(night22.text, 'Zora 06:43');
+
+  const night01 = HikeMath.resolveNavAlertPill({
+    nowMs: Date.UTC(2026, 11, 21, 1, 0, 0), etaMs: Date.UTC(2026, 11, 21, 2, 0, 0), hasFix: true, profile: 'foot',
+    todayCivilDawnMs: dawnToday, todayCivilDuskMs: duskToday, sunsetMs: sunsetToday, tomorrowCivilDawnMs: dawnTomorrow,
+    stormActive: false, rzActive: false, fmtHm
+  });
+  assert.equal(night01.kind, 'dawn');
+  assert.equal(night01.text, 'Zora 06:42');
+
+  // Priority 5: Car -> ONLY storm; null otherwise
+  const carCalm = HikeMath.resolveNavAlertPill({
+    nowMs: noon, etaMs: Date.UTC(2026, 11, 21, 18, 0, 0), hasFix: true, profile: 'car',
+    todayCivilDawnMs: dawnToday, todayCivilDuskMs: duskToday, sunsetMs: sunsetToday, tomorrowCivilDawnMs: dawnTomorrow,
+    stormActive: false, rzActive: false, fmtHm
+  });
+  assert.equal(carCalm, null);
+  const carStorm = HikeMath.resolveNavAlertPill({
+    nowMs: noon, etaMs: Date.UTC(2026, 11, 21, 18, 0, 0), hasFix: true, profile: 'car',
+    todayCivilDawnMs: dawnToday, todayCivilDuskMs: duskToday, sunsetMs: sunsetToday, tomorrowCivilDawnMs: dawnTomorrow,
+    stormActive: true, stormMs: Date.UTC(2026, 11, 21, 15, 0, 0), rzActive: false, fmtHm
+  });
+  assert.equal(carStorm.kind, 'storm');
+  assert.equal(carStorm.text, 'Oluja 15:00');
+});
+
+test('Korak A4b-2: dedupeRouteAlternatives & expanded 12%-88% badge placement', () => {
+  const mkLine = (lngOff, dM = 4670, upM = 200) => ({
+    d: dM, up: upM,
+    pts: Array.from({ length: 15 }, (_, i) => ({ lat: 44.10 + i * 0.003, lng: 17.90 + lngOff * Math.sin((i / 14) * Math.PI) }))
+  });
+  const r1 = mkLine(0.0);
+  const r2 = mkLine(0.008, 4800, 240);
+  const r3 = mkLine(0.0001, 4680, 205);
+  const out3 = HikeMath.dedupeRouteAlternatives([r1, r2, r3]);
+  assert.equal(out3.length, 2);
+  assert.equal(out3[0], r1);
+  assert.equal(out3[1], r2);
+  assert.equal(HikeMath.dedupeRouteAlternatives([r1, r3]).length, 1);
+  assert.equal(HikeMath.dedupeRouteAlternatives([r1, r2]).length, 2);
+
+  const pts = HikeMath.pickRouteAltBadgePoints([mkLine(0), mkLine(0.0015), mkLine(-0.0015)]);
+  assert.equal(pts.length, 3);
+  const minPair = Math.min(
+    HikeMath.haversineApproxM(pts[0].lat, pts[0].lng, pts[1].lat, pts[1].lng),
+    HikeMath.haversineApproxM(pts[0].lat, pts[0].lng, pts[2].lat, pts[2].lng),
+    HikeMath.haversineApproxM(pts[1].lat, pts[1].lng, pts[2].lat, pts[2].lng)
+  );
+  assert.ok(minPair > 700, `Expected separated badges >700m, got ${Math.round(minPair)}m`);
+});
+
+test('Korak A4b-3: P0 Prati Return Zone continuity & Night/Sat style survival without direct engine imports', () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const toolsSrc = read('./js/core/tools.js');
+  const sessSrc = read('./js/nav/nav-session.js');
+  const engSrc = read('./js/core/return-zone-engine.js');
+  const layerSrc = read('./js/core/return-zone-layer.js');
+  const mapLayersSrc = read('./js/bridge/map-layers.js');
+  const mapEventsSrc = read('./js/bridge/map-events.js');
+
+  assert.match(toolsSrc, /keepNavReturnZone/);
+  assert.match(engSrc, /isNavOverlay/);
+  assert.match(engSrc, /getWeatherSnapshot/);
+  assert.match(sessSrc, /resetTools\(\{\s*keepNavReturnZone:\s*keepNavRz\s*\}\)/);
+  assert.match(sessSrc, /transferOverlaySource\('route',\s*'nav'/);
+
+  assert.doesNotMatch(layerSrc, /!ml\.isStyleLoaded\(\)/);
+  assert.match(layerSrc, /scheduleStyleRetry/);
+  assert.match(layerSrc, /removeRzLayersAndSources/);
+  assert.match(layerSrc, /hasValidZone/);
+  assert.match(mapLayersSrc, /coreState\.returnZoneApi\.redraw/);
+  assert.match(mapEventsSrc, /coreState\.returnZoneApi\.redraw/);
+
+  for (const rel of [
+    './js/bridge/map-layers.js', './js/bridge/map-adapter.js', './js/bridge/map-events.js',
+    './js/nav/nav-rz-camera.js', './js/nav/nav-session.js', './js/nav/route-view.js', './js/ui/key-dispatch.js'
+  ]) {
+    assert.doesNotMatch(read(rel), /return-zone-engine\.js/, `${rel} must never import return-zone-engine.js directly`);
+  }
+});
+
+test('Korak A4b-4: Map-edge #navRzBtn, Ruta A->B .vp-grab slide-sheet, WCAG tokens & store-readiness', () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const html = read('./index.html');
+  const tokCss = read('./css/core/01-tokens-and-shell.css');
+  const navCss = read('./css/views/01-nav-banner.css');
+  const rtCard = read('./js/nav/route-card.js');
+  const rtView = read('./js/nav/route-view.js');
+  const rtCss = read('./css/core/08i-vp-route-to.css');
+  const bootSrc = read('./js/app-boot.js');
+  const hudBar = read('./js/ui/hud-bar.js');
+
+  const navBlock = html.match(/<div id="nav"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/)?.[0] || '';
+  assert.doesNotMatch(navBlock, /id="navRzBtn"/);
+  assert.match(html, /id="tCarViewBtn"[\s\S]*?id="navRzBtn"/);
+
+  assert.match(html, /<meta name="color-scheme" content="light dark">/);
+  assert.match(tokCss, /color-scheme:\s*light/);
+  assert.match(tokCss, /color-scheme:\s*dark/);
+  assert.match(bootSrc, /navigator\.storage\.persist/);
+
+  assert.match(tokCss, /--ui-nav-lbl:\s*#475569/);
+  assert.match(tokCss, /--ui-nav-lbl:\s*#94a3b8/);
+  assert.match(tokCss, /--ui-nav-eta:\s*#166534/);
+  assert.match(navCss, /#gScreen #nav \.navTurn\s*\{[\s\S]*?background-color:\s*#15803d;/);
+  assert.match(navCss, /#gScreen #navRzBtn:not\(\.hide\):not\(\.is-blocked\)/);
+  assert.match(hudBar, /navRzBtn/);
+
+  assert.doesNotMatch(rtCard, /id="rtDeepBtn"/);
+  assert.doesNotMatch(rtView, /#rtDeepBtn/);
+  assert.match(rtCard, /class="vp-grab"/);
+  assert.match(rtCard, /class="vp-head vp-rt-head"/);
+  assert.match(rtCard, /Noć · Zora/);
+  assert.match(rtCss, /\.vp-rt-head\b/);
+  assert.match(rtCss, /\.vp-rz-toggle-row\.is-night/);
+
+  assert.match(read('./js/nav/route-cache.js'), /dedupeRouteAlternatives/);
+  assert.match(read('./js/nav/route-map-draw.js'), /spaceRouteBadgePointsPx/);
+
+  const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
+  for (const rel of ['./js/math/nav-alert-and-dedupe.js', './js/nav/nav-rz-camera.js', './js/nav/route-card.js', './css/views/01-nav-banner.css']) {
+    const s = read(rel);
+    assert.doesNotMatch(s, /\bstyle\s*=/i, `${rel} must have 0 inline style=`);
+    assert.doesNotMatch(s, /\.g-sel\b|\bg-sel\b/, `${rel} must have 0 .g-sel`);
+    assert.doesNotMatch(s, emojiRe, `${rel} must have 0 emojis`);
+  }
+});
+
+test('Korak A4c: evaluateStormCutoff (triggered + stormMs) -> resolveNavAlertPill night 01:00 storm 03:00 priority + static contracts', () => {
+  const lat = 44.21074, lng = 17.91056;
+  const now01 = Date.parse('2026-12-21T01:00:00+01:00');
+  const dawnMs = Date.parse('2026-12-21T06:48:00+01:00');
+  const duskMs = Date.parse('2026-12-21T16:48:00+01:00');
+  const sunsetMs = Date.parse('2026-12-21T16:12:00+01:00');
+  const wxSnap = {
+    ll: { lat, lng },
+    fetchedAtMs: now01 - 10 * 60000,
+    raw: {
+      offsetSec: 3600,
+      hourly: {
+        time: ['2026-12-21T01:00', '2026-12-21T02:00', '2026-12-21T03:00', '2026-12-21T04:00'],
+        weather_code: [1, 2, 95, 3],
+        precipitation: [0, 0.2, 9.5, 0.4],
+        wind_gusts_10m: [18, 22, 74, 28]
+      }
+    }
+  };
+  const storm = HikeMath.evaluateStormCutoff(wxSnap, lat, lng, now01, now01 + 6 * 3600000);
+  assert.equal(storm.eligible, true);
+  assert.equal(storm.triggered, true);
+  assert.equal(storm.active, undefined, 'evaluateStormCutoff uses .triggered, not .active');
+  assert.equal(storm.stormMs, Date.parse('2026-12-21T03:00:00+01:00'));
+
+  const fmtCet = (ms) => {
+    const d = new Date(ms + 3600000);
+    return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+  };
+  const nightStormPill = HikeMath.resolveNavAlertPill({
+    nowMs: now01, etaMs: now01 + 2 * 3600000, hasFix: true, profile: 'trail',
+    todayCivilDawnMs: dawnMs, todayCivilDuskMs: duskMs, sunsetMs,
+    tomorrowCivilDawnMs: dawnMs + 86400000,
+    stormActive: Boolean(storm && storm.triggered), stormMs: storm.stormMs,
+    rzActive: false, fmtHm: fmtCet
+  });
+  assert.deepEqual(nightStormPill, { kind: 'storm', tone: 'danger', icon: 'bolt', text: 'Oluja 03:00' });
+
+  const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
+  const rzCam = read('./js/nav/nav-rz-camera.js');
+  const navHud = read('./js/nav/nav-hud.js');
+  const navUpd = read('./js/nav/nav-update.js');
+  const navSess = read('./js/nav/nav-session.js');
+  const hudBar = read('./js/ui/hud-bar.js');
+  const uiSt = read('./js/ui/state.js');
+  const navCss = read('./css/views/01-nav-banner.css');
+
+  assert.match(rzCam, /storm\s*&&\s*storm\.triggered/);
+  assert.doesNotMatch(rzCam, /storm\s*&&\s*storm\.active/);
+
+  assert.match(navHud, /'<b class="curAlt">'\s*\+\s*s0\s*\+\s*' m<\/b>'/);
+  assert.doesNotMatch(navHud, /▲\+/);
+  assert.match(navUpd, /'<b class="curAlt">'\s*\+\s*curEl\s*\+\s*' m<\/b>'/);
+  assert.doesNotMatch(navUpd, /▲\+|▼−/);
+
+  assert.match(navSess, /classList\.remove\('open',\s*'vp-host',\s*'vp-expanded',\s*'route-dock',\s*'rad-panel'\)/);
+  assert.match(hudBar, /if \(!isIpOpen\(ipEl\) \|\| !info\.children\.length/);
+  assert.match(uiSt, /keepNavRz/);
+
+  assert.match(navCss, /body\[data-theme="night"\] #gScreen #navRzBtn\.is-on[^}]*?background:\s*#1d4ed8;/);
+  assert.doesNotMatch(navCss, /body\[data-theme="night"\] #gScreen #navRzBtn\.is-on[^}]*?background:\s*#0284c7;/);
+
+  // Alpha-composite WCAG 2.1 checks for storm pill (.tone-danger) & Alpine Night #navRzBtn.is-on
+  const lin = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const cr = (a, b) => { const la = lum(a), lb = lum(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
+  const over = (fg, a, bg) => [0, 1, 2].map((i) => fg[i] * a + bg[i] * (1 - a));
+  const dayStormCr = cr([153, 27, 27], [254, 226, 226]);
+  const nightNavBg = over([20, 27, 34], 0.92, [15, 20, 25]);
+  const nightStormCr = cr([254, 202, 202], over([220, 38, 38], 0.32, nightNavBg));
+  const nightRzBtnCr = cr([255, 255, 255], [29, 78, 216]);
+  assert.ok(dayStormCr >= 5.0, `Day/Sat storm pill contrast ${dayStormCr.toFixed(2)} must be >= 5.0`);
+  assert.ok(nightStormCr >= 4.5, `Night storm pill contrast ${nightStormCr.toFixed(2)} must be >= 4.5`);
+  assert.ok(nightRzBtnCr >= 4.5, `Night #navRzBtn.is-on contrast ${nightRzBtnCr.toFixed(2)} must be >= 4.5`);
+});
+
+test('Korak A5: 8/8 .vp-card slide-sheet standard, marker unification, BACK cascade, glove focus & 3-theme WCAG', async () => {
+  const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
+  const vpCardViewFiles = [
+    './js/ui/point-info-view.js',
+    './js/ui/bearing-card-view.js',
+    './js/ui/measure-card.js',
+    './js/ui/radius-card-view.js',
+    './js/ui/route-plan-views.js',
+    './js/ui/return-zone-view.js',
+    './js/nav/route-card.js',
+    './js/ui/marker-card-views.js'
+  ];
+
+  // 1. All 8 .vp-card view modules use interactive .vp-grab + button.vp-head, 0 Opcije/Sakrij buttons, 0 .vp-grab + .vp-head-static combos
+  for (const fp of vpCardViewFiles) {
+    const src = read(fp);
+    assert.match(src, /class="vp-grab"/, `${fp} must render .vp-grab`);
+    assert.match(src, /<button[^>]*class="[^"]*\bvp-head\b/, `${fp} must render interactive button.vp-head`);
+    assert.doesNotMatch(src, /id="rtDeepBtn"/, `${fp} must not contain legacy #rtDeepBtn`);
+    assert.doesNotMatch(src, /<button[^>]*>[^<]*(?:Opcije|Sakrij)[^<]*<\/button>/, `${fp} must not render Opcije/Sakrij toggle buttons`);
+    assert.doesNotMatch(src, /class="vp-grab"[\s\S]{0,180}class="vp-head-static"/, `${fp} must not pair .vp-grab with .vp-head-static`);
+  }
+
+  // 2. Fixed mini-cards ("Ti si ovdje" and marker relocate) must NOT have .vp-grab
+  const gpsSrc = read('./js/core/gps.js');
+  const gpsBlock = gpsSrc.slice(gpsSrc.indexOf('function renderGpsLocCard'), gpsSrc.indexOf('export function locGo'));
+  assert.match(gpsBlock, /Ti si ovdje/);
+  assert.doesNotMatch(gpsBlock, /vp-grab/, 'GPS "Ti si ovdje" mini-card must not render .vp-grab');
+
+  // 3. Direct runtime verification of marker views & slide-sheet state helpers
+  const { buildInspectHtml, buildEditorHtml, buildRelocateHtml } = await import('./js/ui/marker-card-views.js');
+  const {
+    resolveMarkerDefaultExpanded,
+    resolveMarkerBackTransition,
+    blurActiveMarkerInput,
+    syncMarkerExpandedDom,
+    ensureMarkerGloveFocus
+  } = await import('./js/ui/marker-card-sheet.js');
+
+  assert.equal(resolveMarkerDefaultExpanded('create'), true);
+  assert.equal(resolveMarkerDefaultExpanded('edit'), true);
+  assert.equal(resolveMarkerDefaultExpanded('inspect'), false);
+  assert.equal(resolveMarkerDefaultExpanded('relocate'), false);
+
+  // BACK cascade: Deep -> Glance (1x), Glance -> cancel/close (2x), relocate -> cancel-relocate
+  assert.equal(resolveMarkerBackTransition({ mode: 'create', expanded: true, delConfirmId: null }), 'collapse');
+  assert.equal(resolveMarkerBackTransition({ mode: 'create', expanded: false, delConfirmId: null }), 'cancel-edit');
+  assert.equal(resolveMarkerBackTransition({ mode: 'edit', expanded: true, delConfirmId: null }), 'collapse');
+  assert.equal(resolveMarkerBackTransition({ mode: 'edit', expanded: false, delConfirmId: null }), 'cancel-edit');
+  assert.equal(resolveMarkerBackTransition({ mode: 'inspect', expanded: true, delConfirmId: null }), 'collapse');
+  assert.equal(resolveMarkerBackTransition({ mode: 'inspect', expanded: false, delConfirmId: null }), 'close');
+  assert.equal(resolveMarkerBackTransition({ mode: 'relocate', expanded: false, delConfirmId: null }), 'cancel-relocate');
+  assert.equal(resolveMarkerBackTransition({ mode: 'edit', expanded: true, delConfirmId: 'mk1' }), 'disarm-delete');
+
+  const sampleDraft = {
+    id: null, lat: 44.2035, lon: 17.9078, posSource: 'point', ele: 842,
+    cat: 'water', color: 'sky', tags: ['Pitka'], name: 'Izvor Zmajevac', note: 'Hladna voda',
+    nearbyCount: 0, loadingDem: false
+  };
+  const createDeepHtml = buildEditorHtml({ active: true, mode: 'create', hasGps: true, draft: sampleDraft }, { glove: false, expanded: true });
+  const createGlanceHtml = buildEditorHtml({ active: true, mode: 'create', hasGps: true, draft: sampleDraft }, { glove: false, expanded: false });
+  assert.match(createDeepHtml, /class="vp-card is-expanded"[^>]*data-vp-tool="marker" data-vp-stage="create"/);
+  assert.match(createDeepHtml, /class="vp-grab" data-vp-mk="toggle"/);
+  assert.match(createDeepHtml, /<button[^>]*class="vp-btn vp-head vp-mk-head" data-vp-mk="toggle" aria-expanded="true"/);
+  assert.match(createDeepHtml, /<input[^>]*data-vp-mk-in="name"[^>]*value="Izvor Zmajevac"/);
+  assert.match(createDeepHtml, /<textarea[^>]*data-vp-mk-in="note"[^>]*>Hladna voda<\/textarea>/);
+  assert.equal((createDeepHtml.match(/data-vp-mk="save"/g) || []).length, 1, 'Create must have exactly 1 Spremi button');
+  assert.equal((createGlanceHtml.match(/data-vp-mk="save"/g) || []).length, 1, 'Create Glance must keep the same single Spremi button');
+  // Sandwich DOM keeps .vp-deep with input/textarea values intact across Deep -> Glance -> Deep
+  assert.match(createGlanceHtml, /class="vp-body vp-deep"/);
+  assert.match(createGlanceHtml, /value="Izvor Zmajevac"/);
+  assert.match(createGlanceHtml, />Hladna voda<\/textarea>/);
+
+  const editHtml = buildEditorHtml({ active: true, mode: 'edit', hasGps: true, draft: { ...sampleDraft, id: 'mk1' } }, { glove: false, expanded: true });
+  assert.equal((editHtml.match(/data-vp-mk="save"/g) || []).length, 1, 'Edit must have exactly 1 Spremi button');
+  assert.match(editHtml, /data-vp-mk="relocate"/);
+  assert.match(editHtml, /data-vp-mk="delete"/);
+
+  const inspectGlance = buildInspectHtml({
+    active: true, mode: 'inspect', hasGps: true,
+    marker: { id: 'mk1', name: 'Izvor Zmajevac', cat: 'water', color: 'sky', lat: 44.2035, lon: 17.9078, ele: 842, tags: ['Pitka'], note: 'Hladna voda' },
+    telemetry: { distM: 420, distText: '420 m', deltaEleText: '+120 m', bearingDeg: 45, bearingText: '045°', cardinal: 'NE', backBearingText: '225°' }
+  }, { coordFmt: 'dd', copiedOn: false, expanded: false });
+  assert.match(inspectGlance, /class="vp-card" data-vp-tool="marker" data-vp-stage="inspect"/);
+  assert.match(inspectGlance, /<button[^>]*class="vp-btn vp-head vp-mk-head" data-vp-mk="toggle" aria-expanded="false"/);
+  assert.match(inspectGlance, /data-vp-mk="route"[^>]*>.*Ruta do/);
+  assert.match(inspectGlance, /class="vp-body vp-deep"/);
+
+  const relocateHtml = buildRelocateHtml({
+    active: true, mode: 'relocate',
+    marker: { id: 'mk1', cat: 'water', color: 'sky', lat: 44.2035, lon: 17.9078 },
+    relocate: { pt: { lat: 44.204, lon: 17.908 }, ele: 850, loading: false }
+  });
+  assert.doesNotMatch(relocateHtml, /vp-grab/, 'Marker relocate must not render .vp-grab');
+  assert.doesNotMatch(relocateHtml, /button[^>]*vp-head/, 'Marker relocate must not render interactive button.vp-head');
+
+  // 4. In-place toggle + blur + g-glove focus rescue from hidden .vp-deep onto button.vp-mk-head
+  const mkClassList = (init = []) => {
+    const s = new Set(init);
+    return {
+      contains: (c) => s.has(c),
+      add: (c) => s.add(c),
+      remove: (c) => s.delete(c),
+      toggle: (c, f) => (f === undefined ? (s.has(c) ? s.delete(c) : s.add(c)) : (f ? s.add(c) : s.delete(c)))
+    };
+  };
+  const attrsMap = (init = {}) => {
+    const m = new Map(Object.entries(init));
+    return { getAttribute: (k) => (m.has(k) ? m.get(k) : null), setAttribute: (k, v) => m.set(k, String(v)) };
+  };
+  let blurred = false;
+  const fakeInput = { tagName: 'TEXTAREA', blur: () => { blurred = true; } };
+  const chevEl = { innerHTML: '' };
+  const headBtn = {
+    ...attrsMap({ 'data-vp-mk': 'toggle', 'aria-expanded': 'true' }),
+    tagName: 'BUTTON', disabled: false, hidden: false, offsetParent: {},
+    classList: mkClassList(['vp-btn', 'vp-head', 'vp-mk-head']),
+    querySelector: (q) => (q === '.vp-mk-chev' ? chevEl : null),
+    getBoundingClientRect: () => ({ left: 10, top: 10, width: 300, height: 32 })
+  };
+  const deepCatBtn = {
+    ...attrsMap({ 'data-vp-mk': 'cat:water' }),
+    tagName: 'BUTTON', disabled: false, hidden: false, offsetParent: null,
+    classList: mkClassList(['vp-btn', 'vp-mk-cat', 'gFocus']),
+    closest: (sel) => (sel === '.vp-deep' ? {} : null),
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 })
+  };
+  const ipMock = { classList: mkClassList(['vp-host', 'vp-expanded']) };
+  const cardMock = {
+    ...attrsMap({ 'data-vp-tool': 'marker', 'data-vp-stage': 'create' }),
+    classList: mkClassList(['vp-card', 'is-expanded']),
+    contains: (el) => el === fakeInput,
+    querySelector: (sel) => {
+      if (sel === 'button.vp-head') return headBtn;
+      if (sel === '.gFocus') return deepCatBtn.classList.contains('gFocus') ? deepCatBtn : (headBtn.classList.contains('gFocus') ? headBtn : null);
+      return null;
+    },
+    querySelectorAll: (sel) => {
+      if (sel === '.gFocus') return [headBtn, deepCatBtn].filter((el) => el.classList.contains('gFocus'));
+      return [headBtn, deepCatBtn];
+    }
+  };
+  const prevDoc = globalThis.document;
+  try {
+    globalThis.document = { activeElement: fakeInput };
+    assert.equal(blurActiveMarkerInput(cardMock), true);
+    assert.equal(blurred, true, 'Collapsing editor must blur active input/textarea');
+    syncMarkerExpandedDom(ipMock, cardMock, false);
+    assert.equal(ipMock.classList.contains('vp-expanded'), false);
+    assert.equal(cardMock.classList.contains('is-expanded'), false);
+    assert.equal(headBtn.getAttribute('aria-expanded'), 'false');
+    ensureMarkerGloveFocus(cardMock, null, 'create:new', true);
+    assert.equal(deepCatBtn.classList.contains('gFocus'), false, 'Hidden .vp-deep button must lose .gFocus on collapse');
+    assert.equal(headBtn.classList.contains('gFocus'), true, 'button.vp-mk-head must receive .gFocus when collapsing from .vp-deep');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+
+  // 5. Swipe isolation on marker create/edit & WCAG 2.1 contrast check for marker primary/danger/category tokens
+  const hudBarSrc = read('./js/ui/hud-bar.js');
+  assert.match(hudBarSrc, /if\s*\(\(mkStage === 'create' \|\| mkStage === 'edit'\) && !isHandle\)\s*return;/);
+  const mkCardCss = read('./css/core/12-vp-markers-card.css');
+  assert.match(mkCardCss, /\.vp-card\[data-vp-tool="marker"\]:not\(\.is-expanded\)\s+\.vp-deep\s*\{\s*display:\s*none;/);
+  assert.match(mkCardCss, /background:\s*#9a3412\s*!important;/);
+  const lin = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const cr = (a, b) => { const la = lum(a), lb = lum(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
+  const over = (fg, a, bg) => [0, 1, 2].map((i) => fg[i] * a + bg[i] * (1 - a));
+  assert.ok(cr([255, 255, 255], [154, 52, 18]) >= 5.0, 'Marker primary button Day/Sat contrast must be >= 5.0');
+  assert.ok(cr([15, 20, 25], [224, 164, 88]) >= 4.5, 'Marker primary button Night contrast must be >= 4.5');
+  assert.ok(cr([153, 27, 27], [254, 242, 242]) >= 5.0, 'Marker danger button Day/Sat contrast must be >= 5.0');
+  assert.ok(cr([7, 89, 133], over([7, 89, 133], 0.10, [252, 251, 248])) >= 5.0, 'Water category tag Day/Sat contrast must be >= 5.0');
+  assert.ok(cr([125, 211, 252], over([56, 189, 248], 0.16, [20, 27, 34])) >= 4.5, 'Water category tag Night contrast must be >= 4.5');
+});
 

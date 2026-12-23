@@ -1,55 +1,51 @@
-// ViaPeak — Route map rendering, scrub marker, dynamic fit, save/GPX export & info observer (Level 2)
+// ViaPeak — Route lifecycle, card handlers, save/GPX export & info observer (Level 2)
 import { coreState } from '../core/state.js';
 import { navState } from './state.js';
 import { enrichRouteSegmentOfflineDem } from './route-cache.js';
 import { setRouteCardHandlers, buildRouteToProfileAnalysis, buildRouteToRzSnap, updateRouteCardRzUi, renderRouteToCard, clearRouteToCardDom } from './route-card.js';
+import { setRouteDrawHandlers, getRouteThemeMode, isReturnZoneFocusActive, routeSetScrubMarker, routeFitMap, routeDraw } from './route-map-draw.js';
+import { sunTimes, hm } from './scale-sun-sos.js';
 
-let infoObserverBound = false, rzSubBound = false, promotingToRz = false, routeScrubLayer = null;
+export { routeSetScrubMarker, routeFitMap, routeDraw };
+
+let infoObserverBound = false, rzSubBound = false, promotingToRz = false, lastRzFocus = false;
 const rzApi = () => coreState.returnZoneApi;
+
+function getRouteDarkInfo(pt) {
+  const ref = pt || (navState.rPts && navState.rPts[0]) || coreState.me || null;
+  if (!ref || typeof HikeMath === 'undefined' || typeof HikeMath.isSolarDarkNow !== 'function') return { isDarkNow: false, dawnHm: '' };
+  const now = new Date(), nowMs = now.getTime();
+  const sToday = sunTimes(now, ref.lat, ref.lng);
+  const sTom = sunTimes(new Date(nowMs + 86400000), ref.lat, ref.lng);
+  const dawnMs = sToday && sToday.dawn ? sToday.dawn.getTime() : NaN;
+  const duskMs = sToday && sToday.dusk ? sToday.dusk.getTime() : NaN;
+  const isDarkNow = HikeMath.isSolarDarkNow(nowMs, dawnMs, duskMs);
+  if (!isDarkNow) return { isDarkNow: false, dawnHm: '' };
+  const nextDawnMs = typeof HikeMath.resolveNextCivilDawnMs === 'function'
+    ? HikeMath.resolveNextCivilDawnMs(nowMs, dawnMs, duskMs, sTom && sTom.dawn ? sTom.dawn.getTime() : NaN)
+    : NaN;
+  return { isDarkNow: true, dawnHm: Number.isFinite(nextDawnMs) ? hm(new Date(nextDawnMs)) : '' };
+}
+
+function syncRouteFocusRedraw() {
+  const nextFocus = isReturnZoneFocusActive();
+  if (nextFocus === lastRzFocus) return;
+  lastRzFocus = nextFocus;
+  if (typeof mode !== 'undefined' && mode === 'route' && navState.rSegs.length) routeDraw();
+}
+
 function ensureRzSub() {
   const api = rzApi();
   if (rzSubBound || !api || typeof api.subscribeOverlay !== 'function') return;
   rzSubBound = true;
-  api.subscribeOverlay((sum) => updateRouteCardRzUi(sum));
+  lastRzFocus = isReturnZoneFocusActive();
+  api.subscribeOverlay((sum) => {
+    updateRouteCardRzUi(sum);
+    syncRouteFocusRedraw();
+  });
 }
 
 const isRouteCardOpen = () => Boolean($('ip') && ($('ip').classList.contains('open') || $('ip').classList.contains('vp-host')) && info.querySelector('[data-vp-tool="route-to"]'));
-
-function getRouteThemeMode() {
-  const b = typeof document !== 'undefined' ? document.body : null;
-  if (b && (b.getAttribute('data-theme') === 'night' || b.classList.contains('g-night'))) return 'night';
-  return b && b.classList.contains('sat-on') ? 'sat' : 'day';
-}
-
-function getRouteMapPalette() {
-  const t = getRouteThemeMode();
-  if (t === 'night') return { accent: '#38BDF8', halo: '#0B1220', haloOpacity: 0.92, altCore: '#94A3B8', altHalo: '#0B1220', altHaloOpacity: 0.82, directCore: '#F59E0B', snapCore: '#7DD3FC', snapHalo: '#0369A1', start: '#4ADE80', via: '#1E293B', end: '#38BDF8', pinStroke: '#0B1220', scrubFill: '#38BDF8', scrubStroke: '#0B1220' };
-  if (t === 'sat') return { accent: '#38BDF8', halo: '#0B1220', haloOpacity: 0.92, altCore: '#CBD5E1', altHalo: '#0B1220', altHaloOpacity: 0.78, directCore: '#F59E0B', snapCore: '#7DD3FC', snapHalo: '#0369A1', start: '#22C55E', via: '#0F172A', end: '#38BDF8', pinStroke: '#0B1220', scrubFill: '#38BDF8', scrubStroke: '#0B1220' };
-  return { accent: '#2563EB', halo: '#FFFFFF', haloOpacity: 0.94, altCore: '#475569', altHalo: '#FFFFFF', altHaloOpacity: 0.88, directCore: '#D96B1F', snapCore: '#38BDF8', snapHalo: '#0369A1', start: '#16A34A', via: '#1E293B', end: '#2563EB', pinStroke: '#FFFFFF', scrubFill: '#2563EB', scrubStroke: '#FFFFFF' };
-}
-
-export function routeSetScrubMarker(ratio) {
-  if (routeScrubLayer) { try { map.removeLayer(routeScrubLayer); } catch (e) {} routeScrubLayer = null; }
-  if (ratio == null || !Number.isFinite(Number(ratio))) return;
-  const pts = navState.rSegs.flatMap(s => s.pts);
-  if (pts.length < 2) return;
-  const r = Math.max(0, Math.min(1, Number(ratio))), cum = [0];
-  let total = 0;
-  for (let i = 1; i < pts.length; i++) { const step = dist(pts[i - 1], pts[i]); if (Number.isFinite(step) && step > 0) total += step; cum.push(total); }
-  let target = pts[Math.round(r * (pts.length - 1))];
-  if (total > 0) {
-    const goal = r * total;
-    for (let i = 1; i < pts.length; i++) {
-      if (cum[i] >= goal || i === pts.length - 1) {
-        const span = cum[i] - cum[i - 1], t = span > 0 ? Math.max(0, Math.min(1, (goal - cum[i - 1]) / span)) : 0;
-        target = { lat: pts[i - 1].lat + (pts[i].lat - pts[i - 1].lat) * t, lng: pts[i - 1].lng + (pts[i].lng - pts[i - 1].lng) * t };
-        break;
-      }
-    }
-  }
-  const pal = getRouteMapPalette();
-  routeScrubLayer = L.circleMarker([target.lat, target.lng], { radius: 6, color: pal.scrubStroke, weight: 2.2, fillColor: pal.scrubFill, fillOpacity: 1, interactive: false }).addTo(map);
-}
 
 export function routeCloseCard(opts = null) {
   const preserveDeep = Boolean(opts && opts.preserveDeep);
@@ -74,9 +70,25 @@ export function initInfoObserver() {
   if (infoObserverBound) return;
   infoObserverBound = true;
   ensureRzSub();
+  setRouteDrawHandlers({
+    onPickAlt: (idx, fromMap) => routePickAlt(idx, fromMap),
+    onOpenCard: () => { if (!isRouteCardOpen()) { if (typeof gBeep === 'function') gBeep(true); routeInfo(); } },
+    onPtDelAsk: (idx) => routePtDelAsk(idx)
+  });
   setRouteCardHandlers({
     onPickAlt: (idx, fromMap, focusKey) => routePickAlt(idx, fromMap, focusKey),
-    onFollow: () => { if (rzApi()) rzApi().stopOverlayOnly('route'); if (typeof navFollowRoute === 'function') navFollowRoute(); },
+    onFollow: () => {
+      const api = rzApi();
+      const pf = (navState.rSegs[navState.rSegs.length - 1] && navState.rSegs[navState.rSegs.length - 1].prof) || navState.rtProfVal;
+      if (api) {
+        if (pf !== 'car' && typeof api.isOverlayActive === 'function' && api.isOverlayActive() && typeof api.transferOverlaySource === 'function') {
+          api.transferOverlaySource('route', 'nav', buildRouteToRzSnap(navState.rSegs, navState.rPts, pf));
+        } else {
+          api.stopOverlayOnly('route');
+        }
+      }
+      if (typeof navFollowRoute === 'function') navFollowRoute();
+    },
     onSave: (focusKey) => routeSave(focusKey),
     onGpx: (focusKey) => routeExportGpx(focusKey),
     onUndo: () => { if (navState.rPts.length > 0) routePtDelAsk(navState.rPts.length - 1); },
@@ -86,10 +98,13 @@ export function initInfoObserver() {
       ensureRzSub();
       const api = rzApi(), pf = (navState.rSegs[navState.rSegs.length - 1] && navState.rSegs[navState.rSegs.length - 1].prof) || navState.rtProfVal;
       if (!api || pf === 'car') return;
+      if (getRouteDarkInfo(navState.rPts[0]).isDarkNow) { api.stopOverlayOnly('route'); return; }
       const cur = api.getOverlaySummary();
       if (cur && cur.active && cur.source === 'route') api.stopOverlayOnly('route');
       else { const snap = buildRouteToRzSnap(navState.rSegs, navState.rPts, pf); if (snap) api.setOverlayOnly(true, { source: 'route', routeSnap: snap, baseName: 'Početak rute' }); }
       updateRouteCardRzUi(api.getOverlaySummary());
+      lastRzFocus = isReturnZoneFocusActive();
+      routeDraw();
     },
     onRzOpen: () => {
       const api = rzApi(); if (!api) return;
@@ -99,7 +114,10 @@ export function initInfoObserver() {
   });
   new MutationObserver(() => {
     const has = !!info.textContent.trim(), ip = $('ip');
-    if (!has || !info.querySelector('[data-vp-tool="route-to"]')) { routeSetScrubMarker(null); if (!navState.routeViaMode && !promotingToRz && rzApi()) rzApi().stopOverlayOnly('route'); }
+    if (!has || !info.querySelector('[data-vp-tool="route-to"]')) {
+      routeSetScrubMarker(null);
+      if (!navState.routeViaMode && !promotingToRz && rzApi()) rzApi().stopOverlayOnly('route');
+    }
     ip.classList.toggle('open', has);
     ip.classList.toggle('route-dock', has && !!info.querySelector('.rtDock'));
     ip.classList.toggle('rad-panel', has && !!info.querySelector('.radPanel'));
@@ -125,21 +143,6 @@ export function initInfoObserver() {
   }
 }
 
-export function routeFitMap() {
-  const ll = [];
-  navState.rPts.forEach(p => ll.push([p.lat, p.lng]));
-  navState.rSegs.forEach(s => (s.alts && s.alts.length ? s.alts : [s]).forEach(al => {
-    const step = Math.max(1, Math.floor(al.pts.length / 40));
-    for (let i = 0; i < al.pts.length; i += step) ll.push([al.pts[i].lat, al.pts[i].lng]);
-    if (al.pts.length) { const last = al.pts[al.pts.length - 1]; ll.push([last.lat, last.lng]); }
-  }));
-  if (ll.length < 2) return;
-  const cardEl = info.querySelector('.vp-rt-card') || $('ip'), cardH = cardEl ? cardEl.getBoundingClientRect().height : 0;
-  const dockH = Math.min(Math.round(map.getSize().y * 0.54), cardH > 40 ? Math.round(cardH) : 210);
-  const topPad = gTouchMode ? [44, 96] : [30, 56];
-  map.fitBounds(L.latLngBounds(ll), { paddingTopLeft: topPad, paddingBottomRight: [24, dockH + (gTouchMode ? 62 : 14)], animate: true });
-}
-
 export function routePickAlt(idx, fromMap = false, focusKey = null) {
   const seg = navState.rSegs[navState.rSegs.length - 1];
   if (!seg || !seg.alts || !seg.alts[idx]) return;
@@ -154,65 +157,6 @@ export function routePickAlt(idx, fromMap = false, focusKey = null) {
   routeDraw(); routeInfo(focusKey || ('alt-' + idx));
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();
-}
-
-export function routeDraw() {
-  routeSetScrubMarker(null);
-  tools.clearLayers();
-  const multiSeg = navState.rSegs.length > 1, pal = getRouteMapPalette(), ptLen = navState.rPts.length;
-  navState.rSegs.forEach((s) => {
-    const showAlts = !multiSeg && s.alts && s.alts.length > 1;
-    if (showAlts) {
-      s.alts.forEach((al, idx) => {
-        if (idx === (s.altIdx || 0)) return;
-        const pts = al.pts.map(p => [p.lat, p.lng]), isSnap = typeof gSnapAltIdx !== 'undefined' && gSnapAltIdx === idx;
-        L.polyline(pts, { color: isSnap ? pal.snapHalo : pal.altHalo, weight: isSnap ? 7.5 : 6, opacity: isSnap ? 0.9 : pal.altHaloOpacity, interactive: false }).addTo(tools);
-        L.polyline(pts, { color: isSnap ? pal.snapCore : pal.altCore, weight: isSnap ? 4.2 : 3.2, dashArray: isSnap ? null : '6 6', opacity: 0.96, interactive: false }).addTo(tools);
-        L.polyline(pts, { color: '#000', weight: 26, opacity: 0, interactive: true }).addTo(tools).on('click', e => { if (typeof gTouchMode !== 'undefined' && !gTouchMode) return; L.DomEvent.stopPropagation(e); routePickAlt(idx, true); });
-      });
-    }
-    const selPts = s.pts.map(p => [p.lat, p.lng]);
-    if (typeof gSnapRouteOpen !== 'undefined' && gSnapRouteOpen) L.polyline(selPts, { color: pal.snapCore, weight: 10.5, opacity: 0.55, interactive: false }).addTo(tools);
-    L.polyline(selPts, { color: pal.halo, weight: s.direct ? 7.5 : 8, opacity: pal.haloOpacity, interactive: false }).addTo(tools);
-    L.polyline(selPts, { color: s.direct ? pal.directCore : pal.accent, weight: s.direct ? 4 : 4.5, dashArray: s.direct ? '8 7' : null, opacity: 0.99, interactive: false }).addTo(tools);
-    const onActiveTap = (e) => {
-      if ((typeof gTouchMode !== 'undefined' && !gTouchMode) || navState.routeViaMode) return;
-      L.DomEvent.stopPropagation(e); navState.gRouteTapBlockUntil = Date.now() + 350;
-      if (!isRouteCardOpen()) { if (typeof gBeep === 'function') gBeep(true); routeInfo(); }
-    };
-    L.polyline(selPts, { color: '#000', weight: 22, opacity: 0, interactive: true }).addTo(tools).on('click', onActiveTap);
-    if (showAlts) {
-      const hm = globalThis.HikeMath;
-      const badgePts = hm && typeof hm.pickRouteAltBadgePoints === 'function' ? hm.pickRouteAltBadgePoints(s.alts) : s.alts.map((a) => a.pts[a.pts.length >> 1]);
-      s.alts.forEach((al, idx) => {
-        const bp = badgePts[idx] || al.pts[al.pts.length >> 1];
-        if (!bp) return;
-        const isActive = idx === (s.altIdx || 0), isSnap = !isActive && typeof gSnapAltIdx !== 'undefined' && gSnapAltIdx === idx;
-        const cls = 'vp-rt-map-badge' + (isActive ? ' is-active' : ' is-alt') + (isSnap ? ' is-snap' : '');
-        L.marker([bp.lat, bp.lng], {
-          interactive: true,
-          zIndexOffset: isSnap ? 650 : (isActive ? 600 : 0),
-          icon: L.divIcon({ className: 'vp-rt-badge-ico', iconSize: [26, 26], iconAnchor: [13, 13], html: '<span class="' + cls + '">' + (idx + 1) + '</span>' })
-        }).addTo(tools).on('click', (e) => {
-          if (isActive) { onActiveTap(e); return; }
-          if (typeof gTouchMode !== 'undefined' && !gTouchMode) return;
-          L.DomEvent.stopPropagation(e); routePickAlt(idx, true);
-        });
-      });
-    } else if (s.direct) {
-      const m = L.latLng((s.pts[0].lat + s.pts[s.pts.length - 1].lat) / 2, (s.pts[0].lng + s.pts[s.pts.length - 1].lng) / 2);
-      if (m) label([m.lat, m.lng], 'Zračno · ' + fmtD(s.d));
-    }
-  });
-  navState.rPts.forEach((p, i) => {
-    const isPtSnap = typeof gSnapRtIdx !== 'undefined' && gSnapRtIdx === i, lbl = String.fromCharCode(65 + (i % 26));
-    const pinFill = i === 0 ? pal.start : (i === ptLen - 1 ? pal.end : pal.via);
-    const onPtTap = e => { if (typeof gTouchMode !== 'undefined' && !gTouchMode) return; L.DomEvent.stopPropagation(e); navState.gRouteTapBlockUntil = Date.now() + 350; if (typeof gBeep === 'function') gBeep(true); routePtDelAsk(i); };
-    if (isPtSnap) L.circleMarker(p, { radius: 16, color: pal.snapCore, weight: 3, fillColor: pal.accent, fillOpacity: 0.24, interactive: false }).addTo(tools);
-    L.circleMarker(p, { radius: 9, color: pal.pinStroke, weight: 2.2, fillColor: pinFill, fillOpacity: 1, interactive: false }).addTo(tools);
-    L.circleMarker(p, { radius: 24, stroke: false, weight: 0, opacity: 0, fillOpacity: 0, interactive: true }).addTo(tools).on('click', onPtTap);
-    L.marker(p, { interactive: true, zIndexOffset: isPtSnap ? 720 : 650, icon: L.divIcon({ className: 'lbl', iconSize: [0, 0], html: '<span class="cr pt-badge' + (isPtSnap ? ' pt-snap' : '') + '">' + lbl + '</span>' }) }).addTo(tools).on('click', onPtTap);
-  });
 }
 
 export function routePtDelAsk(idx) {
@@ -240,9 +184,10 @@ export async function routeInfo(preserveFocusKey = null) {
   const title = navState.routeDestName ? (navState.rPts.length > 2 ? 'A→' + lastPtLbl + ' · ' + navState.routeDestName : navState.routeDestName) : 'Ruta A → ' + lastPtLbl;
   ensureRzSub();
   const api = rzApi();
-  if (pf === 'car') { if (api) api.stopOverlayOnly('route'); }
+  const darkInfo = getRouteDarkInfo(a);
+  if (pf === 'car' || darkInfo.isDarkNow) { if (api) api.stopOverlayOnly('route'); }
   else if (api) { const rs = buildRouteToRzSnap(navState.rSegs, navState.rPts, pf); if (rs) api.syncOverlayRoute('route', rs); }
-  const baseModel = { title, pf, distM: d, directDistM: dist(a, b), brgText: brg(bearing(a, b)), alts, selIdx, directFallback: hasDirect, lastPtLbl, deep: navState.routeDeepOpen, preserveFocusKey, rzSummary: api ? api.getOverlaySummary() : null };
+  const baseModel = { title, pf, distM: d, directDistM: dist(a, b), brgText: brg(bearing(a, b)), alts, selIdx, directFallback: hasDirect, lastPtLbl, deep: navState.routeDeepOpen, preserveFocusKey, darkInfo, rzSummary: api ? api.getOverlaySummary() : null };
   const my = ++token;
   if (pf === 'car') {
     navState.routeEstMs = HikeMath.calcRouteEtaMs({ distanceM: d, profile: pf, routerDurationSec: totalDurSec });

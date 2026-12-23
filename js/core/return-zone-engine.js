@@ -258,10 +258,25 @@ export function onReturnZoneGpsTick() {
   recomputeDerived(false);
 }
 
+export function transferReturnZoneOverlaySource(fromSource, nextSource, routeSnap = null) {
+  if (!active || !overlayVisible || cardOpen) return false;
+  if (fromSource && overlaySource && overlaySource !== fromSource) return false;
+  overlaySource = nextSource || 'nav';
+  if (routeSnap) {
+    const ext = extractRoutePointsFromSnap(routeSnap, overlaySource);
+    if (ext) { overlayRoute = { kind: ext.kind, pts: ext.pts }; sessionRoute = overlayRoute; }
+  }
+  recomputeDerived(false);
+  return true;
+}
+
 export function initReturnZoneApi() {
   const api = {
     open: openReturnZone, close: closeReturnZone,
-    setOverlayOnly: setReturnZoneOverlayOnly, syncOverlayRoute: syncReturnZoneOverlayRoute,
+    setOverlayOnly: setReturnZoneOverlayOnly,
+    startOverlayOnly: (optsOrPt, extraOpts) => setReturnZoneOverlayOnly(true, optsOrPt, extraOpts),
+    syncOverlayRoute: syncReturnZoneOverlayRoute,
+    transferOverlaySource: transferReturnZoneOverlaySource,
     stopOverlayOnly: stopReturnZoneOverlayOnly, promoteOverlayToCard: promoteReturnZoneOverlayToCard,
     getOverlaySummary: getReturnZoneOverlaySummary, subscribeOverlay: overlayBus.subscribe,
     setBase: setReturnZoneBase, startPickBase: startReturnZonePickBase,
@@ -270,8 +285,12 @@ export function initReturnZoneApi() {
     toggleSim: toggleReturnZoneSim, toggleStorm: toggleReturnZoneStorm,
     fit: fitReturnZone, redraw: redrawReturnZone, onGpsTick: onReturnZoneGpsTick,
     stashRouteSnap, stashLiveRoute, clearStashedRouteSnap,
-    isActive: () => active, isCardOpen: () => cardOpen, isPickingBase: () => pickingBase,
+    isActive: () => active,
+    isOverlayActive: () => Boolean(active && overlayVisible && !cardOpen),
+    isNavOverlay: () => Boolean(active && overlayVisible && !cardOpen && overlaySource === 'nav'),
+    isCardOpen: () => cardOpen, isPickingBase: () => pickingBase,
     getState: () => lastSnapshot,
+    getWeatherSnapshot: () => (typeof weatherGetter === 'function' ? weatherGetter() : null),
     bindUi: (cbs = {}) => {
       if (typeof cbs.renderCard === 'function') uiRenderCb = cbs.renderCard;
       if (typeof cbs.closeCard === 'function') uiCloseCb = cbs.closeCard;

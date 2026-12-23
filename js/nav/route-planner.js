@@ -3,7 +3,7 @@ import { coreState } from '../core/state.js';
 import { navState } from './state.js';
 import { routeSegAlts, supplementRouteAlts } from './route-api.js';
 import {
-  buildRouteCacheKey, getCachedRouteEntry, setCachedRouteAlts, beginRouteRequest,
+  buildRouteCacheKey, getCachedRouteEntry, setCachedRouteAlts, beginRouteRequest, dedupeAltsList,
   abortRouteRequest, isRouteRequestCurrent, enrichRouteSegmentOfflineDem, mergeProgressiveRouteAlts, createPendingAltsBuffer
 } from './route-cache.js';
 import { routeFitMap, routeDraw, routeInfo, routeCloseCard, routeSetScrubMarker } from './route-view.js';
@@ -26,10 +26,11 @@ function isAbortedResult(alts, signal) {
 }
 
 function makeSeg(al, pf, wantAlts, alts) {
+  const uniq = wantAlts && Array.isArray(alts) ? dedupeAltsList(alts) : null;
   return {
     pts: al.pts, d: al.d, up: al.up || 0, dn: al.dn || 0, durSec: al.durSec, ms: al.ms, prof: pf,
     direct: !!al.direct, turns: al.turns || [], via: al.via || '',
-    alts: wantAlts && alts && alts.length > 1 ? alts : null, altIdx: 0
+    alts: uniq && uniq.length > 1 ? uniq : null, altIdx: 0
   };
 }
 
@@ -68,9 +69,10 @@ async function fetchSegmentFast(a, b, pf, wantAlts, headingDeg, req, onAltsUpdat
     hardTimeoutMs: ROUTE_HARD_TIMEOUT_MS, signal: req.signal, onAltsUpdate
   });
   if (isAbortedResult(alts, req.signal) || !isRouteRequestCurrent(req.gen, req.signal)) return { aborted: true, alts: null, key, fromCache: false };
-  const isComplete = !wantAlts || !alts.supplementActive || alts.length >= 3;
-  if (key && Array.isArray(alts) && alts.length && !alts[0].direct) setCachedRouteAlts(key, alts, Date.now(), isComplete);
-  return { aborted: false, alts, key, fromCache: false };
+  const cleanAlts = Array.isArray(alts) ? dedupeAltsList(alts) : alts;
+  const isComplete = !wantAlts || !alts.supplementActive || (Array.isArray(cleanAlts) && cleanAlts.length >= 3);
+  if (key && Array.isArray(cleanAlts) && cleanAlts.length && !cleanAlts[0].direct) setCachedRouteAlts(key, cleanAlts, Date.now(), isComplete);
+  return { aborted: false, alts: cleanAlts, key, fromCache: false };
 }
 
 export function rtProfNext(recalc = false) {

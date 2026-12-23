@@ -76,6 +76,7 @@ import * as returnZoneIso from './js/math/return-zone-iso.js';
 import * as returnZoneGrid from './js/math/return-zone-grid.js';
 import * as returnZoneContour from './js/math/return-zone-contour.js';
 import * as returnZonePresent from './js/math/return-zone-present.js';
+import * as navAlertAndDedupe from './js/math/nav-alert-and-dedupe.js';
 
 const api = {
   ...constants, ...geo, ...compass, ...protractor,
@@ -89,7 +90,7 @@ const api = {
   ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport,
   ...demTerrain, ...solarHorizon, ...bearingCalc, ...measureCalc, ...radiusCalc, ...markerPresets, ...markerModel, ...markerGpx,
   ...routePlanModel, ...routePlanCalc, ...routePlanGpx, ...pointInfoPresent, ...bearingPresent, ...routeProfileGeom, ...radiusPresent, ...radiusSample, ...measurePresent,
-  ...returnZoneModel, ...returnZoneIso, ...returnZoneGrid, ...returnZoneContour, ...returnZonePresent
+  ...returnZoneModel, ...returnZoneIso, ...returnZoneGrid, ...returnZoneContour, ...returnZonePresent, ...navAlertAndDedupe
 };
 
 if (typeof globalThis !== 'undefined') {
@@ -171,6 +172,7 @@ export * from './js/math/return-zone-iso.js';
 export * from './js/math/return-zone-grid.js';
 export * from './js/math/return-zone-contour.js';
 export * from './js/math/return-zone-present.js';
+export * from './js/math/nav-alert-and-dedupe.js';
 
 export const HikeMath = api;
 export default api;

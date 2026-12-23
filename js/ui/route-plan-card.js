@@ -134,7 +134,12 @@ function handleAction(act) {
   if (act === 'nav') {
     disarmClear();
     resetGloveSpatialAnchor('');
-    if (rzApi()) rzApi().stopOverlayOnly('route-plan');
+    const api = rzApi();
+    if (api && typeof api.isOverlayActive === 'function' && api.isOverlayActive() && typeof api.transferOverlaySource === 'function') {
+      api.transferOverlaySource('route-plan', 'nav', snap);
+    } else if (api) {
+      api.stopOverlayOnly('route-plan');
+    }
     if (typeof globalThis.gStartPlannedRouteNav === 'function') globalThis.gStartPlannedRouteNav();
     return;
   }

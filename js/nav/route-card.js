@@ -2,18 +2,18 @@
 import { navState } from './state.js';
 import { buildRouteProfileSvg, bindRouteProfileScrub } from '../ui/route-plan-svg.js';
 import { restoreGloveSpatialFocus, resetGloveSpatialAnchor } from '../ui/glove-spatial-nav.js';
+import {
+  RT_ICO, escHtml, formatRouteCompactDist, formatRouteElevDelta,
+  formatRouteAltCompactMeta, formatRouteMetricsSummary,
+  buildRouteToProfileAnalysis, buildModeSegmentHtml, buildRouteToRzSnap
+} from './route-card-format.js';
+
+export {
+  formatRouteCompactDist, formatRouteElevDelta, formatRouteAltCompactMeta,
+  formatRouteMetricsSummary, buildRouteToProfileAnalysis, buildRouteToRzSnap
+};
 
 const STAGE_ROUTE = 'route-to:route', STAGE_LOADING = 'route-to:loading', STAGE_GPS_WAIT = 'route-to:gps-wait';
-const RT_ICO = {
-  trail: '<svg class="vp-rt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l5-8 4 5 3-4 4 7H4z"/><path d="M9 11l3-6 4 7"/></svg>',
-  foot: '<svg class="vp-rt-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="5" r="2"/><path d="M10 21l2-6-2-3 2-3 3 2 2 3M9 12l-2 4M14 15l2 6"/></svg>',
-  car: '<svg class="vp-rt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14l2-5h10l2 5"/><rect x="4" y="14" width="16" height="5" rx="1.5"/><circle cx="7.5" cy="19" r="1.2"/><circle cx="16.5" cy="19" r="1.2"/></svg>',
-  play: '<svg class="vp-rt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7V5z" fill="currentColor" stroke="none"/></svg>',
-  returnZone: '<svg class="vp-rt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18"/><path d="M5 18 10 10.5 14 15 16.5 12 20 18"/><path d="M15.5 6.5a3 3 0 1 0-4.2 2.7"/><path d="M6.5 7.5H11a3 3 0 0 1 0 6H9.5"/><polyline points="8.5 5 6 7.5 8.5 10"/></svg>',
-  chevDown: '<svg class="vp-rt-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
-  chevUp: '<svg class="vp-rt-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>'
-};
-const PROFILE_TABS = [{ id: 'trail', label: 'Staza' }, { id: 'foot', label: 'Pješke' }, { id: 'car', label: 'Auto' }];
 const handlers = {
   onPickAlt: null, onSetProfile: null, onFollow: null, onVia: null, onSave: null, onGpx: null,
   onUndo: null, onToggleDeep: null, onScrub: null, onRetryGps: null, onDirectNav: null,
@@ -21,86 +21,7 @@ const handlers = {
 };
 
 export function setRouteCardHandlers(partial) { if (partial && typeof partial === 'object') Object.assign(handlers, partial); }
-const escHtml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const isGloveMode = () => typeof document !== 'undefined' && Boolean(document.body && document.body.classList.contains('g-glove'));
-
-export function formatRouteCompactDist(d) {
-  const n = Number(d);
-  if (!Number.isFinite(n) || n < 0) return '0 m';
-  return n >= 1000 ? (n / 1000).toFixed(1) + ' km' : Math.round(n) + ' m';
-}
-
-export function formatRouteElevDelta(val, isDescent = false) {
-  const n = Math.round(Number(val));
-  if (!Number.isFinite(n) || n <= 0) return '0 m';
-  return (isDescent ? '\u2212' : '+') + n + ' m';
-}
-
-export function formatRouteAltCompactMeta(al, pf) {
-  const distStr = formatRouteCompactDist(al && al.d);
-  if (pf === 'car') {
-    const hm = globalThis.HikeMath;
-    const dur = al && Number.isFinite(Number(al.ms)) && Number(al.ms) > 0 && hm && typeof hm.fmtDurationShort === 'function' ? hm.fmtDurationShort(Number(al.ms)) : '';
-    return dur ? distStr + ' · ' + dur : distStr;
-  }
-  const up = al && al.up != null && Number.isFinite(Number(al.up)) ? Math.round(Number(al.up)) : 0;
-  return up > 0 ? distStr + ' · +' + up + 'm' : distStr;
-}
-
-export function formatRouteMetricsSummary({ distM, durMs, upM, dnM, brgText, directDistM, pf }) {
-  const hm = globalThis.HikeMath;
-  const items = [{ cls: 'vp-rt-m vp-rt-m-dist', text: formatRouteCompactDist(distM) }];
-  if (Number.isFinite(Number(durMs)) && Number(durMs) > 0 && hm && typeof hm.fmtDurationShort === 'function') {
-    items.push({ cls: 'vp-rt-m', text: '~' + hm.fmtDurationShort(Number(durMs)) });
-  }
-  if (pf !== 'car' && upM != null && Number.isFinite(Number(upM))) {
-    items.push({ cls: 'vp-rt-m vp-rt-m-up', text: formatRouteElevDelta(upM, false) });
-    if (dnM != null && Number.isFinite(Number(dnM))) items.push({ cls: 'vp-rt-m vp-rt-m-dn', text: formatRouteElevDelta(dnM, true) });
-  } else if (pf === 'car' && Number.isFinite(Number(directDistM)) && Number(directDistM) > 0) {
-    items.push({ cls: 'vp-rt-m', text: 'Zračno ' + formatRouteCompactDist(directDistM) });
-  }
-  if (brgText) items.push({ cls: 'vp-rt-m vp-rt-m-brg', text: String(brgText) });
-  return items;
-}
-
-export function buildRouteToProfileAnalysis(pts, totalDistM = null) {
-  const hm = globalThis.HikeMath;
-  if (!hm || typeof hm.sampleRoutePlanPoints !== 'function' || typeof hm.analyzePlannedRoute !== 'function') return null;
-  if (!Array.isArray(pts) || pts.length < 2) return null;
-  const flat = [];
-  let cumM = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[i];
-    if (!p || !Number.isFinite(Number(p.lat)) || !Number.isFinite(Number(p.lng))) continue;
-    const lat = Number(p.lat), lng = Number(p.lng);
-    if (flat.length > 0) {
-      const prev = flat[flat.length - 1];
-      const stepM = typeof hm.haversineApproxM === 'function'
-        ? Number(hm.haversineApproxM(prev.lat, prev.lng, lat, lng))
-        : (typeof globalThis.dist === 'function' ? Number(globalThis.dist(prev, { lat, lng })) : 0);
-      if (Number.isFinite(stepM) && stepM > 0) cumM += stepM;
-    }
-    const rawAlt = p.alt;
-    const eleM = (rawAlt != null && rawAlt !== '' && Number.isFinite(Number(rawAlt))) ? Number(rawAlt) : null;
-    flat.push({ lat, lng, eleM, distM: cumM, mode: 'trail' });
-  }
-  if (flat.length < 2) return null;
-  if (cumM <= 0 && Number.isFinite(Number(totalDistM)) && Number(totalDistM) > 0) {
-    for (let i = 0; i < flat.length; i++) flat[i].distM = (i / (flat.length - 1)) * Number(totalDistM);
-  }
-  const samples = hm.sampleRoutePlanPoints(flat, { minSamples: 48, maxSamples: 96 });
-  if (!samples || samples.length < 2) return null;
-  const analysis = hm.analyzePlannedRoute(samples, { paceId: 'std' });
-  return analysis && analysis.hasDem && analysis.samples && analysis.samples.length >= 2 ? analysis : null;
-}
-
-function buildModeSegmentHtml(activePf) {
-  return '<div class="vp-rt-seg-group" role="radiogroup" aria-label="Način kretanja">' +
-    PROFILE_TABS.map(t => {
-      const on = t.id === activePf;
-      return '<button type="button" class="vp-rt-seg' + (on ? ' is-active' : '') + '" role="radio" aria-checked="' + (on ? 'true' : 'false') + '" data-rt-act="prof" data-rt-prof="' + t.id + '" data-rt-focus="prof-' + t.id + '">' + t.label + '</button>';
-    }).join('') + '</div>';
-}
 
 const getCardHost = () => ({
   ip: typeof $ === 'function' ? $('ip') : document.getElementById('ip'),
@@ -117,27 +38,48 @@ function openCardHost(ip, deep) {
   if (profEl && profEl.hasAttribute('style')) profEl.removeAttribute('style');
 }
 
-export function buildRouteToRzSnap(rSegs, rPts, pf) {
-  if (pf === 'car' || !Array.isArray(rSegs) || !rSegs.length) return null;
-  return { kind: 'route-to', prof: pf, rSegs, rPts };
-}
-
-function isRouteRzOn(rzSummary, pf) {
+function isRouteRzOn(rzSummary, pf, darkInfo = null) {
+  if (darkInfo && darkInfo.isDarkNow) return false;
   return Boolean(pf !== 'car' && rzSummary && rzSummary.active && rzSummary.source === 'route');
 }
 
-function buildRzPillHtml(rzSummary, pf) {
-  if (!isRouteRzOn(rzSummary, pf)) return '';
+function buildRzPillHtml(rzSummary, pf, darkInfo = null) {
+  if (!isRouteRzOn(rzSummary, pf, darkInfo)) return '';
   const st = escHtml(rzSummary.status || 'safe');
   return '<button type="button" class="vp-rz-strip-pill is-' + st + '" data-vp-act="rz-open" data-rt-focus="rz-open" aria-label="Otvori Zonu povratka">' + escHtml(rzSummary.pillText || 'Zona povratka ›') + '</button>';
 }
 
-function buildRzToggleRowHtml(rzSummary, pf) {
+function buildRzToggleRowHtml(rzSummary, pf, darkInfo = null) {
   if (pf === 'car') return '';
-  const on = isRouteRzOn(rzSummary, pf);
+  if (darkInfo && darkInfo.isDarkNow) {
+    const lbl = darkInfo.dawnHm ? ('Noć · Zora ' + darkInfo.dawnHm) : 'Noć';
+    return '<div class="vp-rz-toggle-row is-night" data-vp-rz-night="1"><span class="vp-rz-toggle-lbl">' + RT_ICO.returnZone + '<span>Zona povratka</span></span><span class="vp-rz-toggle-state">' + escHtml(lbl) + '</span></div>';
+  }
+  const on = isRouteRzOn(rzSummary, pf, darkInfo);
   return '<button type="button" class="vp-rz-toggle-row' + (on ? ' is-on' : '') + '" data-vp-act="rz-toggle" data-rt-focus="rz-toggle" aria-pressed="' + (on ? 'true' : 'false') + '">' +
     '<span class="vp-rz-toggle-lbl">' + RT_ICO.returnZone + '<span>Zona povratka</span></span>' +
     '<span class="vp-rz-toggle-state">' + (on ? 'ON' : 'OFF') + '</span></button>';
+}
+
+function buildRouteProfileHtml(model, pf, deep, glove) {
+  if (pf === 'car') return '';
+  const hasDem = Boolean(model.analysis && model.analysis.hasDem);
+  if (deep) {
+    if (hasDem) {
+      return '<div class="vp-rt-prof-mini" data-rp-prof-mini="1">' +
+        '<span class="vp-rt-prof-mini-lbl">Profil visine</span>' +
+        '<span class="vp-rt-prof-mini-val"><span class="vp-rt-m-up">' + escHtml(formatRouteElevDelta(model.upM, false)) + '</span>' +
+        '<span class="vp-rt-dot" aria-hidden="true">/</span>' +
+        '<span class="vp-rt-m-dn">' + escHtml(formatRouteElevDelta(model.dnM, true)) + '</span></span></div>';
+    }
+    return '<div class="vp-rt-prof-mini is-muted">' + (model.demLoading ? 'Računam visinski profil…' : 'Visinski profil nije dostupan offline') + '</div>';
+  }
+  if (hasDem) {
+    const profTitle = 'Profil visine · ' + formatRouteElevDelta(model.upM, false) + ' / ' + formatRouteElevDelta(model.dnM, true);
+    return '<div class="vp-rp-prof-box" data-rp-prof-box="1"><div class="vp-rp-prof-hd" data-rp-hd="1" data-rp-default="' + escHtml(profTitle) + '">' + escHtml(profTitle) + '</div>' +
+      buildRouteProfileSvg(model.analysis, [], { compact: true, glove }) + '</div>';
+  }
+  return '<div class="vp-rp-prof-empty">' + (model.demLoading ? 'Računam visinski profil…' : 'Visinski profil nije dostupan offline') + '</div>';
 }
 
 export function updateRouteCardRzUi(rzSummary) {
@@ -146,8 +88,9 @@ export function updateRouteCardRzUi(rzSummary) {
   if (!card) return;
   const st = card.getAttribute('data-vp-state');
   const pf = card.getAttribute('data-rt-prof-active') || 'trail';
+  const darkNow = card.getAttribute('data-rt-dark') === '1';
   if (st === 'loading' || st === 'gps-wait' || pf === 'car') return;
-  const on = isRouteRzOn(rzSummary, pf);
+  const on = !darkNow && isRouteRzOn(rzSummary, pf);
   const hd = card.querySelector('.vp-rt-hd');
   if (hd) {
     const prevPill = hd.querySelector('button.vp-rz-strip-pill');
@@ -233,17 +176,9 @@ export function renderRouteToCard(model) {
       return '<button type="button" class="vp-rt-alt' + (sel ? ' is-active' : '') + '" data-rt-act="alt" data-rt-idx="' + i + '" data-rt-focus="alt-' + i + '" aria-pressed="' + (sel ? 'true' : 'false') + '"><span class="vp-rt-alt-lbl">' + lbl + '</span><span class="vp-rt-alt-meta">' + escHtml(formatRouteAltCompactMeta(al, pf)) + '</span></button>';
     }).join('') + '</div>' : '';
 
-  let profHtml = '';
-  if (pf !== 'car') {
-    if (model.analysis && model.analysis.hasDem) {
-      const profTitle = 'Profil visine · ' + formatRouteElevDelta(model.upM, false) + ' / ' + formatRouteElevDelta(model.dnM, true);
-      profHtml = '<div class="vp-rp-prof-box" data-rp-prof-box="1"><div class="vp-rp-prof-hd" data-rp-hd="1" data-rp-default="' + escHtml(profTitle) + '">' + escHtml(profTitle) + '</div>' +
-        buildRouteProfileSvg(model.analysis, [], { compact: !deep, glove }) + '</div>';
-    } else {
-      profHtml = '<div class="vp-rp-prof-empty">' + (model.demLoading ? 'Računam visinski profil…' : 'Visinski profil nije dostupan offline') + '</div>';
-    }
-  }
-  const deepHtml = deep ? '<div class="vp-rt-deep">' + buildModeSegmentHtml(pf) + buildRzToggleRowHtml(model.rzSummary, pf) +
+  const darkInfo = model.darkInfo || null;
+  const profHtml = buildRouteProfileHtml(model, pf, deep, glove);
+  const deepHtml = deep ? '<div class="vp-rt-deep">' + buildModeSegmentHtml(pf) + buildRzToggleRowHtml(model.rzSummary, pf, darkInfo) +
     '<div class="vp-rt-sec"><button type="button" class="vp-rt-btn" data-rt-act="via" data-rt-focus="via">+ Tačka</button>' +
     '<button type="button" class="vp-rt-btn" data-rt-act="save" data-rt-focus="save">Spremi</button>' +
     '<button type="button" class="vp-rt-btn" data-rt-act="gpx" data-rt-focus="gpx">GPX</button>' +
@@ -251,17 +186,22 @@ export function renderRouteToCard(model) {
   const statusMsg = navState.routeStatusMsg || (model.directFallback ? 'Offline · zračna linija' : '');
   const statusHtml = statusMsg ? '<div class="vp-rt-status' + (navState.routeStatusOk ? ' is-ok' : '') + '" id="rtFootMsg" role="status">' + escHtml(statusMsg) + '</div>' : '';
 
-  infoEl.innerHTML = '<div class="vp-card vp-rt-card' + (deep ? ' is-expanded' : '') + '" data-vp-tool="route-to" data-vp-state="' + (deep ? 'deep' : 'glance') + '" data-rt-prof-active="' + escHtml(pf) + '">' +
-    '<div class="vp-rt-hd"><div class="vp-rt-title-wrap"><span class="vp-rt-mode-ico">' + (RT_ICO[pf] || RT_ICO.trail) + '</span><span class="vp-rt-title">' + escHtml(model.title || 'Ruta A → B') + '</span>' + badgeHtml + '</div>' +
-    buildRzPillHtml(model.rzSummary, pf) + '</div>' +
+  infoEl.innerHTML = '<div class="vp-card vp-rt-card' + (deep ? ' is-expanded' : '') + '" data-vp-tool="route-to" data-vp-state="' + (deep ? 'deep' : 'glance') + '" data-rt-prof-active="' + escHtml(pf) + '" data-rt-dark="' + (darkInfo && darkInfo.isDarkNow ? '1' : '0') + '">' +
+    '<div class="vp-grab" data-rt-act="deep" aria-hidden="true"><span></span></div>' +
+    '<div class="vp-head-row vp-rt-hd">' +
+      '<button type="button" class="vp-head vp-rt-head" data-rt-act="deep" data-rt-focus="deep" aria-expanded="' + (deep ? 'true' : 'false') + '" aria-label="' + (deep ? 'Sakrij opcije rute' : 'Otvori opcije rute') + '">' +
+        '<span class="vp-rt-title-wrap"><span class="vp-rt-mode-ico">' + (RT_ICO[pf] || RT_ICO.trail) + '</span><span class="vp-rt-title">' + escHtml(model.title || 'Ruta A → B') + '</span>' + badgeHtml + '</span>' +
+        '<span class="vp-rt-head-chev" aria-hidden="true">' + (deep ? RT_ICO.chevUp : RT_ICO.chevDown) + '</span>' +
+      '</button>' +
+      buildRzPillHtml(model.rzSummary, pf, darkInfo) +
+    '</div>' +
     '<div class="vp-rt-metrics">' + metricsHtml + '</div>' + altsHtml + profHtml +
-    '<div class="vp-rt-cta"><button type="button" class="vp-rt-go" data-rt-act="go" data-rt-focus="go">' + RT_ICO.play + '<span>Prati</span></button>' +
-    '<button type="button" id="rtDeepBtn" class="vp-rt-deep-btn" data-rt-act="deep" data-rt-focus="deep" aria-expanded="' + (deep ? 'true' : 'false') + '"><span>' + (deep ? 'Sakrij' : 'Opcije') + '</span>' + (deep ? RT_ICO.chevUp : RT_ICO.chevDown) + '</button></div>' +
+    '<div class="vp-rt-cta"><button type="button" class="vp-rt-go" data-rt-act="go" data-rt-focus="go">' + RT_ICO.play + '<span>Prati</span></button></div>' +
     deepHtml + statusHtml + '</div>';
 
   const cardEl = infoEl.querySelector('.vp-card[data-vp-tool="route-to"]');
   bindCardEvents(infoEl, null);
-  if (pf !== 'car' && model.analysis && model.analysis.hasDem) {
+  if (!deep && pf !== 'car' && model.analysis && model.analysis.hasDem) {
     const svgEl = infoEl.querySelector('[data-rp-svg="1"]'), hdEl = infoEl.querySelector('[data-rp-hd="1"]');
     bindRouteProfileScrub(svgEl, hdEl, hdEl ? (hdEl.getAttribute('data-rp-default') || hdEl.textContent || '') : '', model.analysis, 'std', (r) => { if (handlers.onScrub) handlers.onScrub(r); });
   }
