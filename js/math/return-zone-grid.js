@@ -5,10 +5,38 @@ import { haversineApproxM } from './geo.js';
 export const RETURN_ZONE_GRID_SIZE = 160;
 export const RETURN_ZONE_GRID_CELL_M = 150;
 export const RETURN_ZONE_GRID_RADIUS_M = (RETURN_ZONE_GRID_SIZE >> 1) * RETURN_ZONE_GRID_CELL_M;
+export const RETURN_ZONE_MIN_RADIUS_M = RETURN_ZONE_GRID_RADIUS_M;
+export const RETURN_ZONE_MAX_RADIUS_M = 32000;
+export const RETURN_ZONE_Z11_THRESHOLD_M = 12000;
 export const RETURN_ZONE_TORTUOSITY = 1.25;
 export const RETURN_ZONE_FALLBACK_KMH = 2.8;
 export const RETURN_ZONE_CLIFF_GRADE = 0.80;
 export const RETURN_ZONE_STEEP_GRADE = 0.70;
+
+export function computeReturnZoneGridSpec(budgetMin, opts = {}) {
+  const safeB = Math.max(0, Number(budgetMin) || 0);
+  const twB = Math.max(safeB, Number(opts.twilightBudgetMin) || 0);
+  const pf = Math.max(1.0, Math.min(1.5, Number(opts.paceFactor) || 1.0));
+  const size = Math.max(16, Math.min(RETURN_ZONE_GRID_SIZE, Math.round(Number(opts.gridSize) || RETURN_ZONE_GRID_SIZE)));
+  const half = size >> 1;
+  const minR = Math.max(RETURN_ZONE_MIN_RADIUS_M, Number(opts.minRadiusM) || RETURN_ZONE_MIN_RADIUS_M);
+  const maxR = Math.max(minR, Math.min(RETURN_ZONE_MAX_RADIUS_M, Number(opts.maxRadiusM) || RETURN_ZONE_MAX_RADIUS_M));
+  const flatMPerMin = (4000 / RETURN_ZONE_TORTUOSITY) / 60;
+  const safeReachM = safeB * pf * flatMPerMin * 1.10;
+  let targetReachM = minR;
+  if (safeReachM > minR) {
+    const twReachM = twB * pf * flatMPerMin * 1.02;
+    targetReachM = Math.min(maxR, Math.max(safeReachM, twReachM));
+  }
+  const maxCellM = Math.max(RETURN_ZONE_GRID_CELL_M, Math.floor(maxR / half));
+  const rawCellM = targetReachM <= minR
+    ? Math.max(RETURN_ZONE_GRID_CELL_M, Math.ceil(minR / half / 10) * 10)
+    : Math.ceil(targetReachM / Math.max(1, half - 1) / 10) * 10;
+  const cellM = Math.max(RETURN_ZONE_GRID_CELL_M, Math.min(maxCellM, rawCellM));
+  const radiusM = half * cellM;
+  const preferredDemZoom = radiusM > RETURN_ZONE_Z11_THRESHOLD_M ? 11 : 12;
+  return { size, cellM, radiusM, maxReachM: radiusM, preferredDemZoom };
+}
 
 const DEG_LAT_M = 111320;
 const DX = [-1, 0, 1, -1, 1, -1, 0, 1];
@@ -147,7 +175,7 @@ export function computeReturnCostGrid(baseLat, baseLng, sampleElevFn, opts = {})
         edgeMin = calcHikingEdgeMinutes(dStep, null, { tortuosity, missingDem: true });
       }
       if (!Number.isFinite(edgeMin)) continue;
-      const nd = du + edgeMin;
+      const nd = Math.fround(du + edgeMin);
       if (nd < costMin[v]) {
         costMin[v] = nd;
         ascentF[v] = ascentF[u] + (dzRet > 0 ? dzRet : 0);

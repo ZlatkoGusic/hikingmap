@@ -173,6 +173,27 @@ export function createReliefWorkerHandler(deps = {}) {
     return decoded;
   }
 
+  async function readDemGrid(z, x, y, signal, allowNetwork = false) {
+    const cached = await readCachedDemGrid(z, x, y, signal);
+    if (cached || !allowNetwork || (signal && signal.aborted)) return cached;
+    const key = z + '/' + x + '/' + y;
+    const rawUrl = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + key + '.png';
+    try {
+      const res = await getDemTile(rawUrl, { signal });
+      if (signal && signal.aborted) return null;
+      const raw = res && res.data;
+      const blob = raw instanceof Blob ? raw : (raw ? new Blob([raw], { type: 'image/png' }) : null);
+      if (!blob || blob.size < 64) return null;
+      const decoded = await decodeDemGridFromBlob(blob, signal);
+      if (signal && signal.aborted) return null;
+      demLru.set(key, decoded);
+      while (demLru.size > MAX_DEM_LRU) demLru.delete(demLru.keys().next().value);
+      return decoded;
+    } catch (e) {
+      return null;
+    }
+  }
+
   async function handleDecodeDem(msg) {
     if (msg.id == null) return;
     const ac = new AbortController();
@@ -218,7 +239,7 @@ export function createReliefWorkerHandler(deps = {}) {
     const ac = new AbortController();
     activeJobs.set(msg.id, ac);
     try {
-      const res = await runReturnZoneWorkerCompute(msg, { readCachedDemGrid, signal: ac.signal });
+      const res = await runReturnZoneWorkerCompute(msg, { readCachedDemGrid, readDemGrid, signal: ac.signal });
       if (ac.signal.aborted) return;
       if (!res || !res.payload) { post({ id: msg.id, error: 'Return zone compute failed' }); return; }
       post({ id: msg.id, ...res.payload }, res.transfer);

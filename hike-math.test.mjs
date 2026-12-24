@@ -10816,7 +10816,7 @@ test('Zona povratka (7/7): relief-worker computeReturnZone (cacheOnly, 0 fetch) 
   const viewSrc = read('./js/ui/return-zone-view.js');
   assert.doesNotMatch(viewSrc, /vp-close|&times;|×/, 'Return Zone card must have NO × close button');
   const piViewSrc = read('./js/ui/point-info-view.js');
-  assert.match(piViewSrc, /data-vp-act="return-zone"/, 'Info tačke must expose inline Zona povratka entry');
+  assert.doesNotMatch(piViewSrc, /data-vp-act="return-zone"|Zona povratka/, 'Korak A6: Info tačke must not expose Zona povratka');
   const coreSrc = read('./js/app-core.js');
   const uiSrc = read('./js/app-ui.js');
   assert.doesNotMatch(coreSrc, /window\.gReturnZone|window\.ReturnZone/, 'app-core.js must add 0 new window.* globals');
@@ -11978,4 +11978,265 @@ test('Korak A5: 8/8 .vp-card slide-sheet standard, marker unification, BACK casc
   assert.ok(cr([7, 89, 133], over([7, 89, 133], 0.10, [252, 251, 248])) >= 5.0, 'Water category tag Day/Sat contrast must be >= 5.0');
   assert.ok(cr([125, 211, 252], over([56, 189, 248], 0.16, [20, 27, 34])) >= 4.5, 'Water category tag Night contrast must be >= 4.5');
 });
+
+test('Korak A6: 100% offline location picker (HikeMath.pickOfflineLocationName) + point-info Glance/Deep Dive redesign', async () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const { buildPointInfoCardHtml } = await import('./js/ui/point-info-view.js');
+
+  // 1. Language priority (bs > hr > sr-Latn > latin > name) & strict junk rejection
+  assert.equal(
+    HikeMath.extractLocalizedPlaceName({ name: 'Велика Брода', 'name:latin': 'Velika Broda', 'name:bs': 'Velika Broda' }),
+    'Velika Broda'
+  );
+  assert.equal(
+    HikeMath.extractLocalizedPlaceName({ name: 'Зеница', 'name:hr': 'Zenica', 'name:sr-Latn': 'Zenica SR' }),
+    'Zenica'
+  );
+  assert.equal(
+    HikeMath.extractLocalizedPlaceName({ name: 'М17', 'name:bs': 'M-17', 'name:latin': 'Smetovi' }),
+    'Smetovi'
+  );
+  for (const junk of ['', ' ', 'A', 'undefined', 'null', '630 m', '1200', '1 250 m', '14a', 'bb', 'b.b.', 'M17', 'M-17', 'R445', 'A1', 'E73', 'E-73']) {
+    assert.equal(HikeMath.isJunkLocationName(junk), true, `Expected "${junk}" to be rejected as junk`);
+  }
+  for (const valid of ['Velika Broda', 'Smetovi', 'Tvrtkovac', 'Rijeka Bosna', 'Planinarski dom']) {
+    assert.equal(HikeMath.isJunkLocationName(valid), false, `Expected "${valid}" to be accepted`);
+  }
+
+  // 2. Tier 1: Marker <= 80m vs Map POI <= 36px (closer wins); out-of-range ignored
+  assert.equal(HikeMath.pickOfflineLocationName([
+    { source: 'marker', kind: 'marker', name: 'Moj izvor', distM: 30, distPx: 10 },
+    { kind: 'peak', name: 'Tvrtkovac', distPx: 22 },
+    { kind: 'village', name: 'Velika Broda', layerType: 'symbol', geomType: 'Point', distPx: 8 }
+  ]), 'Moj izvor');
+
+  assert.equal(HikeMath.pickOfflineLocationName([
+    { source: 'marker', kind: 'marker', name: 'Moj kamp', distM: 65, distPx: 26 },
+    { kind: 'spring', name: 'Hladna voda', distPx: 6 }
+  ]), 'Hladna voda');
+
+  assert.equal(HikeMath.pickOfflineLocationName([
+    { source: 'marker', kind: 'marker', name: 'Predaleki marker', distM: 120, distPx: 12 },
+    { kind: 'peak', name: 'Predaleki vrh', distPx: 50 },
+    { kind: 'hamlet', props: { 'name:bs': 'Velika Broda' }, layerType: 'symbol', geomType: 'Point', distPx: 38 }
+  ]), 'Velika Broda');
+
+  // 3. Tier 2: symbol/Point settlement beats large background Polygon at 0 px; junk & roads ignored
+  assert.equal(HikeMath.pickOfflineLocationName([
+    { kind: 'water', name: 'Akumulacija', layerType: 'fill', geomType: 'Polygon', distPx: 0 },
+    { kind: 'village', props: { 'name:latin': 'Velika Broda' }, layerType: 'symbol', geomType: 'Point', distPx: 42 },
+    { layerId: 'at-contour-labels', name: '630 m', distPx: 2 },
+    { layerId: 'at-road-primary-fill', name: 'M17', distPx: 1 }
+  ]), 'Velika Broda');
+
+  // 4. Tier 3: clean offline fallback 'Tačka na karti'
+  assert.equal(HikeMath.pickOfflineLocationName([]), 'Tačka na karti');
+  assert.equal(HikeMath.pickOfflineLocationName([
+    { kind: 'village', name: '630 m', distPx: 5 },
+    { kind: 'locality', name: 'M17', distPx: 3 },
+    { kind: 'locality', name: 'undefined', distPx: 1 }
+  ]), 'Tačka na karti');
+
+  // 5. point-info-view.js Glance & Deep Dive DOM contract (location left + elevation right, 0 Zona povratka, 5 symmetric actions)
+  const pt = { lat: 44.205, lng: 17.907 };
+  const gps = { lat: 44.2014, lng: 17.9066 };
+  const flatHoriz = { anglesDeg: new Float32Array(72).fill(0), validCount: 72, stepDeg: 5 };
+  const solar = HikeMath.computeSolarHorizon(pt.lat, pt.lng, Date.UTC(2026, 5, 21, 10, 0, 0), flatHoriz, { tzOffsetMin: 120 });
+
+  const glanceHtml = buildPointInfoCardHtml({
+    pt, data: { source: 'offline-dem', elevM: 604, solar }, loading: false, expanded: false,
+    coordFmt: 'dd', copiedOn: false, userFix: gps, userElevM: 320, locationName: 'Velika Broda'
+  });
+  assert.match(glanceHtml, /class="vp-grab"/);
+  assert.match(glanceHtml, /button type="button" class="vp-btn vp-head vp-pi-head"/);
+  assert.match(glanceHtml, /<strong class="vp-pi-loc">Velika Broda<\/strong>/);
+  assert.match(glanceHtml, /<strong class="vp-hero vp-pi-elev">604 m<\/strong>/);
+  assert.doesNotMatch(glanceHtml, /Zona povratka|return-zone|Opcije|Sakrij|style\s*=/i);
+
+  const highHtml = buildPointInfoCardHtml({
+    pt, data: { source: 'offline-dem', elevM: 2180, solar }, loading: false, expanded: true,
+    coordFmt: 'dd', copiedOn: false, userFix: gps, userElevM: 320, locationName: ''
+  });
+  assert.match(highHtml, /<strong class="vp-pi-loc">Tačka na karti<\/strong>/);
+  assert.match(highHtml, /<strong class="vp-hero vp-pi-elev">2 180 m<\/strong>/);
+  assert.doesNotMatch(highHtml, /Zona povratka|data-vp-act="return-zone"|vp-pi-rz-btn|Opcije|Sakrij|style\s*=/i);
+  const actButtons = [...highHtml.matchAll(/class="vp-btn vp-act" data-vp-act="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(actButtons, ['marker', 'route', 'bearing', 'horizon', 'weather']);
+
+  // 6. Hygiene, offline purity, DEM persistence & untouched Return Zone entries elsewhere
+  const piCtrl = read('./js/ui/point-info.js');
+  const piCss = read('./css/core/08b-vp-point-info.css');
+  const offLoc = read('./js/math/offline-location.js');
+  const mapEvents = read('./js/bridge/map-events.js');
+  const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
+
+  assert.doesNotMatch(piCtrl, /return-zone|return-zone-engine|Zona povratka/);
+  assert.match(piCtrl, /activeLocationName\s*=\s*resolveOfflineLocationName/);
+  assert.match(piCtrl, /locationName:\s*activeLocationName/);
+  assert.doesNotMatch(piCss, /vp-pi-rz-btn|vp-pi-solar-hd-r|\.g-sel\b|style\s*=/i);
+  assert.doesNotMatch(offLoc, /\bfetch\s*\(|window\.|document\.|localStorage|indexedDB/);
+  assert.doesNotMatch(mapEvents, /\bfetch\s*\(/);
+  for (const s of [piCtrl, piCss, offLoc]) assert.doesNotMatch(s, emojiRe);
+
+  // Other Zona povratka entry points remain untouched
+  assert.match(read('./js/ui/return-zone-view.js'), /Zona povratka/);
+  assert.match(read('./js/nav/route-card.js'), /Zona povratka/);
+  assert.match(read('./js/ui/route-plan-views.js'), /Zona/);
+  assert.match(read('./js/nav/nav-rz-camera.js'), /navRzBtn/);
+
+  // 7. WCAG 2.1 contrast check for Glance header tokens (--vp-ink & --vp-ink-2 over --vp-bg)
+  const lin = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const cr = (a, b) => { const la = lum(a), lb = lum(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
+  const over = (fg, a, bg) => [0, 1, 2].map((i) => fg[i] * a + bg[i] * (1 - a));
+  const dayCardBg = over([252, 251, 248], 0.96, [20, 27, 34]);
+  const nightCardBg = over([20, 27, 34], 0.97, [255, 255, 255]);
+  assert.ok(cr([30, 36, 43], dayCardBg) >= 5.0, 'Day/Sat location & elevation contrast must be >= 5.0');
+  assert.ok(cr([82, 93, 105], dayCardBg) >= 5.0, 'Day/Sat subtitle contrast must be >= 5.0');
+  assert.ok(cr([231, 225, 214], nightCardBg) >= 4.5, 'Night location & elevation contrast must be >= 4.5');
+  assert.ok(cr([178, 188, 198], nightCardBg) >= 4.5, 'Night subtitle contrast must be >= 4.5');
+});
+
+test('Korak A6b: Dynamic Return Zone grid spec (12:30 Z12 vs 08:06/06:00 Z11), natural 08:06 closing, Z11->Z12 offline fallback & Ruta A->B metrics CSS', async () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const baseLat = 44.2107, baseLng = 17.9106; // Zenica
+
+  // 1. Dynamic grid spec & adaptive zoom selection
+  const cutAfternoon = HikeMath.resolveReturnCutoff({
+    lat: baseLat, lng: baseLng, nowMs: Date.parse('2026-12-24T12:30:00+01:00'), tzOffsetMin: 60, marginMin: 30
+  });
+  const specAfternoon = HikeMath.computeReturnZoneGridSpec(cutAfternoon.budgetMin, {
+    twilightBudgetMin: cutAfternoon.twilightBudgetMin, paceFactor: 1.0
+  });
+  assert.equal(specAfternoon.radiusM, 12000, 'Afternoon 12:30 should preserve 12 km high-res Z12 grid');
+  assert.equal(specAfternoon.cellM, 150);
+  assert.equal(specAfternoon.size, 160);
+  assert.equal(specAfternoon.preferredDemZoom, 12);
+
+  const cutMorning = HikeMath.resolveReturnCutoff({
+    lat: baseLat, lng: baseLng, nowMs: Date.parse('2026-12-24T08:06:00+01:00'), tzOffsetMin: 60, marginMin: 30
+  });
+  const specMorning = HikeMath.computeReturnZoneGridSpec(cutMorning.budgetMin, {
+    twilightBudgetMin: cutMorning.twilightBudgetMin, paceFactor: 1.0
+  });
+  assert.ok(specMorning.radiusM >= 26000 && specMorning.radiusM <= 32000, `Morning 08:06 radius must scale dynamically (got ${specMorning.radiusM})`);
+  assert.ok(specMorning.size <= 160, `Grid size must stay compact <= 160 (got ${specMorning.size})`);
+  assert.equal(specMorning.preferredDemZoom, 11, 'Wide morning 08:06 zone (>12 km) must select Z11');
+
+  const cutSummer = HikeMath.resolveReturnCutoff({
+    lat: baseLat, lng: baseLng, nowMs: Date.parse('2026-06-21T06:00:00+02:00'), tzOffsetMin: 120, marginMin: 30
+  });
+  const specSummer = HikeMath.computeReturnZoneGridSpec(cutSummer.budgetMin, {
+    twilightBudgetMin: cutSummer.twilightBudgetMin, paceFactor: 1.25
+  });
+  assert.equal(specSummer.radiusM, 32000, 'Summer 06:00 fast pace must clamp cleanly to 32 km ceiling');
+  assert.equal(specSummer.cellM, 400);
+  assert.equal(specSummer.preferredDemZoom, 11);
+
+  // 2. Natural terrain-driven polygon closing at 08:06 (0 straight rectangular grid walls)
+  const cosLat = Math.cos((baseLat * Math.PI) / 180);
+  const t0 = performance.now();
+  const morningGrid = HikeMath.computeReturnCostGrid(baseLat, baseLng, (lat, lng) => {
+    const dx = (lng - baseLng) * 111320 * cosLat;
+    const dy = (lat - baseLat) * 111320;
+    // N-S river valley (gentle 3% grade) + steep E-W mountain ridges (18% grade + undulating spurs)
+    return 330 + Math.abs(dx) * 0.18 + Math.abs(dy) * 0.03 + Math.sin(dx / 2400) * 160 + Math.cos(dy / 2900) * 120;
+  }, { size: specMorning.size, cellM: specMorning.cellM });
+  const elapsedMs = performance.now() - t0;
+  assert.ok(elapsedMs < 250, `160x160 morning Dijkstra must stay < 250 ms (got ${elapsedMs.toFixed(1)} ms)`);
+
+  const poly = HikeMath.extractIsochronePolygon(morningGrid, cutMorning.budgetMin, 1.0, cutMorning.twilightBudgetMin);
+  assert.ok(poly && poly.safeRing && poly.safeRing.length >= 16, `Morning 08:06 polygon must close with rich contour (got ${poly?.safeRing?.length})`);
+  assert.equal(poly.cappedAtMax, false, 'Morning 08:06 sloped terrain polygon must NOT clip against grid border');
+
+  let maxNsM = 0, maxEwM = 0;
+  const edgeLimitM = morningGrid.maxRadiusM - morningGrid.cellM;
+  let borderEdgeHits = 0;
+  for (const [lo, la] of poly.safeRing) {
+    const nsM = Math.abs(la - baseLat) * 111320;
+    const ewM = Math.abs(lo - baseLng) * 111320 * cosLat;
+    maxNsM = Math.max(maxNsM, nsM);
+    maxEwM = Math.max(maxEwM, ewM);
+    if (nsM >= edgeLimitM || ewM >= edgeLimitM) borderEdgeHits++;
+  }
+  assert.equal(borderEdgeHits, 0, 'Morning 08:06 contour must have 0 vertices clamped to rectangular grid walls');
+  assert.ok(maxNsM > maxEwM * 1.25, `Valley reach (${Math.round(maxNsM)} m) must exceed steep mountain reach (${Math.round(maxEwM)} m)`);
+  assert.ok(maxNsM > 14000, `Morning 08:06 valley reach must exceed legacy 12 km box (got ${Math.round(maxNsM)} m)`);
+
+  // 3. Adaptive worker Z11 online load + mandatory strict-offline Z12 fallback (0 fetch when offline)
+  const { createReliefWorkerHandler } = await import('./js/bridge/relief-worker.js');
+  const pngBytes = new Uint8Array(64);
+  pngBytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const rgba600 = new Uint8ClampedArray(256 * 256 * 4);
+  for (let i = 0; i < 256 * 256; i++) {
+    rgba600[i * 4] = 130; rgba600[i * 4 + 1] = 88; rgba600[i * 4 + 2] = 0; rgba600[i * 4 + 3] = 255;
+  }
+  const makeWorkerDeps = (opts) => ({
+    openCache: async () => opts.cache,
+    fetchImpl: opts.fetchImpl,
+    isOnline: opts.isOnline,
+    createImageBitmap: async () => ({ width: 256, height: 256, close() {} }),
+    createOffscreenCanvas: (w, h) => ({
+      width: w, height: h,
+      getContext: () => ({ drawImage() {}, getImageData: () => ({ data: rgba600 }) })
+    }),
+    postMessage: (msg, transfer) => opts.posted.push({ msg, transfer })
+  });
+
+  // 3a. Online wide Z11 fetch -> populates hike-dem-v1 canonical Z11 keys
+  const putKeys = [];
+  const postedOnline = [];
+  let onlineFetches = 0;
+  const onlineHandler = createReliefWorkerHandler(makeWorkerDeps({
+    cache: { match: async () => null, put: async (k) => { putKeys.push(String(k)); } },
+    fetchImpl: async (url) => {
+      onlineFetches++;
+      assert.match(String(url), /\/terrarium\/11\//, 'Wide online fetch must request Z11 tiles only');
+      return { ok: true, status: 200, headers: new Headers(), arrayBuffer: async () => pngBytes.buffer.slice(0) };
+    },
+    isOnline: () => true,
+    posted: postedOnline
+  }));
+  await onlineHandler.handleMessage({
+    type: 'computeReturnZone', id: 601, lat: baseLat, lng: baseLng,
+    radiusM: specMorning.radiusM, gridSize: 32, cellM: 370, preferredZoom: 11, allowNetwork: true
+  });
+  assert.ok(onlineFetches > 0 && onlineFetches <= 36, `Online wide Z11 fetch should request compact Z11 tile set (got ${onlineFetches})`);
+  assert.ok(putKeys.some((k) => k.includes('/alptopo-dem/11/')), 'Fetched Z11 tiles must persist into hike-dem-v1');
+  assert.equal(postedOnline[0].msg.preferredZoom, 11);
+  assert.equal(postedOnline[0].msg.costGrid.demMinZoomUsed, 11);
+  assert.ok(Math.abs(postedOnline[0].msg.costGrid.baseEleM - 600) < 1);
+
+  // 3b. Strict offline with only Z12 cached -> 0 network calls + falls back to cached Z12 children
+  const postedOffline = [];
+  let offlineFetches = 0;
+  const offlineHandler = createReliefWorkerHandler(makeWorkerDeps({
+    cache: {
+      match: async (reqKey) => String(reqKey).includes('/alptopo-dem/12/')
+        ? { ok: true, status: 200, blob: async () => new Blob([pngBytes], { type: 'image/png' }) }
+        : null
+    },
+    fetchImpl: async () => { offlineFetches++; throw new Error('Network forbidden offline'); },
+    isOnline: () => false,
+    posted: postedOffline
+  }));
+  await offlineHandler.handleMessage({
+    type: 'computeReturnZone', id: 602, lat: baseLat, lng: baseLng,
+    radiusM: specMorning.radiusM, gridSize: 32, cellM: 370, preferredZoom: 11, allowNetwork: true
+  });
+  assert.equal(offlineFetches, 0, 'Offline wide Return Zone must make 0 network fetches');
+  assert.ok(postedOffline[0].msg.loadedTiles > 0, 'Offline wide Return Zone must fall back to cached Z12 children');
+  assert.equal(postedOffline[0].msg.costGrid.demMinZoomUsed, 12, 'Offline Z12 fallback must be reflected in demMinZoomUsed');
+  assert.ok(Math.abs(postedOffline[0].msg.costGrid.baseEleM - 600) < 1);
+
+  // 4. Ruta A -> B metrics row CSS guard (0 clipping of 296° WNW)
+  const routeCss = read('./css/core/08i-vp-route-to.css');
+  const metricsBlock = routeCss.match(/\.vp-card\[data-vp-tool="route-to"\]\s*\.vp-rt-metrics\s*\{[^}]+\}/);
+  assert.ok(metricsBlock, 'Missing .vp-rt-metrics CSS rule');
+  assert.match(metricsBlock[0], /flex-wrap:\s*wrap/);
+  assert.match(metricsBlock[0], /overflow:\s*visible/);
+  assert.doesNotMatch(metricsBlock[0], /flex-wrap:\s*nowrap|overflow:\s*hidden/);
+  assert.match(routeCss, /\.vp-card\[data-vp-tool="route-to"\]\s*\.vp-rt-metrics\s*>\s*span\s*\{\s*white-space:\s*nowrap;/);
+});
+
 

@@ -8,22 +8,58 @@
     gap: 5px;
   }
   .vp-card[data-vp-tool="point-info"] .vp-head-row {
-    min-height: 28px;
+    min-height: 40px;
   }
   #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] button.vp-head,
   body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] button.vp-head {
-    min-height: 28px !important;
-    padding: 0 2px !important;
+    width: 100% !important;
+    min-height: 40px !important;
+    padding: 1px 2px !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+  }
+  .vp-card[data-vp-tool="point-info"] .vp-pi-head-l {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+  }
+  .vp-card[data-vp-tool="point-info"] .vp-pi-loc {
+    display: block;
+    max-width: 100%;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+    color: var(--vp-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .vp-card[data-vp-tool="point-info"] .vp-pi-sub {
-    justify-content: flex-start;
+    display: block;
+    max-width: 100%;
     font-size: 12px;
     font-weight: 600;
+    line-height: 1.2;
     color: var(--vp-ink-2);
-    cursor: pointer;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .vp-card[data-vp-tool="point-info"] .vp-pi-elev {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    text-align: right;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    color: var(--vp-ink);
   }
   .vp-card[data-vp-tool="point-info"] .vp-body {
     gap: 7px;
@@ -40,36 +76,6 @@
   .vp-card[data-vp-tool="point-info"] .vp-pi-solar .vp-sec-hd {
     margin-bottom: 0;
     gap: 6px;
-  }
-  .vp-card[data-vp-tool="point-info"] .vp-pi-solar-hd-r {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-  }
-  #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] button.vp-pi-rz-btn,
-  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] button.vp-pi-rz-btn {
-    min-height: 22px !important;
-    padding: 2px 7px !important;
-    border-radius: 6px !important;
-    border: 1px solid rgba(30, 64, 175, 0.35) !important;
-    background: rgba(30, 64, 175, 0.10) !important;
-    color: #1e40af !important;
-    font-size: 10px !important;
-    font-weight: 800 !important;
-    line-height: 1.1 !important;
-    white-space: nowrap !important;
-  }
-  body.sat-on:not([data-theme="night"]):not(.g-night) #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] button.vp-pi-rz-btn {
-    border-color: #0f172a !important;
-    background: #0f172a !important;
-    color: #38bdf8 !important;
-  }
-  body[data-theme="night"] #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] button.vp-pi-rz-btn,
-  body.g-night #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] button.vp-pi-rz-btn {
-    border-color: rgba(56, 189, 248, 0.45) !important;
-    background: rgba(56, 189, 248, 0.18) !important;
-    color: #7dd3fc !important;
   }
   .vp-card[data-vp-tool="point-info"] .vp-pi-solar-mid {
     display: flex;
@@ -170,6 +176,12 @@
     .vp-card[data-vp-tool="point-info"] {
       padding: 10px 11px;
     }
+    .vp-card[data-vp-tool="point-info"] .vp-pi-loc {
+      font-size: 15px;
+    }
+    .vp-card[data-vp-tool="point-info"] .vp-pi-elev {
+      font-size: 18.5px;
+    }
     .vp-card[data-vp-tool="point-info"] .vp-pi-acts {
       gap: 4px;
     }
@@ -206,20 +218,24 @@
     gap: 3px;
   }
   body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-head-row {
-    min-height: 24px;
+    min-height: 34px;
     padding: 0 2px;
   }
   body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] button.vp-head {
-    min-height: 24px !important;
+    min-height: 34px !important;
+    gap: 8px !important;
   }
-  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-hero {
-    font-size: 17.5px;
-    line-height: 1.1;
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-loc {
+    font-size: 14.5px;
+    line-height: 1.15;
   }
   body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-sub {
     font-size: 11px;
-    line-height: 1.2;
-    padding: 0 2px;
+    line-height: 1.15;
+  }
+  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-elev {
+    font-size: 17px;
+    line-height: 1.1;
   }
   body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-body {
     margin-top: 1px;
@@ -234,11 +250,6 @@
   body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-solar {
     padding: 5px 8px 4px;
     gap: 2px;
-  }
-  body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] button.vp-pi-rz-btn {
-    min-height: 20px !important;
-    padding: 1px 6px !important;
-    font-size: 9.5px !important;
   }
   body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="point-info"] .vp-pi-solar-svg {
     height: 24px;

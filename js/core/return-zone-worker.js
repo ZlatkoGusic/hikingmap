@@ -20,10 +20,13 @@ function hydrateHorizon(raw) {
   };
 }
 
-function buildFallbackCostGrid(lat, lng) {
+function buildFallbackCostGrid(lat, lng, opts = {}) {
   const hm = globalThis.HikeMath;
   if (!hm || typeof hm.computeReturnCostGrid !== 'function') return null;
-  const costGrid = hm.computeReturnCostGrid(lat, lng, () => NaN);
+  const costGrid = hm.computeReturnCostGrid(lat, lng, () => NaN, {
+    size: Number(opts.gridSize) || undefined,
+    cellM: Number(opts.cellM) || undefined
+  });
   return {
     costGrid,
     horizonBase: null,
@@ -52,6 +55,10 @@ export async function computeReturnZoneWorker(lat, lng, opts = {}) {
     lng: lo,
     radiusM: Number(opts.radiusM) || 12000
   };
+  if (Number(opts.cellM) >= 30) req.cellM = Number(opts.cellM);
+  if (Number(opts.gridSize) >= 16) req.gridSize = Number(opts.gridSize);
+  if (Number(opts.preferredZoom) === 11 || Number(opts.preferredZoom) === 12) req.preferredZoom = Number(opts.preferredZoom);
+  if (opts.allowNetwork) req.allowNetwork = true;
   if (uPt && Number.isFinite(Number(uPt.lat)) && Number.isFinite(Number(uPt.lng))) {
     req.userLat = Number(uPt.lat);
     req.userLng = Number(uPt.lng);
@@ -82,5 +89,5 @@ export async function computeReturnZoneWorker(lat, lng, opts = {}) {
     };
   }
 
-  return buildFallbackCostGrid(la, lo);
+  return buildFallbackCostGrid(la, lo, opts);
 }

@@ -1,12 +1,12 @@
 // ViaPeak — Alat #1: Info tacke Controller (.vp-card Glance -> Deep Dive, 2D g-glove D-pad, 0 inline styles, <= 260 lines)
-import { coreState } from '../core/state.js';
 import { restoreGloveSpatialFocus, resetGloveSpatialAnchor } from './glove-spatial-nav.js';
 import { POINT_INFO_COORD_MODES, formatPointInfoCoords, buildPointInfoCardHtml } from './point-info-view.js';
 
 const PIN_DAY = '#d96b1f', PIN_NIGHT = '#e0a458', PIN_SAT = '#f09b42';
 const STAGE_KEY = 'point-info:deep';
+const DEFAULT_LOC_NAME = 'Tačka na karti';
 
-let reqId = 0, activePt = null, activeNearNm = '', activeData = null, activeUserDemElevM = null;
+let reqId = 0, activePt = null, activeNearNm = '', activeLocationName = DEFAULT_LOC_NAME, activeData = null, activeUserDemElevM = null;
 let expanded = false, coordFmt = 'dd', copiedTimer = null, copiedOn = false, pinLayer = null;
 
 const getEls = () => ({
@@ -45,6 +45,22 @@ function resolveNearName(p) {
     try { if (dist(p, gLastPlace.ll) < 250 && gLastPlace.name) return String(gLastPlace.name); } catch (e) {}
   }
   return '';
+}
+
+function resolveOfflineLocationName(p, nearNm) {
+  const hm = globalThis.HikeMath;
+  const fallback = (hm && hm.OFFLINE_LOCATION_FALLBACK) || DEFAULT_LOC_NAME;
+  if (typeof map !== 'undefined' && map && typeof map.queryOfflineLocationName === 'function') {
+    try {
+      const markers = Array.isArray(globalThis.MK) ? globalThis.MK : [];
+      const picked = map.queryOfflineLocationName(p, { markers });
+      if (picked && picked !== fallback) return String(picked).trim();
+    } catch (e) {}
+  }
+  if (nearNm && (!hm || typeof hm.isJunkLocationName !== 'function' || !hm.isJunkLocationName(nearNm))) {
+    return String(nearNm).trim();
+  }
+  return fallback;
 }
 
 function readLiveUserElevM() {
@@ -96,14 +112,13 @@ function copyActiveCoords() {
 
 function runQuickAction(act) {
   if (!activePt) return;
-  const pt = { lat: activePt.lat, lng: activePt.lng }, nm = activeNearNm;
+  const hm = globalThis.HikeMath;
+  const fallback = (hm && hm.OFFLINE_LOCATION_FALLBACK) || DEFAULT_LOC_NAME;
+  const pt = { lat: activePt.lat, lng: activePt.lng };
+  const nm = activeNearNm || (activeLocationName && activeLocationName !== fallback ? activeLocationName : '');
   const ll = typeof L !== 'undefined' && typeof L.latLng === 'function' ? L.latLng(pt.lat, pt.lng) : pt;
 
-  const isRz = act === 'return-zone';
-  if (isRz && coreState.returnZoneApi && typeof coreState.returnZoneApi.stashLiveRoute === 'function') {
-    coreState.returnZoneApi.stashLiveRoute();
-  }
-  closePointInfo(isRz);
+  closePointInfo();
   if (typeof resetTools === 'function') resetTools();
   if (typeof mode !== 'undefined') mode = null;
 
@@ -115,7 +130,6 @@ function runQuickAction(act) {
     bearingTo(ll);
   } else if (act === 'horizon' && typeof gOpenHorizon === 'function') gOpenHorizon(ll, nm);
   else if (act === 'weather' && typeof gOpenWeather === 'function') gOpenWeather(ll, nm);
-  else if (act === 'return-zone' && coreState.returnZoneApi) coreState.returnZoneApi.open(ll, { baseName: nm || 'Početak / Auto' });
 
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();
@@ -154,7 +168,7 @@ function renderCard(loading, focusTarget = null) {
   ipEl.classList.add('vp-host');
   ipEl.classList.toggle('vp-expanded', expanded);
   infoEl.innerHTML = buildPointInfoCardHtml({
-    pt: activePt, data: activeData, loading, expanded, coordFmt, copiedOn, userFix: getUserFix(), userElevM
+    pt: activePt, data: activeData, loading, expanded, coordFmt, copiedOn, userFix: getUserFix(), userElevM, locationName: activeLocationName
   });
   bindCardEvents(infoEl);
   ipEl.style.display = 'block';
@@ -163,14 +177,10 @@ function renderCard(loading, focusTarget = null) {
   if (typeof gTickHud === 'function') gTickHud();
 }
 
-export function closePointInfo(keepRouteStash = false) {
-  const wasOpen = activePt !== null;
+export function closePointInfo() {
   reqId++;
   clearTimeout(copiedTimer);
-  if (wasOpen && !keepRouteStash && coreState.returnZoneApi && typeof coreState.returnZoneApi.clearStashedRouteSnap === 'function') {
-    coreState.returnZoneApi.clearStashedRouteSnap();
-  }
-  copiedOn = false; expanded = false; activePt = null; activeData = null; activeNearNm = ''; activeUserDemElevM = null;
+  copiedOn = false; expanded = false; activePt = null; activeData = null; activeNearNm = ''; activeLocationName = DEFAULT_LOC_NAME; activeUserDemElevM = null;
   resetGloveSpatialAnchor();
   removePin();
   const { ipEl, infoEl } = getEls();
@@ -210,14 +220,11 @@ export async function openPointInfo(p) {
     ? hm.isValidPointCoords(p)
     : Boolean(p && p.lat !== null && p.lat !== '' && p.lng !== null && p.lng !== '' && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)));
   if (!validPt) return null;
-  const rpSnap = typeof globalThis.gGetPlannedRouteSnapshot === 'function' ? globalThis.gGetPlannedRouteSnapshot() : null;
-  if (rpSnap && rpSnap.active && rpSnap.waypoints && rpSnap.waypoints.length >= 2 && coreState.returnZoneApi) {
-    coreState.returnZoneApi.stashRouteSnap(rpSnap);
-  }
   if (typeof globalThis.gCloseRoutePlanTool === 'function') globalThis.gCloseRoutePlanTool();
   const myReq = ++reqId;
   activePt = { lat: Number(p.lat), lng: Number(p.lng) };
   activeNearNm = resolveNearName(activePt);
+  activeLocationName = resolveOfflineLocationName(activePt, activeNearNm);
   activeData = null; activeUserDemElevM = null; copiedOn = false;
   setPin(activePt);
   renderCard(true);

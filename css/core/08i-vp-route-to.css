@@ -89,10 +89,11 @@ body.g-touch.vp-card-open.vp-rt-glance-prof:not(.vp-card-deep) #gScreen #tZoomSt
 }
 
 .vp-card[data-vp-tool="route-to"] .vp-rt-metrics {
-  display: flex; align-items: baseline; flex-wrap: nowrap; gap: 5px; min-width: 0;
-  white-space: nowrap; overflow: hidden; font: 700 12px/1.2 system-ui, -apple-system, sans-serif;
+  display: flex; align-items: baseline; flex-wrap: wrap; row-gap: 2px; column-gap: 4px; min-width: 0;
+  overflow: visible; font: 700 11.5px/1.25 system-ui, -apple-system, sans-serif;
   font-variant-numeric: tabular-nums; color: var(--vp-ink-2);
 }
+.vp-card[data-vp-tool="route-to"] .vp-rt-metrics > span { white-space: nowrap; }
 .vp-card[data-vp-tool="route-to"] .vp-rt-m-dist { color: var(--vp-ink); font-weight: 800; }
 .vp-card[data-vp-tool="route-to"] .vp-rt-m-up { color: var(--rt-up); }
 .vp-card[data-vp-tool="route-to"] .vp-rt-m-dn { color: var(--rt-dn); }
@@ -227,7 +228,7 @@ body.g-touch.vp-card-open.vp-rt-glance-prof:not(.vp-card-deep) #gScreen #tZoomSt
 
 @media (max-width: 375px) {
   .vp-card[data-vp-tool="route-to"] { padding: 7px 9px 8px; gap: 5px; }
-  .vp-card[data-vp-tool="route-to"] .vp-rt-metrics { font-size: 11px; gap: 4px; }
+  .vp-card[data-vp-tool="route-to"] .vp-rt-metrics { font-size: 11px; column-gap: 3px; row-gap: 2px; }
   .vp-card[data-vp-tool="route-to"] .vp-rt-alt-lbl { font-size: 11px; }
   .vp-card[data-vp-tool="route-to"] .vp-rt-alt-meta { font-size: 9.5px; letter-spacing: -0.02em; }
   #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] button.vp-rt-btn { font-size: 11px !important; padding: 0 4px !important; }
@@ -236,7 +237,7 @@ body.g-touch.vp-card-open.vp-rt-glance-prof:not(.vp-card-deep) #gScreen #tZoomSt
 body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] { padding: 7px 9px 8px; gap: 4px; overflow: visible; }
 body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] .vp-rt-hd { min-height: 30px; }
 body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] .vp-rt-title { font-size: 14px; }
-body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] .vp-rt-metrics { font-size: 11px; gap: 4px; }
+body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] .vp-rt-metrics { font-size: 11px; column-gap: 3px; row-gap: 2px; }
 body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] button.vp-rt-alt { min-height: 38px !important; padding: 3px !important; }
 body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] .vp-rp-prof-box { padding: 3px 6px 4px; gap: 1px; }
 body.g-glove #gScreen #ip.vp-host .vp-card[data-vp-tool="route-to"] .vp-rp-prof-hd { font-size: 10px; height: 13px; line-height: 13px; }

@@ -7,7 +7,7 @@ import {
   loadReturnZonePrefs, saveReturnZonePrefs, isValidRzPt, normRzPt, resolveInitialRzBase,
   extractRoutePointsFromSnap, detectLiveRoutePoints, hasBaseMovedBeyond, buildOverlaySummary, createOverlayBus
 } from './return-zone-route-sync.js';
-import { evaluateReturnZoneSnapshot, shouldRefreshUserHorizon } from './return-zone-eval.js';
+import { evaluateReturnZoneSnapshot, shouldRefreshUserHorizon, resolveReturnZoneGridRequest, needsWiderReturnGrid } from './return-zone-eval.js';
 
 const TICK_MS = 60000, BASE_SHIFT_RECALC_M = 50;
 const initPrefs = loadReturnZonePrefs();
@@ -74,19 +74,15 @@ async function computeForBase(pt, opts = {}) {
   else if (!opts.keepBaseName) baseName = 'Početak / Auto';
 
   const curUserPt = (simMode === 'live' && isValidRzPt(coreState.me)) ? normRzPt(coreState.me) : null;
+  const gridReq = resolveReturnZoneGridRequest({ basePt, simMode, marginMin, useStormCutoff, paceMode, weatherGetter });
   if (!opts.keepGridWhileRefreshing) {
-    loading = true;
-    horizonBase = null;
-    horizonUser = null;
-    horizonUserPt = null;
-    partialDem = false;
+    loading = true; horizonBase = null; horizonUser = null; horizonUserPt = null; partialDem = false;
     costGrid = hm && typeof hm.computeReturnCostGrid === 'function'
-      ? hm.computeReturnCostGrid(basePt.lat, basePt.lng, () => NaN)
+      ? hm.computeReturnCostGrid(basePt.lat, basePt.lng, () => NaN, { size: gridReq.gridSize, cellM: gridReq.cellM })
       : null;
     recomputeDerived(false);
   }
-
-  const res = await computeReturnZoneWorker(basePt.lat, basePt.lng, { userPt: curUserPt });
+  const res = await computeReturnZoneWorker(basePt.lat, basePt.lng, { userPt: curUserPt, ...gridReq });
   if (!active || seq !== computeSeq) return;
   loading = false;
   if (res && res.costGrid) {
@@ -214,27 +210,27 @@ export function confirmReturnZoneBaseAt(pt) {
   return true;
 }
 
-export function setReturnZonePace(mode) {
-  if (!['auto', 'easy', 'std', 'fast'].includes(mode)) return;
-  paceMode = mode; savePrefs();
-  if (active) recomputeDerived(false);
+function recomputeOrGrow(fit) {
+  if (!active) return;
+  if (basePt && !loading && needsWiderReturnGrid(costGrid, resolveReturnZoneGridRequest({ basePt, simMode, marginMin, useStormCutoff, paceMode, weatherGetter }))) {
+    computeForBase(basePt, { keepBaseName: true, keepGridWhileRefreshing: true, fit });
+  } else { recomputeDerived(fit); }
 }
 
+export function setReturnZonePace(mode) {
+  if (!['auto', 'easy', 'std', 'fast'].includes(mode)) return;
+  paceMode = mode; savePrefs(); recomputeOrGrow(false);
+}
 export function setReturnZoneMargin(min) {
   const m = Number(min);
   if (![0, 30, 60].includes(m)) return;
-  marginMin = m; savePrefs();
-  if (active) recomputeDerived(false);
+  marginMin = m; savePrefs(); recomputeOrGrow(false);
 }
-
 export function toggleReturnZoneSim() {
-  simMode = simMode === 'tomorrow' ? 'live' : 'tomorrow';
-  if (active) recomputeDerived(true);
+  simMode = simMode === 'tomorrow' ? 'live' : 'tomorrow'; recomputeOrGrow(true);
 }
-
 export function toggleReturnZoneStorm() {
-  useStormCutoff = !useStormCutoff; savePrefs();
-  if (active) recomputeDerived(false);
+  useStormCutoff = !useStormCutoff; savePrefs(); recomputeOrGrow(false);
 }
 
 export function fitReturnZone() {

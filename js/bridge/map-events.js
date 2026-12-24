@@ -170,3 +170,126 @@ export function fire(adapter, ev, payload) {
     try { list[i].call(adapter, payload); } catch (e) {}
   }
 }
+
+function projectDistPx(ml, coord, pt) {
+  if (!Array.isArray(coord) || coord.length < 2) return Infinity;
+  const lng = Number(coord[0]);
+  const lat = Number(coord[1]);
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return Infinity;
+  const p = ml.project([lng, lat]);
+  return Math.hypot(p.x - pt.x, p.y - pt.y);
+}
+
+function geomDistPx(ml, geom, pt) {
+  if (!geom || !geom.coordinates) return Infinity;
+  const t = geom.type;
+  const c = geom.coordinates;
+  if (t === 'Point') return projectDistPx(ml, c, pt);
+  let best = Infinity;
+  const scan = (arr) => {
+    if (!Array.isArray(arr) || !arr.length) return;
+    const step = Math.max(1, Math.floor(arr.length / 20));
+    for (let i = 0; i < arr.length; i += step) {
+      const d = projectDistPx(ml, arr[i], pt);
+      if (d < best) best = d;
+    }
+  };
+  if (t === 'MultiPoint' || t === 'LineString') scan(c);
+  else if (t === 'MultiLineString' || t === 'Polygon') {
+    for (let i = 0; i < Math.min(c.length, 4); i++) scan(c[i]);
+  } else if (t === 'MultiPolygon') {
+    for (let i = 0; i < Math.min(c.length, 3); i++) {
+      if (Array.isArray(c[i]) && c[i][0]) scan(c[i][0]);
+    }
+  }
+  return best;
+}
+
+function hasAnyNameProp(props) {
+  return Boolean(props && (props['name:bs'] || props['name:hr'] || props['name:sr-Latn'] || props['name:latin'] || props.name));
+}
+
+export function queryOfflineLocationName(adapter, ll, opts = {}) {
+  const hm = globalThis.HikeMath;
+  const fallback = (hm && hm.OFFLINE_LOCATION_FALLBACK) || 'Tačka na karti';
+  if (!adapter || !adapter._ml || !ll || !hm || typeof hm.pickOfflineLocationName !== 'function') return fallback;
+  const lat = Number(Array.isArray(ll) ? ll[0] : ll.lat);
+  const lng = Number(Array.isArray(ll) ? ll[1] : ll.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return fallback;
+
+  const ml = adapter._ml;
+  const candidates = [];
+  const canvas = typeof ml.getCanvas === 'function' ? ml.getCanvas() : null;
+  const w = (canvas && (canvas.clientWidth || canvas.width)) || 390;
+  const h = (canvas && (canvas.clientHeight || canvas.height)) || 664;
+  let pt = null;
+  try { pt = ml.project([lng, lat]); } catch (err) { return fallback; }
+  if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return fallback;
+
+  const markers = opts && Array.isArray(opts.markers) ? opts.markers : [];
+  for (let i = 0; i < markers.length; i++) {
+    const m = markers[i];
+    if (!m || !m.name) continue;
+    const mLat = Number(m.lat);
+    const mLng = Number(m.lng);
+    if (!Number.isFinite(mLat) || !Number.isFinite(mLng)) continue;
+    const distM = typeof hm.haversineApproxM === 'function' ? hm.haversineApproxM(lat, lng, mLat, mLng) : Infinity;
+    if (distM <= 80) {
+      candidates.push({ source: 'marker', kind: 'marker', name: m.name, distM, distPx: projectDistPx(ml, [mLng, mLat], pt) });
+    }
+  }
+
+  const pad = 110;
+  const x0 = Math.max(0, Math.min(w, pt.x - pad));
+  const y0 = Math.max(0, Math.min(h, pt.y - pad));
+  const x1 = Math.max(0, Math.min(w, pt.x + pad));
+  const y1 = Math.max(0, Math.min(h, pt.y + pad));
+  let vecAdded = 0;
+  try {
+    if (adapter._styleReady && typeof ml.queryRenderedFeatures === 'function' && x1 > x0 && y1 > y0) {
+      const feats = ml.queryRenderedFeatures([[x0, y0], [x1, y1]]) || [];
+      for (let i = 0; i < feats.length; i++) {
+        const f = feats[i];
+        if (!f || !hasAnyNameProp(f.properties)) continue;
+        const dPx = geomDistPx(ml, f.geometry, pt);
+        if (!Number.isFinite(dPx) || dPx > pad) continue;
+        candidates.push({
+          props: f.properties,
+          layerId: f.layer ? f.layer.id : '',
+          layerType: f.layer ? f.layer.type : '',
+          sourceLayer: f.sourceLayer || (f.layer ? f.layer['source-layer'] : ''),
+          geomType: f.geometry ? f.geometry.type : '',
+          distPx: dPx
+        });
+        vecAdded++;
+      }
+    }
+  } catch (err) {}
+
+  if (vecAdded === 0 && adapter._styleReady && typeof ml.querySourceFeatures === 'function') {
+    try {
+      if (ml.getSource && ml.getSource('openmaptiles')) {
+        for (const sl of ['mountain_peak', 'poi', 'place', 'water_name']) {
+          const maxD = sl === 'mountain_peak' || sl === 'poi' ? 36 : pad;
+          const sFeats = ml.querySourceFeatures('openmaptiles', { sourceLayer: sl }) || [];
+          for (let i = 0; i < sFeats.length; i++) {
+            const f = sFeats[i];
+            if (!f || !hasAnyNameProp(f.properties)) continue;
+            const dPx = geomDistPx(ml, f.geometry, pt);
+            if (!Number.isFinite(dPx) || dPx > maxD) continue;
+            candidates.push({
+              props: f.properties,
+              sourceLayer: sl,
+              layerType: 'symbol',
+              geomType: f.geometry ? f.geometry.type : '',
+              distPx: dPx
+            });
+          }
+        }
+      }
+    } catch (err) {}
+  }
+
+  return hm.pickOfflineLocationName(candidates);
+}
+

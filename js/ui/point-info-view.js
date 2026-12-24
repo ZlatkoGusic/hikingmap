@@ -17,6 +17,12 @@ export function formatPointInfoCoords(p, fmt) {
   return lat.toFixed(5) + ', ' + lng.toFixed(5);
 }
 
+function formatPointInfoElevDisplay(txt) {
+  const s = String(txt == null ? '' : txt).trim();
+  if (!s) return '—';
+  return s.replace(/\b(\d)(\d{3})\b/g, '$1 $2');
+}
+
 function buildSolarArcSvg(solar, pres) {
   if (!solar || !Array.isArray(solar.arcPoints) || solar.arcPoints.length < 2) return '';
   const hm = globalThis.HikeMath;
@@ -72,10 +78,7 @@ function buildSolarCardHtml(solar, pt) {
   return '<div class="vp-sec vp-solar vp-pi-solar">' +
     '<div class="vp-sec-hd">' +
       '<span class="vp-sec-t">' + ic('sun') + '<span>Sunce na tački</span></span>' +
-      '<span class="vp-pi-solar-hd-r">' +
-        '<span class="vp-sec-v">' + escHtml(pres.durationText) + '</span>' +
-        '<button type="button" class="vp-btn vp-pi-rz-btn" data-vp-act="return-zone">Zona povratka</button>' +
-      '</span>' +
+      '<span class="vp-sec-v">' + escHtml(pres.durationText) + '</span>' +
     '</div>' +
     '<div class="vp-pi-solar-mid">' +
       '<span class="vp-pi-sun-edge vp-pi-rise">' + ic('sunrise') + '<span>' + escHtml(pres.sunriseText) + '</span></span>' +
@@ -144,11 +147,15 @@ function buildActionsRowHtml() {
 }
 
 export function buildPointInfoCardHtml(opts) {
-  const { pt, data, loading, expanded, coordFmt, copiedOn, userFix, userElevM } = opts || {};
+  const { pt, data, loading, expanded, coordFmt, copiedOn, userFix, userElevM, locationName } = opts || {};
   const hm = globalThis.HikeMath;
   const header = hm && typeof hm.buildPointInfoHeader === 'function'
     ? hm.buildPointInfoHeader(pt, data ? data.elevM : null, userFix, userElevM, loading)
     : { heroText: loading ? '…' : '—', subText: 'Čeka GPS', hasGps: false };
+
+  const fallbackLoc = (hm && hm.OFFLINE_LOCATION_FALLBACK) || 'Tačka na karti';
+  const locTxt = (locationName && String(locationName).trim()) ? String(locationName).trim() : fallbackLoc;
+  const elevTxt = formatPointInfoElevDisplay(header.heroText);
 
   const deepHtml = expanded
     ? '<div class="vp-body">' +
@@ -163,11 +170,14 @@ export function buildPointInfoCardHtml(opts) {
   return '<div class="vp-card' + (expanded ? ' is-expanded' : '') + '" data-vp-tool="point-info" data-vp-source="' + escHtml(source) + '">' +
     '<div class="vp-grab" data-vp-act="toggle" aria-hidden="true"><span></span></div>' +
     '<div class="vp-head-row">' +
-      '<button type="button" class="vp-btn vp-head" data-vp-act="toggle" aria-expanded="' + (expanded ? 'true' : 'false') + '">' +
-        '<span class="vp-hero-row"><strong class="vp-hero">' + escHtml(header.heroText) + '</strong></span>' +
+      '<button type="button" class="vp-btn vp-head vp-pi-head" data-vp-act="toggle" aria-expanded="' + (expanded ? 'true' : 'false') + '">' +
+        '<span class="vp-pi-head-l">' +
+          '<strong class="vp-pi-loc">' + escHtml(locTxt) + '</strong>' +
+          '<span class="vp-sub vp-pi-sub">' + escHtml(header.subText) + '</span>' +
+        '</span>' +
+        '<strong class="vp-hero vp-pi-elev">' + escHtml(elevTxt) + '</strong>' +
       '</button>' +
     '</div>' +
-    '<div class="vp-sub vp-pi-sub" data-vp-act="toggle">' + escHtml(header.subText) + '</div>' +
     deepHtml +
   '</div>';
 }

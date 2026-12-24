@@ -71,7 +71,8 @@ import {
   bindMapEvents,
   on as onEvent,
   off as offEvent,
-  fire as fireEvent
+  fire as fireEvent,
+  queryOfflineLocationName as queryOfflineLocationNameEvent
 } from './map-events.js';
 
 export class MapLibreAdapter {
@@ -239,6 +240,7 @@ export class MapLibreAdapter {
   on(ev, fn) { return onEvent(this, ev, fn); }
   off(ev, fn) { return offEvent(this, ev, fn); }
   _fire(ev, payload) { return fireEvent(this, ev, payload); }
+  queryOfflineLocationName(ll, opts) { return queryOfflineLocationNameEvent(this, ll, opts); }
 
   // Zoom convention: App uses 256px Web Mercator zoom Z_L = Z_ML + 1
   getZoom() { return getZoom(this); }

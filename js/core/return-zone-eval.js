@@ -10,6 +10,44 @@ export function shouldRefreshUserHorizon(lastUserPt, curUserPt, basePt) {
   return hasBaseMovedBeyond(lastUserPt, curUserPt, 500);
 }
 
+export function resolveReturnZoneGridRequest(ctx) {
+  const hm = globalThis.HikeMath;
+  const fallback = { radiusM: 12000, cellM: 150, gridSize: 160, preferredZoom: 12, allowNetwork: false };
+  if (!ctx || !ctx.basePt || !hm || typeof hm.computeReturnZoneGridSpec !== 'function') return fallback;
+  const realNowMs = Date.now();
+  const nowMs = ctx.simMode === 'tomorrow' && typeof hm.computeTomorrowStartMs === 'function'
+    ? hm.computeTomorrowStartMs(realNowMs)
+    : realNowMs;
+  const weatherSnapshot = typeof ctx.weatherGetter === 'function' ? ctx.weatherGetter() : null;
+  const cutoff = typeof hm.resolveReturnCutoff === 'function'
+    ? hm.resolveReturnCutoff({
+        lat: ctx.basePt.lat, lng: ctx.basePt.lng, nowMs,
+        marginMin: ctx.marginMin, useStormCutoff: ctx.useStormCutoff, weatherSnapshot
+      })
+    : null;
+  const pace = typeof hm.resolveReturnPace === 'function'
+    ? hm.resolveReturnPace(ctx.paceMode, getRecentGpsTrack(realNowMs), { nowMs: realNowMs })
+    : { factor: 1.0 };
+  const spec = hm.computeReturnZoneGridSpec(cutoff ? cutoff.budgetMin : 0, {
+    twilightBudgetMin: cutoff ? cutoff.twilightBudgetMin : 0,
+    paceFactor: pace ? pace.factor : 1.0
+  });
+  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+  return {
+    radiusM: spec.radiusM,
+    cellM: spec.cellM,
+    gridSize: spec.size,
+    preferredZoom: spec.preferredDemZoom,
+    allowNetwork: Boolean(spec.preferredDemZoom === 11 && isOnline)
+  };
+}
+
+export function needsWiderReturnGrid(costGrid, req) {
+  if (!costGrid || !req) return false;
+  const curMax = Number(costGrid.maxRadiusM) || 0;
+  return Number(req.radiusM) > curMax + 500;
+}
+
 export function evaluateReturnZoneSnapshot(ctx) {
   const hm = globalThis.HikeMath;
   if (!ctx || !ctx.active || !ctx.basePt || !hm) return null;
