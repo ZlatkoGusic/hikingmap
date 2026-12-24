@@ -248,11 +248,11 @@ export function buildBaseAndTerrainLayers({ P, vis, vecVis, atVis, nameExpr, the
         visibility: vecVis,
         'text-field': nameExpr,
         'text-font': ['Noto Sans Bold'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 6, 11, 12, 14, 15, 16],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 6, 13, 10, 16, 14, 19],
         'text-rotation-alignment': 'viewport',
         'text-pitch-alignment': 'viewport'
       },
-      paint: { 'text-color': '#1f2937', 'text-halo-color': '#ffffff', 'text-halo-width': 1.2 }
+      paint: { 'text-color': '#1f2937', 'text-halo-color': '#ffffff', 'text-halo-width': 2.0 }
     },
 
     ...buildAlpTopoTerrainLayers({ P, atVis, themeId })

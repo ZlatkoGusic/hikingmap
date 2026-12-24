@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import './hike-math.js';
 
 const { HikeMath } = globalThis;
@@ -3508,12 +3509,12 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
   assert.deepEqual(byId['at-contour-index'].paint['line-width'], ['interpolate', ['linear'], ['zoom'], 10, 0.65, 11.5, 0.72, 12.5, 0.85, 14, 1.02, 15, 1.15]);
   assert.deepEqual(byId['at-contour-index'].paint['line-opacity'], ['interpolate', ['linear'], ['zoom'], 10, 0.15, 11.5, 0.25, 12.5, 0.46, 14.5, 0.58]);
 
-  assert.equal(byId['at-contour-labels'].minzoom, 12.5);
+  assert.equal(byId['at-contour-labels'].minzoom, 12);
   assert.deepEqual(byId['at-contour-labels'].filter, ['all', ['>=', ['get', 'level'], 1], positiveEle]);
   assert.deepEqual(byId['at-contour-labels'].layout['text-font'], ['Noto Sans Regular']);
   assert.equal(byId['at-contour-labels'].layout['text-max-angle'], 22);
-  assert.deepEqual(byId['at-contour-labels'].layout['symbol-spacing'], ['interpolate', ['linear'], ['zoom'], 12.5, 420, 14.5, 340, 16, 280]);
-  assert.deepEqual(byId['at-contour-labels'].layout['text-size'], ['interpolate', ['linear'], ['zoom'], 12.5, 9.2, 14.5, 10.0, 16.5, 10.8]);
+  assert.deepEqual(byId['at-contour-labels'].layout['symbol-spacing'], ['interpolate', ['linear'], ['zoom'], 12, 420, 14.5, 340, 16, 280]);
+  assert.deepEqual(byId['at-contour-labels'].layout['text-size'], ['interpolate', ['linear'], ['zoom'], 12, 11.0, 15, 13.0, 17, 13.8]);
   assert.deepEqual(byId['at-contour-labels'].paint['text-color'], [
     'interpolate', ['linear'], eleInput,
     0, P.contourLabelValley, 1200, P.contourLabel, 1900, P.contourLabelRock, 2700, P.contourLabelIce
@@ -3525,7 +3526,7 @@ test('buildAlpTopoMapLibreStyle translates Alpska Topo palette, DEM/vector maxzo
     1900, P.contourLabelHaloRock,
     2700, P.contourLabelHaloIce
   ]);
-  assert.equal(byId['at-contour-labels'].paint['text-halo-width'], 1.7);
+  assert.equal(byId['at-contour-labels'].paint['text-halo-width'], 1.9);
   assert.equal(byId['at-contour-labels'].paint['text-halo-blur'], 0.7);
 
   // Night theme produces dedicated dark contour palette without affecting default day style
@@ -6020,25 +6021,57 @@ test('Perf 2: dem-cache-core maps Terrarium URLs identically to canonical hike-d
   assert.equal(onlineRes.cacheControl, 'public, max-age=3600');
 });
 
-test('Perf 2: contour-worker.js classic worker serves offline hike-dem-v1 hits, writes misses safely, closes ImageBitmap, and handles clearCache', async () => {
+test('Perf 2: contour-worker.js classic worker serves offline hike-dem-v1 hits, writes misses safely, decodes Terrarium PNG in pure JS (0 canvas/getImageData), and handles clearCache', async () => {
   const fs = await import('node:fs');
   const vm = await import('node:vm');
+  const { deflateSync } = await import('node:zlib');
+  const pngDecodeMod = await import('./js/math/png-decode.js');
   const workerSrc = fs.readFileSync(new URL('./js/bridge/contour-worker.js', import.meta.url), 'utf8');
 
-  const pngBytes = new Uint8Array(80);
-  pngBytes[0] = 0x89; pngBytes[1] = 0x50; pngBytes[2] = 0x4e; pngBytes[3] = 0x47;
+  // Build a real 2x2 8-bit RGB Terrarium PNG encoding 1234.0 m
+  const rawScan = new Uint8Array(2 * (1 + 2 * 3));
+  const encVal = Math.round((1234 + 32768) * 256);
+  const tr = (encVal >> 16) & 255, tg = (encVal >> 8) & 255, tb = encVal & 255;
+  for (let y = 0; y < 2; y++) {
+    const off = y * 7;
+    rawScan[off] = 0;
+    for (let x = 0; x < 2; x++) {
+      rawScan[off + 1 + x * 3] = tr;
+      rawScan[off + 2 + x * 3] = tg;
+      rawScan[off + 3 + x * 3] = tb;
+    }
+  }
+  const makeChunk = (type, data) => {
+    const out = new Uint8Array(12 + data.length);
+    const dv = new DataView(out.buffer);
+    dv.setUint32(0, data.length);
+    for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+    out.set(data, 8);
+    return out;
+  };
+  const ihdr = new Uint8Array(13);
+  const idv = new DataView(ihdr.buffer);
+  idv.setUint32(0, 2); idv.setUint32(4, 2); ihdr[8] = 8; ihdr[9] = 2;
+  const sig = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const c1 = makeChunk('IHDR', ihdr), c2 = makeChunk('IDAT', deflateSync(rawScan)), c3 = makeChunk('IEND', new Uint8Array(0));
+  const pngBytes = new Uint8Array(sig.length + c1.length + c2.length + c3.length);
+  let ptr = 0;
+  for (const s of [sig, c1, c2, c3]) { pngBytes.set(s, ptr); ptr += s.length; }
+
   const cacheStore = new Map();
   let cacheOpenedName = '';
   let netFetches = 0;
   let quotaFailOnce = false;
   let importedUrl = '';
-  let bitmapClosedCount = 0;
+  let bitmapCreatedCount = 0;
+  let getImageDataCalls = 0;
   const posted = [];
   let createdManagerOpts = null;
   let clearedCaches = 0;
 
   const mockSelf = {
     location: { href: 'https://viapeak.app/js/bridge/contour-worker.js' },
+    vpPngDecoder: pngDecodeMod,
     mlcontour: {
       LocalDemManager: class {
         constructor(opts) {
@@ -6103,17 +6136,16 @@ test('Perf 2: contour-worker.js classic worker serves offline hike-dem-v1 hits, 
         arrayBuffer: async () => pngBytes.slice(0).buffer
       };
     },
-    createImageBitmap: async () => ({
-      width: 2,
-      height: 2,
-      close() { bitmapClosedCount++; }
-    }),
+    createImageBitmap: async () => {
+      bitmapCreatedCount++;
+      return { width: 2, height: 2, close() {} };
+    },
     OffscreenCanvas: class {
       constructor(w, h) { this.width = w; this.height = h; }
       getContext() {
         return {
           drawImage() {},
-          getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) })
+          getImageData: (x, y, w, h) => { getImageDataCalls++; return { data: new Uint8ClampedArray(w * h * 4) }; }
         };
       }
     }
@@ -6155,10 +6187,13 @@ test('Perf 2: contour-worker.js classic worker serves offline hike-dem-v1 hits, 
   assert.equal(netFetches, 2);
   assert.equal(posted[3].msg.error, undefined);
 
-  // 5) workerDecodeImage closes ImageBitmap in finally
+  // 5) workerDecodeImage decodes Terrarium PNG in pure JS (0 createImageBitmap, 0 OffscreenCanvas/getImageData)
   const parsed = await createdManagerOpts.decodeImage(new Blob([pngBytes]), 'terrarium', new AbortController());
   assert.equal(parsed.width, 2);
-  assert.equal(bitmapClosedCount, 1, 'contour-worker decodeImage must close ImageBitmap');
+  assert.equal(parsed.height, 2);
+  assert.ok(Math.abs(parsed.data[0] - 1234) < 0.01, `expected ~1234 m, got ${parsed.data[0]}`);
+  assert.equal(bitmapCreatedCount, 0, 'contour-worker decodeImage must not call createImageBitmap');
+  assert.equal(getImageDataCalls, 0, 'contour-worker decodeImage must not call getImageData');
 
   // 6) fetchContourTile transfers ArrayBuffer + includes valid timings for rt.addAll + clearCache clears manager caches
   await mockSelf.onmessage({ data: { id: 5, type: 'request', name: 'fetchContourTile', args: [1, 12, 2252, 1496, {}] } });
@@ -6229,20 +6264,14 @@ test('Perf 3: relief-worker.js runs Cache-First hike-dem-v1 offline hits (0 fetc
         arrayBuffer: async () => pngBytes.slice().buffer
       };
     },
+    decodeTerrarium: async () => ({ width: 4, height: 4, grid: new Float32Array(16) }),
     createImageBitmap: async (input) => {
       if (input instanceof Blob) {
-        return { width: 4, height: 4, close() { srcBitmapsClosed++; } };
+        srcBitmapsClosed++;
+        return { width: 4, height: 4, close() {} };
       }
       return { tag: 'out-bmp-' + (++outSeq), width: input.width, height: input.height, close() { outBitmapsClosed++; } };
     },
-    createOffscreenCanvas: (w, h) => ({
-      width: w,
-      height: h,
-      getContext: () => ({
-        drawImage() {},
-        getImageData: (_x, _y, cw, ch) => ({ data: new Uint8ClampedArray(cw * ch * 4) })
-      })
-    }),
     createImageData: (rgba, w, h) => ({ data: rgba, width: w, height: h }),
     postMessage: (msg, transfer) => posted.push({ msg, transfer })
   });
@@ -6250,12 +6279,12 @@ test('Perf 3: relief-worker.js runs Cache-First hike-dem-v1 offline hits (0 fetc
   const url1 = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/2252/1496.png';
   const canon1 = '/__alptopo_cache__/alptopo-dem/12/2252/1496';
 
-  // 1) Online cache miss -> fetches once, populates hike-dem-v1 canonical key, closes source ImageBitmap, transfers output ImageBitmap
+  // 1) Online cache miss -> fetches once, populates hike-dem-v1 canonical key, uses pure-JS decoder (0 input ImageBitmap), transfers output ImageBitmap
   await handler.handleMessage({ id: 1, url: url1, mpp: 30, themeId: 'day' });
   assert.equal(openCount, 1);
   assert.equal(fetchCalls, 1);
   assert.ok(currentStore.map.has(canon1));
-  assert.equal(srcBitmapsClosed, 1);
+  assert.equal(srcBitmapsClosed, 0);
   assert.equal(posted[0].msg.id, 1);
   assert.equal(posted[0].msg.bitmap.tag, 'out-bmp-1');
   assert.equal(posted[0].msg.cacheControl, 'max-age=3600');
@@ -6265,7 +6294,7 @@ test('Perf 3: relief-worker.js runs Cache-First hike-dem-v1 offline hits (0 fetc
   online = false;
   await handler.handleMessage({ id: 2, url: url1, mpp: 30, themeId: 'night' });
   assert.equal(fetchCalls, 1, 'Offline hit in relief-worker must not call fetch');
-  assert.equal(srcBitmapsClosed, 2);
+  assert.equal(srcBitmapsClosed, 0);
   assert.equal(posted[1].msg.bitmap.tag, 'out-bmp-2');
 
   // 3) Offline cache miss -> returns status: 404 and workerFallback: false (must not kill worker pool)
@@ -6361,19 +6390,8 @@ test('Perf 3: relief-protocol runs 4 concurrent I/O jobs per worker with 0 main-
             });
           });
         }),
-        createImageBitmap: async (input) => (
-          input instanceof Blob
-            ? { width: 2, height: 2, close() {} }
-            : { tag: 'bmp-' + Math.random().toString(36).slice(2, 6), width: 2, height: 2, close() {} }
-        ),
-        createOffscreenCanvas: (w, h) => ({
-          width: w,
-          height: h,
-          getContext: () => ({
-            drawImage() {},
-            getImageData: (_x, _y, cw, ch) => ({ data: new Uint8ClampedArray(cw * ch * 4) })
-          })
-        }),
+        decodeTerrarium: async () => ({ width: 2, height: 2, grid: new Float32Array(4) }),
+        createImageBitmap: async () => ({ tag: 'bmp-' + Math.random().toString(36).slice(2, 6), width: 2, height: 2, close() {} }),
         createImageData: (rgba, w, h) => ({ data: rgba, width: w, height: h }),
         postMessage: (msg) => {
           if (!w.terminated && w.onmessage) w.onmessage({ data: msg });
@@ -7151,18 +7169,10 @@ test('v153 relief-worker decodeDem: cache-only Float32Array transfer + cache mis
     postMessage: (msg, transfer) => posted.push({ msg, transfer }),
     openCache: async () => fakeCache,
     fetchImpl: async () => { fetchCalls++; throw new Error('Network should not be called'); },
-    createImageBitmap: async () => ({ width: 2, height: 2, close() { closedCount++; } }),
-    createOffscreenCanvas: (w, h) => ({
-      width: w,
-      height: h,
-      getContext: () => ({
-        drawImage() {},
-        getImageData: () => ({ data: rgba })
-      })
-    })
+    decodeTerrarium: async () => ({ width: 2, height: 2, grid: new Float32Array([1040, 1040, 1040, 1040]) })
   });
 
-  // 1) Cache hit -> decodes to Float32Array(4) = 1040 m, transfers buffer, closes bitmap, 0 network
+  // 1) Cache hit -> decodes to Float32Array(4) = 1040 m, transfers buffer, 0 canvas/bitmap, 0 network
   await handler.handleMessage({ type: 'decodeDem', id: 1, z: 12, x: 2257, y: 1480, cacheOnly: true });
   assert.equal(posted.length, 1);
   assert.equal(posted[0].msg.w, 2);
@@ -7171,7 +7181,7 @@ test('v153 relief-worker decodeDem: cache-only Float32Array transfer + cache mis
   assert.equal(posted[0].transfer.length, 1);
   const grid = new Float32Array(posted[0].msg.buffer);
   assert.equal(grid[0], 1040);
-  assert.equal(closedCount, 1);
+  assert.equal(closedCount, 0);
   assert.equal(fetchCalls, 0);
 
   // 2) Cache miss with cacheOnly: true -> returns { id: 2, miss: true } with 0 network
@@ -11183,14 +11193,7 @@ test('Zona povratka (A3-7): relief-worker Z12 -> Z11 -> Z10 cacheOnly cascade + 
       }
     }),
     fetchImpl: async () => { fetchCalls++; throw new Error('Network forbidden in cacheOnly cascade'); },
-    createImageBitmap: async () => ({ width: 256, height: 256, close() {} }),
-    createOffscreenCanvas: (w, h) => ({
-      width: w, height: h,
-      getContext: () => ({
-        drawImage() {},
-        getImageData: () => ({ data: rgba600 })
-      })
-    }),
+    decodeTerrarium: async () => ({ width: 256, height: 256, grid: new Float32Array(256 * 256).fill(600) }),
     postMessage: (msg, transfer) => posted.push({ msg, transfer })
   });
 
@@ -12175,11 +12178,7 @@ test('Korak A6b: Dynamic Return Zone grid spec (12:30 Z12 vs 08:06/06:00 Z11), n
     openCache: async () => opts.cache,
     fetchImpl: opts.fetchImpl,
     isOnline: opts.isOnline,
-    createImageBitmap: async () => ({ width: 256, height: 256, close() {} }),
-    createOffscreenCanvas: (w, h) => ({
-      width: w, height: h,
-      getContext: () => ({ drawImage() {}, getImageData: () => ({ data: rgba600 }) })
-    }),
+    decodeTerrarium: async () => ({ width: 256, height: 256, grid: new Float32Array(256 * 256).fill(600) }),
     postMessage: (msg, transfer) => opts.posted.push({ msg, transfer })
   });
 
@@ -12238,5 +12237,207 @@ test('Korak A6b: Dynamic Return Zone grid spec (12:30 Z12 vs 08:06/06:00 Z11), n
   assert.doesNotMatch(metricsBlock[0], /flex-wrap:\s*nowrap|overflow:\s*hidden/);
   assert.match(routeCss, /\.vp-card\[data-vp-tool="route-to"\]\s*\.vp-rt-metrics\s*>\s*span\s*\{\s*white-space:\s*nowrap;/);
 });
+
+test('Korak A7: pure-JS Terrarium PNG decoder (5 filters, RGB/RGBA, multi-IDAT, 256x256 deadlock-free, corrupt reject)', async () => {
+  const { decodePngRgba, decodeTerrariumPng } = HikeMath;
+  assert.equal(typeof decodePngRgba, 'function');
+  assert.equal(typeof decodeTerrariumPng, 'function');
+
+  // Helper to encode valid PNG buffers with arbitrary filter per row, colorType (2 RGB / 6 RGBA), and multi-IDAT splitting
+  const makeChunk = (typeStr, payload) => {
+    const out = new Uint8Array(12 + payload.length);
+    const dv = new DataView(out.buffer);
+    dv.setUint32(0, payload.length, false);
+    for (let i = 0; i < 4; i++) out[4 + i] = typeStr.charCodeAt(i);
+    out.set(payload, 8);
+    return out;
+  };
+  const paeth = (a, b, c) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+    return (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
+  };
+  const encodePng = (w, h, pixels, colorType, rowFilters, idatChunkSize = 0) => {
+    const bpp = colorType === 6 ? 4 : 3;
+    const stride = w * bpp;
+    const raw = new Uint8Array(h * (stride + 1));
+    for (let y = 0; y < h; y++) {
+      const ft = rowFilters[y % rowFilters.length];
+      raw[y * (stride + 1)] = ft;
+      for (let x = 0; x < stride; x++) {
+        const cur = pixels[y * stride + x];
+        const a = x >= bpp ? pixels[y * stride + x - bpp] : 0;
+        const b = y > 0 ? pixels[(y - 1) * stride + x] : 0;
+        const c = (x >= bpp && y > 0) ? pixels[(y - 1) * stride + x - bpp] : 0;
+        let enc = cur;
+        if (ft === 1) enc = (cur - a) & 0xff;
+        else if (ft === 2) enc = (cur - b) & 0xff;
+        else if (ft === 3) enc = (cur - ((a + b) >> 1)) & 0xff;
+        else if (ft === 4) enc = (cur - paeth(a, b, c)) & 0xff;
+        raw[y * (stride + 1) + 1 + x] = enc;
+      }
+    }
+    const deflated = new Uint8Array(zlib.deflateSync(raw));
+    const ihdr = new Uint8Array(13);
+    const idv = new DataView(ihdr.buffer);
+    idv.setUint32(0, w, false);
+    idv.setUint32(4, h, false);
+    ihdr[8] = 8;
+    ihdr[9] = colorType;
+    const parts = [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), makeChunk('IHDR', ihdr)];
+    if (idatChunkSize > 0) {
+      for (let off = 0; off < deflated.length; off += idatChunkSize) {
+        parts.push(makeChunk('IDAT', deflated.subarray(off, Math.min(deflated.length, off + idatChunkSize))));
+      }
+    } else {
+      parts.push(makeChunk('IDAT', deflated));
+    }
+    parts.push(makeChunk('IEND', new Uint8Array(0)));
+    const total = parts.reduce((s, p) => s + p.length, 0);
+    const png = new Uint8Array(total);
+    let pos = 0;
+    for (const p of parts) { png.set(p, pos); pos += p.length; }
+    return png;
+  };
+  const terrariumRgb = (eleM) => {
+    const v = eleM + 32768;
+    const r = Math.floor(v / 256);
+    const g = Math.floor(v - r * 256);
+    const b = Math.round((v - r * 256 - g) * 256) & 0xff;
+    return [r, g, b];
+  };
+
+  // 1) All 5 PNG filters (0 None, 1 Sub, 2 Up, 3 Average, 4 Paeth) on both RGB (2) and RGBA (6) + multi-IDAT
+  for (const colorType of [2, 6]) {
+    const bpp = colorType === 6 ? 4 : 3;
+    const w = 10, h = 10;
+    const src = new Uint8Array(w * h * bpp);
+    for (let i = 0; i < w * h; i++) {
+      const ele = (i % 3 === 0) ? 0 : (i % 3 === 1 ? 344.25 : 1943.5);
+      const [r, g, b] = terrariumRgb(ele);
+      src[i * bpp] = r; src[i * bpp + 1] = g; src[i * bpp + 2] = b;
+      if (bpp === 4) src[i * bpp + 3] = 255;
+    }
+    const png = encodePng(w, h, src, colorType, [0, 1, 2, 3, 4], 17);
+    const decRgba = await decodePngRgba(png.buffer);
+    assert.equal(decRgba.width, w);
+    assert.equal(decRgba.height, h);
+    assert.equal(decRgba.data.length, w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      assert.equal(decRgba.data[i * 4], src[i * bpp]);
+      assert.equal(decRgba.data[i * 4 + 1], src[i * bpp + 1]);
+      assert.equal(decRgba.data[i * 4 + 2], src[i * bpp + 2]);
+      assert.equal(decRgba.data[i * 4 + 3], 255);
+    }
+    const decDem = await decodeTerrariumPng(new Blob([png], { type: 'image/png' }));
+    assert.ok(Math.abs(decDem.grid[0] - 0) <= 0.01);
+    assert.ok(Math.abs(decDem.grid[1] - 344.25) <= 0.01);
+    assert.ok(Math.abs(decDem.grid[2] - 1943.5) <= 0.01);
+  }
+
+  // 2) Full 256x256 realistic Terrarium tile (~197 KB uncompressed) with mixed filters & multi-IDAT -> zero deadlock + ±0.01 m accuracy
+  const W = 256, H = 256;
+  const fullRgb = new Uint8Array(W * H * 3);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const idx = y * W + x;
+      let ele = 250 + ((x * 7 + y * 13) % 2200) + ((x + y) % 16) * 0.0625;
+      if (idx === 0) ele = 0;
+      else if (idx === 128 * W + 64) ele = 344;
+      else if (idx === 200 * W + 200) ele = 1943;
+      const [r, g, b] = terrariumRgb(ele);
+      fullRgb[idx * 3] = r;
+      fullRgb[idx * 3 + 1] = g;
+      fullRgb[idx * 3 + 2] = b;
+    }
+  }
+  const bigPng = encodePng(W, H, fullRgb, 2, [0, 1, 2, 3, 4], 4096);
+  const bigDem = await decodeTerrariumPng(bigPng);
+  assert.equal(bigDem.width, 256);
+  assert.equal(bigDem.height, 256);
+  assert.equal(bigDem.grid.length, 65536);
+  assert.ok(Math.abs(bigDem.grid[0] - 0) <= 0.01, `Expected 0 m, got ${bigDem.grid[0]}`);
+  assert.ok(Math.abs(bigDem.grid[128 * W + 64] - 344) <= 0.01, `Expected 344 m, got ${bigDem.grid[128 * W + 64]}`);
+  assert.ok(Math.abs(bigDem.grid[200 * W + 200] - 1943) <= 0.01, `Expected 1943 m, got ${bigDem.grid[200 * W + 200]}`);
+
+  // 3) Corrupt / invalid PNGs reject cleanly without crashing
+  await assert.rejects(() => decodePngRgba(new Uint8Array(40)), /Invalid PNG signature/);
+  await assert.rejects(() => decodeTerrariumPng(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), /PNG buffer too short/);
+  const truncated = bigPng.slice(0, 60);
+  await assert.rejects(() => decodeTerrariumPng(truncated), /Truncated|Missing/);
+});
+
+test('Korak A7: 0 getImageData() in Terrarium DEM/hillshade/contour paths + towns zoom-out, typography, halos & GPU-lightweight crosshair', () => {
+  const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+
+  // 1) Zero getImageData() across ALL Terrarium DEM / hillshade / contour decode files
+  const demPaths = [
+    './js/math/png-decode.js',
+    './js/bridge/relief-worker.js',
+    './js/bridge/relief-protocol.js',
+    './js/bridge/contour-worker.js',
+    './js/bridge/contour-setup.js',
+    './js/core/dem-worker-host.js',
+    './js/core/dem-query.js',
+    './js/horizon/dem.js',
+    './js/core/return-zone-engine.js'
+  ];
+  for (const rel of demPaths) {
+    const codeOnly = read(rel).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    assert.doesNotMatch(codeOnly, /\bgetImageData\s*\(/, `${rel} must never call getImageData() on Terrarium DEM tiles`);
+  }
+
+  // 2) Cartography: smaller towns visible z7.5-z8, villages z9.5, strict sort-key hierarchy, enlarged fonts & halo >= 1.8px
+  for (const themeId of ['day', 'night']) {
+    const style = HikeMath.buildAlpTopoMapLibreStyle({ themeId });
+    const byId = Object.fromEntries(style.layers.map((l) => [l.id, l]));
+
+    assert.ok(byId['at-place-town-major'].minzoom <= 7.5, 'major towns must appear by z7.5');
+    assert.ok(byId['at-place-town-all'].minzoom <= 8, 'smaller towns (Vitez/Busovača/Jablanica) must appear by z8');
+    assert.ok(byId['at-place-village'].minzoom <= 10, 'villages must appear by z9.5-z10');
+    assert.ok(byId['at-place-city'].layout['text-padding'] <= 4);
+    assert.ok(byId['at-place-town-major'].layout['text-padding'] <= 4);
+    assert.ok(byId['at-place-town-all'].layout['text-padding'] <= 4);
+    assert.ok(byId['at-place-village'].layout['text-padding'] <= 4);
+
+    // Strict symbol-sort-key hierarchy: city (<= 15) < town-major (20..28) < town-all (30..80) < peak (110..200) < village (300+) < hamlet (400+)
+    assert.equal(byId['at-place-town-major'].layout['symbol-sort-key'][1], 20);
+    assert.equal(byId['at-place-town-all'].layout['symbol-sort-key'][1], 30);
+    assert.equal(byId['at-peak-tier1'].layout['symbol-sort-key'][1], 200);
+    assert.equal(byId['at-place-village'].layout['symbol-sort-key'][1], 300);
+    assert.equal(byId['at-place-hamlet'].layout['symbol-sort-key'][1], 400);
+
+    // Enlarged dynamic text sizes & halo >= 1.8 px
+    assert.deepEqual(byId['at-place-city'].layout['text-size'], ['interpolate', ['linear'], ['zoom'], 6, 13.0, 10, 17.0, 14, 20.0, 17, 22.0]);
+    assert.deepEqual(byId['at-place-town-major'].layout['text-size'], ['interpolate', ['linear'], ['zoom'], 7.5, 12.5, 10, 15.0, 14, 18.0, 17, 19.5]);
+    assert.deepEqual(byId['at-place-town-all'].layout['text-size'], ['interpolate', ['linear'], ['zoom'], 8, 12.5, 10, 15.0, 14, 18.0, 17, 19.5]);
+    assert.deepEqual(byId['at-place-village'].layout['text-size'], ['interpolate', ['linear'], ['zoom'], 9.5, 12.5, 13, 14.5, 16, 16.5]);
+    assert.deepEqual(byId['at-peak-tier1'].layout['text-size'], ['interpolate', ['linear'], ['zoom'], 10, 12.0, 14, 15.0, 16, 16.5]);
+    assert.deepEqual(byId['at-contour-labels'].layout['text-size'], ['interpolate', ['linear'], ['zoom'], 12, 11.0, 15, 13.0, 17, 13.8]);
+
+    for (const id of ['at-place-city', 'at-place-town-major', 'at-place-town-all', 'at-place-village', 'at-place-hamlet', 'at-peak-tier1', 'at-peak-tier2', 'at-peak-tier3', 'at-poi-major', 'at-poi-minor', 'at-contour-labels']) {
+      assert.ok(byId[id].paint['text-halo-width'] >= 1.8, `${id} (${themeId}) must have text-halo-width >= 1.8`);
+    }
+  }
+
+  // 3) GPU-lightweight Crosshair (#gCross): dual-layer SVG, 30px, 8px open center, 0 drop-shadow/backdrop-filter
+  const html = read('./index.html');
+  const crossSvg = html.match(/<div id="gCross"[\s\S]*?<\/svg><\/div>/);
+  assert.ok(crossSvg, 'Missing #gCross SVG in index.html');
+  assert.match(crossSvg[0], /width="30" height="30" viewBox="0 0 30 30"/);
+  assert.match(crossSvg[0], /class="xh-ticks-halo"[^>]*stroke-width="6\.2"/);
+  assert.match(crossSvg[0], /class="xh-ticks-ink"[^>]*stroke-width="2\.2"/);
+
+  const crossCss = read('./css/base/02-deck-and-crosshair.css');
+  const crossBlock = crossCss.slice(crossCss.indexOf('#gCross {'), crossCss.indexOf('/* Arrow-focused'));
+  assert.match(crossBlock, /width:\s*30px;\s*height:\s*30px;/);
+  assert.match(crossBlock, /pointer-events:\s*none;/);
+  assert.doesNotMatch(crossBlock, /drop-shadow|backdrop-filter/i);
+
+  const tokensCss = read('./css/core/01-tokens-and-shell.css');
+  assert.match(tokensCss, /--xh-ink:\s*#0f172a;\s*--xh-halo:\s*#ffffff;/);
+  assert.match(tokensCss, /--xh-ink:\s*#f8fafc;\s*--xh-halo:\s*#0b1220;/);
+});
+
 
 

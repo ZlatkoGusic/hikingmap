@@ -3,6 +3,7 @@
 // When Web Workers are available, 100% of DEM Cache-First ('hike-dem-v1') + network fetch + decoding +
 // relief computation runs inside relief-worker.js (0 main-thread DEM Cache/fetch/Blob IPC, 0 PNG round-trip).
 import { createReliefWorkerPool } from './relief-worker-client.js';
+import { decodePngRgba } from '../math/png-decode.js';
 import {
   extractAbortSignal,
   makeAbortError,
@@ -78,42 +79,6 @@ async function encodeCanvasPngFallback(canvasObj) {
   });
 }
 
-async function decodePngBlobToRgba(blob) {
-  if (typeof createImageBitmap === 'function') {
-    const bitmap = await createImageBitmap(blob);
-    try {
-      const w = bitmap.width || 256;
-      const h = bitmap.height || 256;
-      const cObj = createCanvas2d(w, h);
-      cObj.ctx.drawImage(bitmap, 0, 0, w, h);
-      const img = cObj.ctx.getImageData(0, 0, w, h);
-      return { width: w, height: h, data: img.data };
-    } finally {
-      closeIfBitmap(bitmap);
-    }
-  }
-  if (typeof Image !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-    const objUrl = URL.createObjectURL(blob);
-    try {
-      const imgEl = await new Promise((resolve, reject) => {
-        const el = new Image();
-        el.onload = () => resolve(el);
-        el.onerror = () => reject(new Error('Failed to decode DEM PNG image'));
-        el.src = objUrl;
-      });
-      const w = imgEl.naturalWidth || imgEl.width || 256;
-      const h = imgEl.naturalHeight || imgEl.height || 256;
-      const cObj = createCanvas2d(w, h);
-      cObj.ctx.drawImage(imgEl, 0, 0, w, h);
-      const img = cObj.ctx.getImageData(0, 0, w, h);
-      return { width: w, height: h, data: img.data };
-    } finally {
-      URL.revokeObjectURL(objUrl);
-    }
-  }
-  throw new Error('Image decoding unavailable for DEM tile');
-}
-
 /**
  * Registers the local MapLibre 'alptopo-relief' raster protocol using dependency injection
  * so zero module imports from protocols.js are needed (strict acyclic DAG).
@@ -121,7 +86,7 @@ async function decodePngBlobToRgba(blob) {
 export function registerAlpTopoReliefProtocol(maplibregl, deps = {}) {
   const getDemTile = deps.getDemTile;
   const computeReliefRgba = deps.computeReliefRgba;
-  const decodePngBlob = typeof deps.decodePngBlob === 'function' ? deps.decodePngBlob : decodePngBlobToRgba;
+  const decodePngBlob = typeof deps.decodePngBlob === 'function' ? deps.decodePngBlob : decodePngRgba;
   const createOutputBitmap = typeof deps.createOutputBitmap === 'function'
     ? deps.createOutputBitmap
     : (typeof createImageBitmap === 'function' && typeof ImageData !== 'undefined'

@@ -58,10 +58,10 @@
     --ui-nav-sub: #334155;
     --ui-nav-lbl: #475569;
     --ui-nav-eta: #166534;
-    --xh-ink: #1e242b;
-    --xh-halo: rgba(255, 255, 255, .80);
+    --xh-ink: #0f172a;
+    --xh-halo: #ffffff;
     --xh-lock: #d96b1f;
-    --xh-lock-halo: rgba(255, 255, 255, .88);
+    --xh-lock-halo: #ffffff;
   }
 
   /* --- 2. Night Theme: Alpski škriljac i topli pergament (Alpine Slate & Warm Parchment) --- */
@@ -120,23 +120,23 @@
     --ui-nav-sub: #9aa6b2;
     --ui-nav-lbl: #94a3b8;
     --ui-nav-eta: #6dbb8a;
-    --xh-ink: #e7e1d6;
-    --xh-halo: rgba(15, 20, 25, .86);
+    --xh-ink: #f8fafc;
+    --xh-halo: #0b1220;
     --xh-lock: #e0a458;
-    --xh-lock-halo: rgba(15, 20, 25, .90);
+    --xh-lock-halo: #0b1220;
   }
   body.g-night {
     color-scheme: dark;
-    --xh-ink: #e7e1d6;
-    --xh-halo: rgba(15, 20, 25, .86);
+    --xh-ink: #f8fafc;
+    --xh-halo: #0b1220;
     --xh-lock: #e0a458;
-    --xh-lock-halo: rgba(15, 20, 25, .90);
+    --xh-lock-halo: #0b1220;
   }
   body.sat-on:not([data-theme="night"]):not(.g-night) {
-    --xh-ink: #f5f7fa;
-    --xh-halo: rgba(15, 20, 25, .82);
+    --xh-ink: #0f172a;
+    --xh-halo: #ffffff;
     --xh-lock: #f09b42;
-    --xh-lock-halo: rgba(15, 20, 25, .90);
+    --xh-lock-halo: #ffffff;
   }
 
   /* --- Shell, Topbar & Floating Map Controls bound to Theme Tokens --- */

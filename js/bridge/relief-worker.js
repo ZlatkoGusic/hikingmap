@@ -1,7 +1,8 @@
 // ViaPeak — Dedicated Module Web Worker for Alpska Topo hypsometric + cliff relief rendering
-// Runs 100% of 2D DEM Cache-First ('hike-dem-v1') + network fetch + decoding + relief shading
-// off the main thread, returning a transferred ImageBitmap with zero PNG re-encoding.
+// Runs 100% of 2D DEM Cache-First ('hike-dem-v1') + network fetch + pure-JS PNG decoding + relief shading
+// off the main thread, returning a transferred ImageBitmap with zero canvas getImageData() and zero PNG re-encoding.
 import { computeAlpTopoReliefRgba } from '../math/alptopo-relief.js';
+import { decodeTerrariumPng } from '../math/png-decode.js';
 import { DEM_CACHE_NAME, toDemCanonicalKey, createCachedDemFetcher } from './dem-cache-core.js';
 import { makeAbortError } from './dem-dedup.js';
 import { runReturnZoneWorkerCompute } from './relief-worker-rz.js';
@@ -21,20 +22,17 @@ export function createReliefWorkerHandler(deps = {}) {
   const createBitmap = typeof deps.createImageBitmap === 'function'
     ? deps.createImageBitmap
     : (src) => createImageBitmap(src);
-  const createOffscreen = typeof deps.createOffscreenCanvas === 'function'
-    ? deps.createOffscreenCanvas
-    : (w, h) => new OffscreenCanvas(w, h);
   const createImageDataObj = typeof deps.createImageData === 'function'
     ? deps.createImageData
     : (rgba, w, h) => new ImageData(rgba, w, h);
   const computeRelief = typeof deps.computeReliefRgba === 'function'
     ? deps.computeReliefRgba
     : computeAlpTopoReliefRgba;
+  const decodeTerrarium = typeof deps.decodeTerrarium === 'function'
+    ? deps.decodeTerrarium
+    : decodeTerrariumPng;
 
   let demCachePromise = null;
-  let canvas = null;
-  let ctx = null;
-  let elevGrid = null;
   const activeJobs = new Map();
   const demLru = new Map();
 
@@ -69,52 +67,14 @@ export function createReliefWorkerHandler(deps = {}) {
         isOnline: deps.isOnline
       });
 
-  function ensureScratch(w, h) {
-    if (!canvas || !ctx) {
-      canvas = createOffscreen(w, h);
-      ctx = canvas && typeof canvas.getContext === 'function'
-        ? canvas.getContext('2d', { willReadFrequently: true })
-        : null;
-      if (!ctx) {
-        const err = new Error('OffscreenCanvas 2D context unavailable in relief worker');
-        err.workerFallback = true;
-        throw err;
-      }
-    } else if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
-    const count = w * h;
-    if (!elevGrid || elevGrid.length !== count) {
-      elevGrid = new Float32Array(count);
-    }
-    return { ctx, elevGrid };
-  }
-
   async function renderReliefFromBlob(blob, mpp, themeId, signal) {
     if (signal && signal.aborted) throw makeAbortError('Relief tile request aborted');
-    const srcBmp = await createBitmap(blob);
-    let w = 256;
-    let h = 256;
-    let outRgba;
-    // Strictly synchronous critical section over shared OffscreenCanvas & elevGrid (zero awaits -> race-free)
-    try {
-      if (signal && signal.aborted) throw makeAbortError('Relief tile request aborted');
-      w = srcBmp.width || 256;
-      h = srcBmp.height || 256;
-      const scratch = ensureScratch(w, h);
-      scratch.ctx.drawImage(srcBmp, 0, 0, w, h);
-      const px = scratch.ctx.getImageData(0, 0, w, h).data;
-      const grid = scratch.elevGrid;
-      const count = w * h;
-      for (let i = 0, p = 0; i < count; i++, p += 4) {
-        grid[i] = (px[p] * 256 + px[p + 1] + px[p + 2] * (1 / 256)) - 32768;
-      }
-      outRgba = new Uint8ClampedArray(count * 4);
-      computeRelief(grid, w, h, mpp, outRgba, { themeId });
-    } finally {
-      closeBitmapSafe(srcBmp);
-    }
+    const decoded = await decodeTerrarium(blob);
+    if (signal && signal.aborted) throw makeAbortError('Relief tile request aborted');
+    const w = decoded.width || 256;
+    const h = decoded.height || 256;
+    const outRgba = new Uint8ClampedArray(w * h * 4);
+    computeRelief(decoded.grid, w, h, mpp, outRgba, { themeId });
 
     if (signal && signal.aborted) throw makeAbortError('Relief tile request aborted');
     const outBmp = await createBitmap(createImageDataObj(outRgba, w, h));
@@ -127,26 +87,9 @@ export function createReliefWorkerHandler(deps = {}) {
 
   async function decodeDemGridFromBlob(blob, signal) {
     if (signal && signal.aborted) throw makeAbortError('DEM decode aborted');
-    const srcBmp = await createBitmap(blob);
-    let w = 256;
-    let h = 256;
-    let out;
-    try {
-      if (signal && signal.aborted) throw makeAbortError('DEM decode aborted');
-      w = srcBmp.width || 256;
-      h = srcBmp.height || 256;
-      const scratch = ensureScratch(w, h);
-      scratch.ctx.drawImage(srcBmp, 0, 0, w, h);
-      const px = scratch.ctx.getImageData(0, 0, w, h).data;
-      const count = w * h;
-      out = new Float32Array(count);
-      for (let i = 0, p = 0; i < count; i++, p += 4) {
-        out[i] = (px[p] * 256 + px[p + 1] + px[p + 2] * (1 / 256)) - 32768;
-      }
-    } finally {
-      closeBitmapSafe(srcBmp);
-    }
-    return { grid: out, w, h };
+    const decoded = await decodeTerrarium(blob);
+    if (signal && signal.aborted) throw makeAbortError('DEM decode aborted');
+    return { grid: decoded.grid, w: decoded.width || 256, h: decoded.height || 256 };
   }
 
   async function readCachedDemGrid(z, x, y, signal) {

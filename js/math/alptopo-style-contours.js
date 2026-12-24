@@ -113,15 +113,15 @@ export function buildAlpTopoContourLabelLayer({ P, atVis, themeId = 'day' }) {
     type: 'symbol',
     source: 'contours',
     'source-layer': 'contours',
-    minzoom: 12.5,
+    minzoom: 12,
     filter: ['all', ['>=', ['get', 'level'], 1], POSITIVE_ELE_FILTER],
     layout: {
       visibility: atVis,
       'symbol-placement': 'line',
-      'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 12.5, 420, 14.5, 340, 16, 280],
+      'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 12, 420, 14.5, 340, 16, 280],
       'text-field': ['to-string', ['get', 'ele']],
       'text-font': ['Noto Sans Regular'],
-      'text-size': ['interpolate', ['linear'], ['zoom'], 12.5, 9.2, 14.5, 10.0, 16.5, 10.8],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 12, 11.0, 15, 13.0, 17, 13.8],
       'text-keep-upright': true,
       'text-max-angle': 22,
       'text-padding': 10
@@ -129,7 +129,7 @@ export function buildAlpTopoContourLabelLayer({ P, atVis, themeId = 'day' }) {
     paint: {
       'text-color': buildAdaptiveContourColorExpr(c.labelValley, c.labelMid, c.labelRock, c.labelIce),
       'text-halo-color': buildAdaptiveContourColorExpr(c.haloValley, c.haloMid, c.haloRock, c.haloIce),
-      'text-halo-width': 1.7,
+      'text-halo-width': 1.9,
       'text-halo-blur': 0.7
     }
   };

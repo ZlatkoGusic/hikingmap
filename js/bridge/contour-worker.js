@@ -1,6 +1,6 @@
 // ViaPeak — Same-origin classic Web Worker for maplibre-contour with 100% offline hike-dem-v1 cache
 // Loads READ-ONLY vendor ../maplibre-contour.min.js via importScripts, injects Cache-First hike-dem-v1
-// getTile + ImageBitmap.close()-safe decodeImage into LocalDemManager, and speaks maplibre-contour Actor protocol.
+// getTile + pure-JS PNG Terrarium decodeImage (0 canvas / 0 getImageData) into LocalDemManager.
 (() => {
   'use strict';
 
@@ -9,8 +9,7 @@
   const cancels = Object.create(null);
   const inFlight = new Map();
   let demCachePromise = null;
-  let decodeCanvas = null;
-  let decodeCtx = null;
+  let pngDecoderPromise = null;
 
   function makeAbortError(message) {
     const err = new Error(message || 'DEM tile request aborted');
@@ -145,26 +144,31 @@
     });
   }
 
-  // ImageBitmap.close()-safe decoder reusing one OffscreenCanvas inside worker
+  function loadPngDecoder() {
+    if (!pngDecoderPromise) {
+      if (typeof self !== 'undefined' && self.vpPngDecoder) {
+        pngDecoderPromise = Promise.resolve(self.vpPngDecoder);
+      } else {
+        pngDecoderPromise = import('../math/png-decode.js');
+      }
+    }
+    return pngDecoderPromise;
+  }
+
+  // Pure-JS PNG decoder (0 OffscreenCanvas, 0 createImageBitmap, 0 getImageData — Safari Private Mode safe)
   async function workerDecodeImage(blob, encoding, abortController) {
     const sig = abortController && abortController.signal;
     if (sig && sig.aborted) return null;
-    const bmp = await createImageBitmap(blob);
-    try {
+    const mod = await loadPngDecoder();
+    if (sig && sig.aborted) return null;
+    if (!encoding || encoding === 'terrarium') {
+      const dec = await mod.decodeTerrariumPng(blob);
       if (sig && sig.aborted) return null;
-      const w = bmp.width;
-      const h = bmp.height;
-      if (!decodeCanvas || decodeCanvas.width !== w || decodeCanvas.height !== h) {
-        decodeCanvas = new OffscreenCanvas(w, h);
-        decodeCtx = decodeCanvas.getContext('2d', { willReadFrequently: true });
-      }
-      if (!decodeCtx) throw new Error('OffscreenCanvas 2D context unavailable in contour worker');
-      decodeCtx.drawImage(bmp, 0, 0, w, h);
-      const rgba = decodeCtx.getImageData(0, 0, w, h).data;
-      return self.mlcontour.decodeParsedImage(w, h, encoding, rgba);
-    } finally {
-      try { if (bmp && typeof bmp.close === 'function') bmp.close(); } catch (e) {}
+      return { width: dec.width, height: dec.height, data: dec.grid };
     }
+    const dec = await mod.decodePngRgba(blob);
+    if (sig && sig.aborted) return null;
+    return self.mlcontour.decodeParsedImage(dec.width, dec.height, encoding, dec.data);
   }
 
   function clearAllManagerCaches() {
@@ -191,12 +195,9 @@
       const Ldm = self.mlcontour && self.mlcontour.LocalDemManager;
       if (!Ldm) return Promise.reject(new Error('mlcontour.LocalDemManager unavailable in worker'));
       const managerOpts = Object.assign({}, cfg, {
-        getTile: workerCachedDemGetTile
+        getTile: workerCachedDemGetTile,
+        decodeImage: workerDecodeImage
       });
-      if (typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap === 'function' &&
-          self.mlcontour && typeof self.mlcontour.decodeParsedImage === 'function') {
-        managerOpts.decodeImage = workerDecodeImage;
-      }
       managers[cfg.managerId] = new Ldm(managerOpts);
       return Promise.resolve();
     },

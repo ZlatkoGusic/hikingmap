@@ -32,20 +32,20 @@ export function buildAlpTopoMinorPoiLayers({
         'icon-pitch-alignment': 'viewport',
         'text-field': nameExpr,
         'text-font': ['Noto Sans Regular'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 12, 9.8, 14, 10.6],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 12, 12.0, 14, 13.8],
         'text-offset': [0, 1.4],
         'text-anchor': 'top',
         'text-max-width': 9,
         'text-optional': true,
         'text-rotation-alignment': 'viewport',
         'text-pitch-alignment': 'viewport',
-        'text-padding': 6
+        'text-padding': 5
       },
       paint: {
         'text-color': poiTextColorExpr,
         'text-halo-color': haloColor,
-        'text-halo-width': 1.35,
-        'text-halo-blur': 0.55
+        'text-halo-width': 1.85,
+        'text-halo-blur': 0.6
       }
     },
     {
@@ -65,20 +65,20 @@ export function buildAlpTopoMinorPoiLayers({
         'icon-pitch-alignment': 'viewport',
         'text-field': nameExpr,
         'text-font': ['Noto Sans Regular'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10.6, 16, 11.4],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 14, 13.8, 16, 15.2],
         'text-offset': [0, 1.4],
         'text-anchor': 'top',
         'text-max-width': 9,
         'text-optional': true,
         'text-rotation-alignment': 'viewport',
         'text-pitch-alignment': 'viewport',
-        'text-padding': 6
+        'text-padding': 5
       },
       paint: {
         'text-color': poiTextColorExpr,
         'text-halo-color': haloColor,
-        'text-halo-width': 1.35,
-        'text-halo-blur': 0.55
+        'text-halo-width': 1.85,
+        'text-halo-blur': 0.6
       }
     }
   ];
@@ -116,20 +116,20 @@ export function buildAlpTopoMajorPoiLayers({
         'icon-pitch-alignment': 'viewport',
         'text-field': nameExpr,
         'text-font': ['Noto Sans Regular'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10.2, 14, 11.2],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 12, 12.5, 14, 14.5],
         'text-offset': [0, 1.55],
         'text-anchor': 'top',
         'text-max-width': 9,
         'text-optional': true,
         'text-rotation-alignment': 'viewport',
         'text-pitch-alignment': 'viewport',
-        'text-padding': 5
+        'text-padding': 4
       },
       paint: {
         'text-color': poiTextColorExpr,
         'text-halo-color': haloColor,
-        'text-halo-width': 1.5,
-        'text-halo-blur': 0.55
+        'text-halo-width': 1.9,
+        'text-halo-blur': 0.6
       }
     },
     {
@@ -149,20 +149,20 @@ export function buildAlpTopoMajorPoiLayers({
         'icon-pitch-alignment': 'viewport',
         'text-field': nameExpr,
         'text-font': ['Noto Sans Regular'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11.2, 16, 12.0],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 14, 14.5, 16, 16.0],
         'text-offset': [0, 1.55],
         'text-anchor': 'top',
         'text-max-width': 9,
         'text-optional': true,
         'text-rotation-alignment': 'viewport',
         'text-pitch-alignment': 'viewport',
-        'text-padding': 5
+        'text-padding': 4
       },
       paint: {
         'text-color': poiTextColorExpr,
         'text-halo-color': haloColor,
-        'text-halo-width': 1.5,
-        'text-halo-blur': 0.55
+        'text-halo-width': 1.9,
+        'text-halo-blur': 0.6
       }
     }
   ];

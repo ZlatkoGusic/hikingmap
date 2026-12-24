@@ -1,5 +1,6 @@
-// ViaPeak — Feature-detected maplibre-contour DemSource setup with same-origin worker & Safari < 16.4 fallback (Level 0)
-// Keeps protocols.js lean and provides clean cache clearing + runtime worker error fallback.
+// ViaPeak — Feature-detected maplibre-contour DemSource setup with same-origin worker & Safari < 16.4 fallback
+// Keeps protocols.js lean and provides pure-JS PNG decoding + cache clearing + runtime worker error fallback.
+import { decodePngRgba, decodeTerrariumPng } from '../math/png-decode.js';
 
 let _cachedCanUseWorker = null;
 
@@ -86,6 +87,21 @@ export function setupContourDemSource({
     demSource = new mlc.DemSource(Object.assign({}, baseOpts, { worker: false }));
   }
 
+  const pureDecodeImage = async (blob, encoding, abortController) => {
+    const sig = abortController && abortController.signal;
+    if (sig && sig.aborted) return null;
+    if (!encoding || encoding === 'terrarium') {
+      const dec = await decodeTerrariumPng(blob);
+      if (sig && sig.aborted) return null;
+      return { width: dec.width, height: dec.height, data: dec.grid };
+    }
+    const dec = await decodePngRgba(blob);
+    if (sig && sig.aborted) return null;
+    return typeof mlc.decodeParsedImage === 'function'
+      ? mlc.decodeParsedImage(dec.width, dec.height, encoding, dec.data)
+      : { width: dec.width, height: dec.height, data: new Float32Array(dec.width * dec.height) };
+  };
+
   const fallbackToLocal = () => {
     if (!activeWorkerMode) return;
     activeWorkerMode = false;
@@ -100,7 +116,8 @@ export function setupContourDemSource({
         minzoom: 7,
         sparse: true,
         timeoutMs: 12000,
-        getTile: cachedDemGetTile
+        getTile: cachedDemGetTile,
+        decodeImage: pureDecodeImage
       });
     }
   };
@@ -114,8 +131,9 @@ export function setupContourDemSource({
     if (demSource.manager && demSource.manager.loaded && typeof demSource.manager.loaded.catch === 'function') {
       demSource.manager.loaded.catch(fallbackToLocal);
     }
-  } else if (demSource.manager && typeof cachedDemGetTile === 'function') {
-    demSource.manager.getTile = cachedDemGetTile;
+  } else if (demSource.manager) {
+    if (typeof cachedDemGetTile === 'function') demSource.manager.getTile = cachedDemGetTile;
+    demSource.manager.decodeImage = pureDecodeImage;
   }
 
   if (ml && typeof demSource.setupMaplibre === 'function') {

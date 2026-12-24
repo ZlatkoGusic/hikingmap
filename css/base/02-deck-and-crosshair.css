@@ -135,42 +135,42 @@
   #gScreen #calBar .actM, #gScreen #calBar .act { display: none !important; }
   #gScreen #sheet > .row:first-child, #gScreen #ip button.x, #gScreen #nav button.x, #gScreen #sb button.x { display: none !important; }
   #gCalKeys { display: flex; justify-content: space-between; font: 600 11px/1 system-ui; color: #9aa69e; margin-top: 4px; letter-spacing: .02em; }
-  /* Swiss Hairline Center Crosshair (open center, 3-state GPU-composited opacity & lock ring) */
+  /* Dual-Layer GPU-Lightweight Center Crosshair (30px, 8px open center, 0 drop-shadow/backdrop-filter) */
   #gCross {
     display: none; position: absolute; left: 50%; top: 50%;
-    width: 24px; height: 24px; margin: -12px 0 0 -12px;
+    width: 30px; height: 30px; margin: -15px 0 0 -15px;
     z-index: 960; pointer-events: none;
-    opacity: .35;
-    transition: opacity 360ms ease-in-out;
+    opacity: .72;
+    transition: opacity 280ms ease-in-out;
     will-change: opacity;
-    --cc: var(--xh-ink, #1e242b);
-    --ch: var(--xh-halo, rgba(255, 255, 255, .80));
+    --cc: var(--xh-ink, #0f172a);
+    --ch: var(--xh-halo, #ffffff);
   }
   #gCross.on { display: block; }
-  #gCross.is-moving { opacity: .84; transition: opacity 140ms ease-out; }
+  #gCross.is-moving { opacity: .94; transition: opacity 140ms ease-out; }
   #gCross.aim {
-    opacity: .90; transition: opacity 140ms ease-out;
-    --cc: var(--xh-lock, #d96b1f);
-    --ch: var(--xh-lock-halo, rgba(255, 255, 255, .88));
-  }
-  #gCross.snap {
     opacity: .96; transition: opacity 140ms ease-out;
     --cc: var(--xh-lock, #d96b1f);
-    --ch: var(--xh-lock-halo, rgba(255, 255, 255, .88));
+    --ch: var(--xh-lock-halo, #ffffff);
+  }
+  #gCross.snap {
+    opacity: 1; transition: opacity 140ms ease-out;
+    --cc: var(--xh-lock, #d96b1f);
+    --ch: var(--xh-lock-halo, #ffffff);
   }
   #gCross svg { width: 100%; height: 100%; display: block; overflow: visible; }
   #gCross .xh-ticks-halo, #gCross .xh-ring-halo { stroke: var(--ch); }
   #gCross .xh-ticks-ink, #gCross .xh-ring-ink { stroke: var(--cc); }
-  #gCross .xh-dot { fill: var(--cc); opacity: .32; }
+  #gCross .xh-dot { fill: var(--cc); opacity: .45; }
   #gCross .xh-lock-ring {
     opacity: 0;
     transform: scale(.78);
-    transform-origin: 12px 12px;
+    transform-origin: 15px 15px;
     transition: opacity 140ms ease-out, transform 140ms cubic-bezier(.2, .9, .3, 1);
     will-change: transform, opacity;
   }
   #gCross.snap .xh-lock-ring { opacity: 1; transform: scale(1); }
-  #gCross.snap .xh-dot { opacity: .55; }
+  #gCross.snap .xh-dot { opacity: .68; }
   @media (prefers-reduced-motion: reduce) {
     #gCross, #gCross.is-moving, #gCross.aim, #gCross.snap { transition: none; }
     #gCross .xh-lock-ring { transform: scale(1); transition: none; }

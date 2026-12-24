@@ -4,6 +4,7 @@ import { buildAlpTopoContourLabelLayer } from './alptopo-style-contours.js';
 import { buildAlpTopoWaterLabelLayers } from './alptopo-style-water.js';
 import { buildAlpTopoMountainRangeLayers } from './alptopo-style-ranges.js';
 import { buildAlpTopoMinorPoiLayers, buildAlpTopoMajorPoiLayers } from './alptopo-style-pois.js';
+import { buildAlpTopoPeakLabelLayers } from './alptopo-style-peaks.js';
 import { buildAlpTopoHamletLabelLayer, buildAlpTopoPlaceLabelLayers } from './alptopo-style-labels-places.js';
 
 /**
@@ -70,29 +71,29 @@ export function buildAlpTopoLabelLayers({ P, atVis, exprs, themeId = 'day' }) {
     // 4c2) Global Atlas Curved Mountain Ranges (Tier 1 Z4–9.2, Tier 2 Z7.5–13.0; strictly below POIs, peaks & settlements)
     ...buildAlpTopoMountainRangeLayers({ P, atVis, themeId }),
 
-    // 4d) Localities (<= 200 m scale: Z_ML >= 13.8)
+    // 4d) Localities (Z_ML >= 13)
     {
       id: 'at-place-locality',
       type: 'symbol',
       source: 'openmaptiles',
       'source-layer': 'place',
-      minzoom: 13.8,
+      minzoom: 13,
       filter: ['all', ['in', ['get', 'class'], ['literal', ['locality', 'isolated_dwelling']]], hasNameExpr],
       layout: {
         visibility: atVis,
         'text-field': nameExpr,
         'text-font': ['Noto Sans Italic'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 13.8, 10.4, 16, 11.4],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 13, 12.5, 14.5, 14.0, 16, 15.5],
         'text-max-width': 9,
         'text-rotation-alignment': 'viewport',
         'text-pitch-alignment': 'viewport',
-        'text-padding': 10
+        'text-padding': 4
       },
       paint: {
         'text-color': P.textLocality,
         'text-halo-color': haloLight,
-        'text-halo-width': 1.4,
-        'text-halo-blur': 0.6
+        'text-halo-width': 1.85,
+        'text-halo-blur': 0.65
       }
     },
 
@@ -109,7 +110,10 @@ export function buildAlpTopoLabelLayers({ P, atVis, exprs, themeId = 'day' }) {
       P, atVis, nameExpr, poiMajorClasses, poiIconExpr, poiTextColorExpr, poiMajorSortKeyExpr
     }),
 
-    // 4h–4l) Mountain Peaks (tiers 3 -> 2 -> 1), Villages, Towns, Cities, Countries
-    ...buildAlpTopoPlaceLabelLayers({ P, atVis, nameExpr, hasNameExpr, peakEleNum, peakLabelExpr })
+    // 4h) Mountain Peaks (tiers 3 -> 2 -> 1)
+    ...buildAlpTopoPeakLabelLayers({ P, atVis, hasNameExpr, peakEleNum, peakLabelExpr }),
+
+    // 4i–4l) Villages, Towns, Cities, Countries
+    ...buildAlpTopoPlaceLabelLayers({ P, atVis, nameExpr, hasNameExpr })
   ];
 }
