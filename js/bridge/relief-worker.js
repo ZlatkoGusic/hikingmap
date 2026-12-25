@@ -8,6 +8,7 @@ import { makeAbortError } from './dem-dedup.js';
 import { runReturnZoneWorkerCompute } from './relief-worker-rz.js';
 
 const MAX_DEM_LRU = 64;
+const MAX_ACTIVE_RELIEF = 4;
 
 function closeBitmapSafe(bmp) {
   if (bmp && typeof bmp.close === 'function') {
@@ -35,6 +36,8 @@ export function createReliefWorkerHandler(deps = {}) {
   let demCachePromise = null;
   const activeJobs = new Map();
   const demLru = new Map();
+  const reliefQueue = [];
+  let activeReliefCount = 0;
 
   function openDemCache() {
     if (typeof deps.openCache === 'function') return deps.openCache();
@@ -194,20 +197,9 @@ export function createReliefWorkerHandler(deps = {}) {
     }
   }
 
-  async function handleMessage(msg) {
-    if (!msg || typeof msg !== 'object') return;
-    if (msg.type === 'clearCache') { resetDemCacheHandle(); return; }
-    if (msg.type === 'cancel') {
-      const ac = activeJobs.get(msg.id);
-      if (ac) { activeJobs.delete(msg.id); try { ac.abort(); } catch (e) {} }
-      return;
-    }
-    if (msg.type === 'decodeDem') { await handleDecodeDem(msg); return; }
-    if (msg.type === 'computeReturnZone') { await handleComputeReturnZone(msg); return; }
-    if (msg.id == null) return;
+  async function runReliefJob(msg, ac) {
     const { id, url, blob, mpp, themeId } = msg;
-    const ac = new AbortController();
-    activeJobs.set(id, ac);
+    activeReliefCount++;
     try {
       let srcBlob = blob || null, cacheControl, expires;
       if (!srcBlob) {
@@ -231,7 +223,43 @@ export function createReliefWorkerHandler(deps = {}) {
         workerFallback: Boolean(err && err.workerFallback)
       });
     } finally {
+      activeReliefCount = Math.max(0, activeReliefCount - 1);
       if (activeJobs.get(id) === ac) activeJobs.delete(id);
+      pumpReliefQueue();
+    }
+  }
+
+  function pumpReliefQueue() {
+    while (activeReliefCount < MAX_ACTIVE_RELIEF && reliefQueue.length > 0) {
+      const next = reliefQueue.pop();
+      if (!next || next.ac.signal.aborted) {
+        if (next && activeJobs.get(next.msg.id) === next.ac) activeJobs.delete(next.msg.id);
+        continue;
+      }
+      runReliefJob(next.msg, next.ac);
+    }
+  }
+
+  async function handleMessage(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'clearCache') { resetDemCacheHandle(); return; }
+    if (msg.type === 'cancel') {
+      const ac = activeJobs.get(msg.id);
+      if (ac) { activeJobs.delete(msg.id); try { ac.abort(); } catch (e) {} }
+      for (let i = reliefQueue.length - 1; i >= 0; i--) {
+        if (reliefQueue[i].msg.id === msg.id) reliefQueue.splice(i, 1);
+      }
+      return;
+    }
+    if (msg.type === 'decodeDem') { await handleDecodeDem(msg); return; }
+    if (msg.type === 'computeReturnZone') { await handleComputeReturnZone(msg); return; }
+    if (msg.id == null) return;
+    const ac = new AbortController();
+    activeJobs.set(msg.id, ac);
+    if (activeReliefCount < MAX_ACTIVE_RELIEF) {
+      await runReliefJob(msg, ac);
+    } else {
+      reliefQueue.push({ msg, ac });
     }
   }
 

@@ -32,10 +32,9 @@
   #gTouchBar .tbGrp { gap: 7px; }
   .tFab {
     height: 48px; padding: 0 14px; border-radius: 14px;
-    background: rgba(16, 22, 27, .94); color: #f2f7f4;
+    background: rgba(16, 22, 27, .96); color: #f2f7f4;
     border: 1.5px solid #3b4b57; box-shadow: 0 6px 18px rgba(0, 0, 0, .48);
     font: 700 14px/1 system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: .02em;
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   }
   .tFab.ico, .tFab.backBtn, .tFab.okBtn, .tFab.pri.ico { width: 48px; padding: 0; }
   .tFab.pri {
@@ -51,18 +50,16 @@
   }
   #tZoomStack button {
     width: 46px; height: 46px; border-radius: 14px;
-    background: rgba(16, 22, 27, .92); color: #f2f7f4; border: 1.5px solid #3b4b57;
+    background: rgba(16, 22, 27, .96); color: #f2f7f4; border: 1.5px solid #3b4b57;
     box-shadow: 0 5px 14px rgba(0, 0, 0, .45); font: 600 24px/1 system-ui;
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   }
   #tZoomStack button .uiIco { width: 20px; height: 20px; }
   #tLayersBtn {
     position: absolute; top: 10px; right: 10px; z-index: 950;
     display: none; align-items: center; justify-content: center;
     width: 46px; height: 46px; padding: 0; border-radius: 14px;
-    background: rgba(16, 22, 27, .92); color: #f2f7f4; border: 1.5px solid #3b4b57;
+    background: rgba(16, 22, 27, .96); color: #f2f7f4; border: 1.5px solid #3b4b57;
     box-shadow: 0 5px 14px rgba(0, 0, 0, .45); cursor: pointer;
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     -webkit-tap-highlight-color: transparent;
   }
   body.g-touch #tLayersBtn.show { display: flex !important; }
@@ -91,9 +88,8 @@
   /* Status strip */
   #gStatus {
     left: 10px; right: 10px; padding: 10px 14px; border-radius: 12px;
-    background: rgba(15, 21, 26, .94); border: 1px solid #32414d;
+    background: rgba(15, 21, 26, .96); border: 1px solid #32414d;
     font: 600 13.5px/1.25 system-ui, -apple-system, 'Segoe UI', sans-serif;
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   }
   #gStatus .tag { font-size: 12px; font-weight: 800; letter-spacing: .04em; color: #86efac; }
   body.g-touch #gStatus { bottom: calc(70px + var(--safe-b)) !important; }

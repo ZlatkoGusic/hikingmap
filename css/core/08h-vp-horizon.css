@@ -17,7 +17,7 @@
   --hz-ok-bdr: rgba(29, 117, 72, 0.36);
   --hz-pri-bg: #1d7548;
   --hz-pri-ink: #ffffff;
-  --hz-pill-bg: rgba(252, 251, 248, 0.90);
+  --hz-pill-bg: rgba(252, 251, 248, 0.96);
   --hz-pill-ink: #1e242b;
   --hz-pill-bdr: rgba(30, 36, 43, 0.24);
   --hz-focus: #c85a11;
@@ -33,7 +33,7 @@ body.sat-on:not([data-theme="night"]):not(.g-night) #hzMapZoom {
   --hz-acc: #c96a0b;
   --hz-acc-bg: rgba(240, 155, 66, 0.20);
   --hz-acc-bdr: rgba(240, 155, 66, 0.54);
-  --hz-pill-bg: rgba(20, 27, 34, 0.84);
+  --hz-pill-bg: rgba(20, 27, 34, 0.95);
   --hz-pill-ink: #f7f4ee;
   --hz-pill-bdr: rgba(240, 155, 66, 0.48);
   --hz-focus: #d97706;
@@ -57,7 +57,7 @@ body.g-night #hzMapZoom {
   --hz-ok-bdr: rgba(109, 187, 138, 0.40);
   --hz-pri-bg: #245c3e;
   --hz-pri-ink: #f2fbf5;
-  --hz-pill-bg: rgba(20, 27, 34, 0.88);
+  --hz-pill-bg: rgba(20, 27, 34, 0.96);
   --hz-pill-ink: #e7e1d6;
   --hz-pill-bdr: rgba(203, 189, 166, 0.28);
   --hz-focus: #e0a458;
@@ -130,7 +130,7 @@ body.horiz-on #gScreen #tZoomStack.show { display: none !important; }
 #gHoriz .hzZoomPill {
   position: absolute; right: 10px; bottom: 10px; z-index: 6; display: inline-flex; align-items: center;
   gap: 2px; padding: 2px; border-radius: 999px; background: var(--hz-pill-bg);
-  border: 1px solid var(--hz-pill-bdr); box-shadow: 0 4px 14px rgba(15, 23, 42, 0.24); backdrop-filter: blur(8px);
+  border: 1px solid var(--hz-pill-bdr); box-shadow: 0 4px 14px rgba(15, 23, 42, 0.24);
 }
 #gHoriz .hzZBtn,
 #gHoriz .hzZVal {

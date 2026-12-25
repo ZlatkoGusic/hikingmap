@@ -6,8 +6,7 @@
     height: auto !important; max-height: calc(100% - 52px) !important;
     width: min(76%, 272px) !important; max-width: 272px !important;
     border-radius: 0 !important;
-    background: rgba(16, 18, 19, .95) !important;
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    background: rgba(16, 18, 19, .96) !important;
     border: 1px solid #3c4245 !important; border-right: 0 !important;
     border-left: 2px solid #8a9499 !important;
     box-shadow: -8px 4px 24px rgba(0,0,0,.6) !important;
@@ -48,8 +47,7 @@
     height: auto !important; max-height: calc(100% - 16px) !important; overflow-y: auto !important;
     width: 76% !important; max-width: 310px !important;
     border-radius: 0 !important; padding: 10px 11px 12px !important;
-    background: rgba(16, 18, 19, .96) !important; color: #e8ece9 !important;
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    background: rgba(16, 18, 19, .97) !important; color: #e8ece9 !important;
     border: 1px solid #3c4245 !important; border-right: 0 !important;
     border-left: 2px solid #8a9499 !important;
     box-shadow: -8px 4px 24px rgba(0,0,0,.6) !important;
@@ -65,8 +63,7 @@
     left: auto !important; right: 0 !important; top: 42px !important; bottom: auto !important;
     width: 68% !important; max-width: 270px !important; max-height: 70% !important; overflow-y: auto;
     border-radius: 0 !important; padding: 8px 10px 9px !important;
-    background: rgba(16, 18, 19, .94) !important; color: #e8ece9 !important;
-    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    background: rgba(16, 18, 19, .96) !important; color: #e8ece9 !important;
     border: 1px solid #3c4245 !important; border-right: 0 !important;
     border-left: 2px solid #b5bec2 !important;
     box-shadow: -6px 4px 18px rgba(0,0,0,.55) !important;

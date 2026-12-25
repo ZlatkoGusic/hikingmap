@@ -8,6 +8,11 @@ import {
 } from './state.js';
 import { gUpdateCross } from './hud-bar.js';
 import { gCheckSnap } from './snap.js';
+import {
+  syncHudTopBar,
+  syncOledOverlay,
+  syncHudStatusStrip
+} from './hud-dom.js';
 
 let _init = false;
 let _hudRaf = 0;
@@ -44,13 +49,13 @@ function getCrossMotion() {
 function scheduleHudTick() {
   if (locLock && !gAimActive()) return;
   if (typeof requestAnimationFrame !== 'function') {
-    gTickHud();
+    gTickHud(true);
     return;
   }
   if (_hudRaf) return;
   _hudRaf = requestAnimationFrame(() => {
     _hudRaf = 0;
-    if (!locLock || gAimActive()) gTickHud();
+    if (!locLock || gAimActive()) gTickHud(true);
   });
 }
 
@@ -59,7 +64,7 @@ function flushHudTick() {
     cancelAnimationFrame(_hudRaf);
     _hudRaf = 0;
   }
-  if (!locLock || gAimActive()) gTickHud();
+  if (!locLock || gAimActive()) gTickHud(false);
 }
 
 export function initHudMapListeners() {
@@ -151,158 +156,101 @@ export async function gPickCenter() {
   }
 }
 
-export function gTickHud() {
-  const now = new Date();
-  const clk = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-  if ($('gClk')) $('gClk').textContent = clk;
-  $('gAlt').textContent = '▲ ' + (meAlt != null ? Math.round(meAlt) + ' m' : '— m');
-  $('gHdgTop').textContent = gotOri || gpsMode ? brg(hdg) : '—°';
-  const bars = me ? (meAcc <= 8 ? 4 : meAcc <= 18 ? 3 : meAcc <= 40 ? 2 : 1) : 0;
-  $('gSig').querySelectorAll('i').forEach((el, i) => el.classList.toggle('on', i < bars));
-  $('gGpsTxt').textContent = me ? 'GPS ±' + Math.round(meAcc) + 'm' : 'GPS —';
-  if (navT && navT.rt && navT.offSince && !navT.rerouting) navUpdate();
-  const overlayOpen = $('gMenu').classList.contains('on') || $('sheet').style.display === 'block' || $('sb').classList.contains('g-open') || calOn;
-  if (!gOledOn && HikeMath.shouldAutoOled({
-    enabled: gAutoOled,
-    isVisible: document.visibilityState === 'visible',
-    oledOn: gOledOn,
-    overlayOpen,
-    isRecording: !!rec,
-    isRecPaused: !!(rec && rec.paused),
-    isRouteNav: !!(navT && navT.rt),
-    profile: navT ? navT.prof : 'trail',
-    isOffTrail: !!(navT && navT.lastSnap && navT.lastSnap.d > 45),
-    turnUrgency: navT && navT.lastTurn ? navT.lastTurn.urgency : 'far',
-    idleMs: Date.now() - gLastActAt,
-    timeoutMs: 45000
-  })) {
-    gOledToggle(true, false);
-  }
-  if (gOledOn) {
-    if ($('gOledClk')) $('gOledClk').textContent = clk;
-    const oIco = $('gOledIco');
-    if (navT && navT.rt) {
-      const off = navT.lastSnap && navT.lastSnap.d > 45;
-      const nt = navT.lastTurn;
-      const remTxt = navT.lastSnap ? fmtD(navT.lastSnap.remD) : fmtD(navT.rt.totalD);
-      if (oIco) {
-        oIco.innerHTML = nt ? turnSvg(nt.type, nt.exitNo, nt.exitAngleDeg) : turnSvg('finish', 0);
-        oIco.classList.add('show');
-      }
-      if ($('gOledTag')) $('gOledTag').textContent = off ? '⚠ VAN STAZE · ' + Math.round(navT.lastSnap.d) + ' m' : '🧭 NAVIGACIJA AKTIVNA';
-      if ($('gOledStat')) $('gOledStat').textContent = nt && nt.idx >= 0
-        ? nt.label + ' · ' + HikeMath.fmtTurnDist(nt.distM) + ' · Cilj ' + remTxt
-        : 'Do cilja ' + remTxt;
-    } else if (navT && navT.ll) {
-      if (oIco) { oIco.innerHTML = turnSvg('finish', 0); oIco.classList.add('show'); }
-      if ($('gOledTag')) $('gOledTag').textContent = '🎯 NAVIGACIJA DO TAČKE';
-      if ($('gOledStat')) $('gOledStat').textContent = (me ? fmtD(dist(me, navT.ll)) + ' · ' : '') + (navT.name || 'Cilj');
-    } else {
-      if (oIco) { oIco.innerHTML = ''; oIco.classList.remove('show'); }
-      if ($('gOledTag')) $('gOledTag').textContent = rec ? (rec.paused ? '⏸ SNIMANJE PAUZIRANO' : '● SNIMANJE AKTIVNO') : 'OLED ŠTEDNJA';
-      if ($('gOledStat')) $('gOledStat').textContent = rec ? fmtD(stats(rec.pts).d) + ' · ' + fmtT(recElapsed()) : (meAlt != null ? 'Visina ' + Math.round(meAlt) + ' m' : '—');
-    }
-  }
-  const st = $('gStatus'), tag = $('gStatTag'), txt = $('gStatTxt');
-  if (st) st.classList.toggle('has-oled', !!(uiState.gTouchMode && rec && !navT));
-  const transientToast = Date.now() < uiState.gSosHintUntil || Date.now() < uiState.gRotHintUntil;
-  if (!transientToast && gOverlayBlocksStatus()) {
-    st.style.display = 'none';
-    gUpdateCross();
-    return;
-  }
-  st.style.display = 'flex';
-  if (Date.now() < uiState.gSosHintUntil) {
-    st.classList.add('rec'); tag.textContent = 'SOS ZAŠTITA';
-    txt.textContent = 'Drži SOS 1 sekundu za aktivaciju';
-  } else if (Date.now() < uiState.gRotHintUntil) {
-    st.classList.remove('rec'); tag.textContent = 'KOMPAS';
-    txt.textContent = mapRot ? 'Po smjeru · karta se rotira' : 'Po sjeveru · sjever fiksno gore';
-  } else if (Date.now() < uiState.gNavExitUntil && navT) {
-    st.classList.add('rec'); tag.textContent = 'IZLAZ?';
-    txt.textContent = 'Pritisni NAZAD opet za prekid';
-  } else if (Date.now() < uiState.gTrkClearUntil && trk.getLayers().length) {
-    st.classList.add('rec'); tag.textContent = 'UKLONI?';
-    txt.textContent = 'Pritisni NAZAD opet za uklanjanje rute';
-  } else if (uiState.gSnapRtIdx !== null && rPts[uiState.gSnapRtIdx]) {
+function resolveHudStatus(nowMs) {
+  const transientToast = nowMs < uiState.gSosHintUntil || nowMs < uiState.gRotHintUntil;
+  if (!transientToast && gOverlayBlocksStatus()) return { visible: false };
+  if (nowMs < uiState.gSosHintUntil) return { visible: true, recClass: true, tagText: 'SOS ZAŠTITA', bodyText: 'Drži SOS 1 sekundu za aktivaciju' };
+  if (nowMs < uiState.gRotHintUntil) return { visible: true, recClass: false, tagText: 'KOMPAS', bodyText: mapRot ? 'Po smjeru · karta se rotira' : 'Po sjeveru · sjever fiksno gore' };
+  if (nowMs < uiState.gNavExitUntil && navT) return { visible: true, recClass: true, tagText: 'IZLAZ?', bodyText: 'Pritisni NAZAD opet za prekid' };
+  if (nowMs < uiState.gTrkClearUntil && trk.getLayers().length) return { visible: true, recClass: true, tagText: 'UKLONI?', bodyText: 'Pritisni NAZAD opet za uklanjanje rute' };
+  if (uiState.gSnapRtIdx !== null && rPts[uiState.gSnapRtIdx]) {
     const lbl = String.fromCharCode(65 + (uiState.gSnapRtIdx % 26));
-    st.classList.add('rec'); tag.textContent = 'TAČKA ' + lbl;
-    txt.textContent = uiState.gTouchMode ? 'Dodirni ovdje · obriši tačku' : fmtLL(rPts[uiState.gSnapRtIdx]) + ' · OK obriši tačku';
-  } else if (uiState.gSnapAltIdx !== null && rSegs.length === 1 && rSegs[0].alts && rSegs[0].alts[uiState.gSnapAltIdx]) {
+    return { visible: true, recClass: true, tagText: 'TAČKA ' + lbl, bodyText: uiState.gTouchMode ? 'Dodirni ovdje · obriši tačku' : fmtLL(rPts[uiState.gSnapRtIdx]) + ' · OK obriši tačku' };
+  }
+  if (uiState.gSnapAltIdx !== null && rSegs.length === 1 && rSegs[0].alts && rSegs[0].alts[uiState.gSnapAltIdx]) {
     const al = rSegs[0].alts[uiState.gSnapAltIdx];
     const pf = rSegs[0].prof || rtProfVal;
-    st.classList.remove('rec'); tag.textContent = (pf === 'car' ? 'PUT ' : 'STAZA ') + (uiState.gSnapAltIdx + 1);
-    txt.textContent = fmtD(al.d) + (al.up ? ' · +' + Math.round(al.up) + 'm' : '') + ' · OK izaberi';
-  } else if (uiState.gSnapRouteOpen && rSegs.length > 0) {
+    return { visible: true, recClass: false, tagText: (pf === 'car' ? 'PUT ' : 'STAZA ') + (uiState.gSnapAltIdx + 1), bodyText: fmtD(al.d) + (al.up ? ' · +' + Math.round(al.up) + 'm' : '') + ' · OK izaberi' };
+  }
+  if (uiState.gSnapRouteOpen && rSegs.length > 0) {
     const totD = rSegs.reduce((a, s) => a + s.d, 0);
-    st.classList.remove('rec'); tag.textContent = 'RUTA';
-    txt.textContent = fmtD(totD) + ' · OK opcije (Prati / GPX)';
-  } else if (uiState.gNavRulerMode && !gAimActive()) {
-    st.classList.remove('rec'); tag.textContent = 'LENIJAR';
-    txt.textContent = 'Pomjeri krstić · Dodirni lenijar za alate';
-  } else if (gAimActive()) {
+    return { visible: true, recClass: false, tagText: 'RUTA', bodyText: fmtD(totD) + ' · OK opcije (Prati / GPX)' };
+  }
+  if (uiState.gNavRulerMode && !gAimActive()) return { visible: true, recClass: false, tagText: 'LENIJAR', bodyText: 'Pomjeri krstić · Dodirni lenijar za alate' };
+  if (gAimActive()) {
     const c = gCrossLatLng();
     const nextLbl = String.fromCharCode(65 + (rPts.length % 26));
     const nextRt = routeViaMode ? 'MEĐUTAČKA' : 'RUTA → ' + nextLbl;
-    const tName = uiState.gObjPick ? 'OBJEKAT' : pickCb ? (uiState.gMarkMode ? 'MARKER' : 'TAČKA') : ({ measure: 'MJERI', bearing: (bStart ? 'AZIMUT → B' : (me ? 'GPS → B' : 'AZIMUT → A')), elev: 'VISINA', radius: rCenter ? 'RADIUS → RUB' : 'RADIUS → CENTAR', route: nextRt, routeplan: 'PLAN RUTE' }[mode] || 'KRSTIĆ');
-    st.classList.remove('rec'); tag.textContent = tName;
+    const tagText = uiState.gObjPick ? 'OBJEKAT' : pickCb ? (uiState.gMarkMode ? 'MARKER' : 'TAČKA') : ({ measure: 'MJERI', bearing: (bStart ? 'AZIMUT → B' : (me ? 'GPS → B' : 'AZIMUT → A')), elev: 'VISINA', radius: rCenter ? 'RADIUS → RUB' : 'RADIUS → CENTAR', route: nextRt, routeplan: 'PLAN RUTE' }[mode] || 'KRSTIĆ');
+    let bodyText;
     if (mode === 'route' && routeViaMode) {
-      txt.textContent = uiState.gTouchMode
-        ? 'Dodirni kartu ili ＋ (prije cilja)'
-        : 'Pomjeri krstić + OK (prije cilja) · NAZAD';
+      bodyText = uiState.gTouchMode ? 'Dodirni kartu ili ＋ (prije cilja)' : 'Pomjeri krstić + OK (prije cilja) · NAZAD';
     } else if (mode === 'route' && rSegs.length > 0) {
       const hasAlts = rSegs.length === 1 && rSegs[0].alts && rSegs[0].alts.length > 1;
-      txt.textContent = uiState.gTouchMode
-        ? (hasAlts ? 'Dodirni kartu ili ＋ za ' + nextLbl + ' · staza Opcije' : 'Dodirni kartu ili ＋ za ' + nextLbl + ' · staza Opcije')
-        : (hasAlts ? 'Krstić na stazu · OK tačka ' + nextLbl : 'OK tačka ' + nextLbl + ' · Krstić na rutu');
+      bodyText = uiState.gTouchMode ? 'Dodirni kartu ili ＋ za ' + nextLbl + ' · staza Opcije' : (hasAlts ? 'Krstić na stazu · OK tačka ' + nextLbl : 'OK tačka ' + nextLbl + ' · Krstić na rutu');
     } else if (mode === 'bearing' && bStart) {
-      txt.textContent = uiState.gTouchMode ? 'Dodirni cilj B ili krstić + ✓' : 'Pomjeri krstić na cilj B + OK';
+      bodyText = uiState.gTouchMode ? 'Dodirni cilj B ili krstić + ✓' : 'Pomjeri krstić na cilj B + OK';
     } else {
       const addHint = (mode === 'measure' || mode === 'route' || mode === 'radius' || uiState.gMarkMode) ? ' · Dodirni kartu ili ＋' : ' · Dodirni kartu ili ✓';
-      txt.textContent = (me ? fmtD(dist(me, c)) + ' · ' + brg(bearing(me, c)) : c.lat.toFixed(4) + ', ' + c.lng.toFixed(4)) + (uiState.gTouchMode ? addHint : ' · OK / NAZAD');
+      bodyText = (me ? fmtD(dist(me, c)) + ' · ' + brg(bearing(me, c)) : c.lat.toFixed(4) + ', ' + c.lng.toFixed(4)) + (uiState.gTouchMode ? addHint : ' · OK / NAZAD');
     }
-  } else if (!locLock && !gAimActive() && uiState.gSnapMk) {
-    st.classList.remove('rec'); tag.textContent = 'MARKER';
-    txt.textContent = uiState.gSnapMk.name + (uiState.gTouchMode ? ' · Dodirni ovdje' : ' · OK otvori / obriši');
-  } else if (!locLock && !gAimActive() && uiState.gSnapTrk) {
-    st.classList.remove('rec'); tag.textContent = 'STAZA';
-    txt.textContent = uiState.gSnapTrk.name + (uiState.gTouchMode ? ' · Dodirni ovdje' : ' · OK prati / obriši');
-  } else if (!locLock && !uiState.gTouchMode) {
-    if (rec) {
-      st.classList.add('rec'); tag.textContent = rec.paused ? 'PAUZA' : 'SNIMA';
-      txt.textContent = fmtD(stats(rec.pts).d) + ' · ' + fmtT(recElapsed()) + ' · MENU opcije';
-    } else {
-      const c = gCrossLatLng();
-      st.classList.remove('rec'); tag.textContent = 'KRSTIĆ';
-      txt.textContent = (me ? fmtD(dist(me, c)) + ' · ' + brg(bearing(me, c)) : c.lat.toFixed(4) + ', ' + c.lng.toFixed(4)) + ' · Drži OK lokacija';
-    }
-  } else if (rec) {
-    st.classList.add('rec'); tag.textContent = rec.paused ? 'PAUZA' : 'SNIMA';
-    txt.textContent = fmtD(stats(rec.pts).d) + ' · ' + fmtT(recElapsed()) + ' · MENU opcije';
-  } else if (navT) {
-    if (HikeMath.shouldHideCarNavStatusStrip({
-      navActive: true,
-      navProfile: navT.rt ? (navT.prof || 'trail') : 'marker',
-      hasTransientToast: false,
-      hasActiveTool: false,
-      isRecording: false,
-      hasSnap: false
-    })) {
-      st.style.display = 'none';
-    } else {
-      st.classList.remove('rec'); tag.textContent = navT.rt ? 'RUTA' : 'MARKER';
-      const navMainTxt = $('navD').textContent || '—';
-      const navSubNm = navT.name && navT.name.trim().toLowerCase() !== 'cilj' ? navT.name.trim() : '';
-      txt.textContent = navMainTxt + (navSubNm ? ' · ' + navSubNm : '') + (uiState.gTouchMode ? '' : ' · NAZAD izlaz');
-    }
-  } else if (typeof gRadProt !== 'undefined' && gRadProt && !info.querySelector('.radPanel')) {
-    st.style.display = 'flex'; st.classList.remove('rec'); tag.textContent = 'RADIJUS';
-    txt.textContent = fmtD(gRadProt.radiusM) + ' · Dodirni za podešavanje';
-  } else if (!oriOn && window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) {
-    st.style.display = 'flex'; st.classList.remove('rec'); tag.textContent = 'KOMPAS';
-    txt.textContent = uiState.gTouchMode ? 'Dodirni ovdje za uključivanje kompasa' : 'Pritisni OK za uključivanje kompasa';
-  } else {
-    st.style.display = 'none';
+    return { visible: true, recClass: false, tagText, bodyText };
   }
-  gUpdateCross();
+  if (!locLock && !gAimActive() && uiState.gSnapMk) return { visible: true, recClass: false, tagText: 'MARKER', bodyText: uiState.gSnapMk.name + (uiState.gTouchMode ? ' · Dodirni ovdje' : ' · OK otvori / obriši') };
+  if (!locLock && !gAimActive() && uiState.gSnapTrk) return { visible: true, recClass: false, tagText: 'STAZA', bodyText: uiState.gSnapTrk.name + (uiState.gTouchMode ? ' · Dodirni ovdje' : ' · OK prati / obriši') };
+  if (!locLock && !uiState.gTouchMode) {
+    if (rec) return { visible: true, recClass: true, tagText: rec.paused ? 'PAUZA' : 'SNIMA', bodyText: fmtD(stats(rec.pts).d) + ' · ' + fmtT(recElapsed()) + ' · MENU opcije' };
+    const c = gCrossLatLng();
+    return { visible: true, recClass: false, tagText: 'KRSTIĆ', bodyText: (me ? fmtD(dist(me, c)) + ' · ' + brg(bearing(me, c)) : c.lat.toFixed(4) + ', ' + c.lng.toFixed(4)) + ' · Drži OK lokacija' };
+  }
+  if (rec) return { visible: true, recClass: true, tagText: rec.paused ? 'PAUZA' : 'SNIMA', bodyText: fmtD(stats(rec.pts).d) + ' · ' + fmtT(recElapsed()) + ' · MENU opcije' };
+  if (navT) {
+    if (HikeMath.shouldHideCarNavStatusStrip({ navActive: true, navProfile: navT.rt ? (navT.prof || 'trail') : 'marker', hasTransientToast: false, hasActiveTool: false, isRecording: false, hasSnap: false })) {
+      return { visible: false };
+    }
+    const navMainTxt = $('navD').textContent || '—';
+    const navSubNm = navT.name && navT.name.trim().toLowerCase() !== 'cilj' ? navT.name.trim() : '';
+    return { visible: true, recClass: false, tagText: navT.rt ? 'RUTA' : 'MARKER', bodyText: navMainTxt + (navSubNm ? ' · ' + navSubNm : '') + (uiState.gTouchMode ? '' : ' · NAZAD izlaz') };
+  }
+  if (typeof gRadProt !== 'undefined' && gRadProt && !info.querySelector('.radPanel')) {
+    return { visible: true, recClass: false, tagText: 'RADIJUS', bodyText: fmtD(gRadProt.radiusM) + ' · Dodirni za podešavanje' };
+  }
+  if (!oriOn && window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) {
+    return { visible: true, recClass: false, tagText: 'KOMPAS', bodyText: uiState.gTouchMode ? 'Dodirni ovdje za uključivanje kompasa' : 'Pritisni OK za uključivanje kompasa' };
+  }
+  return { visible: false };
+}
+
+export function gTickHud(moveOnly = false) {
+  const now = new Date();
+  const nowMs = now.getTime();
+  const clk = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  const bars = me ? (meAcc <= 8 ? 4 : meAcc <= 18 ? 3 : meAcc <= 40 ? 2 : 1) : 0;
+  syncHudTopBar(
+    clk,
+    '▲ ' + (meAlt != null ? Math.round(meAlt) + ' m' : '— m'),
+    gotOri || gpsMode ? brg(hdg) : '—°',
+    bars,
+    me ? 'GPS ±' + Math.round(meAcc) + 'm' : 'GPS —'
+  );
+  if (!moveOnly) {
+    if (navT && navT.rt && navT.offSince && !navT.rerouting) navUpdate();
+    const overlayOpen = $('gMenu').classList.contains('on') || $('sheet').style.display === 'block' || $('sb').classList.contains('g-open') || calOn;
+    if (!gOledOn && HikeMath.shouldAutoOled({
+      enabled: gAutoOled, isVisible: document.visibilityState === 'visible', oledOn: gOledOn, overlayOpen,
+      isRecording: !!rec, isRecPaused: !!(rec && rec.paused), isRouteNav: !!(navT && navT.rt),
+      profile: navT ? navT.prof : 'trail', isOffTrail: !!(navT && navT.lastSnap && navT.lastSnap.d > 45),
+      turnUrgency: navT && navT.lastTurn ? navT.lastTurn.urgency : 'far', idleMs: nowMs - gLastActAt, timeoutMs: 45000
+    })) {
+      gOledToggle(true, false);
+    }
+    if (gOledOn) syncOledOverlay(clk);
+  }
+  const st = $('gStatus'), tag = $('gStatTag'), txt = $('gStatTxt');
+  const spec = resolveHudStatus(nowMs);
+  syncHudStatusStrip(st, tag, txt, {
+    ...spec,
+    hasOled: !!(uiState.gTouchMode && rec && !navT)
+  });
+  if (!moveOnly) gUpdateCross();
 }

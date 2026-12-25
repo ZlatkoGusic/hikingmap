@@ -30,8 +30,6 @@
     letter-spacing: .03em;
     cursor: pointer;
     touch-action: manipulation;
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
     -webkit-tap-highlight-color: transparent;
     transition: transform .12s ease, background .18s ease, border-color .18s ease, color .18s ease;
   }
@@ -163,11 +161,9 @@
     border-color: #6dbb8a !important;
   }
   body[data-theme="night"] #gOffBgPill {
-    background: rgba(20, 27, 34, .92) !important;
+    background: rgba(20, 27, 34, .96) !important;
     color: #e7e1d6 !important;
     border-color: rgba(109, 187, 138, .45) !important;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
   }
   body[data-theme="night"] #gScreen #nav .navSun.sun-warn {
     background: rgba(224, 164, 88, .18);

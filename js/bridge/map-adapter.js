@@ -79,7 +79,14 @@ export class MapLibreAdapter {
   constructor(containerId, opts = {}) {
     const ml = globalThis.maplibregl;
     const hm = globalThis.HikeMath;
-    ensureMapLibreProtocols();
+    const nav = typeof navigator !== 'undefined' ? navigator : null;
+    const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
+    const reducedMotion = Boolean(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const perf = (hm && typeof hm.computeMapPerfProfile === 'function')
+      ? hm.computeMapPerfProfile({ userAgent: nav ? nav.userAgent : '', devicePixelRatio: dpr, deviceMemory: nav ? nav.deviceMemory : undefined, hardwareConcurrency: nav ? nav.hardwareConcurrency : undefined, maxTouchPoints: nav ? nav.maxTouchPoints : 0, prefersReducedMotion: reducedMotion })
+      : { pixelRatio: Math.min(dpr, 2), antialias: true, preserveDrawingBuffer: false, powerPreference: 'high-performance', maxTileCacheSize: 48, fadeDuration: 120, cancelPendingTileRequestsWhileZooming: true, refreshExpiredTiles: false, maxReliefInFlightPerWorker: 3 };
+    this._perfProfile = perf;
+    ensureMapLibreProtocols({ maxReliefInFlightPerWorker: perf.maxReliefInFlightPerWorker });
     this._reliefProtocol = getReliefProtocol();
     this._container = typeof containerId === 'string' ? document.getElementById(containerId) : containerId;
     this._handlers = {};
@@ -163,14 +170,20 @@ export class MapLibreAdapter {
       minZoom: 1,
       maxZoom: 18,
       maxPitch: 70,
-      antialias: true,
-      fadeDuration: 0,
+      pixelRatio: perf.pixelRatio,
+      fadeDuration: perf.fadeDuration,
+      maxTileCacheSize: perf.maxTileCacheSize,
+      refreshExpiredTiles: perf.refreshExpiredTiles,
       attributionControl: false,
       dragRotate: true,
       pitchWithRotate: true,
       touchPitch: true,
-      cancelPendingTileRequestsWhileZooming: false,
-      canvasContextAttributes: { preserveDrawingBuffer: true }
+      cancelPendingTileRequestsWhileZooming: perf.cancelPendingTileRequestsWhileZooming,
+      canvasContextAttributes: {
+        antialias: perf.antialias,
+        preserveDrawingBuffer: perf.preserveDrawingBuffer,
+        powerPreference: perf.powerPreference
+      }
     });
 
     const wrapHandler = (h) => ({

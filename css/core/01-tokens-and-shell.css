@@ -72,7 +72,7 @@
     --ui-topbar-bdr: rgba(203, 189, 166, .15);
     --ui-topbar-ink: #e7e1d6;
     --ui-topbar-sub: #9aa6b2;
-    --ui-surface: rgba(20, 27, 34, .92);
+    --ui-surface: rgba(20, 27, 34, .96);
     --ui-surface-solid: #141b22;
     --ui-surface-2: #1c2630;
     --ui-surface-3: #24313e;
@@ -98,7 +98,7 @@
     --ui-btn-red-top: #b33030;
     --ui-btn-red-bdr: rgba(248, 113, 113, .52);
     --ui-btn-red-ink: #f4ece6;
-    --ui-fab-bg: rgba(20, 27, 34, .92);
+    --ui-fab-bg: rgba(20, 27, 34, .96);
     --ui-fab-bdr: rgba(203, 189, 166, .20);
     --ui-fab-ink: #e7e1d6;
     --ui-shadow: 0 12px 32px rgba(5, 9, 13, .62);
@@ -112,10 +112,10 @@
     --ui-row-sel-ink: #e7e1d6;
     --ui-row-sel-sub: #cbbda6;
     --ui-grip: rgba(203, 189, 166, .28);
-    --ui-sign-bg: rgba(20, 27, 34, .94);
+    --ui-sign-bg: rgba(20, 27, 34, .96);
     --ui-sign-ink: #e7e1d6;
     --ui-sign-sub: #9aa6b2;
-    --ui-nav-bg: rgba(20, 27, 34, .94);
+    --ui-nav-bg: rgba(20, 27, 34, .96);
     --ui-nav-ink: #e7e1d6;
     --ui-nav-sub: #9aa6b2;
     --ui-nav-lbl: #94a3b8;

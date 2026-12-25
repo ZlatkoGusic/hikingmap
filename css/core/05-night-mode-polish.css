@@ -14,8 +14,7 @@
   body[data-theme="night"] #tZoomStack button,
   body[data-theme="night"] #tLayersBtn,
   body[data-theme="night"] #tCarViewBtn[data-mode="2d"] {
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: var(--ui-fab-bg);
   }
   body[data-theme="night"] .gItem.mkAct {
     background: rgba(224, 164, 88, .15) !important;

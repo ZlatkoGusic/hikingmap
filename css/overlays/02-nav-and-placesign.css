@@ -167,11 +167,10 @@
   #gPlaceSign {
     position: absolute; left: 0; top: 50px; z-index: 985;
     max-width: min(232px, calc(100% - 62px)); min-width: 148px;
-    background: rgba(16, 20, 22, .94); color: #eef3f0;
+    background: rgba(16, 20, 22, .96); color: #eef3f0;
     border: 1px solid rgba(255, 255, 255, .15); border-left: 4px solid #f5b942;
     border-radius: 0 10px 10px 0; padding: 7px 10px 9px 10px;
     box-shadow: 0 6px 20px rgba(0, 0, 0, .48);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     transform: translateX(-115%); opacity: 0; visibility: hidden; pointer-events: none;
     transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .22s ease, visibility 0s linear .28s;
     cursor: pointer; overflow: hidden; user-select: none;

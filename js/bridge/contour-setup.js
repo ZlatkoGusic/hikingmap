@@ -87,16 +87,17 @@ export function setupContourDemSource({
     demSource = new mlc.DemSource(Object.assign({}, baseOpts, { worker: false }));
   }
 
+  const abortErr = () => (typeof DOMException === 'function' ? new DOMException('DEM decode aborted', 'AbortError') : Object.assign(new Error('DEM decode aborted'), { name: 'AbortError' }));
   const pureDecodeImage = async (blob, encoding, abortController) => {
     const sig = abortController && abortController.signal;
-    if (sig && sig.aborted) return null;
+    if (sig && sig.aborted) throw abortErr();
     if (!encoding || encoding === 'terrarium') {
       const dec = await decodeTerrariumPng(blob);
-      if (sig && sig.aborted) return null;
+      if (sig && sig.aborted) throw abortErr();
       return { width: dec.width, height: dec.height, data: dec.grid };
     }
     const dec = await decodePngRgba(blob);
-    if (sig && sig.aborted) return null;
+    if (sig && sig.aborted) throw abortErr();
     return typeof mlc.decodeParsedImage === 'function'
       ? mlc.decodeParsedImage(dec.width, dec.height, encoding, dec.data)
       : { width: dec.width, height: dec.height, data: new Float32Array(dec.width * dec.height) };

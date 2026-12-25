@@ -2,6 +2,7 @@
 import { navState, MPP0, CSSPX, gScalePresets, nfd } from './state.js';
 
 let scaleBarBound = false;
+let scaleRaf = 0;
 let lastScaleLabel = '';
 let lastScaleWidth = -1;
 
@@ -18,6 +19,15 @@ export function updScale() {
   if (lineEl) lineEl.style.width = sc.widthPx + 'px';
 }
 
+function scheduleScaleUpd() {
+  if (typeof requestAnimationFrame !== 'function') { updScale(); return; }
+  if (scaleRaf) return;
+  scaleRaf = requestAnimationFrame(() => {
+    scaleRaf = 0;
+    updScale();
+  });
+}
+
 export function setScale(S) {
   if (!(S > 0)) return;
   map.setZoom(Math.log2(MPP0 * Math.cos(rad(map.getCenter().lat)) / (S * CSSPX)));
@@ -31,7 +41,8 @@ export function cycleScalePreset() {
 export function initScaleBar() {
   if (scaleBarBound) return;
   scaleBarBound = true;
-  map.on('move resize', updScale);
+  map.on('move', scheduleScaleUpd);
+  map.on('moveend resize', updScale);
   updScale();
   document.addEventListener('gesturestart', e => e.preventDefault());
 }

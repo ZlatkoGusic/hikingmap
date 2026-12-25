@@ -1,6 +1,14 @@
 // ViaPeak — Compass HUD buttons, calibration pill & north-alignment UI helpers (Level 1)
 import { navState, fmtSign, calErr } from './state.js';
 
+let lastLocTransform = '';
+let lastLocState = '';
+let lastLocBearing = '';
+let lastLocRot = null;
+let lastLocOn = null;
+let lastLocRotated = null;
+let lastLocLabel = '';
+
 export function gSyncSmartLocBtn() {
   const lb = $('tLocBtn');
   const b = (map && typeof map.getBearing === 'function') ? Number(map.getBearing()) || 0 : 0;
@@ -18,17 +26,31 @@ export function gSyncSmartLocBtn() {
         label: 'Moja lokacija'
       };
   const rotTransform = 'rotate(' + st.needleDeg.toFixed(1) + ' 12 12)';
-  const needleFree = $('tLocNeedleFree');
-  if (needleFree) needleFree.setAttribute('transform', rotTransform);
-  const needleFollow = $('tLocNeedleFollow');
-  if (needleFollow) needleFollow.setAttribute('transform', rotTransform);
+  if (rotTransform !== lastLocTransform) {
+    lastLocTransform = rotTransform;
+    const needleFree = $('tLocNeedleFree');
+    if (needleFree) needleFree.setAttribute('transform', rotTransform);
+    const needleFollow = $('tLocNeedleFollow');
+    if (needleFollow) needleFollow.setAttribute('transform', rotTransform);
+  }
   if (lb) {
-    if (lb.dataset.state !== st.state) lb.dataset.state = st.state;
-    lb.dataset.bearing = String(Math.round(b));
-    lb.classList.toggle('rot', st.state === 'follow-heading');
-    lb.classList.toggle('loc-on', st.state === 'follow-north');
-    lb.classList.toggle('rotated', !!st.isRotated);
-    if (lb.getAttribute('aria-label') !== st.label) {
+    const brgStr = String(Math.round(b));
+    if (st.state !== lastLocState || lb.dataset.state !== st.state) {
+      lastLocState = st.state;
+      lb.dataset.state = st.state;
+    }
+    if (brgStr !== lastLocBearing) {
+      lastLocBearing = brgStr;
+      lb.dataset.bearing = brgStr;
+    }
+    const isRot = st.state === 'follow-heading';
+    const isLocOn = st.state === 'follow-north';
+    const isRotated = !!st.isRotated;
+    if (isRot !== lastLocRot) { lastLocRot = isRot; lb.classList.toggle('rot', isRot); }
+    if (isLocOn !== lastLocOn) { lastLocOn = isLocOn; lb.classList.toggle('loc-on', isLocOn); }
+    if (isRotated !== lastLocRotated) { lastLocRotated = isRotated; lb.classList.toggle('rotated', isRotated); }
+    if (st.label !== lastLocLabel) {
+      lastLocLabel = st.label;
       lb.setAttribute('aria-label', st.label);
       lb.setAttribute('title', st.label);
     }

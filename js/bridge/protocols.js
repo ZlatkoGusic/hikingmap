@@ -183,7 +183,7 @@ export function getReliefProtocol() {
   return _reliefProtocol;
 }
 
-export function ensureMapLibreProtocols() {
+export function ensureMapLibreProtocols(opts = {}) {
   const ml = global.maplibregl;
   const mlc = global.mlcontour;
   if (!ml || _protocolsReady) return;
@@ -223,9 +223,10 @@ export function ensureMapLibreProtocols() {
   // 3b) Local hypsometric + cliff relief raster protocol reusing cachedDemGetTile (0 extra network requests)
   _reliefProtocol = registerAlpTopoReliefProtocol(ml, {
     getDemTile: cachedDemGetTile,
-    computeReliefRgba: (grid, w, h, mpp, out, opts) =>
-      global.HikeMath.computeAlpTopoReliefRgba(grid, w, h, mpp, out, opts),
-    terrariumUrlTpl: TERRARIUM_URL_TPL
+    computeReliefRgba: (grid, w, h, mpp, out, rOpts) =>
+      global.HikeMath.computeAlpTopoReliefRgba(grid, w, h, mpp, out, rOpts),
+    terrariumUrlTpl: TERRARIUM_URL_TPL,
+    maxInFlightPerWorker: opts && opts.maxReliefInFlightPerWorker
   });
 
   // 4) Raster base layers + Waymarked Trails (checks legacy IndexedDB 'tiles' first, then network)

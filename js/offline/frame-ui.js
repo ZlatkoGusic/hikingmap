@@ -11,43 +11,45 @@ import {
 } from './storage.js';
 
 let frameHandlers = {};
+let cachedFrameBox = null;
+let frameMoveRaf = 0;
+let lastFrameTagText = '';
 
-export function offBindFrameHandlers(handlers) {
-  frameHandlers = { ...frameHandlers, ...handlers };
+function offInvalidateFrameRects() { cachedFrameBox = null; }
+
+function readCachedFrameBox() {
+  if (cachedFrameBox) return cachedFrameBox;
+  const box = $('gOffFrameBox'), mapEl = $('map');
+  if (!box || !mapEl || !offState.frameOn) return null;
+  const br = box.getBoundingClientRect(), mr = mapEl.getBoundingClientRect();
+  if (br.width > 20 && br.height > 20 && mr.width > 20) {
+    cachedFrameBox = { left: br.left - mr.left, top: br.top - mr.top, right: br.right - mr.left, bottom: br.bottom - mr.top };
+    return cachedFrameBox;
+  }
+  return null;
 }
+
+export function offBindFrameHandlers(handlers) { frameHandlers = { ...frameHandlers, ...handlers }; }
 
 export function offGetFrameBounds() {
   const hm = globalThis.HikeMath;
   const LRef = globalThis.L;
-  const box = $('gOffFrameBox');
-  const mapEl = $('map');
-  if (box && mapEl && offState.frameOn) {
-    const br = box.getBoundingClientRect();
-    const mr = mapEl.getBoundingClientRect();
-    if (br.width > 20 && br.height > 20 && mr.width > 20) {
-      const nw = map.containerPointToLatLng([br.left - mr.left, br.top - mr.top]);
-      const se = map.containerPointToLatLng([br.right - mr.left, br.bottom - mr.top]);
-      const sw = map.containerPointToLatLng([br.left - mr.left, br.bottom - mr.top]);
-      const ne = map.containerPointToLatLng([br.right - mr.left, br.top - mr.top]);
-      const south = Math.min(nw.lat, se.lat, sw.lat, ne.lat);
-      const north = Math.max(nw.lat, se.lat, sw.lat, ne.lat);
-      const west = Math.min(nw.lng, se.lng, sw.lng, ne.lng);
-      const east = Math.max(nw.lng, se.lng, sw.lng, ne.lng);
-      const midLat = (south + north) / 2;
-      return {
-        bounds: LRef.latLngBounds([south, west], [north, east]),
-        south, west, north, east,
-        widthKm: Math.round((dist({ lat: midLat, lng: west }, { lat: midLat, lng: east }) / 1000) * 10) / 10,
-        heightKm: Math.round((dist({ lat: south, lng: (west + east) / 2 }, { lat: north, lng: (west + east) / 2 }) / 1000) * 10) / 10
-      };
-    }
+  const rect = readCachedFrameBox();
+  if (rect) {
+    const pts = [[rect.left, rect.top], [rect.right, rect.bottom], [rect.left, rect.bottom], [rect.right, rect.top]].map(p => map.containerPointToLatLng(p));
+    const lats = pts.map(p => p.lat), lngs = pts.map(p => p.lng);
+    const south = Math.min(...lats), north = Math.max(...lats), west = Math.min(...lngs), east = Math.max(...lngs);
+    const midLat = (south + north) / 2, midLng = (west + east) / 2;
+    return {
+      bounds: LRef.latLngBounds([south, west], [north, east]),
+      south, west, north, east,
+      widthKm: Math.round((dist({ lat: midLat, lng: west }, { lat: midLat, lng: east }) / 1000) * 10) / 10,
+      heightKm: Math.round((dist({ lat: south, lng: midLng }, { lat: north, lng: midLng }) / 1000) * 10) / 10
+    };
   }
   const mb = map.getBounds();
   const fb = hm.computeFrameSelectionBounds({ south: mb.getSouth(), west: mb.getWest(), north: mb.getNorth(), east: mb.getEast() });
-  return {
-    bounds: LRef.latLngBounds([fb.south, fb.west], [fb.north, fb.east]),
-    ...fb
-  };
+  return { bounds: LRef.latLngBounds([fb.south, fb.west], [fb.north, fb.east]), ...fb };
 }
 
 export function offFrameSetPreset(presetId) {
@@ -82,15 +84,36 @@ export function offFrameRenderActRow() {
   }
 }
 
-export function offFrameSync() {
-  if (!offState.frameOn) return;
+function updateFrameTagAndState() {
   const f = offGetFrameBounds();
   offState.offB = f.bounds;
   offState.offZ = Math.round(map.getZoom());
-  if ($('gOffFrameTag')) $('gOffFrameTag').textContent = 'ALPSKA TOPO · ' + f.widthKm.toFixed(1) + ' × ' + f.heightKm.toFixed(1) + ' km';
+  const tagText = 'ALPSKA TOPO · ' + f.widthKm.toFixed(1) + ' × ' + f.heightKm.toFixed(1) + ' km';
+  if (tagText !== lastFrameTagText) {
+    lastFrameTagText = tagText;
+    const tagEl = $('gOffFrameTag');
+    if (tagEl) tagEl.textContent = tagText;
+  }
+  return f;
+}
+
+function offFrameSyncLite() {
+  frameMoveRaf = 0;
+  if (offState.frameOn) updateFrameTagAndState();
+}
+
+function offFrameScheduleMove() {
+  if (!offState.frameOn) return;
+  if (typeof requestAnimationFrame !== 'function') { offFrameSyncLite(); return; }
+  if (!frameMoveRaf) frameMoveRaf = requestAnimationFrame(offFrameSyncLite);
+}
+
+export function offFrameSync() {
+  if (frameMoveRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(frameMoveRaf); frameMoveRaf = 0; }
+  if (!offState.frameOn) return;
+  const f = updateFrameTagAndState();
   if ($('ofdNameIn') && !$('ofdNameIn').value.trim()) {
-    const autoNm = offAutoAlpFrameName([f.south, f.west, f.north, f.east], offState.framePreset);
-    $('ofdNameIn').placeholder = 'Naziv (auto: ' + autoNm + ')';
+    $('ofdNameIn').placeholder = 'Naziv (auto: ' + offAutoAlpFrameName([f.south, f.west, f.north, f.east], offState.framePreset) + ')';
   }
   offEst();
   if (!offState.frameBusy) offFrameRenderActRow();
@@ -120,34 +143,17 @@ export function offFrameHighlight(delta = 0, explicitIdx = null) {
 
 export function offFrameKey(k, fast = false) {
   if (!offState.frameOn) return;
-  if (k === 'zin') {
+  if (k === 'zin' || k === 'zout') {
     gBeep(false);
-    map.zoomIn(1);
-    setTimeout(() => { if (typeof offFrameSync === 'function') offFrameSync(); }, 180);
-    return;
-  }
-  if (k === 'zout') {
-    gBeep(false);
-    map.zoomOut(1);
+    k === 'zin' ? map.zoomIn(1) : map.zoomOut(1);
     setTimeout(() => { if (typeof offFrameSync === 'function') offFrameSync(); }, 180);
     return;
   }
   if (offState.frameFocus === 'dock') {
-    if (k === 'back') {
-      gBeep(false);
-      offState.frameFocus = 'map';
-      offFrameHighlight();
-      return;
-    }
+    if (k === 'back') { gBeep(false); offState.frameFocus = 'map'; offFrameHighlight(); return; }
     if (k === 'left' || k === 'up') { gBeep(false); offFrameHighlight(-1); return; }
     if (k === 'right' || k === 'down') { gBeep(false); offFrameHighlight(1); return; }
-    if (k === 'ok') {
-      const items = offFrameDockItems();
-      const el = items[offState.frameDockIdx];
-      gBeep(true);
-      if (el) el.click();
-      return;
-    }
+    if (k === 'ok') { const el = offFrameDockItems()[offState.frameDockIdx]; gBeep(true); if (el) el.click(); }
     return;
   }
   if (k === 'back') { gBeep(false); offCloseFrame(true); return; }
@@ -160,8 +166,7 @@ export function offFrameKey(k, fast = false) {
   if (k === 'ok') {
     gBeep(true);
     offState.frameFocus = 'dock';
-    const items = offFrameDockItems();
-    const goIdx = items.indexOf($('ofdGoBtn'));
+    const goIdx = offFrameDockItems().indexOf($('ofdGoBtn'));
     offFrameHighlight(0, goIdx >= 0 ? goIdx : 0);
   }
 }
@@ -196,8 +201,13 @@ export function offStartFrame() {
       ? 'Pomjeri i zumiraj kartu — preuzima Vektor + DEM + fontove'
       : '▲▼◄► pomjeri · +/− zum · OK preuzmi · NAZAD nazad';
   }
-  map.on('move', offFrameSync);
-  map.on('zoom', offFrameSync);
+  offInvalidateFrameRects();
+  lastFrameTagText = '';
+  map.on('move', offFrameScheduleMove);
+  map.on('zoom', offFrameScheduleMove);
+  map.on('moveend', offFrameSync);
+  map.on('zoomend', offFrameSync);
+  if (typeof window !== 'undefined') window.addEventListener('resize', offInvalidateFrameRects);
   if (resumingActive) {
     const st = offState.frameState;
     if ($('gOffFrameProg')) {
@@ -222,8 +232,14 @@ export function offCloseFrame(reopenHub = false) {
   offState.frameFocus = 'map';
   document.querySelectorAll('#gOffFrame .g-sel').forEach(el => el.classList.remove('g-sel'));
   $('gOffFrame').classList.remove('on');
-  map.off('move', offFrameSync);
-  map.off('zoom', offFrameSync);
+  if (frameMoveRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(frameMoveRaf); frameMoveRaf = 0; }
+  offInvalidateFrameRects();
+  lastFrameTagText = '';
+  map.off('move', offFrameScheduleMove);
+  map.off('zoom', offFrameScheduleMove);
+  map.off('moveend', offFrameSync);
+  map.off('zoomend', offFrameSync);
+  if (typeof window !== 'undefined') window.removeEventListener('resize', offInvalidateFrameRects);
   if (!offState.frameBusy) {
     if (!offState.frameDidDl && offState.framePrevLayIdx >= 0 && offState.framePrevLayIdx < gLayers.length && offState.framePrevLayIdx !== gLayIdx) {
       map.removeLayer(gLayers[gLayIdx].layer);

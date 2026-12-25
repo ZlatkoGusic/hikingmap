@@ -11,6 +11,7 @@ export function extractAbortSignal(abortOrSignal) {
 }
 
 export function makeAbortError(message = 'Request aborted') {
+  if (typeof DOMException === 'function') return new DOMException(message, 'AbortError');
   const err = new Error(message);
   err.name = 'AbortError';
   return err;

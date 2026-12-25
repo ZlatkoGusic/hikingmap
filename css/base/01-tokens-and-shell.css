@@ -1,5 +1,5 @@
-:root { --pine:#2f4a3a; --onpine:#fff; --moss:#6b8f4e; --sand:rgba(47,74,58,.08); --paper:rgba(251,248,241,.94); --ember:#d9702a; --ink:#23271f; --mute:#6f7667; --line:rgba(35,39,31,.12); --ifx:none; --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px); }
-  @media (prefers-color-scheme: dark) { :root { --pine:#9cc387; --onpine:#10190f; --moss:#8fb27a; --sand:rgba(236,230,212,.09); --paper:rgba(30,36,31,.94); --ink:#ece6d4; --mute:#9aa392; --line:rgba(236,230,212,.15); --ifx:invert(.9); } }
+:root { --pine:#2f4a3a; --onpine:#fff; --moss:#6b8f4e; --sand:rgba(47,74,58,.08); --paper:rgba(251,248,241,.96); --ember:#d9702a; --ink:#23271f; --mute:#6f7667; --line:rgba(35,39,31,.12); --ifx:none; --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px); }
+  @media (prefers-color-scheme: dark) { :root { --pine:#9cc387; --onpine:#10190f; --moss:#8fb27a; --sand:rgba(236,230,212,.09); --paper:rgba(30,36,31,.96); --ink:#ece6d4; --mute:#9aa392; --line:rgba(236,230,212,.15); --ifx:invert(.9); } }
   html, body { position: fixed; inset: 0; width: 100%; height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; font: 14px system-ui, -apple-system, sans-serif; color: var(--ink); }
   #map { height: 100%; width: 100%; background: #f3efdc; }
   .maplibregl-canvas { outline: none; }
@@ -11,7 +11,7 @@
   .ml-bridge-tooltip, .maplibregl-popup { z-index: 30 !important; }
   .ml-bridge-tooltip { background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 3px 7px; font: 700 11.5px/1.25 system-ui, -apple-system, sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,.22); white-space: nowrap; }
   svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-  .card { position: absolute; z-index: 1000; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 6px 24px rgba(0,0,0,.18); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .card { position: absolute; z-index: 1000; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
   button { border: 0; border-radius: 10px; padding: 9px 12px; font: 600 13px system-ui, -apple-system, sans-serif; background: var(--pine); color: var(--onpine); cursor: pointer; white-space: nowrap; }
   button.x { background: var(--sand); color: var(--ink); padding: 5px 9px; }
   input, select { padding: 8px; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
@@ -20,7 +20,7 @@
   #sr { max-height: 50vh; overflow-y: auto; margin-top: 6px; } #sr .item { cursor: pointer; } #sr small { opacity: .75; }
   .leaflet-top.leaflet-right { margin-top: var(--safe-t); }
   .leaflet-mid { position: absolute; z-index: 1000; top: 50%; transform: translateY(-50%); pointer-events: none; } .leaflet-mid.leaflet-right { right: 0; }
-  .leaflet-bar, .leaflet-touch .leaflet-bar, .leaflet-control-layers, .leaflet-touch .leaflet-control-layers { border: 1px solid var(--line) !important; border-radius: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.2) !important; background: var(--paper); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .leaflet-bar, .leaflet-touch .leaflet-bar, .leaflet-control-layers, .leaflet-touch .leaflet-control-layers { border: 1px solid var(--line) !important; border-radius: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.2) !important; background: var(--paper); }
   .leaflet-bar a, .leaflet-touch .leaflet-bar a { width: 46px !important; height: 46px !important; line-height: 46px !important; font-size: 22px; background: none; color: var(--ink); border: 0; border-radius: 16px; }
   #calPill { display: none; top: calc(48px + var(--safe-t)); left: 8px; z-index: 900; padding: 6px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; cursor: pointer; user-select: none; white-space: nowrap; font-variant-numeric: tabular-nums; align-items: center; gap: 6px; }
   #calPill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--moss); flex: none; }

@@ -247,8 +247,19 @@ export function initRadiusListeners() {
     if (iconEl) iconEl.style.opacity = '0';
   });
   coreState.map.on('zoomend viewreset', redrawRadiusProtractor);
-  coreState.map.on('rotate', () => {
+  let radRotRaf = 0;
+  const flushRadRot = () => {
+    radRotRaf = 0;
     if (coreState.gRadProt && coreState.gRadProt.marker) syncProtractorBearing();
+  };
+  coreState.map.on('rotate', () => {
+    if (!coreState.gRadProt || !coreState.gRadProt.marker) return;
+    if (typeof requestAnimationFrame !== 'function') { flushRadRot(); return; }
+    if (!radRotRaf) radRotRaf = requestAnimationFrame(flushRadRot);
+  });
+  coreState.map.on('rotateend', () => {
+    if (radRotRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(radRotRaf); radRotRaf = 0; }
+    flushRadRot();
   });
   coreState.map.on('pitch pitchend', () => {
     if (!coreState.gRadProt) return;

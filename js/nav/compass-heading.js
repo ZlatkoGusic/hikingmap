@@ -31,6 +31,21 @@ let compassHandlers = {
 };
 
 let compassHeadingBound = false;
+let rotRaf = 0;
+let lastArrowTransform = '';
+
+function updateMeArrowTransform() {
+  const el = meMarker && meMarker.getElement();
+  if (el && el.firstChild && !(typeof gIsCarNavActive === 'function' && gIsCarNavActive())) {
+    const b = map && typeof map.getBearing === 'function' ? map.getBearing() : 0;
+    const arrowDeg = mapRot ? (navState.hdg - b) : (navState.rot - b);
+    const tf = 'rotate(' + arrowDeg.toFixed(1) + 'deg)';
+    if (tf !== lastArrowTransform || el.firstChild.style.transform !== tf) {
+      lastArrowTransform = tf;
+      el.firstChild.style.transform = tf;
+    }
+  }
+}
 
 export function bindCompassHandlers(handlers = {}) {
   compassHandlers = { ...compassHandlers, ...handlers };
@@ -81,12 +96,7 @@ export function renderHdg() {
     if (ht && (navState.gotOri || navState.gpsMode)) ht.textContent = brg(navState.hdg);
   }
   if (mapRot) applyMapRot(false);
-  const el = meMarker && meMarker.getElement();
-  if (el && el.firstChild && !(typeof gIsCarNavActive === 'function' && gIsCarNavActive())) {
-    const b = map && typeof map.getBearing === 'function' ? map.getBearing() : 0;
-    const arrowDeg = mapRot ? (navState.hdg - b) : (navState.rot - b);
-    el.firstChild.style.transform = 'rotate(' + arrowDeg.toFixed(2) + 'deg)';
-  }
+  updateMeArrowTransform();
   if (gRadProt) updateProtractorHeading();
   if (typeof gHorizOn !== 'undefined' && gHorizOn && typeof gHorizOnHeading === 'function') {
     gHorizOnHeading(navState.hdg);
@@ -179,17 +189,18 @@ export async function compassListen() {
 export function initCompassHeading() {
   if (compassHeadingBound) return;
   compassHeadingBound = true;
-  map.on('rotate', () => {
+  const flushRot = () => {
+    rotRaf = 0;
     gSyncSmartLocBtn();
-    const el = meMarker && meMarker.getElement();
-    if (el && el.firstChild && !(typeof gIsCarNavActive === 'function' && gIsCarNavActive())) {
-      const b = map && typeof map.getBearing === 'function' ? map.getBearing() : 0;
-      const arrowDeg = mapRot ? (navState.hdg - b) : (navState.rot - b);
-      el.firstChild.style.transform = 'rotate(' + arrowDeg.toFixed(2) + 'deg)';
-    }
+    updateMeArrowTransform();
+  };
+  map.on('rotate', () => {
+    if (typeof requestAnimationFrame !== 'function') { flushRot(); return; }
+    if (!rotRaf) rotRaf = requestAnimationFrame(flushRot);
   });
   map.on('rotateend', () => {
-    gSyncSmartLocBtn();
+    if (rotRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(rotRaf); rotRaf = 0; }
+    flushRot();
   });
   map.on('moveend', () => {
     gSyncSmartLocBtn();

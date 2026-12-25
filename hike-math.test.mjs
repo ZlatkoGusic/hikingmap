@@ -12439,5 +12439,209 @@ test('Korak A7: 0 getImageData() in Terrarium DEM/hillshade/contour paths + town
   assert.match(tokensCss, /--xh-ink:\s*#f8fafc;\s*--xh-halo:\s*#0b1220;/);
 });
 
+test('Korak A8: computeMapPerfProfile adapts WebGL, pixelRatio, tile cache, and worker pacing per device tier', () => {
+  const a17 = HikeMath.computeMapPerfProfile({
+    userAgent: 'Mozilla/5.0 (Linux; Android 15; SM-A175F) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36',
+    devicePixelRatio: 2.625,
+    deviceMemory: 4,
+    hardwareConcurrency: 8,
+    prefersReducedMotion: false
+  });
+  assert.equal(a17.tier, 'android-mid');
+  assert.equal(a17.pixelRatio, 1.75);
+  assert.equal(a17.antialias, false);
+  assert.equal(a17.preserveDrawingBuffer, false);
+  assert.equal(a17.powerPreference, 'high-performance');
+  assert.equal(a17.maxTileCacheSize, 28);
+  assert.equal(a17.fadeDuration, 90);
+  assert.equal(a17.cancelPendingTileRequestsWhileZooming, true);
+  assert.equal(a17.refreshExpiredTiles, false);
+  assert.equal(a17.maxReliefInFlightPerWorker, 2);
+
+  const a17_6 = HikeMath.computeMapPerfProfile({
+    userAgent: 'Mozilla/5.0 (Linux; Android 15; SM-A176B) Mobile',
+    devicePixelRatio: 2.625,
+    deviceMemory: 6,
+    hardwareConcurrency: 8
+  });
+  assert.equal(a17_6.tier, 'android-mid');
+  assert.equal(a17_6.pixelRatio, 1.75);
+  assert.equal(a17_6.antialias, false);
+
+  const androidUnknownMem = HikeMath.computeMapPerfProfile({
+    userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 6a) Mobile',
+    devicePixelRatio: 2.75,
+    hardwareConcurrency: 8
+  });
+  assert.equal(androidUnknownMem.tier, 'android-mid');
+  assert.equal(androidUnknownMem.pixelRatio, 1.75);
+
+  const flagship = HikeMath.computeMapPerfProfile({
+    userAgent: 'Mozilla/5.0 (Linux; Android 15; SM-S928B) Mobile',
+    devicePixelRatio: 3,
+    deviceMemory: 8,
+    hardwareConcurrency: 8
+  });
+  assert.equal(flagship.tier, 'android-high');
+  assert.equal(flagship.pixelRatio, 1.85);
+  assert.equal(flagship.antialias, true);
+  assert.equal(flagship.maxTileCacheSize, 44);
+  assert.equal(flagship.fadeDuration, 110);
+  assert.equal(flagship.maxReliefInFlightPerWorker, 3);
+
+  const ios = HikeMath.computeMapPerfProfile({
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
+    devicePixelRatio: 3
+  });
+  assert.equal(ios.tier, 'ios');
+  assert.equal(ios.pixelRatio, 2);
+  assert.equal(ios.antialias, true);
+  assert.equal(ios.maxTileCacheSize, 48);
+  assert.equal(ios.fadeDuration, 120);
+  assert.equal(ios.maxReliefInFlightPerWorker, 3);
+
+  const desk = HikeMath.computeMapPerfProfile({
+    userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0',
+    devicePixelRatio: 1,
+    prefersReducedMotion: true
+  });
+  assert.equal(desk.tier, 'desktop');
+  assert.equal(desk.pixelRatio, 1);
+  assert.equal(desk.antialias, true);
+  assert.equal(desk.maxTileCacheSize, 56);
+  assert.equal(desk.fadeDuration, 0);
+});
+
+test('Korak A8: zero backdrop-filter blur in all app CSS and MapLibre WebGL/main-thread guards', async () => {
+  const path = await import('node:path');
+  const walkCss = (dir) => {
+    const out = [];
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, ent.name);
+      if (ent.isDirectory()) out.push(...walkCss(p));
+      else if (ent.name.endsWith('.css') && ent.name !== 'maplibre-gl.css' && ent.name !== 'leaflet.css') out.push(p);
+    }
+    return out;
+  };
+  const cssFiles = walkCss(path.join(process.cwd(), 'css'));
+  assert.ok(cssFiles.length >= 40, 'Expected full CSS tree');
+  for (const file of cssFiles) {
+    const stripped = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(
+      stripped,
+      /(?:-webkit-)?backdrop-filter\s*:\s*[^;]*blur\s*\(/i,
+      `${path.relative(process.cwd(), file)} must not use backdrop-filter: blur(...)`
+    );
+  }
+
+  const adapterSrc = fs.readFileSync(path.join(process.cwd(), 'js/bridge/map-adapter.js'), 'utf8');
+  assert.match(adapterSrc, /computeMapPerfProfile\s*\(/);
+  assert.match(adapterSrc, /preserveDrawingBuffer:\s*perf\.preserveDrawingBuffer/);
+  assert.match(adapterSrc, /cancelPendingTileRequestsWhileZooming:\s*perf\.cancelPendingTileRequestsWhileZooming/);
+  assert.match(adapterSrc, /refreshExpiredTiles:\s*perf\.refreshExpiredTiles/);
+  assert.doesNotMatch(adapterSrc, /preserveDrawingBuffer:\s*true/);
+  assert.doesNotMatch(adapterSrc, /cancelPendingTileRequestsWhileZooming:\s*false/);
+});
+
+test('Korak A8: DOMException AbortError, LIFO worker scheduling, and safe contour-worker buffer cloning', async () => {
+  const path = await import('node:path');
+  const { makeAbortError } = await import('./js/bridge/dem-dedup.js');
+  const abErr = makeAbortError('test abort');
+  assert.equal(abErr.name, 'AbortError');
+  assert.ok(abErr instanceof DOMException, 'makeAbortError must return DOMException when available');
+
+  const { createReliefWorkerPool } = await import('./js/bridge/relief-worker-client.js');
+  const dispatched = [];
+  const pendingWorkerJobs = new Map();
+  const makeFakeWorker = () => {
+    const w = {
+      onmessage: null,
+      onerror: null,
+      onmessageerror: null,
+      terminate() {},
+      postMessage(msg) {
+        if (msg && !msg.type && msg.url) {
+          dispatched.push(msg.url);
+          pendingWorkerJobs.set(msg.id, { msg, worker: w });
+        }
+      },
+      emitResult(id) {
+        const entry = pendingWorkerJobs.get(id);
+        if (!entry) return;
+        pendingWorkerJobs.delete(id);
+        if (typeof w.onmessage === 'function') {
+          w.onmessage({ data: { id, bitmap: { close() {} } } });
+        }
+      }
+    };
+    return w;
+  };
+  const pool = createReliefWorkerPool({
+    maxWorkers: 1,
+    maxInFlightPerWorker: 1,
+    workerFactory: makeFakeWorker
+  });
+  const p1 = pool.render({ url: 'tile/1', mpp: 20, themeId: 'day' });
+  const c2 = new AbortController();
+  const p2 = pool.render({ url: 'tile/2', mpp: 20, themeId: 'day' }, c2.signal);
+  const p3 = pool.render({ url: 'tile/3', mpp: 20, themeId: 'day' });
+  const p4 = pool.render({ url: 'tile/4', mpp: 20, themeId: 'day' });
+
+  c2.abort();
+  await assert.rejects(p2, (err) => err && err.name === 'AbortError' && err instanceof DOMException);
+
+  const firstId = [...pendingWorkerJobs.keys()][0];
+  pendingWorkerJobs.get(firstId).worker.emitResult(firstId);
+  await p1;
+  assert.deepEqual(dispatched, ['tile/1', 'tile/4'], 'LIFO pool must dispatch newest tile (tile/4) before older queued tile (tile/3)');
+  const secondId = [...pendingWorkerJobs.keys()][0];
+  pendingWorkerJobs.get(secondId).worker.emitResult(secondId);
+  await p4;
+  assert.deepEqual(dispatched, ['tile/1', 'tile/4', 'tile/3']);
+  const thirdId = [...pendingWorkerJobs.keys()][0];
+  pendingWorkerJobs.get(thirdId).worker.emitResult(thirdId);
+  await p3;
+
+  const vm = await import('node:vm');
+  const workerSrc = fs.readFileSync(path.join(process.cwd(), 'js/bridge/contour-worker.js'), 'utf8');
+  const cachedBuf = new Uint8Array([0x1a, 0x2b, 0x3c, 0x4d]).buffer;
+  const posted = [];
+  const sandbox = {
+    Math, Number, String, Array, Object, Promise, Map, Set, Uint8Array, Uint16Array, Uint32Array, Float32Array, Int32Array, ArrayBuffer, DataView, Error, TypeError, RangeError, DOMException, URL, AbortController,
+    setTimeout, clearTimeout,
+    self: {
+      location: { href: 'http://127.0.0.1:3000/js/bridge/contour-worker.js' },
+      postMessage(msg, transfer) { posted.push({ msg, transfer }); },
+      addEventListener() {}
+    },
+    postMessage(msg, transfer) { posted.push({ msg, transfer }); },
+    importScripts() {},
+    mlcontour: {
+      LocalDemManager: class {
+        async fetchContourTile() { return { arrayBuffer: cachedBuf }; }
+        async fetchAndParseTile() { return { data: new Float32Array(4), width: 2, height: 2 }; }
+      }
+    }
+  };
+  sandbox.self.importScripts = sandbox.importScripts;
+  sandbox.self.mlcontour = sandbox.mlcontour;
+  vm.runInNewContext(workerSrc, sandbox);
+  await sandbox.self.onmessage({
+    data: { id: 1, type: 'request', name: 'init', args: [{ managerId: 'm1', demUrlPattern: 'https://t/{z}/{x}/{y}.png', encoding: 'terrarium', maxzoom: 12, cacheSize: 10 }] }
+  });
+  posted.length = 0;
+  await sandbox.self.onmessage({
+    data: { id: 42, type: 'request', name: 'fetchContourTile', args: ['m1', 12, 1, 2, {}] }
+  });
+  assert.equal(posted.length, 1);
+  const reply = posted[0];
+  assert.equal(reply.msg.id, 42);
+  assert.equal(reply.msg.type, 'response');
+  const transferredBuf = reply.transfer[0];
+  assert.notEqual(transferredBuf, cachedBuf, 'fetchContourTile must transfer a sliced copy, never the cached ArrayBuffer itself');
+  assert.equal(cachedBuf.byteLength, 4);
+  assert.deepEqual([...new Uint8Array(transferredBuf)], [0x1a, 0x2b, 0x3c, 0x4d]);
+});
+
 
 
