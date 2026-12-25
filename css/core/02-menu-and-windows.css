@@ -135,6 +135,34 @@
   body[data-theme="night"] .gItem.sosAct span,
   body[data-theme="night"] .gItem.sosAct.sel span,
   body[data-theme="night"] .gItem.sosAct.slide-hot span { color: #fca5a5 !important; }
+  body .gItem.toolExit,
+  body.g-touch .gItem.toolExit.sel:not(.slide-hot) {
+    border-left: 3px solid #c2410c !important;
+    border-color: #fdba74 !important;
+    background: #fff7ed !important;
+  }
+  body .gItem.toolExit span,
+  body .gItem.toolExit .mIco,
+  body.g-touch .gItem.toolExit.sel:not(.slide-hot) span,
+  body.g-touch .gItem.toolExit.sel:not(.slide-hot) .mIco,
+  body .gItem.toolExit.slide-hot span,
+  body .gItem.toolExit.slide-hot .mIco { color: #9a3412 !important; }
+  body[data-theme="night"] .gItem.toolExit,
+  body.g-night .gItem.toolExit,
+  body[data-theme="night"].g-touch .gItem.toolExit.sel:not(.slide-hot),
+  body.g-night.g-touch .gItem.toolExit.sel:not(.slide-hot) {
+    border-left: 3px solid #f0622b !important;
+    border-color: rgba(240, 98, 43, .50) !important;
+    background: rgba(240, 98, 43, .14) !important;
+  }
+  body[data-theme="night"] .gItem.toolExit span,
+  body[data-theme="night"] .gItem.toolExit .mIco,
+  body.g-night .gItem.toolExit span,
+  body.g-night .gItem.toolExit .mIco,
+  body[data-theme="night"].g-touch .gItem.toolExit.sel:not(.slide-hot) span,
+  body[data-theme="night"].g-touch .gItem.toolExit.sel:not(.slide-hot) .mIco,
+  body.g-night.g-touch .gItem.toolExit.sel:not(.slide-hot) span,
+  body.g-night.g-touch .gItem.toolExit.sel:not(.slide-hot) .mIco { color: #ffbd9b !important; }
   .mArr { color: var(--ui-text-dim); }
   #gMenuFt {
     flex: none !important;

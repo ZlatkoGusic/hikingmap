@@ -239,7 +239,9 @@ export function queryOfflineLocationName(adapter, ll, opts = {}) {
     }
   }
 
-  const pad = 110;
+  const zoom = typeof ml.getZoom === 'function' ? Number(ml.getZoom()) : NaN;
+  const pad = Number.isFinite(zoom) && zoom < 10 ? 28 : 110;
+  const ptCoords = (g) => (g && g.type === 'Point' ? g.coordinates : (g && g.type === 'MultiPoint' && Array.isArray(g.coordinates) ? g.coordinates[0] : null));
   const x0 = Math.max(0, Math.min(w, pt.x - pad));
   const y0 = Math.max(0, Math.min(h, pt.y - pad));
   const x1 = Math.max(0, Math.min(w, pt.x + pad));
@@ -259,6 +261,7 @@ export function queryOfflineLocationName(adapter, ll, opts = {}) {
           layerType: f.layer ? f.layer.type : '',
           sourceLayer: f.sourceLayer || (f.layer ? f.layer['source-layer'] : ''),
           geomType: f.geometry ? f.geometry.type : '',
+          coords: ptCoords(f.geometry),
           distPx: dPx
         });
         vecAdded++;
@@ -270,7 +273,7 @@ export function queryOfflineLocationName(adapter, ll, opts = {}) {
     try {
       if (ml.getSource && ml.getSource('openmaptiles')) {
         for (const sl of ['mountain_peak', 'poi', 'place', 'water_name']) {
-          const maxD = sl === 'mountain_peak' || sl === 'poi' ? 36 : pad;
+          const maxD = sl === 'mountain_peak' || sl === 'poi' ? Math.min(36, pad) : pad;
           const sFeats = ml.querySourceFeatures('openmaptiles', { sourceLayer: sl }) || [];
           for (let i = 0; i < sFeats.length; i++) {
             const f = sFeats[i];
@@ -282,6 +285,7 @@ export function queryOfflineLocationName(adapter, ll, opts = {}) {
               sourceLayer: sl,
               layerType: 'symbol',
               geomType: f.geometry ? f.geometry.type : '',
+              coords: ptCoords(f.geometry),
               distPx: dPx
             });
           }
@@ -290,6 +294,6 @@ export function queryOfflineLocationName(adapter, ll, opts = {}) {
     } catch (err) {}
   }
 
-  return hm.pickOfflineLocationName(candidates);
+  return hm.pickOfflineLocationName(candidates, { tapLat: lat, tapLng: lng, zoom });
 }
 

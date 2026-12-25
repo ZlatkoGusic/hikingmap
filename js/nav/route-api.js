@@ -14,6 +14,7 @@ import {
 
 const BROUTER_GRACE_MS = 500;
 const BROUTER_ALT_TIMEOUT_MS = 4500;
+const rankAlts = (list, targetPf) => (typeof HikeMath.rankAndDedupeRouteAlts === 'function' ? HikeMath.rankAndDedupeRouteAlts(list, targetPf) : HikeMath.rankRouteAlternatives(list, targetPf));
 
 function createProviderKit(a, b, pf, useWantAlts, headingDeg, snapM, extSignal, opts) {
   const fetchWithTimeout = createFetchWithTimeout(extSignal);
@@ -38,7 +39,7 @@ function createProviderKit(a, b, pf, useWantAlts, headingDeg, snapM, extSignal, 
     if (!r.ok) throw makeRouteErr(classifyHttpStatus(r.status), r.status);
     const parsed = parseValhallaResponse(await r.json(), targetPf);
     if (!parsed.length) throw makeRouteErr('no_route', 200);
-    const ranked = HikeMath.rankRouteAlternatives(parsed, targetPf);
+    const ranked = rankAlts(parsed, targetPf);
     if (!ranked.length) throw makeRouteErr('no_route', 200);
     return ranked;
   };
@@ -61,7 +62,7 @@ function createProviderKit(a, b, pf, useWantAlts, headingDeg, snapM, extSignal, 
     );
     if (!r.ok) throw makeRouteErr(classifyHttpStatus(r.status), r.status);
     const parsed = parseOsrmResponse(await r.json(), targetPf, useWantAlts);
-    const ranked = HikeMath.rankRouteAlternatives(parsed, targetPf);
+    const ranked = rankAlts(parsed, targetPf);
     if (!ranked.length) throw makeRouteErr('no_route', 200);
     return ranked;
   };
@@ -124,7 +125,7 @@ export async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null,
   const brouterProgressive = async (bProf, targetPf, raceSig, timeoutMs = 8500) => {
     if (!useWantAlts) {
       const primary = await brouterProfile(bProf, targetPf, 0, raceSig, timeoutMs);
-      const ranked = HikeMath.rankRouteAlternatives([primary], targetPf);
+      const ranked = rankAlts([primary], targetPf);
       if (ranked.length) return ranked;
       throw makeRouteErr('no_route', 200);
     }
@@ -180,7 +181,7 @@ export async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null,
     if (raceSig) raceSig.removeEventListener('abort', onRaceAbort);
 
     const collected = [primary, ...settledAlts];
-    const initialRanked = HikeMath.rankRouteAlternatives(collected, targetPf);
+    const initialRanked = rankAlts(collected, targetPf);
     const pendingTasks = altTasks.filter((t) => !t.state.done);
 
     if (pendingTasks.length && onAltsUpdate && initialRanked.length < 3) {
@@ -192,8 +193,9 @@ export async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null,
         t.p.then((val) => {
           if (!val || !val.pts || val.pts.length < 2 || (extSignal && extSignal.aborted)) return;
           if (!collected.includes(val)) collected.push(val);
-          const merged = HikeMath.rankRouteAlternatives(collected, targetPf);
-          if (merged.length > emittedCount) {
+          const merged = rankAlts(collected, targetPf);
+          const changed = merged.length !== latestMerged.length || merged.some((r, idx) => r !== latestMerged[idx]);
+          if (changed) {
             emittedCount = merged.length;
             latestMerged = merged;
             const isDone = emittedCount >= 3;

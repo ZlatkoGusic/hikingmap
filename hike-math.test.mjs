@@ -10474,14 +10474,19 @@ test('Ruta do Korak A (3): createPendingAltsBuffer, complete LRU flag, and stabl
     assert.equal(e2.complete, true);
     assert.equal(e2.alts.length, 3);
 
-    // 3) Stable active index: existing active route stays at index 0 even when faster route arrives
-    const seg = { ...rSlow, alts: [rSlow], altIdx: 0 };
+    // 3) Re-ranking when faster routes arrive before user selects an alt (and preserving user pick once selected)
+    const seg = { ...rSlow, alts: [rSlow], altIdx: 0, userPickedAlt: false };
     const merged = mergeProgressiveRouteAlts(seg, [rFast, rMid], 'car');
     assert.equal(merged.changed, true);
-    assert.equal(merged.altIdx, 0, 'Active route index must stay anchored at 0');
-    assert.equal(merged.alts[0], rSlow, 'Existing active route must remain in slot 0');
+    assert.equal(merged.altIdx, 0, 'When user has not picked an alt, fastest route moves to slot 0');
+    assert.equal(merged.alts[0], rFast, 'Fastest route must be ranked first in slot 0');
+    assert.equal(merged.alts[1], rMid);
+    assert.equal(merged.alts[2], rSlow);
     assert.equal(merged.alts.length, 3);
-    assert.equal(merged.alts[1], rFast, 'Incoming routes are ranked and appended after existing slots');
+    assert.ok(!merged.alts.includes(seg), 'seg.alts must never alias the live mutable seg object');
+    const segPicked = { ...rSlow, alts: [rSlow], altIdx: 0, userPickedAlt: true };
+    const mergedPicked = mergeProgressiveRouteAlts(segPicked, [rFast, rMid], 'car');
+    assert.equal(mergedPicked.alts[mergedPicked.altIdx], rSlow, 'Explicit userPickedAlt must stay active after progressive merge');
   } finally {
     clearRouteCache();
     globalThis.HikeMath = prevHikeMath;
@@ -12642,6 +12647,199 @@ test('Korak A8: DOMException AbortError, LIFO worker scheduling, and safe contou
   assert.equal(cachedBuf.byteLength, 4);
   assert.deepEqual([...new Uint8Array(transferredBuf)], [0x1a, 0x2b, 0x3c, 0x4d]);
 });
+
+test('Korak A9: rankAndDedupeRouteAlts — Auto ranking, invalid duration, extreme detour filter, geometric dedupe & foot/trail', () => {
+  const mkPts = (midLat, midLng) => [
+    { lat: 44.201, lng: 17.904 },
+    { lat: (44.201 + midLat) / 2, lng: (17.904 + midLng) / 2 },
+    { lat: midLat, lng: midLng },
+    { lat: (midLat + 43.856) / 2, lng: (midLng + 18.413) / 2 },
+    { lat: 43.856, lng: 18.413 }
+  ];
+  const rDetour = { d: 74500, ms: (3 * 60 + 12) * 60000, durSec: (3 * 60 + 12) * 60, pts: mkPts(44.18, 18.42), prof: 'car', engine: 'valhalla' };
+  const rMid = { d: 43000, ms: 47 * 60000, durSec: 47 * 60, pts: mkPts(44.03, 18.18), prof: 'car', engine: 'osrm' };
+  const rFast = { d: 37700, ms: 44 * 60000, durSec: 44 * 60, pts: mkPts(43.99, 18.08), prof: 'car', engine: 'osrm' };
+
+  // 1) Auto: 37.7 km · 44 min first, 43.0 km · 47 min second, extreme detour 74.5 km · 3h 12m dropped when >= 2 normal routes exist
+  const rankedCar = HikeMath.rankAndDedupeRouteAlts([rDetour, rMid, rFast], 'car');
+  assert.equal(rankedCar.length, 2, 'Extreme detour (>2.2x dur & >1.7x dist) must be dropped when >=2 normal routes exist');
+  assert.equal(rankedCar[0], rFast, 'Ruta 1 must be shortest valid duration (37.7 km · 44 min)');
+  assert.equal(rankedCar[1], rMid, 'Ruta 2 must be second fastest (43.0 km · 47 min)');
+
+  // 2) If only 1 normal route + 1 extreme detour exist, never return 0 routes — place detour last
+  const rankedTwo = HikeMath.rankAndDedupeRouteAlts([rDetour, rFast], 'car');
+  assert.equal(rankedTwo.length, 2);
+  assert.equal(rankedTwo[0], rFast);
+  assert.equal(rankedTwo[1], rDetour);
+
+  // 3) Invalid / 0 / NaN / undefined duration sorts as Infinity (never ahead of valid routes)
+  const rZero = { d: 20000, ms: 0, durSec: 0, pts: mkPts(44.05, 18.02), prof: 'car' };
+  const rNan = { d: 19000, ms: NaN, durSec: undefined, pts: mkPts(43.95, 18.25), prof: 'car' };
+  const rankedInvalid = HikeMath.rankAndDedupeRouteAlts([rZero, rNan, rFast], 'car');
+  assert.equal(rankedInvalid[0], rFast, 'Route with valid positive duration must always sort ahead of 0/NaN/undefined duration');
+
+  // 4) Geometric dedupe: two distinct roads of identical length & duration MUST both stay; identical corridor within ~1.5% + >85% overlap dedupes
+  const rLeft = { d: 40000, ms: 45 * 60000, pts: mkPts(43.98, 17.95), prof: 'car' };
+  const rRight = { d: 40000, ms: 45 * 60000, pts: mkPts(44.12, 18.30), prof: 'car' };
+  const rLeftDup = { d: 40400, ms: 45.4 * 60000, pts: mkPts(43.9802, 17.9502), prof: 'car' };
+  const distinctAndDup = HikeMath.rankAndDedupeRouteAlts([rLeft, rRight, rLeftDup], 'car');
+  assert.equal(distinctAndDup.length, 2, 'Two distinct roads of same length/duration must both remain while near-identical corridor dedupes');
+  assert.ok(distinctAndDup.includes(rLeft) && distinctAndDup.includes(rRight));
+
+  // 5) Trail / Foot: BRouter mountain trail gets modest preference over nearly equal OSRM path, but extreme detour never wins slot 0
+  const tBrouter = { d: 6200, ms: 92 * 60000, pts: mkPts(44.04, 18.12), prof: 'trail', engine: 'brouter' };
+  const tOsrm = { d: 6000, ms: 90 * 60000, pts: mkPts(43.97, 18.05), prof: 'trail', engine: 'osrm' };
+  const tHugeDetour = { d: 16500, ms: 260 * 60000, pts: mkPts(44.20, 18.38), prof: 'trail', engine: 'brouter' };
+  const rankedTrail = HikeMath.rankAndDedupeRouteAlts([tHugeDetour, tOsrm, tBrouter], 'trail');
+  assert.equal(rankedTrail[0], tBrouter, 'Modest BRouter hiking preference keeps realistic trail in slot 0');
+  assert.equal(rankedTrail.length, 2, 'Huge trail detour dropped when >=2 normal trails exist');
+});
+
+test('Korak A9: Immutable route alternatives (0->1->2->0 never overwrites Ruta 1 or aliases seg)', async () => {
+  const { mergeProgressiveRouteAlts, applyActiveAltToSeg, snapshotRouteAlt } = await import('./js/nav/route-cache.js');
+  const prevHikeMath = globalThis.HikeMath;
+  globalThis.HikeMath = HikeMath;
+  try {
+    const r1 = { pts: [{ lat: 44.2, lng: 17.9 }, { lat: 44.05, lng: 18.08 }, { lat: 43.85, lng: 18.41 }], d: 37700, up: 120, dn: 100, durSec: 2640, ms: 2640000, prof: 'car', engine: 'osrm', turns: [{ txt: 'R1' }], via: 'M-17' };
+    const r2 = { pts: [{ lat: 44.2, lng: 17.9 }, { lat: 44.10, lng: 18.18 }, { lat: 43.85, lng: 18.41 }], d: 43000, up: 180, dn: 160, durSec: 2820, ms: 2820000, prof: 'car', engine: 'valhalla', turns: [{ txt: 'R2' }], via: 'A1' };
+    const r3 = { pts: [{ lat: 44.2, lng: 17.9 }, { lat: 43.95, lng: 17.96 }, { lat: 43.85, lng: 18.41 }], d: 48500, up: 210, dn: 190, durSec: 3240, ms: 3240000, prof: 'car', engine: 'brouter', turns: [{ txt: 'R3' }], via: 'R-445' };
+
+    // Simulate initial 1-route seg where seg.alts starts null (exact bug trigger from route-cache.js:183!)
+    const seg = { ...snapshotRouteAlt(r1), alts: null, altIdx: 0, userPickedAlt: false };
+    const merged = mergeProgressiveRouteAlts(seg, [r2, r3], 'car');
+    assert.equal(merged.changed, true);
+    assert.equal(merged.alts.length, 3);
+    assert.ok(!merged.alts.includes(seg), 'seg.alts must NEVER contain direct reference to mutable seg');
+    seg.alts = merged.alts;
+    applyActiveAltToSeg(seg, merged.altIdx);
+
+    const snap0 = { d: seg.alts[0].d, ms: seg.alts[0].ms, pts: seg.alts[0].pts, via: seg.alts[0].via };
+    const snap1 = { d: seg.alts[1].d, ms: seg.alts[1].ms, pts: seg.alts[1].pts, via: seg.alts[1].via };
+    const snap2 = { d: seg.alts[2].d, ms: seg.alts[2].ms, pts: seg.alts[2].pts, via: seg.alts[2].via };
+
+    // Switch 0 -> 1 -> 2 -> 0 and assert seg.alts[0..2] stay 100% immutable!
+    applyActiveAltToSeg(seg, 1);
+    assert.equal(seg.altIdx, 1);
+    assert.equal(seg.d, snap1.d);
+    assert.equal(seg.alts[0].d, snap0.d, 'Picking Ruta 2 must NEVER overwrite Ruta 1');
+    assert.equal(seg.alts[0].ms, snap0.ms);
+
+    applyActiveAltToSeg(seg, 2);
+    assert.equal(seg.altIdx, 2);
+    assert.equal(seg.d, snap2.d);
+    assert.equal(seg.alts[0].d, snap0.d, 'Picking Ruta 3 must NEVER overwrite Ruta 1');
+    assert.equal(seg.alts[1].d, snap1.d, 'Picking Ruta 3 must NEVER overwrite Ruta 2');
+
+    applyActiveAltToSeg(seg, 0);
+    assert.equal(seg.altIdx, 0);
+    assert.equal(seg.d, snap0.d, 'Returning to Ruta 1 must restore original Ruta 1 distance');
+    assert.equal(seg.ms, snap0.ms, 'Returning to Ruta 1 must restore original Ruta 1 duration');
+    assert.equal(seg.pts, snap0.pts, 'Returning to Ruta 1 must restore original Ruta 1 geometry');
+  } finally {
+    globalThis.HikeMath = prevHikeMath;
+  }
+});
+
+test('Korak A9: formatCompactRoutePillDuration & car pill meta formatting without overflow', async () => {
+  const { formatRouteAltCompactMeta } = await import('./js/nav/route-card-format.js');
+  const prevHikeMath = globalThis.HikeMath;
+  globalThis.HikeMath = HikeMath;
+  try {
+    assert.equal(HikeMath.formatCompactRoutePillDuration(44 * 60000), '44 min');
+    assert.equal(HikeMath.formatCompactRoutePillDuration(120 * 60000), '2h');
+    assert.equal(HikeMath.formatCompactRoutePillDuration((3 * 60 + 12) * 60000), '3h 12m');
+    assert.equal(HikeMath.formatCompactRoutePillDuration((1 * 60 + 5) * 60000), '1h 05m');
+    assert.equal(HikeMath.formatCompactRoutePillDuration(0), '');
+    assert.equal(HikeMath.formatCompactRoutePillDuration(NaN), '');
+
+    assert.equal(formatRouteAltCompactMeta({ d: 74500, ms: (3 * 60 + 12) * 60000 }, 'car'), '74.5 km · 3h 12m');
+    assert.equal(formatRouteAltCompactMeta({ d: 37700, ms: 44 * 60000 }, 'car'), '37.7 km · 44 min');
+    assert.equal(formatRouteAltCompactMeta({ d: 43000, durSec: 2820 }, 'car'), '43.0 km · 47 min');
+    assert.equal(formatRouteAltCompactMeta({ d: 16840, up: 1160 }, 'trail'), '16.8 km · +1160m');
+  } finally {
+    globalThis.HikeMath = prevHikeMath;
+  }
+});
+
+test('Korak A9: pickOfflineLocationName geographic distance limits & low-zoom guard (zoom < 10)', () => {
+  const tap = { tapLat: 44.201, tapLng: 17.904, zoom: 7 }; // Zenica area, zoomed out to Z7
+  // 1) Sarajevo ~60 km away at zoom 7 MUST be rejected even with small pixel distance
+  assert.equal(
+    HikeMath.pickOfflineLocationName([
+      { kind: 'place', geomType: 'Point', layerId: 'place-city', props: { name: 'Sarajevo', class: 'city' }, distPx: 14, coords: { lat: 43.856, lng: 18.413 } }
+    ], tap),
+    'Tačka na karti',
+    'City 60 km away at zoom 7 must be rejected'
+  );
+
+  // 2) Country / state / region / admin labels MUST ALWAYS be rejected (by props or layerId)
+  assert.equal(
+    HikeMath.pickOfflineLocationName([
+      { kind: 'place', geomType: 'Point', layerId: 'label-country', props: { name: 'Bosna i Hercegovina', class: 'country' }, distPx: 4, coords: { lat: 44.201, lng: 17.904 } },
+      { kind: 'place', geomType: 'Point', layerId: 'admin-region', props: { name: 'Federacija BiH' }, distPx: 5, coords: { lat: 44.201, lng: 17.904 } }
+    ], { tapLat: 44.201, tapLng: 17.904, zoom: 12 }),
+    'Tačka na karti',
+    'Administrative macro labels must always be rejected'
+  );
+
+  // 3) City within 6000 m (~4 km) at zoom 8 MUST be accepted
+  assert.equal(
+    HikeMath.pickOfflineLocationName([
+      { kind: 'place', geomType: 'Point', layerId: 'place-city', props: { name: 'Zenica', class: 'city' }, distPx: 10, coords: { lat: 44.228, lng: 17.925 } }
+    ], { tapLat: 44.201, tapLng: 17.904, zoom: 8 }),
+    'Zenica',
+    'City within 6000 m at zoom 8 must be accepted'
+  );
+
+  // 4) Village 4 km away (> 2500 m cap) MUST be rejected; village 1.8 km away accepted
+  assert.equal(
+    HikeMath.pickOfflineLocationName([
+      { kind: 'place', geomType: 'Point', layerId: 'place-village', props: { name: 'Daleko Selo', class: 'village' }, distPx: 12, coords: { lat: 44.237, lng: 17.904 } }
+    ], { tapLat: 44.201, tapLng: 17.904, zoom: 11 }),
+    'Tačka na karti'
+  );
+  assert.equal(
+    HikeMath.pickOfflineLocationName([
+      { kind: 'place', geomType: 'Point', layerId: 'place-village', props: { name: 'Blisko Selo', class: 'village' }, distPx: 12, coords: { lat: 44.215, lng: 17.904 } }
+    ], { tapLat: 44.201, tapLng: 17.904, zoom: 11 }),
+    'Blisko Selo'
+  );
+
+  // 5) Polygon / LineString ignored at zoom < 12
+  assert.equal(
+    HikeMath.pickOfflineLocationName([
+      { kind: 'water', geomType: 'Polygon', layerId: 'water-name', props: { name: 'Jablaničko jezero', class: 'lake' }, distPx: 0, distM: 100 }
+    ], { tapLat: 44.201, tapLng: 17.904, zoom: 11 }),
+    'Tačka na karti',
+    'Polygons must be ignored at zoom < 12'
+  );
+
+  // 6) Low-zoom guard (zoom < 10): missing coords/distM rejected, user marker <= 80 m still accepted
+  assert.equal(
+    HikeMath.pickOfflineLocationName([
+      { kind: 'place', geomType: 'Point', layerId: 'place-city', props: { name: 'Sarajevo', class: 'city' }, distPx: 6 }
+    ], tap),
+    'Tačka na karti',
+    'At zoom < 10 candidates without valid distM/coords must be rejected'
+  );
+  assert.equal(
+    HikeMath.pickOfflineLocationName([
+      { kind: 'marker', geomType: 'Point', name: 'Moj Kamp', distM: 45, distPx: 3 }
+    ], tap),
+    'Moj Kamp',
+    'User marker within 80 m must remain valid even at zoom < 10'
+  );
+});
+
+test('Korak A9: .gItem.toolExit Day/Night WCAG CSS & zero backdrop-filter invariant', () => {
+  const overlaysCss = fs.readFileSync(new URL('./css/overlays/03-keyboards-docks-and-search.css', import.meta.url), 'utf8');
+  const coreMenuCss = fs.readFileSync(new URL('./css/core/02-menu-and-windows.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(overlaysCss, /#ffad87/i, 'Low-contrast global #ffad87 must be removed from toolExit');
+  assert.match(overlaysCss, /\.gItem\.toolExit span,\s*\.gItem\.toolExit \.mIco\s*\{\s*color:\s*#9a3412/i);
+  assert.match(coreMenuCss, /body \.gItem\.toolExit[\s\S]*?#9a3412/i, 'Day toolExit must use dark rust #9a3412 (>= 6.8:1 WCAG)');
+  assert.match(coreMenuCss, /body\[data-theme="night"\] \.gItem\.toolExit[\s\S]*?#ffbd9b/i, 'Night toolExit must scope #ffbd9b to night theme');
+});
+
 
 
 

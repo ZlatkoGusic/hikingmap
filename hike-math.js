@@ -11,6 +11,7 @@ import * as searchParse from './js/math/search-parse.js';
 import * as searchRank from './js/math/search-rank.js';
 import * as routeCore from './js/math/route-core.js';
 import * as routeRouting from './js/math/route-routing.js';
+import * as routeRank from './js/math/route-rank.js';
 import * as routeHybrid from './js/math/route-hybrid.js';
 import * as routeGeometry from './js/math/route-geometry.js';
 import * as routeElevation from './js/math/route-elevation.js';
@@ -84,7 +85,7 @@ import * as mapPerf from './js/math/map-perf.js';
 const api = {
   ...constants, ...geo, ...compass, ...protractor,
   ...weather, ...weatherSearch, ...searchParse, ...searchRank,
-  ...routeCore, ...routeRouting, ...routeHybrid, ...routeGeometry, ...routeElevation, ...roundabout, ...turnsParse, ...turnsOsrm, ...turnsFallback, ...turnsNav,
+  ...routeCore, ...routeRouting, ...routeRank, ...routeHybrid, ...routeGeometry, ...routeElevation, ...roundabout, ...turnsParse, ...turnsOsrm, ...turnsFallback, ...turnsNav,
   ...carSnap, ...carMotion, ...carZoom, ...mvtPeaks, ...mvtDecoder, ...mvtDetail, ...roadLabels,
   ...offlineCatalog, ...offlineTiles, ...offlineCache, ...tileFetch, ...tileRecovery,
   ...horizonCatalog, ...horizonProfile, ...horizonLos, ...horizonRenderMath, ...horizonTargets, ...horizonLayout,
@@ -110,6 +111,7 @@ export * from './js/math/search-parse.js';
 export * from './js/math/search-rank.js';
 export * from './js/math/route-core.js';
 export * from './js/math/route-routing.js';
+export * from './js/math/route-rank.js';
 export * from './js/math/route-hybrid.js';
 export * from './js/math/route-geometry.js';
 export * from './js/math/route-elevation.js';

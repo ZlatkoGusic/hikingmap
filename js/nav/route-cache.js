@@ -34,11 +34,39 @@ export function buildRouteCacheKey(a, b, prof = 'trail', wantAlts = true) {
   return base ? `${base}|${pf}|${wantAlts ? 'alts' : 'single'}` : '';
 }
 
+export function snapshotRouteAlt(al) {
+  if (!al || typeof al !== 'object') return null;
+  return {
+    pts: Array.isArray(al.pts) ? al.pts : [],
+    d: al.d, up: al.up || 0, dn: al.dn || 0, durSec: al.durSec, ms: al.ms,
+    prof: al.prof, direct: !!al.direct, turns: Array.isArray(al.turns) ? al.turns : [],
+    via: al.via || '', engine: al.engine || '', hasHighway: !!al.hasHighway, unnamedTurns: al.unnamedTurns || 0
+  };
+}
+
+export function applyActiveAltToSeg(seg, idx = 0, listOverride = null) {
+  if (!seg || typeof seg !== 'object') return false;
+  const list = Array.isArray(listOverride) && listOverride.length ? listOverride : (Array.isArray(seg.alts) && seg.alts.length ? seg.alts : null);
+  if (!list) return false;
+  const safeIdx = Number.isInteger(idx) && idx >= 0 && idx < list.length ? idx : 0;
+  if (list[safeIdx] === seg) list[safeIdx] = snapshotRouteAlt(seg);
+  const al = list[safeIdx];
+  if (!al) return false;
+  seg.altIdx = safeIdx;
+  seg.pts = al.pts; seg.d = al.d; seg.up = al.up || 0; seg.dn = al.dn || 0;
+  seg.durSec = al.durSec; seg.ms = al.ms; seg.direct = !!al.direct;
+  seg.turns = al.turns || []; seg.via = al.via || '';
+  if (al.engine) seg.engine = al.engine;
+  return true;
+}
+
 export function cloneRouteAlt(al) {
   if (!al || typeof al !== 'object') return null;
   const pts = Array.isArray(al.pts) ? al.pts.map((p) => ({ lat: Number(p.lat), lng: Number(p.lng !== undefined ? p.lng : p.lon), alt: isFiniteElev(p.alt) ? Number(p.alt) : null })) : [];
   const turns = Array.isArray(al.turns) ? al.turns.map((t) => (t && typeof t === 'object' ? { ...t } : t)) : [];
-  return { ...al, pts, turns };
+  const copy = { ...al, pts, turns };
+  delete copy.alts; delete copy.altIdx; delete copy.userPickedAlt;
+  return copy;
 }
 
 export function cloneRouteAlts(alts) {
@@ -47,9 +75,10 @@ export function cloneRouteAlts(alts) {
   if (alts.fallbackReason) out.fallbackReason = alts.fallbackReason;
   return out;
 }
-export function dedupeAltsList(alts) {
+export function dedupeAltsList(alts, prof = null) {
   if (!Array.isArray(alts) || alts.length <= 1) return Array.isArray(alts) ? alts.slice() : [];
   const hm = globalThis.HikeMath;
+  if (prof && hm && typeof hm.rankAndDedupeRouteAlts === 'function') return hm.rankAndDedupeRouteAlts(alts, prof);
   return hm && typeof hm.dedupeRouteAlternatives === 'function' ? hm.dedupeRouteAlternatives(alts) : alts.slice();
 }
 export function getCachedRouteEntry(key, nowMs = Date.now()) {
@@ -57,7 +86,8 @@ export function getCachedRouteEntry(key, nowMs = Date.now()) {
   const entry = routeLru.get(key);
   if (nowMs - entry.ts > ROUTE_CACHE_TTL_MS) { routeLru.delete(key); return null; }
   routeLru.delete(key); routeLru.set(key, entry);
-  return { ts: entry.ts, alts: dedupeAltsList(cloneRouteAlts(entry.alts)), complete: entry.complete !== false };
+  const pf = entry.alts && entry.alts[0] && entry.alts[0].prof ? entry.alts[0].prof : null;
+  return { ts: entry.ts, alts: dedupeAltsList(cloneRouteAlts(entry.alts), pf), complete: entry.complete !== false };
 }
 export function getCachedRouteAlts(key, nowMs = Date.now()) {
   const entry = getCachedRouteEntry(key, nowMs);
@@ -65,7 +95,9 @@ export function getCachedRouteAlts(key, nowMs = Date.now()) {
 }
 export function setCachedRouteAlts(key, alts, nowMs = Date.now(), complete = true) {
   if (!key || !Array.isArray(alts) || !alts.length) return false;
-  const valid = dedupeAltsList(alts.filter((r) => r && !r.direct && Array.isArray(r.pts) && r.pts.length >= 2));
+  const raw = alts.filter((r) => r && !r.direct && Array.isArray(r.pts) && r.pts.length >= 2);
+  const pf = raw[0] && raw[0].prof ? raw[0].prof : null;
+  const valid = dedupeAltsList(raw, pf);
   if (!valid.length) return false;
   if (routeLru.has(key)) routeLru.delete(key);
   else if (routeLru.size >= ROUTE_CACHE_MAX) {
@@ -180,23 +212,31 @@ export async function enrichRouteSegmentOfflineDem(seg, sampleFn = queryElevatio
 
 export function mergeProgressiveRouteAlts(seg, incomingAlts, prof = null) {
   const hm = globalThis.HikeMath, pf = prof || (seg && seg.prof) || 'trail';
-  const existing = seg && Array.isArray(seg.alts) && seg.alts.length ? seg.alts.slice(0, 3) : (seg && Array.isArray(seg.pts) && seg.pts.length >= 2 ? [seg] : []);
+  const rawExisting = seg && Array.isArray(seg.alts) && seg.alts.length
+    ? seg.alts.slice(0, 3)
+    : (seg && Array.isArray(seg.pts) && seg.pts.length >= 2 ? [snapshotRouteAlt(seg)] : []);
+  const existing = rawExisting.map((a) => (a === seg ? snapshotRouteAlt(seg) : a)).filter(Boolean);
   const curIdx = seg && Number.isInteger(seg.altIdx) && existing[seg.altIdx] ? seg.altIdx : 0;
-  const incoming = Array.isArray(incomingAlts) ? incomingAlts.filter((r) => r && !r.direct && Array.isArray(r.pts) && r.pts.length >= 2) : [];
-  if (!incoming.length || existing.length >= 3) return { alts: existing, altIdx: curIdx, changed: false };
-  const canRank = Boolean(hm && typeof hm.rankRouteAlternatives === 'function');
-  const rankedIncoming = canRank ? hm.rankRouteAlternatives(incoming, pf) : incoming.slice();
-  const out = dedupeAltsList(existing);
-  for (let i = 0; i < rankedIncoming.length && out.length < 3; i++) {
-    const cand = rankedIncoming[i];
-    const isDup = out.some((u) => {
-      if (u === cand || u.pts === cand.pts) return true;
-      if (hm && typeof hm.dedupeRouteAlternatives === 'function' && hm.dedupeRouteAlternatives([u, cand]).length < 2) return true;
-      if (canRank) return hm.rankRouteAlternatives([u, cand], pf).length < 2;
-      return Math.abs((u.d || 0) - (cand.d || 0)) < (pf === 'car' ? 140 : 45);
-    });
-    if (!isDup) out.push(cand);
+  const prevActive = existing[curIdx] || existing[0] || null;
+  const incoming = Array.isArray(incomingAlts)
+    ? incomingAlts.filter((r) => r && !r.direct && Array.isArray(r.pts) && r.pts.length >= 2).map((r) => (r === seg ? snapshotRouteAlt(seg) : r))
+    : [];
+  if (!incoming.length) return { alts: existing, altIdx: curIdx, changed: false };
+  const combined = existing.slice();
+  for (let i = 0; i < incoming.length; i++) {
+    const cand = incoming[i];
+    if (!combined.some((u) => u === cand || u.pts === cand.pts)) combined.push(cand);
   }
-  const safeIdx = curIdx < out.length ? curIdx : 0;
-  return { alts: out, altIdx: safeIdx, changed: out.length !== existing.length };
+  const ranked = hm && typeof hm.rankAndDedupeRouteAlts === 'function'
+    ? hm.rankAndDedupeRouteAlts(combined, pf)
+    : dedupeAltsList(combined);
+  const keepUserPick = Boolean(seg && (seg.userPickedAlt || curIdx > 0));
+  let nextIdx = 0;
+  if (keepUserPick && prevActive) {
+    const found = ranked.findIndex((r) => r === prevActive || r.pts === prevActive.pts);
+    if (found >= 0) nextIdx = found;
+  }
+  const orderChanged = ranked.length !== existing.length || ranked.some((r, i) => r !== existing[i] && r.pts !== (existing[i] && existing[i].pts));
+  const activeChanged = nextIdx !== curIdx || (ranked[nextIdx] !== prevActive && (!prevActive || (ranked[nextIdx] && ranked[nextIdx].pts !== prevActive.pts)));
+  return { alts: ranked, altIdx: nextIdx, changed: orderChanged || activeChanged };
 }

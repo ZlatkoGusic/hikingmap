@@ -1,4 +1,5 @@
-// ViaPeak — Pure Offline Location Name Picker (Level 0, 0 imports, 0 DOM/window/fetch)
+// ViaPeak — Pure Offline Location Name Picker (Level 1: geo.js only, 0 DOM/window/fetch)
+import { haversineApproxM } from './geo.js';
 
 export const OFFLINE_LOCATION_FALLBACK = 'Tačka na karti';
 
@@ -8,6 +9,11 @@ const POI_KINDS = new Set([
   'peak', 'mountain_peak', 'volcano', 'mountain_pass', 'pass', 'saddle',
   'spring', 'drinking_water', 'water_well', 'alpine_hut', 'wilderness_hut',
   'shelter', 'camp_site', 'campsite', 'viewpoint', 'guidepost', 'poi'
+]);
+
+const HAMLET_LOCALITY_KINDS = new Set([
+  'neighbourhood', 'neighborhood', 'suburb', 'hamlet',
+  'locality', 'isolated_dwelling', 'quarter'
 ]);
 
 const MICRO_PLACE_KINDS = new Set([
@@ -21,8 +27,11 @@ const WATER_KINDS = new Set([
   'waterway', 'water', 'river', 'stream', 'lake', 'reservoir', 'pond', 'canal'
 ]);
 
-const IGNORED_LAYER_RE = /(?:contour|seg-dist|hike-ov-|hike-rad-|^rz-|country|building|road|rail|trail|track|park|landcover|landuse)/i;
-const IGNORED_KIND_SET = new Set(['country', 'state', 'continent', 'ocean', 'sea', 'road', 'highway', 'building', 'contour']);
+const IGNORED_LAYER_RE = /(?:contour|seg-dist|hike-ov-|hike-rad-|^rz-|country|state|province|region|continent|ocean|sea|admin|building|road|rail|trail|track|park|landcover|landuse)/i;
+const IGNORED_KIND_SET = new Set([
+  'country', 'state', 'province', 'region', 'continent', 'ocean', 'sea', 'admin',
+  'boundary', 'road', 'highway', 'building', 'contour'
+]);
 
 const JUNK_WORDS = new Set(['undefined', 'null', 'nan', 'none', 'unknown', 'unnamed', 'bb', 'b.b.', 'b. b.']);
 const PURE_NUM_OR_ELE_RE = /^[+\-\u2212]?\d[\d\s.,]*\s*(?:m|km|ft|\u00b0|%)?$/i;
@@ -58,14 +67,31 @@ export function isJunkLocationName(raw) {
   return false;
 }
 
+function hasIgnoredPropKind(c) {
+  const explicit = cleanText(c.kind).toLowerCase();
+  if (explicit && IGNORED_KIND_SET.has(explicit)) return true;
+  const p = c.props && typeof c.props === 'object' ? c.props : null;
+  if (!p) return false;
+  for (const key of ['class', 'subclass', 'place', 'type']) {
+    const val = cleanText(p[key]).toLowerCase();
+    if (val && IGNORED_KIND_SET.has(val)) return true;
+  }
+  return false;
+}
+
 function inferKind(c) {
   const explicit = cleanText(c.kind).toLowerCase();
-  if (explicit) return explicit;
+  if (explicit && explicit !== 'place') return explicit;
   const p = c.props && typeof c.props === 'object' ? c.props : null;
   const sub = p ? cleanText(p.subclass).toLowerCase() : '';
+  const plc = p ? cleanText(p.place).toLowerCase() : '';
   const cls = p ? cleanText(p.class).toLowerCase() : '';
-  if (sub && (POI_KINDS.has(sub) || MICRO_PLACE_KINDS.has(sub) || MACRO_PLACE_KINDS.has(sub) || WATER_KINDS.has(sub))) return sub;
+  const typ = p ? cleanText(p.type).toLowerCase() : '';
+  for (const v of [sub, plc, cls, typ]) {
+    if (v && (POI_KINDS.has(v) || MICRO_PLACE_KINDS.has(v) || MACRO_PLACE_KINDS.has(v) || WATER_KINDS.has(v))) return v;
+  }
   if (cls) return cls;
+  if (plc) return plc;
   const sl = cleanText(c.sourceLayer).toLowerCase();
   if (sl === 'mountain_peak') return 'peak';
   if (sl === 'poi') return 'poi';
@@ -93,6 +119,30 @@ function isPoiCandidate(c, kind) {
   return sl === 'mountain_peak' || sl === 'poi' || lid.startsWith('at-peak') || lid.startsWith('at-poi');
 }
 
+function maxDistMForKind(c, kind) {
+  if (isMarkerCandidate(c, kind)) return 80;
+  if (isPoiCandidate(c, kind)) return 600;
+  if (HAMLET_LOCALITY_KINDS.has(kind)) return 1200;
+  if (kind === 'village' || WATER_KINDS.has(kind)) return 2500;
+  if (kind === 'town') return 4000;
+  if (kind === 'city' || kind === 'mountain_range') return 6000;
+  return 2500;
+}
+
+function resolveCandidateDistM(c, hasTap, tapLat, tapLng) {
+  if (c.distM !== null && c.distM !== undefined && c.distM !== '' && Number.isFinite(Number(c.distM))) {
+    return Math.max(0, Number(c.distM));
+  }
+  if (hasTap && c.coords) {
+    const cLng = Array.isArray(c.coords) ? Number(c.coords[0]) : Number(c.coords.lng !== undefined ? c.coords.lng : c.coords.lon);
+    const cLat = Array.isArray(c.coords) ? Number(c.coords[1]) : Number(c.coords.lat);
+    if (Number.isFinite(cLat) && Number.isFinite(cLng)) {
+      return haversineApproxM(tapLat, tapLng, cLat, cLng);
+    }
+  }
+  return null;
+}
+
 function resolveTier2Penalty(c, kind) {
   const lt = cleanText(c.layerType).toLowerCase();
   const gt = cleanText(c.geomType).toLowerCase();
@@ -113,8 +163,16 @@ function resolveTier2Penalty(c, kind) {
   return kindPen === null ? null : geomPen + kindPen;
 }
 
-export function pickOfflineLocationName(candidates) {
+export function pickOfflineLocationName(candidates, ctx = null) {
   if (!Array.isArray(candidates) || !candidates.length) return OFFLINE_LOCATION_FALLBACK;
+
+  const hasTap = Boolean(ctx && ctx.tapLat !== null && ctx.tapLat !== undefined && ctx.tapLng !== null && ctx.tapLng !== undefined &&
+    Number.isFinite(Number(ctx.tapLat)) && Number.isFinite(Number(ctx.tapLng)));
+  const tapLat = hasTap ? Number(ctx.tapLat) : NaN;
+  const tapLng = hasTap ? Number(ctx.tapLng) : NaN;
+  const hasZoom = Boolean(ctx && ctx.zoom !== null && ctx.zoom !== undefined && ctx.zoom !== '' && Number.isFinite(Number(ctx.zoom)));
+  const zoom = hasZoom ? Number(ctx.zoom) : null;
+  const lowZoom = zoom !== null && zoom < 10;
 
   let bestT1 = null;
   let bestT2 = null;
@@ -124,18 +182,26 @@ export function pickOfflineLocationName(candidates) {
     if (!c || typeof c !== 'object') continue;
     const lid = cleanText(c.layerId);
     const kind = inferKind(c);
-    if (IGNORED_KIND_SET.has(kind)) continue;
-    if (lid && IGNORED_LAYER_RE.test(lid) && !isMarkerCandidate(c, kind)) continue;
+    const isMarker = isMarkerCandidate(c, kind);
+    if (!isMarker && (IGNORED_KIND_SET.has(kind) || hasIgnoredPropKind(c))) continue;
+    if (!isMarker && lid && IGNORED_LAYER_RE.test(lid)) continue;
+
+    const gt = cleanText(c.geomType).toLowerCase();
+    const lt = cleanText(c.layerType).toLowerCase();
+    if (!isMarker && zoom !== null && zoom < 12) {
+      if (gt === 'polygon' || gt === 'multipolygon' || gt === 'linestring' || gt === 'multilinestring' || lt === 'fill') continue;
+    }
 
     const name = extractLocalizedPlaceName(c.props, c.name);
     if (!name) continue;
 
     const hasDistPx = c.distPx !== null && c.distPx !== undefined && c.distPx !== '' && Number.isFinite(Number(c.distPx));
     const distPx = hasDistPx ? Math.max(0, Number(c.distPx)) : null;
-    const hasDistM = c.distM !== null && c.distM !== undefined && c.distM !== '' && Number.isFinite(Number(c.distM));
-    const distM = hasDistM ? Math.max(0, Number(c.distM)) : null;
+    const distM = resolveCandidateDistM(c, hasTap, tapLat, tapLng);
+    const hasDistM = distM !== null;
+    const maxDistM = maxDistMForKind(c, kind);
 
-    if (isMarkerCandidate(c, kind)) {
+    if (isMarker) {
       const ok = hasDistM ? distM <= 80 : (hasDistPx ? distPx <= 36 : false);
       if (!ok) continue;
       const effPx = hasDistPx ? distPx : (distM / 80) * 36;
@@ -146,10 +212,13 @@ export function pickOfflineLocationName(candidates) {
       continue;
     }
 
+    if (hasDistM && distM > maxDistM) continue;
+    if (lowZoom && !hasDistM) continue;
+
     if (isPoiCandidate(c, kind)) {
-      const ok = hasDistPx ? distPx <= 36 : (hasDistM ? distM <= 80 : true);
+      const ok = hasDistPx ? distPx <= 36 : (hasDistM ? distM <= maxDistM : true);
       if (!ok) continue;
-      const effPx = hasDistPx ? distPx : (hasDistM ? (distM / 80) * 36 : 0);
+      const effPx = hasDistPx ? distPx : (hasDistM ? (distM / maxDistM) * 36 : 0);
       const tie = kind === 'peak' || kind === 'mountain_peak' ? 1 : 2;
       if (!bestT1 || effPx < bestT1.effPx - 1e-6 || (Math.abs(effPx - bestT1.effPx) <= 1e-6 && tie < bestT1.tie)) {
         bestT1 = { name, effPx, tie };
@@ -159,7 +228,7 @@ export function pickOfflineLocationName(candidates) {
 
     const penalty = resolveTier2Penalty(c, kind);
     if (penalty === null) continue;
-    const dPx = hasDistPx ? distPx : 0;
+    const dPx = hasDistPx ? distPx : (hasDistM ? (distM / maxDistM) * 60 : 0);
     if (dPx > 110) continue;
     const score = dPx + penalty;
     if (!bestT2 || score < bestT2.score - 1e-6) {
@@ -171,3 +240,4 @@ export function pickOfflineLocationName(candidates) {
   if (bestT2) return bestT2.name;
   return OFFLINE_LOCATION_FALLBACK;
 }
+

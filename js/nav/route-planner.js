@@ -3,8 +3,8 @@ import { coreState } from '../core/state.js';
 import { navState } from './state.js';
 import { routeSegAlts, supplementRouteAlts } from './route-api.js';
 import {
-  buildRouteCacheKey, getCachedRouteEntry, setCachedRouteAlts, beginRouteRequest, dedupeAltsList,
-  abortRouteRequest, isRouteRequestCurrent, enrichRouteSegmentOfflineDem, mergeProgressiveRouteAlts, createPendingAltsBuffer
+  buildRouteCacheKey, getCachedRouteEntry, setCachedRouteAlts, beginRouteRequest, dedupeAltsList, snapshotRouteAlt,
+  applyActiveAltToSeg, abortRouteRequest, isRouteRequestCurrent, enrichRouteSegmentOfflineDem, mergeProgressiveRouteAlts, createPendingAltsBuffer
 } from './route-cache.js';
 import { routeFitMap, routeDraw, routeInfo, routeCloseCard, routeSetScrubMarker } from './route-view.js';
 import { setRouteCardHandlers, renderRouteLoadingCard, renderRouteGpsWaitCard } from './route-card.js';
@@ -26,11 +26,12 @@ function isAbortedResult(alts, signal) {
 }
 
 function makeSeg(al, pf, wantAlts, alts) {
-  const uniq = wantAlts && Array.isArray(alts) ? dedupeAltsList(alts) : null;
+  const uniq = wantAlts && Array.isArray(alts) ? dedupeAltsList(alts, pf).map(snapshotRouteAlt).filter(Boolean) : null;
+  const primary = (uniq && uniq[0]) || snapshotRouteAlt(al) || al;
   return {
-    pts: al.pts, d: al.d, up: al.up || 0, dn: al.dn || 0, durSec: al.durSec, ms: al.ms, prof: pf,
-    direct: !!al.direct, turns: al.turns || [], via: al.via || '',
-    alts: uniq && uniq.length > 1 ? uniq : null, altIdx: 0
+    pts: primary.pts, d: primary.d, up: primary.up || 0, dn: primary.dn || 0, durSec: primary.durSec, ms: primary.ms, prof: pf,
+    direct: !!primary.direct, turns: primary.turns || [], via: primary.via || '',
+    alts: uniq && uniq.length > 1 ? uniq : null, altIdx: 0, userPickedAlt: false
   };
 }
 
@@ -43,11 +44,11 @@ function createProgressiveUpdater(cacheKey, segIdx, pf, req) {
     if (!seg || seg.prof !== pf || seg.direct) return;
     const merged = mergeProgressiveRouteAlts(seg, incomingAlts, pf);
     if (!merged.changed) {
-      if (isDone && cacheKey) setCachedRouteAlts(cacheKey, seg.alts && seg.alts.length ? seg.alts : [seg], Date.now(), true);
+      if (isDone && cacheKey) setCachedRouteAlts(cacheKey, seg.alts && seg.alts.length ? seg.alts : [snapshotRouteAlt(seg)], Date.now(), true);
       return;
     }
     seg.alts = merged.alts.length > 1 ? merged.alts : null;
-    seg.altIdx = merged.altIdx;
+    applyActiveAltToSeg(seg, merged.altIdx, merged.alts);
     if (pf !== 'car') await enrichRouteSegmentOfflineDem(seg);
     if (!isRouteRequestCurrent(req.gen, req.signal) || navState.rSegs[segIdx] !== seg) return;
     if (cacheKey) setCachedRouteAlts(cacheKey, merged.alts, Date.now(), isDone || merged.alts.length >= 3);
@@ -69,7 +70,7 @@ async function fetchSegmentFast(a, b, pf, wantAlts, headingDeg, req, onAltsUpdat
     hardTimeoutMs: ROUTE_HARD_TIMEOUT_MS, signal: req.signal, onAltsUpdate
   });
   if (isAbortedResult(alts, req.signal) || !isRouteRequestCurrent(req.gen, req.signal)) return { aborted: true, alts: null, key, fromCache: false };
-  const cleanAlts = Array.isArray(alts) ? dedupeAltsList(alts) : alts;
+  const cleanAlts = Array.isArray(alts) ? dedupeAltsList(alts, pf) : alts;
   const isComplete = !wantAlts || !alts.supplementActive || (Array.isArray(cleanAlts) && cleanAlts.length >= 3);
   if (key && Array.isArray(cleanAlts) && cleanAlts.length && !cleanAlts[0].direct) setCachedRouteAlts(key, cleanAlts, Date.now(), isComplete);
   return { aborted: false, alts: cleanAlts, key, fromCache: false };

@@ -1,7 +1,7 @@
 // ViaPeak — Route lifecycle, card handlers, save/GPX export & info observer (Level 2)
 import { coreState } from '../core/state.js';
 import { navState } from './state.js';
-import { enrichRouteSegmentOfflineDem } from './route-cache.js';
+import { enrichRouteSegmentOfflineDem, applyActiveAltToSeg } from './route-cache.js';
 import { setRouteCardHandlers, buildRouteToProfileAnalysis, buildRouteToRzSnap, updateRouteCardRzUi, renderRouteToCard, clearRouteToCardDom } from './route-card.js';
 import { setRouteDrawHandlers, getRouteThemeMode, isReturnZoneFocusActive, routeSetScrubMarker, routeFitMap, routeDraw } from './route-map-draw.js';
 import { sunTimes, hm } from './scale-sun-sos.js';
@@ -146,9 +146,8 @@ export function initInfoObserver() {
 export function routePickAlt(idx, fromMap = false, focusKey = null) {
   const seg = navState.rSegs[navState.rSegs.length - 1];
   if (!seg || !seg.alts || !seg.alts[idx]) return;
-  const al = seg.alts[idx];
-  seg.altIdx = idx; seg.pts = al.pts; seg.d = al.d; seg.up = al.up || 0; seg.dn = al.dn || 0;
-  seg.durSec = al.durSec; seg.ms = al.ms; seg.direct = !!al.direct; seg.turns = al.turns || []; seg.via = al.via || '';
+  seg.userPickedAlt = true;
+  applyActiveAltToSeg(seg, idx);
   navState.routeStatusMsg = ''; navState.routeStatusOk = false;
   if (typeof gSnapAltIdx !== 'undefined') gSnapAltIdx = null;
   if (typeof gSnapRouteOpen !== 'undefined') gSnapRouteOpen = false;

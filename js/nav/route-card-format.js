@@ -35,7 +35,13 @@ export function formatRouteAltCompactMeta(al, pf) {
   const distStr = formatRouteCompactDist(al && al.d);
   if (pf === 'car') {
     const hm = globalThis.HikeMath;
-    const dur = al && Number.isFinite(Number(al.ms)) && Number(al.ms) > 0 && hm && typeof hm.fmtDurationShort === 'function' ? hm.fmtDurationShort(Number(al.ms)) : '';
+    const rawMs = al && Number.isFinite(Number(al.ms)) && Number(al.ms) > 0
+      ? Number(al.ms)
+      : (al && Number.isFinite(Number(al.durSec)) && Number(al.durSec) > 0 ? Number(al.durSec) * 1000 : NaN);
+    const fmt = hm && typeof hm.formatCompactRoutePillDuration === 'function'
+      ? hm.formatCompactRoutePillDuration
+      : (hm && typeof hm.fmtDurationShort === 'function' ? hm.fmtDurationShort : null);
+    const dur = Number.isFinite(rawMs) && rawMs > 0 && fmt ? fmt(rawMs) : '';
     return dur ? distStr + ' · ' + dur : distStr;
   }
   const up = al && al.up != null && Number.isFinite(Number(al.up)) ? Math.round(Number(al.up)) : 0;

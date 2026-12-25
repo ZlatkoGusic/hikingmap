@@ -190,8 +190,11 @@ export function runAltsSupplement(baseAlts, tasks, targetPf = 'car', opts = null
     }
     if (!added) return;
     const hm = globalThis.HikeMath;
-    const merged = hm && typeof hm.rankRouteAlternatives === 'function' ? hm.rankRouteAlternatives(pool, targetPf) : pool.slice(0, 3);
-    if (merged.length > emittedCount) {
+    const merged = hm && typeof hm.rankAndDedupeRouteAlts === 'function'
+      ? hm.rankAndDedupeRouteAlts(pool, targetPf)
+      : (hm && typeof hm.rankRouteAlternatives === 'function' ? hm.rankRouteAlternatives(pool, targetPf) : pool.slice(0, 3));
+    const changed = merged.length !== latestMerged.length || merged.some((r, idx) => r !== latestMerged[idx]);
+    if (changed) {
       emittedCount = merged.length;
       latestMerged = merged;
       if (emittedCount >= 3) {
