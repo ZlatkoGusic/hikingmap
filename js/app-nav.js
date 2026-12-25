@@ -121,9 +121,11 @@ import {
   navTo,
   navAskStop,
   navConfirmStop,
-  navCancelStop
+  navCancelStop,
+  navStop
 } from './nav/nav-session.js';
 import { initNavRzCamera } from './nav/nav-rz-camera.js';
+import { initActiveNavApi, registerNavStopHandler } from './nav/active-nav-engine.js';
 
 initNavPersistedState();
 
@@ -258,3 +260,5 @@ initInfoObserver();
 initMarkers();
 initScaleBar();
 initNavRzCamera();
+initActiveNavApi();
+registerNavStopHandler(() => navStop());

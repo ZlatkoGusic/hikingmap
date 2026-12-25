@@ -133,8 +133,9 @@ export function buildInspectHtml(snap, ui = {}) {
           ic('trash') + '<span>' + (isDelArm ? 'Potvrdi?' : 'Obriši') + '</span></button>' +
       '</div>' +
     '</div>' +
-    '<div class="vp-acts vp-acts-1 vp-mk-foot">' +
+    '<div class="vp-acts vp-acts-2 vp-mk-foot">' +
       '<button type="button" class="vp-btn vp-act is-primary" data-vp-mk="route">' + ic('routeTo') + '<span>Ruta do</span></button>' +
+      '<button type="button" class="vp-btn vp-act" data-vp-mk="goto">' + ic('nav') + '<span>Direktno</span></button>' +
     '</div></div>';
 }
 

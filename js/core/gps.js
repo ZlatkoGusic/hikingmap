@@ -167,6 +167,7 @@ function onPos(pos) {
     }
   }
   recordRecentGps(c, gpsLastPosAt);
+  coreState.lastGpsAt = gpsLastPosAt;
   recPoint(pos); navUpdate(); sosTick(pos); travelPlaceTick(pos);
   if (coreState.returnZoneApi && typeof coreState.returnZoneApi.onGpsTick === 'function') {
     coreState.returnZoneApi.onGpsTick(coreState.me);

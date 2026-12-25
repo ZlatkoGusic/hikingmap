@@ -21,6 +21,7 @@ export function bindMapEvents(adapter) {
     adapter._flushOverlays();
     adapter._flushRadius();
     try { if (coreState.returnZoneApi && typeof coreState.returnZoneApi.redraw === 'function') coreState.returnZoneApi.redraw(); } catch (err) {}
+    try { if (coreState.activeNavApi && typeof coreState.activeNavApi.redrawLayers === 'function') coreState.activeNavApi.redrawLayers(); } catch (err) {}
     adapter._scheduleDetailSync();
     adapter._scheduleSegDistSync();
     const wantTerrain = Boolean(adapter._restoreTerrainOnStyleLoad || adapter._terrain3dActive || adapter._ml.getPitch() > 10);

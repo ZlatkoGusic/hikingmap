@@ -64,7 +64,8 @@ export function initToolsMapClick() {
           (typeof gHandleRadiusBack === 'function' && gHandleRadiusBack()) ||
           (typeof gHandleMarkerBack === 'function' && gHandleMarkerBack(true)) ||
           (typeof gHandleRoutePlanBack === 'function' && gHandleRoutePlanBack(true)) ||
-          (coreState.returnZoneApi && typeof coreState.returnZoneApi.handleBack === 'function' && coreState.returnZoneApi.handleBack())) {
+          (coreState.returnZoneApi && typeof coreState.returnZoneApi.handleBack === 'function' && coreState.returnZoneApi.handleBack()) ||
+          (coreState.activeNavApi && typeof coreState.activeNavApi.handleBack === 'function' && coreState.activeNavApi.handleBack(true))) {
         if (typeof gUpdateCross === 'function') gUpdateCross();
         if (typeof gTickHud === 'function') gTickHud();
         return;

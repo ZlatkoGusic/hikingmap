@@ -61,6 +61,12 @@ import {
   handleReturnZoneBack
 } from './ui/return-zone-card.js';
 import {
+  renderActiveNavCard,
+  updateActiveNavCard,
+  closeActiveNavCard,
+  handleActiveNavBack
+} from './ui/active-nav-card.js';
+import {
   gRadTap,
   trkHideMap,
   trkDelAsk,
@@ -210,4 +216,12 @@ if (coreState.returnZoneApi) {
     handleBack: handleReturnZoneBack
   });
   coreState.returnZoneApi.bindWeatherGetter(getCachedWeatherSnapshot);
+}
+if (coreState.activeNavApi) {
+  coreState.activeNavApi.bindUi({
+    renderCard: renderActiveNavCard,
+    updateCard: updateActiveNavCard,
+    closeCard: closeActiveNavCard,
+    handleBack: handleActiveNavBack
+  });
 }

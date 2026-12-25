@@ -1,4 +1,5 @@
 // ViaPeak — HUD Ticker, Keyboard Panning, Crosshair Pick & Menu Close (Level 2)
+import { coreState } from '../core/state.js';
 import {
   uiState,
   gAimActive,
@@ -86,7 +87,14 @@ export function initHudMapListeners() {
 
 export function gMenuClose(keepReturn = false) {
   uiState.gReturnMenu = keepReturn && uiState.gStack.length ? { stack: uiState.gStack.map(x => ({ ...x })), idx: uiState.gIdx } : null;
-  $('gMenu').classList.remove('on'); $('gMenu').classList.remove('cross-menu'); uiState.gStack = []; uiState.gLastMenuKey = ''; gClearMenuPin(); gUpdateCross(); gTickHud();
+  $('gMenu').classList.remove('on'); $('gMenu').classList.remove('cross-menu'); uiState.gStack = []; uiState.gLastMenuKey = ''; gClearMenuPin();
+  const api = coreState.activeNavApi;
+  const sheetOn = $('sheet') && $('sheet').style.display === 'block';
+  const hasInfo = $('info') && $('info').textContent.trim().length > 0;
+  if (!keepReturn && api && api.isActive() && api.isSuspended() && !sheetOn && !hasInfo && !coreState.mode) {
+    api.restoreCard({ collapse: true });
+  }
+  gUpdateCross(); gTickHud();
 }
 
 export function gPanDir(sx, sy, fast = false) {

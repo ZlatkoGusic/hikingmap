@@ -19,8 +19,10 @@ export function isSpatialNavCardOpen() {
   if (rtCard) return rtCard;
   const mkCard = info.querySelector('.vp-card[data-vp-tool="marker"]:not([data-vp-stage="relocate"])');
   if (mkCard) return mkCard;
+  const anavCard = info.querySelector('.vp-card[data-vp-tool="active-nav"]');
+  if (anavCard && (ip.classList.contains('vp-expanded') || anavCard.querySelector('.vp-anav-confirm:not([hidden]), .vp-anav-off:not([hidden]), .vp-anav-arrived:not([hidden])'))) return anavCard;
   if (!ip.classList.contains('vp-expanded')) return null;
-  return info.querySelector('.vp-card[data-vp-tool="marker"], .vp-card[data-vp-tool="point-info"], .vp-card[data-vp-tool="bearing"], .vp-card[data-vp-tool="route-plan"], .vp-card[data-vp-tool="radius"], .vp-card[data-vp-tool="measure"], .vp-card[data-vp-tool="return-zone"]') || null;
+  return info.querySelector('.vp-card[data-vp-tool="marker"], .vp-card[data-vp-tool="point-info"], .vp-card[data-vp-tool="bearing"], .vp-card[data-vp-tool="route-plan"], .vp-card[data-vp-tool="radius"], .vp-card[data-vp-tool="measure"], .vp-card[data-vp-tool="return-zone"], .vp-card[data-vp-tool="active-nav"]') || null;
 }
 
 export function getSpatialFocusableItems(container) {
