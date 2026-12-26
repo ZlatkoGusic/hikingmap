@@ -16,7 +16,7 @@ export function createCarNavInterpolator(initial) {
   const lat = Number.isFinite(o.lat) ? o.lat : 0;
   const lng = Number.isFinite(o.lng) ? o.lng : 0;
   const bearing = normAngle360(o.bearing || 0);
-  const zoom = Number.isFinite(o.zoom) ? o.zoom : 17.9;
+  const zoom = Number.isFinite(o.zoom) ? o.zoom : 18.6;
   const pitch = Number.isFinite(o.pitch) ? Math.max(0, Math.min(70, o.pitch)) : 62;
   const paddingTop = Number.isFinite(o.paddingTop) ? Math.max(0, o.paddingTop) : null;
   const tLat = Number.isFinite(o.targetLat) ? o.targetLat : lat;

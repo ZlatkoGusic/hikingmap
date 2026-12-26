@@ -1,4 +1,5 @@
 // ViaPeak — 60 FPS car navigation camera loop, GPS snapping and 2D/3D mode switching (Level 3)
+import { bearing } from '../core/state.js';
 import { navState, gIsCarNavActive } from './state.js';
 import { updRotLabel, gSyncSmartLocBtn } from './compass-heading.js';
 import {
@@ -7,8 +8,19 @@ import {
   gStopCarNavLoop,
   gGetCarNavPadding,
   gSyncCarNavArrowMode,
-  gCarNavSyncArrowRotation
+  gCarNavSyncArrowRotation,
+  gComputeCarAutoZoom
 } from './car-nav-ui.js';
+
+let wasCarSnapped = false;
+let lastFreePt = null;
+let lastFreeBearing = null;
+
+export function gResetCarNavFreeState(snapped = false, pt = null) {
+  wasCarSnapped = !!snapped;
+  lastFreePt = pt && Number.isFinite(pt.lat) && Number.isFinite(pt.lng) ? { lat: pt.lat, lng: pt.lng } : null;
+  lastFreeBearing = null;
+}
 
 export function gCarNavTick() {
   if (!gIsCarNavActive() || !navState.gCarNavEngine) {
@@ -63,7 +75,7 @@ export function gCarNavTick() {
         zoom: desiredZoom,
         pitch: frame.pitch,
         padding: { top: padTop, bottom: 0, left: 0, right: 0 },
-        terrainWanted: navState.gCarNavViewMode === '3d'
+        terrainWanted: false
       });
     }
 
@@ -82,25 +94,67 @@ export function gStartCarNavLoop() {
 export function gCarNavOnGps(pos, autoZoomTarget) {
   if (!gIsCarNavActive() || !pos || !pos.coords) return;
   const c = pos.coords;
+  if (!Number.isFinite(c.latitude) || !Number.isFinite(c.longitude)) return;
   const rt = navState.navT.rt;
   const nowPerf = performance && typeof performance.now === 'function' ? performance.now() : Date.now();
-  const prevLocked = navState.gCarNavEngine ? navState.gCarNavEngine.lockedBearing : navState.hdg;
+  const accM = c.accuracy != null && Number.isFinite(Number(c.accuracy)) && Number(c.accuracy) > 0 ? Number(c.accuracy) : null;
+  const spdMps = c.speed != null && Number.isFinite(Number(c.speed)) && Number(c.speed) >= 0 ? Number(c.speed) : null;
+  const rawHdg = c.heading != null && Number.isFinite(Number(c.heading)) && Number(c.heading) >= 0 ? Number(c.heading) : null;
+  const curPt = { lat: c.latitude, lng: c.longitude };
+  let movedFree = false;
+  if (rawHdg != null && (spdMps == null || spdMps >= 0.6)) {
+    lastFreeBearing = rawHdg;
+    lastFreePt = curPt;
+  } else if (!wasCarSnapped) {
+    const accOk = accM == null || accM <= 35;
+    if (spdMps != null && spdMps < 0.6) {
+      if (!lastFreePt && accOk) lastFreePt = curPt;
+    } else if (accOk) {
+      if (!lastFreePt) lastFreePt = curPt;
+      else if (HikeMath.haversineApproxM(lastFreePt.lat, lastFreePt.lng, curPt.lat, curPt.lng) >= 3.5) {
+        lastFreeBearing = bearing(lastFreePt, curPt);
+        lastFreePt = curPt;
+        movedFree = true;
+      }
+    }
+  }
+  const prevLocked = movedFree
+    ? lastFreeBearing
+    : (navState.gCarNavEngine ? navState.gCarNavEngine.lockedBearing : navState.hdg);
+  const effHdg = rawHdg != null ? rawHdg : (!wasCarSnapped ? lastFreeBearing : null);
   const snap = HikeMath.snapCarToRoute({
-    pos: { lat: c.latitude, lng: c.longitude },
+    pos: curPt,
     routePts: rt.pts,
     cumD: rt.cumD,
     hintIdx: navState.navT.idx,
-    prevSnapped: navState.gCarNavEngine ? navState.gCarNavEngine.snapped : false,
-    headingDeg: (c.heading != null && !isNaN(c.heading) && c.heading >= 0) ? c.heading : null,
-    speedMps: (c.speed != null && !isNaN(c.speed) && c.speed >= 0) ? c.speed : null,
+    wasSnapped: wasCarSnapped,
+    headingDeg: effHdg,
+    speedMps: spdMps,
+    accuracyM: accM,
     lastLockedBearingDeg: prevLocked
   });
+  wasCarSnapped = !!snap.snapped;
+  if (snap.snapped) {
+    lastFreePt = curPt;
+    lastFreeBearing = snap.displayBearing;
+  }
   navState.gCarNavLastSnap = snap;
   navState.navT.idx = snap.idx;
 
+  // Same-tick turn lookahead eliminates 1-tick auto-zoom lag before navUpdate runs
+  const freshTurn = HikeMath.getNextTurn(rt.turns, rt.cumD, snap.doneD, rt.totalD, 'car');
+  navState.navT.lastTurn = freshTurn;
+  const curZ = map && typeof map.getZoom === 'function' ? map.getZoom() : 18.6;
+  let zoomTarget = autoZoomTarget;
+  if (zoomTarget === undefined) {
+    const tz = gComputeCarAutoZoom(pos, freshTurn && freshTurn.idx >= 0 ? freshTurn : null);
+    zoomTarget = Math.abs(tz - curZ) > 0.01 ? tz : null;
+  }
+
   // Update accuracy circle on 1 Hz GPS ticks only (avoids 60 FPS GeoJSON source rebuilds)
   if (meCircle && snap.displayPos) {
-    meCircle.setLatLng(snap.displayPos).setRadius(snap.snapped ? Math.min(c.accuracy || 15, 18) : (c.accuracy || 15));
+    const rAcc = accM != null ? accM : 15;
+    meCircle.setLatLng(snap.displayPos).setRadius(snap.snapped ? Math.min(rAcc, 18) : rAcc);
   }
 
   if (!navState.gCarNavEngine) {
@@ -111,7 +165,7 @@ export function gCarNavOnGps(pos, autoZoomTarget) {
       lat: snap.displayPos.lat,
       lng: snap.displayPos.lng,
       bearing: snap.displayBearing,
-      zoom: autoZoomTarget != null ? autoZoomTarget : (cfg.startupZoom || 17.9),
+      zoom: zoomTarget != null ? zoomTarget : (cfg.startupZoom || 18.6),
       pitch: cfg.pitch,
       paddingTop: curPadTop,
       targetPaddingTop: pad.top,
@@ -127,8 +181,8 @@ export function gCarNavOnGps(pos, autoZoomTarget) {
       lng: snap.displayPos.lng,
       bearing: snap.displayBearing,
       lockedBearing: snap.lockedBearing,
-      zoom: (autoZoomTarget != null && Date.now() >= gAutoZoomPauseUntil) ? autoZoomTarget : null,
-      speedMps: (c.speed != null && !isNaN(c.speed) && c.speed >= 0) ? c.speed : null,
+      zoom: (zoomTarget != null && Date.now() >= gAutoZoomPauseUntil) ? zoomTarget : null,
+      speedMps: spdMps,
       snapped: snap.snapped,
       nowMs: nowPerf
     });
@@ -196,7 +250,7 @@ export function gToggleCarNavViewMode() {
   navState.gCarNavViewMode = curCfg.nextMode;
   const cfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
     ? HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode)
-    : { mode: navState.gCarNavViewMode, pitch: navState.gCarNavViewMode === '2d' ? 0 : 62, terrainEnabled: navState.gCarNavViewMode !== '2d', headingUp: true, startupZoom: navState.gCarNavViewMode === '2d' ? 17.4 : 17.9 };
+    : { mode: navState.gCarNavViewMode, pitch: navState.gCarNavViewMode === '2d' ? 0 : 62, terrainEnabled: false, headingUp: true, startupZoom: navState.gCarNavViewMode === '2d' ? 18.0 : 18.6 };
   const pad = gGetCarNavPadding(navState.gCarNavViewMode);
   mapRot = true;
   setRotOrig(navState.gCarNavViewMode === '2d' ? 0.76 : 0.79);
@@ -209,7 +263,7 @@ export function gToggleCarNavViewMode() {
     const nt = navState.navT && navState.navT.lastTurn && navState.navT.lastTurn.idx >= 0 ? navState.navT.lastTurn : null;
     nextZoom = hasSpd
       ? HikeMath.calcCarSpeedZoomTarget(lastGpsSpeedMps * 3.6, nt ? nt.distM : null, nt ? nt.type : null, navState.gCarNavViewMode)
-      : (cfg.startupZoom || (navState.gCarNavViewMode === '2d' ? 17.4 : 17.9));
+      : (cfg.startupZoom || (navState.gCarNavViewMode === '2d' ? 18.0 : 18.6));
   }
   if (navState.gCarNavEngine) {
     if (!locLock) {

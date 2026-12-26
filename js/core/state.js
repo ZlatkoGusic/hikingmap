@@ -83,7 +83,11 @@ export function bearing(a, b) {
   return (deg(Math.atan2(y, x)) + 360) % 360;
 }
 
-export const brg = b => Math.round(b) % 360 + '° ' + CARD[Math.round(b / 22.5) % 16];
+export const brg = b => {
+  if (!Number.isFinite(b)) return '—';
+  const n = ((Math.round(b) % 360) + 360) % 360;
+  return n + '° ' + CARD[Math.round(n / 22.5) % 16];
+};
 
 export const fmtD = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(2) + ' km';
 

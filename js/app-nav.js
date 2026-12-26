@@ -100,10 +100,12 @@ import {
   markList,
   exportMarks
 } from './nav/markers.js';
+import { bindGpsHandlers } from './core/gps.js';
 import {
   gSyncCarViewBtn,
   gCancelCarNavResume,
-  gGetCarNavState
+  gGetCarNavState,
+  gComputeCarAutoZoom
 } from './nav/car-nav-ui.js';
 import {
   gCarNavOnGps,
@@ -250,6 +252,7 @@ Object.assign(window, {
 
 // Synchronous handler binding & module initialization (after all declarations & window.* exports — zero TDZ)
 bindCompassHandlers({ onNavUpdate: navUpdate });
+bindGpsHandlers({ onComputeCarAutoZoom: gComputeCarAutoZoom });
 initNavAudio();
 initCalDialListeners();
 initCompassHeading();

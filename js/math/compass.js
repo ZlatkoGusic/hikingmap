@@ -1,5 +1,5 @@
 // ViaPeak — Compass calibration, celestial alignment, GPS watchdog, trail return & SOS
-import { normAngle180, normAngle360 } from './geo.js';
+import { normAngle180, normAngle360, shortestAngleDelta } from './geo.js';
 
 /**
  * Safely formats an SOS text payload; returns null if fix is missing/invalid.
@@ -215,3 +215,32 @@ export function getTrailReturnPointer(opts) {
     headingFresh
   };
 }
+
+/**
+ * Computes a deadzone-stabilized, 0.5°-quantized arrow rotation angle in [-180, 180]
+ * relative to mapBearingDeg, preventing 359° <-> 1° wrap-around jumps and sub-degree DOM jitter.
+ */
+export function computeStableArrowAngle(targetDeg, mapBearingDeg, lastWrittenDeg, deadzoneDeg = 1.5) {
+  const hasLast = lastWrittenDeg != null && Number.isFinite(Number(lastWrittenDeg));
+  const prev = hasLast ? Number(lastWrittenDeg) : null;
+  const tgt = targetDeg == null ? NaN : Number(targetDeg);
+  if (!Number.isFinite(tgt)) {
+    return { deg: prev !== null ? prev : 0, changed: false };
+  }
+  const brg = mapBearingDeg != null && Number.isFinite(Number(mapBearingDeg)) ? Number(mapBearingDeg) : 0;
+  const dz = deadzoneDeg != null && Number.isFinite(Number(deadzoneDeg)) && Number(deadzoneDeg) >= 0 ? Number(deadzoneDeg) : 1.5;
+  const rel = normAngle180(tgt - brg);
+  const rawSnapped = Math.round(rel * 2) / 2;
+  const snapped = rawSnapped === 0 ? 0 : (rawSnapped === 180 ? -180 : rawSnapped);
+  if (prev === null) {
+    return { deg: snapped, changed: true };
+  }
+  if (Math.abs(shortestAngleDelta(prev, rel)) < dz) {
+    return { deg: prev, changed: false };
+  }
+  if (Math.abs(shortestAngleDelta(prev, snapped)) === 0) {
+    return { deg: prev, changed: false };
+  }
+  return { deg: snapped, changed: true };
+}
+

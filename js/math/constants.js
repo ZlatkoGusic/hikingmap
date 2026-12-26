@@ -45,7 +45,7 @@ export const SEARCH_QUICK_CATS = Object.freeze([
 ]);
 
 export const CAR_AUTO_ZOOM_PAUSE_MS = 9000;
-export const CAR_SNAP_IN_M = 35;
+export const CAR_SNAP_IN_M = 18;
 export const CAR_SNAP_OUT_M = 40;
 export const CAR_BEARING_LOCK_SPEED_MPS = 3 / 3.6; // 3 km/h stationary lock threshold
 

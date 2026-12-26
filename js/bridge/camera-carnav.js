@@ -32,7 +32,7 @@ export function setCarNavCamera(adapter, opts = {}) {
   const dur = o.animate === false ? 0 : (Number.isFinite(o.duration) ? Number(o.duration) : 420);
   adapter._pendingBearing = null;
 
-  // Handle 3D terrain toggle cleanly for Car Navigation (3D = ON, 2D = OFF for performance)
+  // Handle 3D terrain toggle cleanly for Car Navigation (off in Auto 2D/3D, restored on exit if previously ON)
   if (o.terrainEnabled === true) {
     adapter._terrain3dActive = true;
     try {
@@ -43,16 +43,16 @@ export function setCarNavCamera(adapter, opts = {}) {
           adapter._ml.setTerrain({ source: 'terrain-dem', exaggeration: 1.3 });
         }
       }
+      if (typeof globalThis.gTerrain3dSyncState === 'function') globalThis.gTerrain3dSyncState(true);
     } catch (err) {}
   } else if (o.terrainEnabled === false) {
     adapter._terrain3dActive = false;
-    if (dur === 0 || (adapter._ml.getPitch && adapter._ml.getPitch() < 3)) {
-      try {
-        if (typeof adapter._ml.getTerrain === 'function' && adapter._ml.getTerrain()) {
-          adapter._ml.setTerrain(null);
-        }
-      } catch (err) {}
-    }
+    try {
+      if (typeof adapter._ml.getTerrain === 'function' && adapter._ml.getTerrain()) {
+        adapter._ml.setTerrain(null);
+      }
+      if (typeof globalThis.gTerrain3dSyncState === 'function') globalThis.gTerrain3dSyncState(false);
+    } catch (err) {}
   }
 
   if (typeof adapter._ml.stop === 'function') {
@@ -63,7 +63,7 @@ export function setCarNavCamera(adapter, opts = {}) {
     camOpts.duration = dur;
     camOpts.essential = true;
     adapter._followEaseUntil = Date.now() + dur + 60;
-    adapter._carNavCameraLockUntil = Date.now() + dur + 160;
+    adapter._carNavCameraLockUntil = Date.now() + dur + 250;
     if (o.pitch != null) {
       adapter.setTerrainTransitionLock(dur + 80);
     }
@@ -74,7 +74,7 @@ export function setCarNavCamera(adapter, opts = {}) {
       adapter._carNavCameraLockUntil = 0;
       adapter._mlPitching = false;
       adapter.setTerrainTransitionLock(0);
-      if (o.terrainEnabled === false && adapter._ml && typeof adapter._ml.getPitch === 'function' && adapter._ml.getPitch() < 3) {
+      if (o.terrainEnabled === false && adapter._ml) {
         try {
           if (typeof adapter._ml.getTerrain === 'function' && adapter._ml.getTerrain()) {
             adapter._ml.setTerrain(null);
@@ -86,7 +86,7 @@ export function setCarNavCamera(adapter, opts = {}) {
       }
     };
     adapter._ml.once('moveend', finishCarCam);
-    setTimeout(finishCarCam, dur + 220);
+    setTimeout(finishCarCam, dur + 260);
     adapter._ml.easeTo(camOpts);
   } else {
     adapter._followEaseUntil = 0;
@@ -144,7 +144,7 @@ export function jumpCarNavFrame(adapter, opts = {}) {
         if (typeof globalThis.gTerrain3dSyncState === 'function') globalThis.gTerrain3dSyncState(true);
       } catch (err) {}
     }
-  } else if (o.terrainWanted === false && targetPitch <= 1.5) {
+  } else if (o.terrainWanted === false) {
     if (adapter._terrain3dActive || (typeof adapter._ml.getTerrain === 'function' && adapter._ml.getTerrain())) {
       adapter._terrain3dActive = false;
       try {

@@ -67,8 +67,13 @@ function applySky(mlMap) {
   } catch (e) {}
 }
 
+function isCarNavTerrainSuppressed(appMap) {
+  return !!(appMap && appMap._carNavSuppressTerrain);
+}
+
 function applyTerrain(mlMap) {
   if (!mlMap || typeof mlMap.setTerrain !== 'function') return false;
+  if (isCarNavTerrainSuppressed(getMap())) return false;
   try {
     if (!mlMap.getSource(TERRAIN_SOURCE_ID)) return false;
     const cur = typeof mlMap.getTerrain === 'function' ? mlMap.getTerrain() : null;
@@ -139,6 +144,12 @@ function syncUi(changed) {
 function syncTerrainForPitch(mlMap, gestureNow) {
   if (!mlMap || state.snappingZero) return;
   const appMap = getMap();
+  if (isCarNavTerrainSuppressed(appMap)) {
+    disableTerrain(mlMap);
+    if (state.active) { state.active = false; syncUi(false); }
+    else publishState();
+    return;
+  }
   if (appMap && appMap._carNavCameraLockUntil && Date.now() < appMap._carNavCameraLockUntil) {
     publishState();
     return;

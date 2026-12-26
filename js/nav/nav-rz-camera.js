@@ -1,5 +1,5 @@
 // ViaPeak — Active Navigation Layout Observer (--vp-nav-h), Return Zone Toggle & Pedestrian Course-Up (Level 2)
-import { coreState, $, rad, setRotOrig } from '../core/state.js';
+import { coreState, $, rad, setRotOrig, markAutoZoom } from '../core/state.js';
 import { navState } from './state.js';
 import { updRotLabel, gSyncSmartLocBtn, applyHdg, setHdg } from './compass-heading.js';
 import { updScale, sunTimes, hm } from './scale-sun-sos.js';
@@ -177,7 +177,15 @@ function applyCourseUpCamera(rt, brg, animate = true) {
   const pad = getPedestrianNavPadding();
   const focusPt = coreState.me || (rt && rt.pts && rt.pts[0]);
   if (focusPt && coreState.map && typeof coreState.map.setView === 'function') {
-    coreState.map.setView(focusPt, Math.max(coreState.map.getZoom(), 15), { bearing: b, padding: pad, animate });
+    const curZ = coreState.map.getZoom();
+    const maxZ = typeof coreState.map.getMaxZoom === 'function' ? coreState.map.getMaxZoom() : 19;
+    const sz = typeof coreState.map.getSize === 'function' ? coreState.map.getSize() : null;
+    const vpMin = sz && sz.x > 0 && sz.y > 0 ? Math.min(sz.x, sz.y) : 390;
+    const tz = (typeof HikeMath !== 'undefined' && typeof HikeMath.computeSmartLocateZoom === 'function')
+      ? HikeMath.computeSmartLocateZoom({ accuracyM: navState.meAcc, latDeg: focusPt.lat, viewportMinPx: vpMin, currentZoom: curZ, maxZoom: maxZ })
+      : Math.min(maxZ, Math.max(curZ, 17));
+    markAutoZoom(650);
+    coreState.map.setView(focusPt, tz, { bearing: b, padding: pad, animate });
   }
   applyHdg(true);
   updRotLabel();
@@ -232,6 +240,8 @@ export function updatePedestrianCourseUp(rt, snap) {
   const targetBrg = computePedestrianTargetBearing(rt, snap ? snap.pt : coreState.me, snap);
   if (targetBrg == null || !Number.isFinite(targetBrg)) return;
   navState.gpsMode = true;
+  navState.lastGpsCourseAt = Date.now();
+  coreState.meCourseAt = navState.lastGpsCourseAt;
   setHdg(targetBrg, false);
 }
 

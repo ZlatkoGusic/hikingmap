@@ -86,8 +86,10 @@ export function navUpdate() {
       renderRouteWaitingHud(rt, pf, estTotalMs);
       return;
     }
-    const meKey = me.lat.toFixed(6) + ',' + me.lng.toFixed(6) + '|' + (navState.meAlt != null ? Math.round(navState.meAlt) : '');
+    const meKey = me.lat.toFixed(6) + ',' + me.lng.toFixed(6) + '|' + (Number.isFinite(navState.meAlt) ? Math.round(navState.meAlt) : '');
     const nowMs = Date.now(), meMoved = !navState.navT.lastSnap || meKey !== navState.navT.lastMeKey;
+    const accNow = Number.isFinite(navState.meAcc) && navState.meAcc > 0 ? navState.meAcc : null;
+    const offLim = accNow != null && accNow > 32 ? Math.max(40, Math.min(250, accNow * 1.25)) : 40;
     let s = navState.navT.lastSnap;
     if (meMoved) {
       if (pf === 'car' && navState.gCarNavLastSnap) {
@@ -105,7 +107,8 @@ export function navUpdate() {
         s = snapToRoute(me, rt, navState.navT.idx);
       }
       navState.navT.idx = s.idx; navState.navT.lastSnap = s; navState.navT.lastMeKey = meKey;
-      const showOffLine = pf === 'car' ? (s.offRoute || s.d > 40) : (s.d > 15);
+      const weakOffSuppress = accNow != null && accNow > 150 && s.d <= accNow * 1.3;
+      const showOffLine = weakOffSuppress ? false : (pf === 'car' ? (s.offRoute || s.d > offLim) : (s.d > 15));
       const offPts = showOffLine ? [me, s.pt] : [];
       if (navState.navLineCasing) navState.navLineCasing.setLatLngs(offPts);
       navState.navLine.setLatLngs(offPts);
@@ -185,7 +188,7 @@ export function navUpdate() {
     }
     const slope = pf !== 'car' && rt.hasAlt && !atEnd ? HikeMath.calcRouteSlopePct(rt.pts, rt.cumD, s.doneD, 80) : null;
     setNavSlopeUi(slope);
-    const curEl = navState.meAlt != null ? Math.round(navState.meAlt) : (s.routeAlt != null ? Math.round(s.routeAlt) : null);
+    const curEl = Number.isFinite(navState.meAlt) ? Math.round(navState.meAlt) : (Number.isFinite(s.routeAlt) ? Math.round(s.routeAlt) : null);
     if (pf === 'car') {
       const elevParts = [];
       if (curEl != null) elevParts.push(curEl + ' m');
@@ -195,8 +198,8 @@ export function navUpdate() {
       $('navE').innerHTML = curEl != null ? '<b class="curAlt">' + curEl + ' m</b>' : (rt.hasAlt ? '' : 'Visine…');
     }
     if ($('navPct')) $('navPct').textContent = pct + '%';
-    const offLim = 40;
-    const isOff = s.d > offLim;
+    const weakOffSuppress = accNow != null && accNow > 150 && s.d <= accNow * 1.3;
+    const isOff = weakOffSuppress ? false : (s.d > offLim);
     if (!isOff) {
       if (navState.navT.wasOff) {
         navState.navT.wasOff = false;

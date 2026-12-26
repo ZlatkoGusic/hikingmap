@@ -1,13 +1,30 @@
-// ViaPeak — Core GPS: praćenje lokacije, auto-zum i kamera praćenja (Nivo 2)
-import { coreState, $, dist, brg, fmtLL, setRotOrig, markAutoZoom } from './state.js';
+// ViaPeak — Core GPS: praćenje lokacije, pametni Locate zum i kamera praćenja (Nivo 2)
+import { coreState, $, dist, setRotOrig, markAutoZoom } from './state.js';
 import { travelPlaceTick } from './travel-place.js';
+import { renderGpsLocCard } from './gps-card.js';
 
-let watchId = null, firstFix = true;
+let watchId = null, firstFix = true, coarseRefineUntil = 0;
 let gpsLastPosAt = 0, gpsLastStartAt = 0, gpsLastRestartAt = 0, gpsPermDenied = false, gpsWatchdogTimer = null;
-let onUpdateRadiusCenter = null;
+let onUpdateRadiusCenter = null, onComputeCarAutoZoom = null;
 const RECENT_GPS_WINDOW_MS = 30 * 60 * 1000;
 const RECENT_GPS_MAX_PTS = 200;
 const recentGpsPts = [];
+
+function smartLocateZoom(accOverride) {
+  const map = coreState.map;
+  const curZ = map && typeof map.getZoom === 'function' ? map.getZoom() : 15;
+  const maxZ = map && typeof map.getMaxZoom === 'function' ? map.getMaxZoom() : 19;
+  const sz = map && typeof map.getSize === 'function' ? map.getSize() : null;
+  const vpMin = sz && sz.x > 0 && sz.y > 0
+    ? Math.min(sz.x, sz.y)
+    : Math.min((typeof innerWidth === 'number' && innerWidth) || 390, (typeof innerHeight === 'number' && innerHeight) || 664);
+  const acc = accOverride !== undefined ? accOverride : (typeof meAcc === 'number' ? meAcc : null);
+  const lat = coreState.me ? coreState.me.lat : 44;
+  if (typeof HikeMath !== 'undefined' && typeof HikeMath.computeSmartLocateZoom === 'function') {
+    return HikeMath.computeSmartLocateZoom({ accuracyM: acc, latDeg: lat, viewportMinPx: vpMin, currentZoom: curZ, maxZoom: maxZ });
+  }
+  return Math.min(maxZ, Math.max(curZ, 17));
+}
 
 function recordRecentGps(c, nowMs) {
   if (!c || !Number.isFinite(c.latitude) || !Number.isFinite(c.longitude)) return;
@@ -36,6 +53,7 @@ export function getRecentGpsTrack(nowMs = Date.now()) {
 
 export function bindGpsHandlers(h = {}) {
   if (typeof h.onUpdateRadiusCenter === 'function') onUpdateRadiusCenter = h.onUpdateRadiusCenter;
+  if (typeof h.onComputeCarAutoZoom === 'function') onComputeCarAutoZoom = h.onComputeCarAutoZoom;
 }
 
 export function initGpsAutoZoomListeners() {
@@ -43,6 +61,7 @@ export function initGpsAutoZoomListeners() {
     if (e.touches && e.touches.length >= 2) {
       const isCarNavNow = typeof navT !== 'undefined' && !!navT && !!navT.rt && navT.prof === 'car';
       const pauseMs = isCarNavNow && typeof HikeMath !== 'undefined' && HikeMath.CAR_AUTO_ZOOM_PAUSE_MS ? HikeMath.CAR_AUTO_ZOOM_PAUSE_MS : 18000;
+      coarseRefineUntil = 0;
       coreState.gAutoZoomUntil = 0; coreState.gAutoZoomPauseUntil = Date.now() + pauseMs;
     }
   }, { passive: true });
@@ -50,38 +69,10 @@ export function initGpsAutoZoomListeners() {
     if (!(coreState.map && coreState.map._inCarNavJump) && Date.now() > coreState.gAutoZoomUntil) {
       const isCarNavNow = typeof navT !== 'undefined' && !!navT && !!navT.rt && navT.prof === 'car';
       const pauseMs = isCarNavNow && typeof HikeMath !== 'undefined' && HikeMath.CAR_AUTO_ZOOM_PAUSE_MS ? HikeMath.CAR_AUTO_ZOOM_PAUSE_MS : 18000;
+      coarseRefineUntil = 0;
       coreState.gAutoZoomPauseUntil = Date.now() + pauseMs;
     }
   });
-}
-
-function computeCarAutoZoom(pos) {
-  const curZ = coreState.map.getZoom();
-  if (!coreState.gAutoZoom || typeof HikeMath === 'undefined' || !HikeMath.stepCarAutoZoom) return curZ;
-  const c = pos && pos.coords ? pos.coords : {};
-  const isNav = typeof navT !== 'undefined' && !!navT;
-  const nt = isNav && navT.lastTurn && navT.lastTurn.idx >= 0 ? navT.lastTurn : null;
-  const res = HikeMath.stepCarAutoZoom(coreState.gAutoZoomState, {
-    enabled: coreState.gAutoZoom,
-    locLock: !!(coreState.locLock || coreState.follow),
-    calOn: typeof calOn !== 'undefined' && !!calOn,
-    toolActive: !!coreState.mode,
-    navActive: isNav,
-    navProfile: isNav ? (navT.prof || 'trail') : '',
-    recActive: typeof rec !== 'undefined' && !!rec,
-    viewMode: (typeof gCarNavViewMode !== 'undefined' && isNav && navT.prof === 'car') ? gCarNavViewMode : '3d',
-    speedMps: c.speed,
-    accuracyM: c.accuracy,
-    lat: c.latitude,
-    lng: c.longitude,
-    currentZoom: curZ,
-    nextTurnDistM: nt ? nt.distM : null,
-    nextTurnType: nt ? nt.type : null,
-    manualPauseUntil: coreState.gAutoZoomPauseUntil,
-    nowMs: Date.now()
-  });
-  coreState.gAutoZoomState = res.nextState;
-  return res.zoom != null ? res.zoom : curZ;
 }
 
 export function centerOnMe(z, anim = false, opts = {}) {
@@ -131,40 +122,72 @@ export function centerOnMe(z, anim = false, opts = {}) {
   coreState.map.setView(coreState.me, tz, viewOpts);
 }
 
+function syncMeMarker(circleR, isCarNavNow) {
+  if (!coreState.meMarker) {
+    coreState.meCircle = L.circle(coreState.me, { radius: circleR, weight: 1, color: '#d93025' }).addTo(coreState.map);
+    coreState.meMarker = L.marker(coreState.me, { icon: ARROW, zIndexOffset: 1000, isUserLocation: true }).addTo(coreState.map);
+    applyHdg(true);
+  } else if (!isCarNavNow) {
+    coreState.meMarker.setLatLng(coreState.me);
+    coreState.meCircle.setLatLng(coreState.me).setRadius(circleR);
+  }
+}
+
 function onPos(pos) {
-  const c = pos.coords;
+  const c = pos && pos.coords;
+  if (!c || !Number.isFinite(c.latitude) || !Number.isFinite(c.longitude)) return;
   const prevMe = coreState.me;
-  coreState.me = L.latLng(c.latitude, c.longitude); meAlt = c.altitude; meAcc = c.accuracy;
-  coreState.lastGpsSpeedMps = (c.speed != null && !isNaN(c.speed) && c.speed >= 0) ? c.speed : null;
+  const accVal = c.accuracy != null && Number.isFinite(Number(c.accuracy)) && Number(c.accuracy) > 0 ? Number(c.accuracy) : null;
+  const altVal = c.altitude != null && Number.isFinite(Number(c.altitude)) ? Number(c.altitude) : null;
+  const spdVal = c.speed != null && Number.isFinite(Number(c.speed)) && Number(c.speed) >= 0 ? Number(c.speed) : null;
+  const hdgVal = c.heading != null && Number.isFinite(Number(c.heading)) && Number(c.heading) >= 0 ? Number(c.heading) : null;
+  coreState.me = L.latLng(c.latitude, c.longitude); meAlt = altVal; meAcc = accVal;
+  coreState.lastGpsSpeedMps = spdVal;
   const movedM = prevMe ? dist(prevMe, coreState.me) : 9999;
   gpsLastPosAt = Date.now(); gpsPermDenied = false; coreState.gpsWasHidden = false;
   if (coreState.info.textContent === 'Tražim lokaciju…') coreState.info.textContent = '';
   updDecl();
   const isCarNavNow = typeof navT !== 'undefined' && !!navT && !!navT.rt && navT.prof === 'car';
-  if (c.heading != null && !isNaN(c.heading) && c.heading >= 0 && c.speed != null && c.speed >= 1.5 && (c.accuracy == null || c.accuracy <= 25)) {
-    coreState.meCourse = c.heading; coreState.meCourseAt = Date.now();
+  if (hdgVal != null && spdVal != null && spdVal >= 1.5 && (accVal == null || accVal <= 25)) {
+    coreState.meCourse = hdgVal; coreState.meCourseAt = gpsLastPosAt;
     if (!isCarNavNow) {
-      if (!gotOri) { gpsMode = true; setHdg(c.heading); }
-      else if (Math.abs(lastBeta) < 70) checkGpsDrift(c.heading);
+      if (!gotOri) { gpsMode = true; setHdg(hdgVal); }
+      else if (Math.abs(lastBeta) < 70) checkGpsDrift(hdgVal);
     }
   }
   if (walk) walkSample(c);
-  if (!coreState.meMarker) { coreState.meCircle = L.circle(coreState.me, { radius: c.accuracy, weight: 1, color: '#d93025' }).addTo(coreState.map); coreState.meMarker = L.marker(coreState.me, { icon: ARROW, zIndexOffset: 1000, isUserLocation: true }).addTo(coreState.map); applyHdg(true); }
-  else if (!isCarNavNow) { coreState.meMarker.setLatLng(coreState.me); coreState.meCircle.setLatLng(coreState.me).setRadius(c.accuracy); }
   if (coreState.me && typeof onUpdateRadiusCenter === 'function') onUpdateRadiusCenter(coreState.me);
+  const circleR = accVal != null ? accVal : 0;
   if (isCarNavNow && typeof gCarNavOnGps === 'function') {
-    if (firstFix) { coreState.locLock = true; firstFix = false; }
-    const curZ = coreState.map.getZoom(), tz = computeCarAutoZoom(pos);
-    gCarNavOnGps(pos, Math.abs(tz - curZ) > 0.01 ? tz : null);
-  } else if (firstFix) { coreState.locLock = true; markAutoZoom(650); centerOnMe(15, false); firstFix = false; }
-  else if (coreState.locLock || coreState.follow) {
-    const busyZoom = coreState.map.isZoomAnimating && coreState.map.isZoomAnimating();
-    const busy3d = coreState.map.isTerrainTransitioning && coreState.map.isTerrainTransitioning();
-    if (!busyZoom && !busy3d) {
-      const curZ = coreState.map.getZoom(), tz = computeCarAutoZoom(pos);
-      if (Math.abs(tz - curZ) > 0.001) markAutoZoom(650);
-      centerOnMe(tz, true, { isGpsTick: true, movedM });
+    syncMeMarker(circleR, true);
+    if (firstFix) { coreState.locLock = true; firstFix = false; coarseRefineUntil = 0; }
+    gCarNavOnGps(pos);
+  } else {
+    if (firstFix) {
+      coreState.locLock = true;
+      coarseRefineUntil = (accVal != null && accVal > 100) ? (gpsLastPosAt + 15000) : 0;
+      markAutoZoom(650);
+      centerOnMe(smartLocateZoom(accVal), false);
+      firstFix = false;
+    } else {
+      const canRefine = coarseRefineUntil > 0 && gpsLastPosAt <= coarseRefineUntil && coreState.locLock
+        && accVal != null && accVal <= 35 && gpsLastPosAt > coreState.gAutoZoomPauseUntil;
+      if (coarseRefineUntil > 0 && (!coreState.locLock || gpsLastPosAt > coarseRefineUntil)) coarseRefineUntil = 0;
+      if (canRefine) {
+        coarseRefineUntil = 0;
+        markAutoZoom(650);
+        centerOnMe(smartLocateZoom(accVal), true);
+      } else if (coreState.locLock || coreState.follow) {
+        const busyZoom = coreState.map.isZoomAnimating && coreState.map.isZoomAnimating();
+        const busy3d = coreState.map.isTerrainTransitioning && coreState.map.isTerrainTransitioning();
+        if (!busyZoom && !busy3d) {
+          const curZ = coreState.map.getZoom(), tz = onComputeCarAutoZoom ? onComputeCarAutoZoom(pos) : curZ;
+          if (Math.abs(tz - curZ) > 0.001) markAutoZoom(650);
+          centerOnMe(tz, true, { isGpsTick: true, movedM });
+        }
+      }
     }
+    syncMeMarker(circleR, false);
   }
   recordRecentGps(c, gpsLastPosAt);
   recPoint(pos); navUpdate(); sosTick(pos); travelPlaceTick(pos);
@@ -230,58 +253,12 @@ export function startWatch() {
   ensureGpsWatchdog();
   if (watchId !== null) {
     maybeRestartWatch('resume');
-    if (coreState.me) centerOnMe(Math.max(coreState.map.getZoom(), 15), true);
+    if (coreState.me) { markAutoZoom(650); centerOnMe(smartLocateZoom(), true); }
     return;
   }
   gpsLastStartAt = Date.now();
   coreState.info.textContent = 'Tražim lokaciju…';
   watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
-}
-
-function closeGpsLocCard() {
-  const ip = $('ip');
-  if (coreState.info && coreState.info.querySelector('[data-vp-tool="gps-loc"]')) {
-    coreState.info.onclick = null;
-    coreState.info.innerHTML = '';
-  }
-  if (ip) {
-    ip.classList.remove('open', 'vp-host', 'vp-expanded', 'route-dock', 'rad-panel');
-    if (ip.hasAttribute('style')) ip.removeAttribute('style');
-  }
-  if (typeof gUpdateCross === 'function') gUpdateCross();
-  if (typeof gTickHud === 'function') gTickHud();
-}
-
-function renderGpsLocCard() {
-  const ip = $('ip');
-  if (!ip || !coreState.info || !coreState.me) return;
-  if (ip.hasAttribute('style')) ip.removeAttribute('style');
-  ip.classList.remove('route-dock', 'rad-panel', 'vp-expanded');
-  ip.classList.add('open', 'vp-host');
-  const accStr = meAcc != null && Number.isFinite(Number(meAcc)) ? ' (±' + Math.round(Number(meAcc)) + ' m)' : '';
-  const altRow = meAlt != null && Number.isFinite(Number(meAlt))
-    ? '<div class="vp-gps-row"><span>GPS visina</span><b>' + Math.round(Number(meAlt)) + ' m</b></div>'
-    : '';
-  coreState.info.innerHTML =
-    '<div class="vp-card vp-gps-card" data-vp-tool="gps-loc">' +
-      '<div class="vp-gps-hd">' +
-        '<span class="vp-gps-title">Ti si ovdje</span>' +
-        '<button type="button" class="vp-gps-x" data-vp-act="gps-close" aria-label="Zatvori">' +
-          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>' +
-        '</button>' +
-      '</div>' +
-      '<div class="vp-gps-rows">' +
-        '<div class="vp-gps-row"><span>Koordinate</span><b>' + fmtLL(coreState.me) + accStr + '</b></div>' +
-        altRow +
-        '<div class="vp-gps-row"><span>Smjer</span><b>' + brg(hdg) + '</b></div>' +
-      '</div>' +
-    '</div>';
-  coreState.info.onclick = (ev) => {
-    const btn = ev.target && ev.target.closest ? ev.target.closest('[data-vp-act="gps-close"]') : null;
-    if (!btn) return;
-    ev.stopPropagation();
-    closeGpsLocCard();
-  };
 }
 
 export function locGo() {
@@ -291,7 +268,7 @@ export function locGo() {
   if (typeof gCancelCarNavResume === 'function') gCancelCarNavResume();
   if (isNavNow && navT.rt && navT.prof === 'car' && typeof gCarNavResumeCamera === 'function') {
     gCarNavResumeCamera();
-  } else if (coreState.me && !hadWatch) centerOnMe(Math.max(coreState.map.getZoom(), 15), true);
+  } else if (coreState.me && !hadWatch) centerOnMe(smartLocateZoom(), true);
   if (coreState.me && !isNavNow) renderGpsLocCard();
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();

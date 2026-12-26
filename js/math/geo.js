@@ -228,3 +228,26 @@ export function buildRadiusGeoJson(center, radiusM, opts = {}) {
 
   return { type: 'FeatureCollection', features };
 }
+
+/**
+ * Computes optimal bridge-scale (Z_L = Z_ML + 1) Locate zoom from GPS accuracy radius.
+ * Fits accuracy diameter (2 * accuracyM) within 45% of shortest viewport side S,
+ * clamped to [12.0, 17.5], fallback 17.0 when accuracy is missing/invalid,
+ * never zooms out below currentZoom, and respects maxZoom.
+ */
+export function computeSmartLocateZoom(opts) {
+  const o = opts || {};
+  const fallbackZoom = 17.0;
+  const maxZ = Number.isFinite(Number(o.maxZoom)) && Number(o.maxZoom) > 0 ? Number(o.maxZoom) : 19;
+  const curZ = Number.isFinite(Number(o.currentZoom)) ? Number(o.currentZoom) : 0;
+  const acc = o.accuracyM == null ? NaN : Number(o.accuracyM);
+  let targetZ = fallbackZoom;
+  if (Number.isFinite(acc) && acc > 0) {
+    const lat = Number.isFinite(Number(o.latDeg)) ? t3dClamp(Number(o.latDeg), -85, 85) : 44;
+    const minPx = Number.isFinite(Number(o.viewportMinPx)) && Number(o.viewportMinPx) > 0 ? Number(o.viewportMinPx) : 390;
+    const rawZ = Math.log2((156543.03392 * Math.cos((lat * Math.PI) / 180) * 0.45 * minPx) / (2 * acc));
+    targetZ = Number.isFinite(rawZ) ? t3dClamp(Math.round(rawZ * 10) / 10, 12.0, 17.5) : fallbackZoom;
+  }
+  return Math.min(maxZ, Math.max(curZ, targetZ));
+}
+

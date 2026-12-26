@@ -225,13 +225,15 @@ export function gTickHud(moveOnly = false) {
   const now = new Date();
   const nowMs = now.getTime();
   const clk = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-  const bars = me ? (meAcc <= 8 ? 4 : meAcc <= 18 ? 3 : meAcc <= 40 ? 2 : 1) : 0;
+  const accOk = typeof meAcc === 'number' && Number.isFinite(meAcc) && meAcc > 0;
+  const altOk = typeof meAlt === 'number' && Number.isFinite(meAlt);
+  const bars = me && accOk ? (meAcc <= 8 ? 4 : meAcc <= 18 ? 3 : meAcc <= 40 ? 2 : 1) : 0;
   syncHudTopBar(
     clk,
-    '▲ ' + (meAlt != null ? Math.round(meAlt) + ' m' : '— m'),
+    '▲ ' + (altOk ? Math.round(meAlt) + ' m' : '— m'),
     gotOri || gpsMode ? brg(hdg) : '—°',
     bars,
-    me ? 'GPS ±' + Math.round(meAcc) + 'm' : 'GPS —'
+    me ? (accOk ? 'GPS ±' + Math.round(meAcc) + 'm' : 'GPS —') : 'GPS —'
   );
   if (!moveOnly) {
     if (navT && navT.rt && navT.offSince && !navT.rerouting) navUpdate();

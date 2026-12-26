@@ -32,19 +32,20 @@ let compassHandlers = {
 
 let compassHeadingBound = false;
 let rotRaf = 0;
-let lastArrowTransform = '';
+let lastArrowDeg = null;
 
 function updateMeArrowTransform() {
   const el = meMarker && meMarker.getElement();
-  if (el && el.firstChild && !(typeof gIsCarNavActive === 'function' && gIsCarNavActive())) {
-    const b = map && typeof map.getBearing === 'function' ? map.getBearing() : 0;
-    const arrowDeg = mapRot ? (navState.hdg - b) : (navState.rot - b);
-    const tf = 'rotate(' + arrowDeg.toFixed(1) + 'deg)';
-    if (tf !== lastArrowTransform || el.firstChild.style.transform !== tf) {
-      lastArrowTransform = tf;
-      el.firstChild.style.transform = tf;
-    }
-  }
+  if (!el || !el.firstChild || (typeof gIsCarNavActive === 'function' && gIsCarNavActive())) return;
+  if (el.firstChild.style.transform === '') lastArrowDeg = null;
+  const b = map && typeof map.getBearing === 'function' ? map.getBearing() : 0;
+  const targetDeg = mapRot ? navState.hdg : navState.rot;
+  const res = (typeof HikeMath !== 'undefined' && typeof HikeMath.computeStableArrowAngle === 'function')
+    ? HikeMath.computeStableArrowAngle(targetDeg, b, lastArrowDeg, 1.5)
+    : { deg: Math.round((targetDeg - b) * 2) / 2, changed: true };
+  if (!res.changed) return;
+  lastArrowDeg = res.deg;
+  el.firstChild.style.transform = 'rotate(' + res.deg + 'deg)';
 }
 
 export function bindCompassHandlers(handlers = {}) {
@@ -151,7 +152,7 @@ export function checkGpsDrift(gpsH) {
 }
 
 export function setHdg(h, snap = false) {
-  if (Date.now() < navState.dragHoldUntil) return;
+  if (!Number.isFinite(h) || Date.now() < navState.dragHoldUntil) return;
   navState.rawHdg = ((h % 360) + 360) % 360;
   applyHdg(snap);
 }
@@ -177,6 +178,14 @@ export function oriEvt(e) {
   if (h == null) return;
   navState.rawBuf.push([Date.now(), h]); if (navState.rawBuf.length > 60) navState.rawBuf.shift(); if (e.beta != null) navState.lastBeta = e.beta;
   if (navState.navT && navState.navT.rt && navState.navT.prof === 'car') return;
+  const gpsCourseTs = Math.max(
+    Number.isFinite(navState.lastGpsCourseAt) ? navState.lastGpsCourseAt : 0,
+    typeof meCourseAt === 'number' && Number.isFinite(meCourseAt) ? meCourseAt : 0
+  );
+  const gpsSpd = typeof lastGpsSpeedMps === 'number' ? lastGpsSpeedMps : null;
+  if (navState.gpsMode && gpsCourseTs > 0 && (Date.now() - gpsCourseTs) < 4500 && Number.isFinite(gpsSpd) && gpsSpd >= 0.7) {
+    return;
+  }
   navState.gpsMode = false; const first = !navState.gotOri; navState.gotOri = true; navState.lastOri = Date.now(); setHdg(h, first);
 }
 

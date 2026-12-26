@@ -6,14 +6,10 @@ import { updScale, sunTimes } from './scale-sun-sos.js';
 import { navRenderAhead, prepRouteNav } from './nav-core.js';
 import { setMapRot, gSyncSmartLocBtn, updRotLabel, applyHdg } from './compass-heading.js';
 import {
-  gSyncCarViewBtn,
-  gCancelCarNavResume,
-  gStopCarNavLoop,
-  gGetCarNavPadding,
-  gSyncCarNavArrowMode,
-  gCarNavSyncArrowRotation
+  gSyncCarViewBtn, gCancelCarNavResume, gStopCarNavLoop, gGetCarNavPadding,
+  gSyncCarNavArrowMode, gCarNavSyncArrowRotation, gCarNavCapturePreTerrain, gCarNavRestorePostTerrain
 } from './car-nav-ui.js';
-import { gStartCarNavLoop } from './car-nav.js';
+import { gStartCarNavLoop, gResetCarNavFreeState } from './car-nav.js';
 import { navUpdate } from './nav-update.js';
 import { enrichRoutePtsOfflineDem } from './route-cache.js';
 import { onNavFollowStart, onNavStopCleanup, syncNavHeightVar } from './nav-rz-camera.js';
@@ -62,6 +58,7 @@ export function navFollow(t) {
   if (pf === 'car') {
     gCancelCarNavResume();
     gStopCarNavLoop();
+    gCarNavCapturePreTerrain(map);
     navState.gCarNavViewMode = '3d';
     gAutoZoomPauseUntil = 0;
     gAutoZoomState = null;
@@ -80,19 +77,20 @@ export function navFollow(t) {
           routePts: rt.pts,
           cumD: rt.cumD,
           hintIdx: 0,
-          prevSnapped: false,
-          headingDeg: initHdg.headingDeg,
+          wasSnapped: false,
+          headingDeg: initHdg.source === 'gps' ? initHdg.headingDeg : null,
           speedMps: typeof lastGpsSpeedMps !== 'undefined' ? lastGpsSpeedMps : null,
+          accuracyM: Number.isFinite(navState.meAcc) && navState.meAcc > 0 ? navState.meAcc : null,
           lastLockedBearingDeg: initHdg.headingDeg
         })
       : null;
+    gResetCarNavFreeState(initSnap ? initSnap.snapped : false, me ? { lat: me.lat, lng: me.lng } : null);
     navState.gCarNavLastSnap = initSnap;
     if (initSnap) navState.navT.idx = initSnap.idx;
     const startPt = initSnap ? initSnap.displayPos : rt.pts[0];
     const startBearing = initSnap ? initSnap.displayBearing : initHdg.headingDeg;
     const cfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
-      ? HikeMath.resolveCarNavViewModeConfig('3d')
-      : { pitch: 62, terrainEnabled: true, startupZoom: 17.9 };
+      ? HikeMath.resolveCarNavViewModeConfig('3d') : { pitch: 62, terrainEnabled: false, startupZoom: 18.6 };
     const initPad = gGetCarNavPadding('3d');
     if (navState.hdgRaf) { cancelAnimationFrame(navState.hdgRaf); navState.hdgRaf = 0; navState.hdgTs = 0; }
     navState.gpsMode = true;
@@ -109,7 +107,7 @@ export function navFollow(t) {
     const hasMovingSpeed = typeof lastGpsSpeedMps !== 'undefined' && lastGpsSpeedMps != null && Number.isFinite(lastGpsSpeedMps) && lastGpsSpeedMps >= 0.8;
     const initZoom = hasMovingSpeed && typeof HikeMath !== 'undefined' && HikeMath.calcCarSpeedZoomTarget
       ? HikeMath.calcCarSpeedZoomTarget(lastGpsSpeedMps * 3.6, null, null, '3d')
-      : (cfg.startupZoom || 17.9);
+      : (cfg.startupZoom || 18.6);
     if (map && typeof map.invalidateSize === 'function') map.invalidateSize();
     const curBearing = map && typeof map.getBearing === 'function' ? map.getBearing() : 0;
     const curZoom = map && typeof map.getZoom === 'function' ? map.getZoom() : initZoom;
@@ -130,7 +128,7 @@ export function navFollow(t) {
       targetPitch: cfg.pitch,
       targetPaddingTop: initPad.top,
       segDurationMs: 1,
-      snapped: initSnap ? initSnap.snapped : true,
+      snapped: initSnap ? initSnap.snapped : false,
       nowMs: nowPerf
     });
     if (meMarker) {
@@ -272,6 +270,7 @@ export function navStop(opts = null) {
   if (wasCar) {
     gCancelCarNavResume();
     gStopCarNavLoop();
+    gResetCarNavFreeState(false, null);
     navState.gCarNavViewMode = '3d';
     gAutoZoomState = null;
     gAutoZoomPauseUntil = 0;
@@ -279,18 +278,8 @@ export function navStop(opts = null) {
     setRotOrig(0.5);
     gSyncCarNavArrowMode(false);
     if (meMarker && me) meMarker.setLatLng(me);
-    if (meCircle && me) meCircle.setLatLng(me).setRadius(navState.meAcc || 15);
-    if (map && typeof map.invalidateSize === 'function') map.invalidateSize();
-    if (map && typeof map.setCarNavCamera === 'function') {
-      map.setCarNavCamera({
-        pitch: 0,
-        bearing: 0,
-        terrainEnabled: false,
-        padding: { top: 0, bottom: 0, left: 0, right: 0 },
-        duration: 350,
-        animate: true
-      });
-    }
+    if (meCircle && me) meCircle.setLatLng(me).setRadius(Number.isFinite(navState.meAcc) && navState.meAcc > 0 ? navState.meAcc : 15);
+    gCarNavRestorePostTerrain(map);
     applyHdg(true);
     updRotLabel();
     gSyncCarViewBtn();

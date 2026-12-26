@@ -1,5 +1,90 @@
-// ViaPeak — Car navigation UI helpers, padding, arrow alignment and diagnostics (Level 1)
+// ViaPeak — Car navigation UI helpers, padding, arrow alignment, terrain snapshot & auto-zoom (Level 1)
+import { coreState } from '../core/state.js';
 import { navState, gIsCarNavActive } from './state.js';
+
+let preCarTerrainSnap = null;
+
+export function gCarNavCapturePreTerrain(mapObj) {
+  const m = mapObj || (typeof map !== 'undefined' ? map : null);
+  const ml = m && m._ml ? m._ml : null;
+  const hadTerrain3d = Boolean(
+    (typeof window !== 'undefined' && typeof window.gTerrain3dIsActive === 'function' && window.gTerrain3dIsActive()) ||
+    (ml && typeof ml.getTerrain === 'function' && ml.getTerrain())
+  );
+  const pitch = ml && typeof ml.getPitch === 'function' ? (Number(ml.getPitch()) || 0) : 0;
+  preCarTerrainSnap = { hadTerrain3d, pitch };
+  if (m) { m._carNavSuppressTerrain = true; m._terrain3dActive = false; }
+  if (ml && typeof ml.getTerrain === 'function' && ml.getTerrain()) {
+    try { ml.setTerrain(null); } catch (e) {}
+  }
+  if (typeof globalThis.gTerrain3dSyncState === 'function') globalThis.gTerrain3dSyncState(false);
+  return preCarTerrainSnap;
+}
+
+export function gCarNavRestorePostTerrain(mapObj) {
+  const m = mapObj || (typeof map !== 'undefined' ? map : null);
+  const snap = preCarTerrainSnap;
+  preCarTerrainSnap = null;
+  if (m) m._carNavSuppressTerrain = false;
+  if (m && typeof m.invalidateSize === 'function') m.invalidateSize();
+  if (m && typeof m.setCarNavCamera === 'function') {
+    if (snap && snap.hadTerrain3d) {
+      const restorePitch = Math.max(20, Math.min(70, Number(snap.pitch) || 45));
+      m.setCarNavCamera({
+        pitch: restorePitch,
+        bearing: 0,
+        terrainEnabled: true,
+        padding: { top: 0, bottom: 0, left: 0, right: 0 },
+        duration: 360,
+        animate: true
+      });
+    } else {
+      m.setCarNavCamera({
+        pitch: 0,
+        bearing: 0,
+        terrainEnabled: false,
+        padding: { top: 0, bottom: 0, left: 0, right: 0 },
+        duration: 350,
+        animate: true
+      });
+    }
+  }
+}
+
+export function gComputeCarAutoZoom(pos, turnOverride) {
+  const curZ = coreState.map && typeof coreState.map.getZoom === 'function' ? coreState.map.getZoom() : 15;
+  if (!coreState.gAutoZoom || typeof HikeMath === 'undefined' || !HikeMath.stepCarAutoZoom) return curZ;
+  const c = pos && pos.coords ? pos.coords : {};
+  const isNav = Boolean(navState.navT);
+  const nt = turnOverride !== undefined
+    ? turnOverride
+    : (isNav && navState.navT.lastTurn && navState.navT.lastTurn.idx >= 0 ? navState.navT.lastTurn : null);
+  const maxZ = coreState.map && typeof coreState.map.getMaxZoom === 'function' ? coreState.map.getMaxZoom() : 19;
+  const accM = c.accuracy != null && Number.isFinite(Number(c.accuracy)) && Number(c.accuracy) > 0 ? Number(c.accuracy) : null;
+  const spdMps = c.speed != null && Number.isFinite(Number(c.speed)) && Number(c.speed) >= 0 ? Number(c.speed) : null;
+  const res = HikeMath.stepCarAutoZoom(coreState.gAutoZoomState, {
+    enabled: coreState.gAutoZoom,
+    locLock: !!(coreState.locLock || coreState.follow),
+    calOn: !!navState.calOn,
+    toolActive: !!coreState.mode,
+    navActive: isNav,
+    navProfile: isNav ? (navState.navT.prof || 'trail') : '',
+    recActive: typeof rec !== 'undefined' && !!rec,
+    viewMode: (isNav && navState.navT.prof === 'car') ? navState.gCarNavViewMode : '3d',
+    speedMps: spdMps,
+    accuracyM: accM,
+    lat: c.latitude,
+    lng: c.longitude,
+    currentZoom: curZ,
+    maxZoom: maxZ,
+    nextTurnDistM: nt ? nt.distM : null,
+    nextTurnType: nt ? nt.type : null,
+    manualPauseUntil: coreState.gAutoZoomPauseUntil,
+    nowMs: Date.now()
+  });
+  coreState.gAutoZoomState = res.nextState;
+  return res.zoom != null ? res.zoom : curZ;
+}
 
 export function gSyncCarViewBtn() {
   const btn = $('tCarViewBtn'), lbl = $('tCarViewLbl');
@@ -78,10 +163,19 @@ export function gGetCarNavPadding(mode) {
   return { top: Math.round(vh * frac), bottom: 0, left: 0, right: 0 };
 }
 
+let lastCarMode = null;
+let lastCarMarker = null;
+let lastCarRotDeg = null;
+
 export function gSyncCarNavArrowMode(active) {
   if (!meMarker) return;
+  const on = Boolean(active);
+  if (meMarker === lastCarMarker && on === lastCarMode) return;
+  lastCarMarker = meMarker;
+  lastCarMode = on;
+  if (!on) lastCarRotDeg = null;
   const el = meMarker.getElement();
-  if (active) {
+  if (on) {
     if (el) {
       el.classList.add('car-nav-marker');
       if (el.firstChild) el.firstChild.style.transform = '';
@@ -102,8 +196,15 @@ export function gSyncCarNavArrowMode(active) {
 export function gCarNavSyncArrowRotation(carBearingDeg) {
   if (!meMarker) return;
   gSyncCarNavArrowMode(true);
+  const raw = Number(carBearingDeg);
+  const rot = Number.isFinite(raw) ? (((raw % 360) + 360) % 360) : 0;
+  const diff = lastCarRotDeg === null
+    ? 999
+    : Math.abs(typeof HikeMath !== 'undefined' && HikeMath.shortestAngleDelta ? HikeMath.shortestAngleDelta(lastCarRotDeg, rot) : (rot - lastCarRotDeg));
+  if (diff < 0.5) return;
+  lastCarRotDeg = rot;
   if (typeof meMarker.setRotation === 'function') {
-    meMarker.setRotation(carBearingDeg);
+    meMarker.setRotation(rot);
   }
 }
 

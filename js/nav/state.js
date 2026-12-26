@@ -180,7 +180,7 @@ export function getArrowIcon() {
       className: '',
       iconSize: [36, 36],
       iconAnchor: [18, 18],
-      html: '<svg class="arrow" viewBox="0 0 36 36" width="36" height="36"><path d="M18 3 L29 31 L18 24 L7 31 Z" fill="#d93025" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>'
+      html: '<svg class="arrow" viewBox="0 0 36 36" width="36" height="36"><path d="M18 3 L29 31 L18 24 L7 31 Z" fill="none" stroke="rgba(15,23,42,.48)" stroke-width="5" stroke-linejoin="round"/><path d="M18 3 L29 31 L18 24 L7 31 Z" fill="#d93025" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>'
     });
   }
   return navState.arrowIcon;

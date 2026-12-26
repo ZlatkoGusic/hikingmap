@@ -91,7 +91,7 @@ export function resolveCarNavViewModeConfig(mode) {
       nextMode: '3d',
       pitch: 0,
       paddingFraction: 0.52,
-      startupZoom: 17.4,
+      startupZoom: 18.0,
       terrainEnabled: false,
       headingUp: true,
       label: '2D',
@@ -103,8 +103,8 @@ export function resolveCarNavViewModeConfig(mode) {
     nextMode: '2d',
     pitch: 62,
     paddingFraction: 0.58,
-    startupZoom: 17.9,
-    terrainEnabled: true,
+    startupZoom: 18.6,
+    terrainEnabled: false,
     headingUp: true,
     label: '3D',
     title: 'Režim auto navigacije: 3D (dodirni za 2D)'
@@ -244,9 +244,22 @@ export function snapCarToRoute(opts) {
   const doneD = cumD && cumD.length === n ? (cumD[res.idx] + res.t * segLen) : 0;
   const remD = Math.max(0, totalD - doneD);
 
-  const snapLimit = o.prevSnapped ? CAR_SNAP_OUT_M : CAR_SNAP_IN_M;
-  const snapped = res.d <= snapLimit;
-  const offRoute = res.d > CAR_SNAP_OUT_M;
+  const accM = o.accuracyM != null && Number.isFinite(Number(o.accuracyM)) && Number(o.accuracyM) > 0 ? Number(o.accuracyM) : null;
+  const weakGps = accM != null && accM > 150;
+  const wasSnapped = Boolean(o.wasSnapped !== undefined ? o.wasSnapped : o.prevSnapped);
+  const hdgDelta = hasGpsHdg ? Math.abs(shortestAngleDelta(normAngle360(o.headingDeg), res.segBearing)) : null;
+  const hasMovingHdg = hasGpsHdg && (speedMps == null || speedMps >= CAR_BEARING_LOCK_SPEED_MPS);
+  let snapped = false;
+  if (!weakGps) {
+    if (wasSnapped) {
+      snapped = res.d <= 32 && (!hasMovingHdg || hdgDelta <= 110);
+    } else if (hasMovingHdg) {
+      snapped = res.d <= CAR_SNAP_IN_M && hdgDelta <= 55;
+    } else {
+      snapped = res.d <= 8;
+    }
+  }
+  const offRoute = weakGps ? (res.d > accM * 1.3) : (res.d > CAR_SNAP_OUT_M);
   const isStationary = speedMps != null && speedMps < CAR_BEARING_LOCK_SPEED_MPS;
   const bearingLocked = !!(isStationary && hasLocked);
 
@@ -256,10 +269,12 @@ export function snapCarToRoute(opts) {
     displayBearing = normAngle360(o.lastLockedBearingDeg);
   } else if (snapped) {
     displayBearing = res.segBearing;
-  } else if (hasGpsHdg && (speedMps == null || speedMps >= CAR_BEARING_LOCK_SPEED_MPS)) {
+  } else if (hasMovingHdg) {
     displayBearing = normAngle360(o.headingDeg);
   } else if (hasLocked) {
     displayBearing = normAngle360(o.lastLockedBearingDeg);
+  } else if (hasGpsHdg) {
+    displayBearing = normAngle360(o.headingDeg);
   } else {
     displayBearing = res.segBearing;
   }

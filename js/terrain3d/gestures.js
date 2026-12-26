@@ -32,8 +32,7 @@ export function bindMlLifecycle(ctx, mlMap) {
   mlMap.on('style.load', () => {
     ctx.applySky(mlMap);
     if (state.active || mlMap.getPitch() > constants.TERRAIN_ENABLE_PITCH) {
-      ctx.applyTerrain(mlMap);
-      state.active = true;
+      if (ctx.applyTerrain(mlMap)) state.active = true;
     }
     ctx.syncUi(false);
   });

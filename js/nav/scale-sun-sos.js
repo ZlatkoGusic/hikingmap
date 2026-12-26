@@ -149,7 +149,9 @@ export function sosDraw() {
   $('sDD').textContent = f.lat.toFixed(5) + ', ' + f.lng.toFixed(5);
   $('sDMS').textContent = dms(f.lat, 'N', 'S') + '  ' + dms(f.lng, 'E', 'W');
   $('sUTM').textContent = utm(f.lat, f.lng);
-  $('sMeta').innerHTML = 'Visina (GPS): <b>' + (f.alt != null ? Math.round(f.alt) + ' m' : '—') + '</b> · Tačnost: <b>±' + Math.round(f.acc) + ' m</b>';
+  const altTxt = f.alt != null && Number.isFinite(f.alt) ? Math.round(f.alt) + ' m' : '—';
+  const accTxt = f.acc != null && Number.isFinite(f.acc) && f.acc > 0 ? '±' + Math.round(f.acc) + ' m' : '—';
+  $('sMeta').innerHTML = 'Visina (GPS): <b>' + altTxt + '</b> · Tačnost: <b>' + accTxt + '</b>';
   const k = Math.cos(rad(f.lat)) * 111.3, best = [];
   (PL || []).forEach(p => {
     const dy = (p.a - f.lat) * 111.3, dx = (p.o - f.lng) * k, q = dx * dx + dy * dy;

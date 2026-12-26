@@ -2,41 +2,34 @@
 import { haversineApproxM } from './geo.js';
 
 /**
- * Computes close-up speed-adaptive car-navigation target zoom from speed (km/h),
- * upcoming turn distance (m), and active viewMode ('3d' default or '2d'):
- *   < 25 km/h    -> 18.2 in 3D (17.6 in 2D) — urban / slow / turn < 150 m
- *   25 - 50 km/h -> 17.5 in 3D (17.0 in 2D) — city driving
- *   50 - 80 km/h -> 16.7 in 3D (16.2 in 2D) — regional road
- *   80 - 110 km/h -> 15.8 in 3D (15.3 in 2D) — expressway
- *   > 110 km/h   -> 15.0 in 3D (14.5 in 2D) — highway
- * Within 150 m of an upcoming turn or roundabout, smoothly zooms toward 18.2 (3D)
- * or 17.6 (2D), then returns cleanly to speed-based zoom after passing the maneuver.
+ * Computes close-up speed-adaptive car-navigation target zoom on bridge 256px scale (Z_L = Z_ML + 1):
+ *   0-20 km/h  -> 18.6 in 3D (18.0 in 2D) — urban / slow / parking exit
+ *   50 km/h    -> 18.1 in 3D (17.5 in 2D) — city driving
+ *   80 km/h    -> 17.4 in 3D (16.8 in 2D) — regional road
+ *   110 km/h   -> 16.7 in 3D (16.1 in 2D) — expressway
+ *   >=130 km/h -> 16.1 in 3D (15.5 in 2D) — highway
+ * Within 220 m (or 400 m above 80 km/h) of an upcoming turn, smoothly glides toward
+ * 18.6 (3D) or 18.0 (2D), then returns cleanly to speed-based zoom after passing.
  */
 export function calcCarSpeedZoomTarget(speedKmh, nextTurnDistM, nextTurnType, viewMode) {
   const is2d = viewMode === '2d';
   const v = Math.max(0, Number.isFinite(speedKmh) ? speedKmh : 0);
   const knots = is2d
     ? [
-        [0, 17.6],
-        [25, 17.6],
-        [38, 17.0],
-        [50, 16.6],
-        [65, 16.2],
-        [80, 15.75],
-        [95, 15.3],
-        [110, 14.65],
-        [120, 14.5]
+        [0, 18.0],
+        [20, 18.0],
+        [50, 17.5],
+        [80, 16.8],
+        [110, 16.1],
+        [130, 15.5]
       ]
     : [
-        [0, 18.2],
-        [25, 18.2],
-        [38, 17.5],
-        [50, 17.1],
-        [65, 16.7],
-        [80, 16.25],
-        [95, 15.8],
-        [110, 15.15],
-        [120, 15.0]
+        [0, 18.6],
+        [20, 18.6],
+        [50, 18.1],
+        [80, 17.4],
+        [110, 16.7],
+        [130, 16.1]
       ];
   let z = knots[knots.length - 1][1];
   for (let i = 0; i < knots.length - 1; i++) {
@@ -49,29 +42,28 @@ export function calcCarSpeedZoomTarget(speedKmh, nextTurnDistM, nextTurnType, vi
     }
   }
 
-  // Approach zoom-in within 150 m of an upcoming turn or roundabout during car navigation
-  if (Number.isFinite(nextTurnDistM) && nextTurnDistM >= 0 && nextTurnDistM <= 150) {
+  // Turn lookahead: <= 220 m normally, <= 400 m above 80 km/h
+  const lookaheadM = v > 80 ? 400 : 220;
+  if (Number.isFinite(nextTurnDistM) && nextTurnDistM >= 0 && nextTurnDistM <= lookaheadM) {
     const isTight = nextTurnType === 'roundabout' || nextTurnType === 'uturn' || nextTurnType === 'sharp-left' || nextTurnType === 'sharp-right';
-    const closeZ = is2d ? (isTight ? 17.75 : 17.6) : (isTight ? 18.35 : 18.2);
-    const blend = nextTurnDistM <= 60 ? 1 : (150 - nextTurnDistM) / (150 - 60);
+    const closeZ = is2d ? (isTight ? 18.15 : 18.0) : (isTight ? 18.75 : 18.6);
+    const blend = nextTurnDistM <= 60 ? 1 : (lookaheadM - nextTurnDistM) / (lookaheadM - 60);
     const turnZ = z + (closeZ - z) * Math.max(0, Math.min(1, blend));
     if (turnZ > z) z = turnZ;
   }
 
-  const minZ = is2d ? 14.4 : 14.9;
-  const maxZ = is2d ? 17.8 : 18.4;
+  const minZ = is2d ? 14.5 : 15.0;
+  const maxZ = is2d ? 18.2 : 18.8;
   return Math.round(Math.max(minZ, Math.min(maxZ, z)) * 100) / 100;
 }
 
 /**
- * Stateful, anti-jitter speed & turn-by-turn auto-zoom controller for car driving.
+ * Stateful, anti-jitter asymmetric speed & turn-by-turn auto-zoom controller for car driving.
  * - Active during car navigation (profile === 'car') OR free driving at >= 18 km/h
  *   (with 20s stop grace so red lights keep car-zoom smoothly engaged).
- * - Never interferes with hiking/foot routes, active recording, calibration, tools,
- *   unlocked panning, or manual user pan/zoom (respects manualPauseUntil).
- * - Smooths GPS speed via time-aware exponential low-pass filter (3.8s accel / 2.2s brake),
- *   applies directional reversal hysteresis + deadband + cooldown so 49 <-> 51 km/h jitter
- *   never oscillates zoom, and handles lost GPS speed (speed === null) without snapping.
+ * - Asymmetric low-pass speed filter: faster zoom-out on acceleration (tau_out = 2.0s),
+ *   slower zoom-in on deceleration (tau_in = 4.5s), deadzone >= 0.12 so 49 <-> 51 km/h holds steady.
+ * - Respects 9s manual pause, maxZoom, and speedMps === null fallback (accM <= 25 m).
  */
 export function stepCarAutoZoom(prevState, input) {
   const st = Object.assign({
@@ -117,9 +109,9 @@ export function stepCarAutoZoom(prevState, input) {
     if (st.smoothKmh == null) {
       st.smoothKmh = rawKmh;
     } else {
-      // Time-aware exponential low-pass filter (~3.8s accel, ~2.2s braking)
+      // Asymmetric low-pass: faster zoom-out on accel (2.0s), slower zoom-in on decel (4.5s)
       const dtS = st.lastSpeedMs > 0 ? Math.max(0.25, Math.min(5, (now - st.lastSpeedMs) / 1000)) : 1.0;
-      const tau = rawKmh < st.smoothKmh ? 2.2 : 3.8;
+      const tau = rawKmh > st.smoothKmh ? 2.0 : 4.5;
       const alpha = 1 - Math.exp(-dtS / tau);
       st.smoothKmh = st.smoothKmh + alpha * (rawKmh - st.smoothKmh);
     }
@@ -153,20 +145,24 @@ export function stepCarAutoZoom(prevState, input) {
     && st.drivingActive
     && !(Number.isFinite(inp.manualPauseUntil) && now < inp.manualPauseUntil);
 
+  const effSpeed = speedKmh != null ? speedKmh : 0;
   const turnDist = isCarNav && Number.isFinite(inp.nextTurnDistM) ? inp.nextTurnDistM : null;
-  const imminentTurn = turnDist != null && turnDist >= 0 && turnDist <= 150;
+  const lookaheadM = effSpeed > 80 ? 400 : 220;
+  const imminentTurn = turnDist != null && turnDist >= 0 && turnDist <= lookaheadM;
   const viewMode = inp.viewMode === '2d' ? '2d' : '3d';
-  const targetZoom = hasRecentSpeed || imminentTurn
-    ? calcCarSpeedZoomTarget(speedKmh != null ? speedKmh : 0, turnDist, isCarNav ? inp.nextTurnType : null, viewMode)
+  const maxCap = Number.isFinite(inp.maxZoom) && inp.maxZoom > 0 ? Math.min(18.8, inp.maxZoom) : 18.8;
+  const rawTarget = hasRecentSpeed || imminentTurn
+    ? calcCarSpeedZoomTarget(effSpeed, turnDist, isCarNav ? inp.nextTurnType : null, viewMode)
     : curZ;
+  const targetZoom = Math.round(Math.max(14.5, Math.min(maxCap, rawTarget)) * 100) / 100;
 
   if (!eligible) {
-    return { nextState: st, zoom: null, targetZoom, speedKmh: speedKmh != null ? speedKmh : 0, active: false };
+    return { nextState: st, zoom: null, targetZoom, speedKmh: effSpeed, active: false };
   }
 
   // If GPS speed is missing/stale and no turn is imminent, hold current zoom steadily
   if (!hasRecentSpeed && !imminentTurn) {
-    return { nextState: st, zoom: null, targetZoom: curZ, speedKmh: speedKmh != null ? speedKmh : 0, active: true };
+    return { nextState: st, zoom: null, targetZoom: curZ, speedKmh: effSpeed, active: true };
   }
 
   const diff = targetZoom - curZ;
@@ -174,18 +170,18 @@ export function stepCarAutoZoom(prevState, input) {
   const imminentZoomIn = imminentTurn && diff > 0;
   const dir = Math.sign(diff);
   const isReversal = st.lastZoomDir !== 0 && dir !== 0 && dir !== st.lastZoomDir;
-  const deadband = imminentZoomIn ? 0.2 : (isReversal ? 0.45 : 0.35);
-  const cooldownMs = imminentZoomIn ? 1200 : 2200;
+  const deadband = imminentZoomIn ? 0.12 : (isReversal ? 0.25 : 0.15);
+  const cooldownMs = imminentZoomIn ? 900 : (diff < 0 ? 1400 : 2200);
 
   if (absDiff < deadband || (st.lastZoomMs > 0 && (now - st.lastZoomMs) < cooldownMs)) {
-    return { nextState: st, zoom: null, targetZoom, speedKmh: speedKmh != null ? speedKmh : 0, active: true };
+    return { nextState: st, zoom: null, targetZoom, speedKmh: effSpeed, active: true };
   }
 
   const maxStep = 0.8;
   const stepped = Math.abs(diff) > maxStep ? curZ + dir * maxStep : targetZoom;
-  const nextZoom = Math.round(Math.max(13.5, Math.min(17.5, stepped)) * 100) / 100;
+  const nextZoom = Math.round(Math.max(14.5, Math.min(maxCap, stepped)) * 100) / 100;
   st.lastZoomMs = now;
   st.lastZoomDir = dir;
 
-  return { nextState: st, zoom: nextZoom, targetZoom, speedKmh: speedKmh != null ? speedKmh : 0, active: true };
+  return { nextState: st, zoom: nextZoom, targetZoom, speedKmh: effSpeed, active: true };
 }

@@ -1682,53 +1682,53 @@ test('SEARCH_QUICK_CATS and getCategorySearchPlan cover hiking, car, emergency, 
 });
 
 test('calcCarSpeedZoomTarget and stepCarAutoZoom scale smoothly by car speed, zoom in for turns, and respect manual zoom & hiking modes', () => {
-  // 3D speed curve: <25 -> 18.2, 25-50 -> ~17.5, 50-80 -> ~16.7, 80-110 -> ~15.8, >110 -> 15.0
-  assert.equal(HikeMath.calcCarSpeedZoomTarget(15, null, null), 18.2);
-  assert.equal(HikeMath.calcCarSpeedZoomTarget(38, null, null), 17.5);
-  assert.equal(HikeMath.calcCarSpeedZoomTarget(65, null, null), 16.7);
-  assert.equal(HikeMath.calcCarSpeedZoomTarget(95, null, null), 15.8);
-  assert.equal(HikeMath.calcCarSpeedZoomTarget(130, null, null), 15.0);
+  // 3D speed curve (bridge scale): 0-20 -> 18.6, 50 -> 18.1, 80 -> 17.4, 110 -> 16.7, >=130 -> 16.1
+  assert.equal(HikeMath.calcCarSpeedZoomTarget(15, null, null), 18.6);
+  assert.equal(HikeMath.calcCarSpeedZoomTarget(50, null, null), 18.1);
+  assert.equal(HikeMath.calcCarSpeedZoomTarget(80, null, null), 17.4);
+  assert.equal(HikeMath.calcCarSpeedZoomTarget(110, null, null), 16.7);
+  assert.equal(HikeMath.calcCarSpeedZoomTarget(130, null, null), 16.1);
 
-  // Approaching roundabout within 150 m at 80 km/h smoothly zooms in
+  // Approaching roundabout within 220 m at 80 km/h smoothly zooms in
   const nearRb = HikeMath.calcCarSpeedZoomTarget(80, 55, 'roundabout');
-  assert.equal(nearRb, 18.35);
-  const midTurn = HikeMath.calcCarSpeedZoomTarget(80, 110, 'right');
-  assert.ok(midTurn > 16.5 && midTurn < 18.2, `expected mid-approach blend within 150m, got ${midTurn}`);
-  // Beyond 150 m returns cleanly to pure speed zoom
-  assert.equal(HikeMath.calcCarSpeedZoomTarget(80, 220, 'right'), HikeMath.calcCarSpeedZoomTarget(80, null, null));
+  assert.equal(nearRb, 18.75);
+  const midTurn = HikeMath.calcCarSpeedZoomTarget(80, 140, 'right');
+  assert.ok(midTurn > 17.6 && midTurn < 18.6, `expected mid-approach blend within 220m, got ${midTurn}`);
+  // Beyond 220 m at 80 km/h returns cleanly to pure speed zoom
+  assert.equal(HikeMath.calcCarSpeedZoomTarget(80, 260, 'right'), HikeMath.calcCarSpeedZoomTarget(80, null, null));
 
   // Step controller during car navigation at highway speed (108 km/h = 30 m/s)
   const t0 = 1_700_000_000_000;
   let res = HikeMath.stepCarAutoZoom(null, {
     enabled: true, locLock: true, calOn: false, toolActive: false,
     navActive: true, navProfile: 'car', recActive: false, viewMode: '3d',
-    speedMps: 30, accuracyM: 8, currentZoom: 17.5, nowMs: t0
+    speedMps: 30, accuracyM: 8, currentZoom: 18.4, nowMs: t0
   });
   assert.equal(res.active, true);
-  // Step capped at 0.8 from 17.5 -> 16.7 (smooth, non-jarring)
-  assert.equal(res.zoom, 16.7);
+  // Step capped at 0.8 from 18.4 -> 17.6 (smooth, non-jarring)
+  assert.equal(res.zoom, 17.6);
 
-  // Within cooldown (1s later): does NOT thrash
+  // Within cooldown (0.8s later): does NOT thrash
   res = HikeMath.stepCarAutoZoom(res.nextState, {
     enabled: true, locLock: true, calOn: false, toolActive: false,
     navActive: true, navProfile: 'car', recActive: false, viewMode: '3d',
-    speedMps: 30, accuracyM: 8, currentZoom: 16.7, nowMs: t0 + 1000
+    speedMps: 30, accuracyM: 8, currentZoom: 17.6, nowMs: t0 + 800
   });
   assert.equal(res.zoom, null);
 
-  // After cooldown (2.5s later): steps smoothly closer to highway zoom (~15.24)
+  // After cooldown (2.5s later): steps smoothly closer to highway zoom (~16.75)
   res = HikeMath.stepCarAutoZoom(res.nextState, {
     enabled: true, locLock: true, calOn: false, toolActive: false,
     navActive: true, navProfile: 'car', recActive: false, viewMode: '3d',
-    speedMps: 30, accuracyM: 8, currentZoom: 16.7, nowMs: t0 + 2500
+    speedMps: 30, accuracyM: 8, currentZoom: 17.6, nowMs: t0 + 2500
   });
-  assert.ok(res.zoom != null && res.zoom < 16.7 && res.zoom >= 15.8);
+  assert.ok(res.zoom != null && res.zoom < 17.6 && res.zoom >= 16.7);
 
   // Manual pinch pause blocks auto-zoom until pause expires
   const paused = HikeMath.stepCarAutoZoom(res.nextState, {
     enabled: true, locLock: true, calOn: false, toolActive: false,
     navActive: true, navProfile: 'car', recActive: false, viewMode: '3d',
-    speedMps: 5, accuracyM: 8, currentZoom: 15.9,
+    speedMps: 5, accuracyM: 8, currentZoom: 16.8,
     manualPauseUntil: t0 + 20000, nowMs: t0 + 10000
   });
   assert.equal(paused.zoom, null);
@@ -1747,10 +1747,10 @@ test('calcCarSpeedZoomTarget and stepCarAutoZoom scale smoothly by car speed, zo
   const freeDrive = HikeMath.stepCarAutoZoom(null, {
     enabled: true, locLock: true, calOn: false, toolActive: false,
     navActive: false, navProfile: '', recActive: false,
-    speedMps: 25, accuracyM: 8, currentZoom: 17.8, nowMs: t0
+    speedMps: 25, accuracyM: 8, currentZoom: 18.4, nowMs: t0
   });
   assert.equal(freeDrive.active, true);
-  assert.equal(freeDrive.zoom, 17);
+  assert.equal(freeDrive.zoom, 17.6);
 });
 
 test('selectActiveLaneGuidance and parseOsrmTurns handle 1400m highway exits and calm boulevard through-lane traps without spam', () => {
@@ -4563,14 +4563,14 @@ test('computeInitialCarNavHeading computes route segment bearing when stationary
   assert.equal(moving.headingDeg, 215.4);
 });
 
-test('resolveCarNavViewModeConfig maps 3D default (pitch 62, lower-fourth padding 0.58, terrain on) and 2D (pitch 0, padding 0.52, terrain off) with Heading-Up', () => {
+test('resolveCarNavViewModeConfig maps 3D default (pitch 62, lower-fourth padding 0.58, terrain off, zoom 18.6) and 2D (pitch 0, padding 0.52, terrain off, zoom 18.0) with Heading-Up', () => {
   const m3d = HikeMath.resolveCarNavViewModeConfig('3d');
   assert.equal(m3d.mode, '3d');
   assert.equal(m3d.nextMode, '2d');
   assert.equal(m3d.pitch, 62);
   assert.equal(m3d.paddingFraction, 0.58);
-  assert.equal(m3d.startupZoom, 17.9);
-  assert.equal(m3d.terrainEnabled, true);
+  assert.equal(m3d.startupZoom, 18.6);
+  assert.equal(m3d.terrainEnabled, false);
   assert.equal(m3d.headingUp, true);
   assert.equal(m3d.label, '3D');
 
@@ -4579,7 +4579,7 @@ test('resolveCarNavViewModeConfig maps 3D default (pitch 62, lower-fourth paddin
   assert.equal(m2d.nextMode, '3d');
   assert.equal(m2d.pitch, 0);
   assert.equal(m2d.paddingFraction, 0.52);
-  assert.equal(m2d.startupZoom, 17.4);
+  assert.equal(m2d.startupZoom, 18.0);
   assert.equal(m2d.terrainEnabled, false);
   assert.equal(m2d.headingUp, true);
   assert.equal(m2d.label, '2D');
@@ -4606,26 +4606,26 @@ test('computeCarNavPadding places marker at ~79% (3D) / ~76% (2D) from top and e
   assert.ok(bottomBarTopY - arrowBottomY >= 44, `expected >=44px clearance above bottom bar, got ${bottomBarTopY - arrowBottomY}px`);
 });
 
-test('calcCarSpeedZoomTarget and stepCarAutoZoom apply closer 3D/2D speed tiers, prevent 49<->51 km/h jitter, handle speed===null, zoom in <150m turn, and honor 9s manual pause', () => {
+test('calcCarSpeedZoomTarget and stepCarAutoZoom apply closer 3D/2D speed tiers, prevent 49<->51 km/h jitter, handle speed===null, zoom in <220m turn, and honor 9s manual pause', () => {
   assert.ok(HikeMath.CAR_AUTO_ZOOM_PAUSE_MS >= 8000 && HikeMath.CAR_AUTO_ZOOM_PAUSE_MS <= 10000);
 
-  // 0) Exact 3D vs 2D speed zoom tiers (3D is +0.5..+0.6 closer than 2D)
-  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(15, null, null, '3d') - 18.2) < 0.08);
-  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(37, null, null, '3d') - 17.5) < 0.08);
-  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(65, null, null, '3d') - 16.7) < 0.08);
-  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(95, null, null, '3d') - 15.8) < 0.08);
-  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(125, null, null, '3d') - 15.0) < 0.08);
+  // 0) Exact 3D vs 2D speed zoom tiers (3D is +0.6 closer than 2D)
+  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(15, null, null, '3d') - 18.6) < 0.01);
+  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(50, null, null, '3d') - 18.1) < 0.01);
+  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(80, null, null, '3d') - 17.4) < 0.01);
+  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(110, null, null, '3d') - 16.7) < 0.01);
+  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(135, null, null, '3d') - 16.1) < 0.01);
 
-  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(15, null, null, '2d') - 17.6) < 0.08);
-  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(37, null, null, '2d') - 17.0) < 0.08);
-  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(65, null, null, '2d') - 16.2) < 0.08);
-  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(95, null, null, '2d') - 15.3) < 0.08);
-  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(125, null, null, '2d') - 14.5) < 0.08);
+  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(15, null, null, '2d') - 18.0) < 0.01);
+  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(50, null, null, '2d') - 17.5) < 0.01);
+  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(80, null, null, '2d') - 16.8) < 0.01);
+  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(110, null, null, '2d') - 16.1) < 0.01);
+  assert.ok(Math.abs(HikeMath.calcCarSpeedZoomTarget(135, null, null, '2d') - 15.5) < 0.01);
 
   const t0 = 1_700_100_000_000;
   // 1) Oscillating 49 <-> 51 km/h around boundary must NOT oscillate zoom
   let st = null;
-  let curZ = 17.1;
+  let curZ = 18.1;
   let zoomChanges = 0;
   for (let i = 0; i < 12; i++) {
     const kmh = i % 2 === 0 ? 49 : 51;
@@ -4639,20 +4639,20 @@ test('calcCarSpeedZoomTarget and stepCarAutoZoom apply closer 3D/2D speed tiers,
   }
   assert.equal(zoomChanges, 0, `expected zero zoom jitter on 49<->51 km/h oscillation, got ${zoomChanges}`);
 
-  // 2) Turn approach (<150m) at 70 km/h zooms in toward 18.2+ in 3D, then passing turn (>150m) returns to speed zoom
+  // 2) Turn approach (<220m) at 70 km/h zooms in toward 18.6 in 3D, then passing turn (>220m) returns to speed zoom
   let turnSt = null;
-  let zDrive = 16.6;
+  let zDrive = 17.6;
   const appr = HikeMath.stepCarAutoZoom(turnSt, {
     enabled: true, locLock: true, calOn: false, toolActive: false,
     navActive: true, navProfile: 'car', recActive: false, viewMode: '3d',
     speedMps: 70 / 3.6, accuracyM: 8, currentZoom: zDrive,
     nextTurnDistM: 85, nextTurnType: 'right', nowMs: t0
   });
-  assert.ok(appr.zoom != null && appr.zoom > zDrive, `expected zoom-in near 85m turn, got ${appr.zoom}`);
-  assert.ok(appr.targetZoom > 17.5 && appr.targetZoom <= 18.2, `expected smooth 3D mid-approach target near 85m, got ${appr.targetZoom}`);
-  assert.ok(HikeMath.calcCarSpeedZoomTarget(70, 50, 'right', '3d') >= 18.2, 'expected full 18.2 close-up within 60m of turn');
+  assert.ok(appr.zoom != null && appr.zoom > zDrive && appr.zoom > 17.5, `expected zoom-in past old 17.5 cap near 85m turn, got ${appr.zoom}`);
+  assert.ok(appr.targetZoom > 18.2 && appr.targetZoom <= 18.6, `expected smooth 3D mid-approach target near 85m, got ${appr.targetZoom}`);
+  assert.ok(HikeMath.calcCarSpeedZoomTarget(70, 50, 'right', '3d') >= 18.6, 'expected full 18.6 close-up within 60m of turn');
   turnSt = appr.nextState;
-  zDrive = 18.25;
+  zDrive = 18.6;
 
   const afterPass = HikeMath.stepCarAutoZoom(turnSt, {
     enabled: true, locLock: true, calOn: false, toolActive: false,
@@ -4666,17 +4666,17 @@ test('calcCarSpeedZoomTarget and stepCarAutoZoom apply closer 3D/2D speed tiers,
   const lostSpeed = HikeMath.stepCarAutoZoom(null, {
     enabled: true, locLock: true, calOn: false, toolActive: false,
     navActive: true, navProfile: 'car', recActive: false, viewMode: '3d',
-    speedMps: null, accuracyM: 10, currentZoom: 15.8, nowMs: t0
+    speedMps: null, accuracyM: 10, currentZoom: 16.8, nowMs: t0
   });
   assert.equal(lostSpeed.zoom, null);
-  assert.equal(lostSpeed.targetZoom, 15.8);
+  assert.equal(lostSpeed.targetZoom, 16.8);
 
   // 4) Manual pause (9s) blocks auto-zoom during pause and resumes cleanly after pause expires
   const pauseUntil = t0 + HikeMath.CAR_AUTO_ZOOM_PAUSE_MS;
   const duringPause = HikeMath.stepCarAutoZoom(null, {
     enabled: true, locLock: true, calOn: false, toolActive: false,
     navActive: true, navProfile: 'car', recActive: false, viewMode: '3d',
-    speedMps: 120 / 3.6, accuracyM: 8, currentZoom: 17.5,
+    speedMps: 120 / 3.6, accuracyM: 8, currentZoom: 18.4,
     manualPauseUntil: pauseUntil, nowMs: t0 + 5000
   });
   assert.equal(duringPause.zoom, null);
@@ -4685,11 +4685,11 @@ test('calcCarSpeedZoomTarget and stepCarAutoZoom apply closer 3D/2D speed tiers,
   const afterPause = HikeMath.stepCarAutoZoom(duringPause.nextState, {
     enabled: true, locLock: true, calOn: false, toolActive: false,
     navActive: true, navProfile: 'car', recActive: false, viewMode: '3d',
-    speedMps: 120 / 3.6, accuracyM: 8, currentZoom: 17.5,
+    speedMps: 120 / 3.6, accuracyM: 8, currentZoom: 18.4,
     manualPauseUntil: pauseUntil, nowMs: pauseUntil + 100
   });
   assert.equal(afterPause.active, true);
-  assert.ok(afterPause.zoom != null && afterPause.zoom < 17.5);
+  assert.ok(afterPause.zoom != null && afterPause.zoom < 18.4);
 });
 
 test('shortestAngleDelta and lerpAngleDeg interpolate via shortest arc across 359° <-> 0° North', () => {
@@ -4712,8 +4712,8 @@ test('shortestAngleDelta and lerpAngleDeg interpolate via shortest arc across 35
   assert.ok(Math.abs(q3 - 5) < 1e-6, `expected 5°, got ${q3}`);
 });
 
-test('snapCarToRoute snaps <=35m to road centerline, aligns bearing to road tangent, enforces 40m off-route release, rejects opposite lanes, and locks bearing <3 km/h', () => {
-  assert.equal(HikeMath.CAR_SNAP_IN_M, 35);
+test('snapCarToRoute applies 2-stage parking map-matching (<=18m & +-55deg entry, <=32m hysteresis), rejects opposite lanes, and locks bearing <3 km/h', () => {
+  assert.equal(HikeMath.CAR_SNAP_IN_M, 18);
   assert.equal(HikeMath.CAR_SNAP_OUT_M, 40);
 
   // Build straight Eastbound road (~400m) along lat 43.8500
@@ -4734,14 +4734,14 @@ test('snapCarToRoute snaps <=35m to road centerline, aligns bearing to road tang
   };
   const cumD = makeCumD(road);
 
-  // 1) 12m sideways GPS drift North of road + slightly crooked GPS heading (104°)
+  // 1) 12m sideways GPS drift North of road + slightly crooked GPS heading (104° <= 55° off 90°)
   const drift12m = { lat: 43.8500 + 12 / 111320, lng: 18.4020 };
   const s1 = HikeMath.snapCarToRoute({
     pos: drift12m,
     routePts: road,
     cumD,
     hintIdx: 0,
-    prevSnapped: false,
+    wasSnapped: false,
     headingDeg: 104,
     speedMps: 14, // ~50 km/h
     lastLockedBearingDeg: 90
@@ -4752,17 +4752,25 @@ test('snapCarToRoute snaps <=35m to road centerline, aligns bearing to road tang
   assert.ok(Math.abs(s1.displayBearing - 90) < 1.5, `expected road tangent ~90°, got ${s1.displayBearing}`);
   assert.equal(s1.bearingLocked, false);
 
-  // 2) Hysteresis band (37m): stays snapped if previously snapped, releases above >40m
-  const drift37m = { lat: 43.8500 + 37 / 111320, lng: 18.4020 };
+  // 2) Hysteresis band (<=32m stays snapped if previously snapped; >32m releases; >40m off-route)
+  const drift28m = { lat: 43.8500 + 28 / 111320, lng: 18.4020 };
   const sHold = HikeMath.snapCarToRoute({
-    pos: drift37m, routePts: road, cumD, hintIdx: 0, prevSnapped: true,
+    pos: drift28m, routePts: road, cumD, hintIdx: 0, wasSnapped: true,
     headingDeg: 90, speedMps: 14, lastLockedBearingDeg: 90
   });
   assert.equal(sHold.snapped, true);
 
+  const drift35m = { lat: 43.8500 + 35 / 111320, lng: 18.4020 };
+  const sRel = HikeMath.snapCarToRoute({
+    pos: drift35m, routePts: road, cumD, hintIdx: 0, wasSnapped: true,
+    headingDeg: 90, speedMps: 14, lastLockedBearingDeg: 90
+  });
+  assert.equal(sRel.snapped, false);
+  assert.equal(sRel.offRoute, false);
+
   const drift48m = { lat: 43.8500 + 48 / 111320, lng: 18.4020 };
   const sOff = HikeMath.snapCarToRoute({
-    pos: drift48m, routePts: road, cumD, hintIdx: 0, prevSnapped: true,
+    pos: drift48m, routePts: road, cumD, hintIdx: 0, wasSnapped: true,
     headingDeg: 15, speedMps: 14, lastLockedBearingDeg: 90
   });
   assert.equal(sOff.snapped, false);
@@ -5337,14 +5345,14 @@ test('car-zoom calcCarSpeedZoomTarget and stepCarAutoZoom transition across urba
   const hwyZ = HikeMath.calcCarSpeedZoomTarget(115, null, null, '3d');
   const rbNearZ = HikeMath.calcCarSpeedZoomTarget(85, 60, 'roundabout', '3d');
   assert.ok(urbanZ > hwyZ, `Expected urban zoom (${urbanZ}) > highway zoom (${hwyZ})`);
-  assert.ok(rbNearZ > hwyZ && rbNearZ >= 18.2, `Expected roundabout close-up zoom >= 18.2, got ${rbNearZ}`);
+  assert.ok(rbNearZ > hwyZ && rbNearZ >= 18.6, `Expected roundabout close-up zoom >= 18.6, got ${rbNearZ}`);
 
   const s1 = HikeMath.stepCarAutoZoom(null, {
     enabled: true, locLock: true, navActive: true, navProfile: 'car', viewMode: '3d',
-    speedMps: 6, accuracyM: 8, lat: 43.8560, lng: 18.4130, currentZoom: 16.5, nowMs: 20000
+    speedMps: 6, accuracyM: 8, lat: 43.8560, lng: 18.4130, currentZoom: 17.8, nowMs: 20000
   });
   assert.equal(s1.active, true);
-  assert.ok(s1.zoom != null && s1.zoom > 16.5);
+  assert.ok(s1.zoom != null && s1.zoom > 17.8);
 
   const s2 = HikeMath.stepCarAutoZoom(s1.nextState, {
     enabled: true, locLock: true, navActive: true, navProfile: 'car', viewMode: '3d',
@@ -11510,7 +11518,7 @@ test('Korak A4-4: Pedestrian auto Course-Up (computeInitialRouteBearing) & 30/70
 
 test('Korak A4-5: GPS "Ti si ovdje" Field Swiss .vp-card[data-vp-tool="gps-loc"] & global A4 hygiene', () => {
   const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
-  const gpsSrc = read('./js/core/gps.js');
+  const gpsSrc = read('./js/core/gps-card.js');
   const hostCss = read('./css/core/06-vp-host-and-glove.css');
   const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
 
@@ -11836,8 +11844,7 @@ test('Korak A5: 8/8 .vp-card slide-sheet standard, marker unification, BACK casc
   }
 
   // 2. Fixed mini-cards ("Ti si ovdje" and marker relocate) must NOT have .vp-grab
-  const gpsSrc = read('./js/core/gps.js');
-  const gpsBlock = gpsSrc.slice(gpsSrc.indexOf('function renderGpsLocCard'), gpsSrc.indexOf('export function locGo'));
+  const gpsBlock = read('./js/core/gps-card.js');
   assert.match(gpsBlock, /Ti si ovdje/);
   assert.doesNotMatch(gpsBlock, /vp-grab/, 'GPS "Ti si ovdje" mini-card must not render .vp-grab');
 
@@ -12840,6 +12847,167 @@ test('Korak A9: .gItem.toolExit Day/Night WCAG CSS & zero backdrop-filter invari
   assert.match(coreMenuCss, /body\[data-theme="night"\] \.gItem\.toolExit[\s\S]*?#ffbd9b/i, 'Night toolExit must scope #ffbd9b to night theme');
 });
 
+test('Korak A (hike-v162): computeSmartLocateZoom handles geodetic accuracy tiers, never zooms out, and respects maxZoom', () => {
+  const base = { latDeg: 43.85, viewportMinPx: 390, currentZoom: 8, maxZoom: 19 };
+  // Good GPS (12 m) -> clamped to upper cap 17.5 (ML 16.5)
+  assert.equal(HikeMath.computeSmartLocateZoom({ ...base, accuracyM: 12 }), 17.5);
+  // Medium-good GPS (50 m) -> 17.5
+  assert.equal(HikeMath.computeSmartLocateZoom({ ...base, accuracyM: 50 }), 17.5);
+  // 100 m accuracy -> ~16.6
+  assert.equal(HikeMath.computeSmartLocateZoom({ ...base, accuracyM: 100 }), 16.6);
+  // Coarse cell/IP accuracy (1500 m) -> ~12.7
+  const z1500 = HikeMath.computeSmartLocateZoom({ ...base, accuracyM: 1500 });
+  assert.ok(z1500 >= 12.6 && z1500 <= 12.8, `Expected ~12.7 for 1500m, got ${z1500}`);
+  // Extreme coarse accuracy (5000 m) -> clamped to floor 12.0
+  assert.equal(HikeMath.computeSmartLocateZoom({ ...base, accuracyM: 5000 }), 12.0);
+  // Missing / invalid accuracy -> fallback 17.0
+  for (const badAcc of [null, undefined, 0, -10, NaN, Infinity]) {
+    assert.equal(HikeMath.computeSmartLocateZoom({ ...base, accuracyM: badAcc }), 17.0);
+  }
+  // Never zooms out when user is already zoomed in past target
+  assert.equal(HikeMath.computeSmartLocateZoom({ ...base, accuracyM: 1500, currentZoom: 18.2 }), 18.2);
+  assert.equal(HikeMath.computeSmartLocateZoom({ ...base, accuracyM: 12, currentZoom: 18.2 }), 18.2);
+  // Respects maxZoom cap
+  assert.equal(HikeMath.computeSmartLocateZoom({ ...base, accuracyM: 12, currentZoom: 8, maxZoom: 16 }), 16);
+  assert.equal(HikeMath.computeSmartLocateZoom({ ...base, accuracyM: 12, currentZoom: 18.5, maxZoom: 18 }), 18);
+});
 
+test('Korak A (hike-v162): computeStableArrowAngle prevents North wrap-around jumps, applies deadzone & 0.5 deg quantization', () => {
+  // Initial write always emits changed: true with 0.5° quantization in [-180, 180]
+  const init = HikeMath.computeStableArrowAngle(359.6, 0, null, 1.5);
+  assert.equal(init.changed, true);
+  assert.equal(init.deg, -0.5);
 
+  // Jitter across North (359.6° <-> 0.4°) stays locked within 1.5° deadzone -> 0 redundant writes
+  for (const noisy of [0.4, 359.7, 0.3, 359.8, 0.1, 359.5, 0.5]) {
+    const r = HikeMath.computeStableArrowAngle(noisy, 0, init.deg, 1.5);
+    assert.equal(r.changed, false, `Expected deadzone hold at ${noisy}° from ${init.deg}°`);
+    assert.equal(r.deg, init.deg);
+  }
 
+  // Real turn beyond deadzone (>= 1.5°) emits quantized update
+  const turned = HikeMath.computeStableArrowAngle(3.2, 0, init.deg, 1.5);
+  assert.equal(turned.changed, true);
+  assert.equal(turned.deg, 3);
+
+  // Heading-up with rotated map bearing keeps relative angle near 0° without 360° flip
+  const courseUp = HikeMath.computeStableArrowAngle(0.3, 359.8, 0, 1.5);
+  assert.equal(courseUp.changed, false);
+  assert.equal(courseUp.deg, 0);
+
+  // South wrap-around (179.6° <-> -179.7°) also holds steady inside deadzone
+  const southInit = HikeMath.computeStableArrowAngle(179.6, 0, null, 1.5);
+  assert.equal(southInit.changed, true);
+  assert.equal(southInit.deg, 179.5);
+  const southJitter = HikeMath.computeStableArrowAngle(-179.7, 0, southInit.deg, 1.5);
+  assert.equal(southJitter.changed, false);
+  assert.equal(southJitter.deg, 179.5);
+
+  // Invalid / NaN target safely returns changed: false and preserves previous angle
+  const bad = HikeMath.computeStableArrowAngle(NaN, 0, 42.5, 1.5);
+  assert.equal(bad.changed, false);
+  assert.equal(bad.deg, 42.5);
+  const badNoPrev = HikeMath.computeStableArrowAngle(undefined, 0, null, 1.5);
+  assert.equal(badNoPrev.changed, false);
+  assert.equal(badNoPrev.deg, 0);
+});
+
+test('Korak B (hike-v163): car-zoom uses closer 3D/2D speed curve, highway 400m turn lookahead, asymmetric accel/decel filter, and 18.8 cap respecting maxZoom', () => {
+  // Highway turn lookahead (> 80 km/h) starts zooming in within 400 m
+  const hwyPlain = HikeMath.calcCarSpeedZoomTarget(105, null, null, '3d');
+  const hwy320 = HikeMath.calcCarSpeedZoomTarget(105, 320, 'right', '3d');
+  const hwy450 = HikeMath.calcCarSpeedZoomTarget(105, 450, 'right', '3d');
+  assert.ok(hwy320 > hwyPlain + 0.25, `Expected highway 320m lookahead (${hwy320}) > plain (${hwyPlain})`);
+  assert.equal(hwy450, hwyPlain);
+
+  // Asymmetric speed filter: accel 50->110 zooms out faster (tau=2.0s) than decel 110->50 zooms in (tau=4.5s)
+  const t0 = 1_700_200_000_000;
+  const accelStart = HikeMath.stepCarAutoZoom(null, {
+    enabled: true, locLock: true, navActive: true, navProfile: 'car', viewMode: '3d',
+    speedMps: 50 / 3.6, accuracyM: 8, currentZoom: 18.1, nowMs: t0
+  });
+  const accelAfter2s = HikeMath.stepCarAutoZoom(accelStart.nextState, {
+    enabled: true, locLock: true, navActive: true, navProfile: 'car', viewMode: '3d',
+    speedMps: 110 / 3.6, accuracyM: 8, currentZoom: 18.1, nowMs: t0 + 2000
+  });
+  const decelStart = HikeMath.stepCarAutoZoom(null, {
+    enabled: true, locLock: true, navActive: true, navProfile: 'car', viewMode: '3d',
+    speedMps: 110 / 3.6, accuracyM: 8, currentZoom: 16.7, nowMs: t0
+  });
+  const decelAfter2s = HikeMath.stepCarAutoZoom(decelStart.nextState, {
+    enabled: true, locLock: true, navActive: true, navProfile: 'car', viewMode: '3d',
+    speedMps: 50 / 3.6, accuracyM: 8, currentZoom: 16.7, nowMs: t0 + 2000
+  });
+  const accelShift = Math.abs(accelAfter2s.targetZoom - 18.1);
+  const decelShift = Math.abs(decelAfter2s.targetZoom - 16.7);
+  assert.ok(accelShift > decelShift * 1.4, `Expected faster accel zoom-out shift (${accelShift}) than decel zoom-in (${decelShift})`);
+
+  // Old 17.5 ceiling is lifted up to 18.8 and respects maxZoom
+  const urbanStep = HikeMath.stepCarAutoZoom(null, {
+    enabled: true, locLock: true, navActive: true, navProfile: 'car', viewMode: '3d',
+    speedMps: 15 / 3.6, accuracyM: 8, currentZoom: 18.0, maxZoom: 19, nowMs: t0
+  });
+  assert.equal(urbanStep.zoom, 18.6);
+  const maxCapped = HikeMath.stepCarAutoZoom(null, {
+    enabled: true, locLock: true, navActive: true, navProfile: 'car', viewMode: '3d',
+    speedMps: 15 / 3.6, accuracyM: 8, currentZoom: 17.0, maxZoom: 17.8, nowMs: t0
+  });
+  assert.equal(maxCapped.zoom, 17.8);
+});
+
+test('Korak B (hike-v163): snapCarToRoute 2-stage parking map-matching & weak GPS accuracy >150m guard', () => {
+  const road = [
+    { lat: 43.8500, lng: 18.4000 },
+    { lat: 43.8500, lng: 18.4050 }
+  ];
+  const cumD = [0, 400];
+
+  // Parking 24 m from road -> NEVER snaps, uses real GPS position & real heading
+  const park24 = { lat: 43.8500 + 24 / 111320, lng: 18.4020 };
+  const sPark = HikeMath.snapCarToRoute({
+    pos: park24, routePts: road, cumD, hintIdx: 0, wasSnapped: false,
+    headingDeg: 185, speedMps: 2.5, accuracyM: 8, lastLockedBearingDeg: 90
+  });
+  assert.equal(sPark.snapped, false);
+  assert.equal(sPark.displayPos.lat, park24.lat);
+  assert.equal(sPark.displayPos.lng, park24.lng);
+  assert.equal(sPark.displayBearing, 185);
+
+  // 15 m from road perpendicular (90 deg off road bearing 90 -> heading 0) -> stays free
+  const park15 = { lat: 43.8500 + 15 / 111320, lng: 18.4020 };
+  const sPerp = HikeMath.snapCarToRoute({
+    pos: park15, routePts: road, cumD, hintIdx: 0, wasSnapped: false,
+    headingDeg: 0, speedMps: 3, accuracyM: 8, lastLockedBearingDeg: 0
+  });
+  assert.equal(sPerp.snapped, false);
+
+  // 15 m from road with no heading -> stays free (> 8 m stationary threshold)
+  const sNoHdgFar = HikeMath.snapCarToRoute({
+    pos: park15, routePts: road, cumD, hintIdx: 0, wasSnapped: false,
+    headingDeg: null, speedMps: 0, accuracyM: 8, lastLockedBearingDeg: 180
+  });
+  assert.equal(sNoHdgFar.snapped, false);
+
+  // 5 m from road with no heading (stationary start on road) -> locks cleanly
+  const onRoad5 = { lat: 43.8500 + 5 / 111320, lng: 18.4020 };
+  const sOnRoad = HikeMath.snapCarToRoute({
+    pos: onRoad5, routePts: road, cumD, hintIdx: 0, wasSnapped: false,
+    headingDeg: null, speedMps: 0, accuracyM: 8, lastLockedBearingDeg: 90
+  });
+  assert.equal(sOnRoad.snapped, true);
+
+  // Exiting road while snapped: angle > 110 deg at 20 m releases to free
+  const sTurnOff = HikeMath.snapCarToRoute({
+    pos: { lat: 43.8500 + 20 / 111320, lng: 18.4020 }, routePts: road, cumD, hintIdx: 0, wasSnapped: true,
+    headingDeg: 260, speedMps: 6, accuracyM: 8, lastLockedBearingDeg: 90
+  });
+  assert.equal(sTurnOff.snapped, false);
+
+  // Weak GPS (accuracyM: 1500) -> does NOT force snap and does NOT trigger false offRoute within cone
+  const sWeak = HikeMath.snapCarToRoute({
+    pos: { lat: 43.8500 + 60 / 111320, lng: 18.4020 }, routePts: road, cumD, hintIdx: 0, wasSnapped: true,
+    headingDeg: 90, speedMps: 10, accuracyM: 1500, lastLockedBearingDeg: 90
+  });
+  assert.equal(sWeak.snapped, false);
+  assert.equal(sWeak.offRoute, false);
+});
