@@ -1,5 +1,4 @@
-// ViaPeak — Alat #1: Info tacke Controller (.vp-card Glance -> Deep Dive, 2D g-glove D-pad, 0 inline styles, <= 270 lines)
-import { coreState } from '../core/state.js';
+// ViaPeak — Alat #1: Info tacke Controller (.vp-card Glance -> Deep Dive, 2D g-glove D-pad, 0 inline styles, <= 260 lines)
 import { restoreGloveSpatialFocus, resetGloveSpatialAnchor } from './glove-spatial-nav.js';
 import { POINT_INFO_COORD_MODES, formatPointInfoCoords, buildPointInfoCardHtml } from './point-info-view.js';
 
@@ -116,17 +115,15 @@ function runQuickAction(act) {
   const hm = globalThis.HikeMath;
   const fallback = (hm && hm.OFFLINE_LOCATION_FALLBACK) || DEFAULT_LOC_NAME;
   const pt = { lat: activePt.lat, lng: activePt.lng };
-  const targetAltM = activeData && Number.isFinite(activeData.elevM) ? activeData.elevM : null;
   const nm = activeNearNm || (activeLocationName && activeLocationName !== fallback ? activeLocationName : '');
   const ll = typeof L !== 'undefined' && typeof L.latLng === 'function' ? L.latLng(pt.lat, pt.lng) : pt;
 
-  closePointInfo({ skipNavRestore: act === 'goto' });
+  closePointInfo();
   if (typeof resetTools === 'function') resetTools();
   if (typeof mode !== 'undefined') mode = null;
 
   if (act === 'marker' && typeof markForm === 'function') markForm({ lat: pt.lat, lng: pt.lng, name: nm });
   else if (act === 'route' && typeof routeToPoint === 'function') routeToPoint(ll, nm);
-  else if (act === 'goto' && typeof navTo === 'function') navTo(ll, nm || 'Ciljna tačka', { targetAltM });
   else if (act === 'bearing' && typeof setMode === 'function' && typeof bearingTo === 'function') {
     if (typeof locLock !== 'undefined') locLock = false;
     setMode('bearing', true);
@@ -180,7 +177,7 @@ function renderCard(loading, focusTarget = null) {
   if (typeof gTickHud === 'function') gTickHud();
 }
 
-export function closePointInfo(opts = null) {
+export function closePointInfo() {
   reqId++;
   clearTimeout(copiedTimer);
   copiedOn = false; expanded = false; activePt = null; activeData = null; activeNearNm = ''; activeLocationName = DEFAULT_LOC_NAME; activeUserDemElevM = null;
@@ -195,10 +192,6 @@ export function closePointInfo(opts = null) {
     const wasVp = ipEl.classList.contains('vp-host');
     ipEl.classList.remove('vp-host', 'vp-expanded');
     if (wasVp) ipEl.style.display = 'none';
-  }
-  const skipRestore = Boolean(opts && opts.skipNavRestore);
-  if (!skipRestore && coreState.activeNavApi && coreState.activeNavApi.isActive() && coreState.activeNavApi.isSuspended()) {
-    coreState.activeNavApi.restoreCard();
   }
   if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
   if (typeof gTickHud === 'function') gTickHud();
@@ -227,7 +220,6 @@ export async function openPointInfo(p) {
     ? hm.isValidPointCoords(p)
     : Boolean(p && p.lat !== null && p.lat !== '' && p.lng !== null && p.lng !== '' && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)));
   if (!validPt) return null;
-  if (coreState.activeNavApi && coreState.activeNavApi.isActive()) coreState.activeNavApi.suspendCard();
   if (typeof globalThis.gCloseRoutePlanTool === 'function') globalThis.gCloseRoutePlanTool();
   const myReq = ++reqId;
   activePt = { lat: Number(p.lat), lng: Number(p.lng) };

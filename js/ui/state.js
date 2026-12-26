@@ -214,13 +214,12 @@ export function gSheetItems() {
     if (ipEl.classList.contains('vp-host')) {
       const isRouteTo = Boolean($('info').querySelector('[data-vp-tool="route-to"]'));
       const isMarkerSheet = Boolean($('info').querySelector('.vp-card[data-vp-tool="marker"]:not([data-vp-stage="relocate"])'));
-      const isAnavInteractive = Boolean($('info').querySelector('.vp-card[data-vp-tool="active-nav"] .vp-anav-confirm:not([hidden]), .vp-card[data-vp-tool="active-nav"] .vp-anav-off:not([hidden]), .vp-card[data-vp-tool="active-nav"] .vp-anav-arrived:not([hidden])'));
-      if (!isRouteTo && !isMarkerSheet && !isAnavInteractive && !ipEl.classList.contains('vp-expanded')) return [];
+      if (!isRouteTo && !isMarkerSheet && !ipEl.classList.contains('vp-expanded')) return [];
       const sel = isRouteTo
         ? 'button:not(.vp-head), button.vp-rt-head'
         : (isMarkerSheet ? 'button:not(.vp-head), button.vp-mk-head' : 'button:not(.vp-head)');
       const btns = [...$('info').querySelectorAll(sel)].filter(isVisibleFocusable);
-      if (isRouteTo || isMarkerSheet || isAnavInteractive || $('info').querySelector('[data-vp-tool="radius"], [data-vp-tool="marker"], [data-vp-tool="route-plan"], [data-vp-tool="point-info"], [data-vp-tool="bearing"], [data-vp-tool="measure"], [data-vp-tool="return-zone"], [data-vp-tool="active-nav"]')) return btns;
+      if (isRouteTo || isMarkerSheet || $('info').querySelector('[data-vp-tool="radius"], [data-vp-tool="marker"], [data-vp-tool="route-plan"], [data-vp-tool="point-info"], [data-vp-tool="bearing"], [data-vp-tool="measure"], [data-vp-tool="return-zone"]')) return btns;
       return [...btns.filter(b => b.classList.contains('vp-act')), ...btns.filter(b => !b.classList.contains('vp-act'))];
     }
     const btns = [...$('info').querySelectorAll('button')].filter(isVisibleFocusable);

@@ -9,16 +9,6 @@ import { gCurMenu } from './menu-items.js';
 
 let themeInitDone = false;
 
-function suspendActiveNavForMenu() {
-  const api = coreState.activeNavApi;
-  if (api && api.isActive()) api.suspendCard();
-  const ipEl = $('ip');
-  if (ipEl) {
-    ipEl.classList.remove('open', 'vp-host', 'vp-expanded', 'route-dock', 'is-anav-open');
-    if (ipEl.hasAttribute('style')) ipEl.removeAttribute('style');
-  }
-}
-
 export function initTheme() {
   if (themeInitDone) return;
   themeInitDone = true;
@@ -77,8 +67,7 @@ export function gOpenFolderMenu() {
   if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
   if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
   if (coreState.returnZoneApi && coreState.returnZoneApi.isCardOpen()) coreState.returnZoneApi.close();
-  suspendActiveNavForMenu();
-  info.innerHTML = ''; prof.style.display = 'none';
+  info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
   el.classList.add('on');
   gMenuRender();
@@ -101,8 +90,7 @@ export function gOpenLayersMenu() {
   if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
   if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
   if (coreState.returnZoneApi && coreState.returnZoneApi.isCardOpen()) coreState.returnZoneApi.close();
-  suspendActiveNavForMenu();
-  info.innerHTML = ''; prof.style.display = 'none';
+  info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
   el.classList.add('on');
   gMenuRender();
@@ -130,8 +118,7 @@ export function gOpenCrossMenu(frozenPt = null) {
   }
   if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
   if (coreState.returnZoneApi && coreState.returnZoneApi.isCardOpen()) coreState.returnZoneApi.close();
-  suspendActiveNavForMenu();
-  info.innerHTML = ''; prof.style.display = 'none';
+  info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
   $('gMenu').classList.add('on');
   gMenuRender();
@@ -242,17 +229,10 @@ export function gMenuToggle(force) {
     if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
     if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
     if (coreState.returnZoneApi && coreState.returnZoneApi.isCardOpen()) coreState.returnZoneApi.close();
-    suspendActiveNavForMenu();
-    token++; info.innerHTML = ''; prof.style.display = 'none';
+    token++; info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
     if (calOn) calToggle(false);
     el.classList.add('on'); gMenuRender(true);
-  } else {
-    el.classList.remove('on'); el.classList.remove('cross-menu'); uiState.gStack = []; uiState.gLastMenuKey = ''; gClearMenuPin();
-    const api = coreState.activeNavApi;
-    const sheetOn = $('sheet') && $('sheet').style.display === 'block';
-    const hasInfo = $('info') && $('info').textContent.trim().length > 0;
-    if (api && api.isActive() && api.isSuspended() && !sheetOn && !hasInfo && !coreState.mode) api.restoreCard({ collapse: true });
-  }
+  } else { el.classList.remove('on'); el.classList.remove('cross-menu'); uiState.gStack = []; uiState.gLastMenuKey = ''; gClearMenuPin(); }
   gUpdateCross();
   gTickHud();
 }

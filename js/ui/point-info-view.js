@@ -137,10 +137,9 @@ function buildCoordsBarHtml(pt, coordFmt, copiedOn) {
 }
 
 function buildActionsRowHtml() {
-  return '<div class="vp-acts vp-pi-acts vp-acts-6">' +
+  return '<div class="vp-acts vp-pi-acts">' +
     '<button type="button" class="vp-btn vp-act" data-vp-act="marker">' + ic('pin') + '<span>Marker</span></button>' +
     '<button type="button" class="vp-btn vp-act" data-vp-act="route">' + ic('routeTo') + '<span>Ruta</span></button>' +
-    '<button type="button" class="vp-btn vp-act" data-vp-act="goto">' + ic('nav') + '<span>Direktno</span></button>' +
     '<button type="button" class="vp-btn vp-act" data-vp-act="bearing">' + ic('compass') + '<span>Azimut</span></button>' +
     '<button type="button" class="vp-btn vp-act" data-vp-act="horizon">' + ic('horizon') + '<span>Horizont</span></button>' +
     '<button type="button" class="vp-btn vp-act" data-vp-act="weather">' + ic('cloudSun') + '<span>Vrijeme</span></button>' +

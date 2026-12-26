@@ -81,8 +81,6 @@ import * as navAlertAndDedupe from './js/math/nav-alert-and-dedupe.js';
 import * as offlineLocation from './js/math/offline-location.js';
 import * as pngDecode from './js/math/png-decode.js';
 import * as mapPerf from './js/math/map-perf.js';
-import * as activeNavRoute from './js/math/active-nav-route.js';
-import * as activeNav from './js/math/active-nav.js';
 
 const api = {
   ...constants, ...geo, ...compass, ...protractor,
@@ -96,7 +94,7 @@ const api = {
   ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport,
   ...demTerrain, ...solarHorizon, ...bearingCalc, ...measureCalc, ...radiusCalc, ...markerPresets, ...markerModel, ...markerGpx,
   ...routePlanModel, ...routePlanCalc, ...routePlanGpx, ...pointInfoPresent, ...bearingPresent, ...routeProfileGeom, ...radiusPresent, ...radiusSample, ...measurePresent,
-  ...returnZoneModel, ...returnZoneIso, ...returnZoneGrid, ...returnZoneContour, ...returnZonePresent, ...navAlertAndDedupe, ...offlineLocation, ...pngDecode, ...mapPerf, ...activeNavRoute, ...activeNav
+  ...returnZoneModel, ...returnZoneIso, ...returnZoneGrid, ...returnZoneContour, ...returnZonePresent, ...navAlertAndDedupe, ...offlineLocation, ...pngDecode, ...mapPerf
 };
 
 if (typeof globalThis !== 'undefined') {
@@ -183,8 +181,6 @@ export * from './js/math/nav-alert-and-dedupe.js';
 export * from './js/math/offline-location.js';
 export * from './js/math/png-decode.js';
 export * from './js/math/map-perf.js';
-export * from './js/math/active-nav-route.js';
-export * from './js/math/active-nav.js';
 
 export const HikeMath = api;
 export default api;

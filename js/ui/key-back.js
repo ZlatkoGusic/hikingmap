@@ -17,7 +17,6 @@ import { handleRadiusBack } from './radius-card.js';
 import { handleMarkerBack } from './marker-card.js';
 import { handleRoutePlanBack } from './route-plan-card.js';
 import { handleReturnZoneBack } from './return-zone-card.js';
-import { handleActiveNavBack } from './active-nav-card.js';
 import { handleRouteToBack } from '../nav/route-view.js';
 import { trkHideMap } from './radius-tracks.js';
 import {
@@ -67,9 +66,9 @@ export function handleBackKey(menuOpen) {
     }
     return;
   }
-  if ($('ip').classList.contains('vp-host') && (handlePointInfoBack() || handleBearingBack() || handleMeasureBack() || handleRadiusBack() || handleMarkerBack() || handleRoutePlanBack() || handleReturnZoneBack() || handleRouteToBack() || handleActiveNavBack())) {
+  if ($('ip').classList.contains('vp-host') && (handlePointInfoBack() || handleBearingBack() || handleMeasureBack() || handleRadiusBack() || handleMarkerBack() || handleRoutePlanBack() || handleReturnZoneBack() || handleRouteToBack())) {
     uiState.gVpMovedSincePick = false;
-    if (!info.querySelector('[data-vp-tool="route-to"], [data-vp-tool="marker"], [data-vp-tool="active-nav"]')) gSheetHighlight(0);
+    if (!info.querySelector('[data-vp-tool="route-to"], [data-vp-tool="marker"]')) gSheetHighlight(0);
     gUpdateCross(); gTickHud(); return;
   }
   if (info.textContent.trim() && (!mode || $('ip').classList.contains('route-dock'))) {

@@ -110,13 +110,6 @@ function handleAction(act) {
     }
     return;
   }
-  if (act === 'goto' && snap.marker && typeof navTo === 'function') {
-    const m = snap.marker;
-    closeMarkerCard();
-    if (typeof globalThis.gCloseMarkerTool === 'function') globalThis.gCloseMarkerTool();
-    navTo(L.latLng(m.lat, m.lng), m.name || 'Marker', { targetAltM: Number.isFinite(m.ele) ? m.ele : null });
-    return;
-  }
   if (act === 'add-to-route' && snap.marker) { addMarkerToRoutePlanner(snap.marker); return; }
   if (act === 'bearing' && snap.marker) { launchMarkerBearing(snap.marker); return; }
   if (act === 'delete') {

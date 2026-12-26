@@ -149,7 +149,7 @@ export function gUpdateCross() {
   gSyncTouchBar();
 }
 
-const VP_SWIPE_SKIP_SEL = '.vp-prof-wrap, [data-vp-prof-wrap], .vp-prof-box, [data-vp-prof-box], [data-vp-prof-svg], [data-vp-prof-empty], .vp-rp-prof-box, [data-rp-svg], .vp-coord-val, input, textarea, .vp-mk-src, .vp-mk-cat, .vp-mk-tag, .vp-mk-col, .vp-mk-note-toggle, .vp-mk-reloc-btn, button[data-act], button.vp-act, button.vp-head-undo, button.vp-mini, button.vp-seg, button.vp-copy, button.vp-fmt-btn, button.vp-copy-ico, button.vp-rad-ctl, button.vp-rp-seg, button.vp-rp-pace, button.vp-rp-tool, button.vp-rp-q-undo, button.vp-rz-pill, button.vp-rz-strip-pill, button.vp-rz-toggle-row, button.vp-rt-alt, button.vp-rt-go, button.vp-rt-seg, button.vp-rt-btn, button.vp-anav-btn, button.vp-anav-mute, button.vp-anav-stop-yes, button.vp-anav-stop-no, button.vp-anav-done-btn';
+const VP_SWIPE_SKIP_SEL = '.vp-prof-wrap, [data-vp-prof-wrap], .vp-prof-box, [data-vp-prof-box], [data-vp-prof-svg], [data-vp-prof-empty], .vp-rp-prof-box, [data-rp-svg], .vp-coord-val, input, textarea, .vp-mk-src, .vp-mk-cat, .vp-mk-tag, .vp-mk-col, .vp-mk-note-toggle, .vp-mk-reloc-btn, button[data-act], button.vp-act, button.vp-head-undo, button.vp-mini, button.vp-seg, button.vp-copy, button.vp-fmt-btn, button.vp-copy-ico, button.vp-rad-ctl, button.vp-rp-seg, button.vp-rp-pace, button.vp-rp-tool, button.vp-rp-q-undo, button.vp-rz-pill, button.vp-rz-strip-pill, button.vp-rz-toggle-row, button.vp-rt-alt, button.vp-rt-go, button.vp-rt-seg, button.vp-rt-btn';
 
 function attachVpSwipe(ipEl) {
   if (!ipEl) return;
@@ -269,7 +269,7 @@ export function initSheetObservers() {
     wasVpHost = isVpHost;
     syncVpCardBodyClasses();
     if ($('sheet').style.display !== 'block' && $('sb').style.display !== 'block') {
-      if (!isIpOpen(ipEl) || !info.children.length || info.querySelector('[data-vp-tool="route-to"], [data-vp-tool="marker"], [data-vp-tool="active-nav"]')) return;
+      if (!isIpOpen(ipEl) || !info.children.length || info.querySelector('[data-vp-tool="route-to"], [data-vp-tool="marker"]')) return;
       const keep = gRouteKeepFocus;
       uiState.gSheetIdx = keep != null ? keep : 0;
       setTimeout(() => { if (isIpOpen($('ip')) && info.children.length) gSheetHighlight(0); if (gRouteKeepFocus === keep) gRouteKeepFocus = null; }, 25);

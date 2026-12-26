@@ -1,5 +1,4 @@
 // ViaPeak — Navigation HUD update loop and asynchronous off-trail rerouting (Level 3)
-import { coreState } from '../core/state.js';
 import { navState } from './state.js';
 import { calTick, playTurnBeep } from './audio.js';
 import { sunTimes, hm } from './scale-sun-sos.js';
@@ -78,20 +77,8 @@ export async function navTryReroute(curNav, pos, snap) {
   }
 }
 
-let lastActiveNavGpsAt = 0;
-
 export function navUpdate() {
   if (!navState.navT) return;
-  if (navState.navT.activeNavV2 && coreState.activeNavApi && coreState.activeNavApi.isActive()) {
-    const gpsAt = coreState.lastGpsAt || 0;
-    if (gpsAt > 0 && gpsAt !== lastActiveNavGpsAt) {
-      lastActiveNavGpsAt = gpsAt;
-      coreState.activeNavApi.onGpsTick(false);
-    } else {
-      coreState.activeNavApi.onHeadingTick();
-    }
-    return;
-  }
   if (navState.navT.rt) {
     const rt = navState.navT.rt, pf = navState.navT.prof || 'trail', pi = HikeMath.getRouteProfile(pf);
     const estTotalMs = pf === 'car' && navState.navT.estMs ? navState.navT.estMs : HikeMath.calcRouteEtaMs({ distanceM: rt.totalD, ascentM: rt.remUp[0] || 0, profile: pf });

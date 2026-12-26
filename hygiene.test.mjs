@@ -226,20 +226,3 @@ test('ViaPeak hygiene: zero native alert/confirm/prompt dialogs in runtime code'
   }
   assert.deepEqual(hits, [], `Native dialogs forbidden in runtime code: ${hits.join(', ')}`);
 });
-
-test('ViaPeak hygiene: Korak A10b active-nav & point-info static regression locks', () => {
-  const piSrc = fs.readFileSync(path.join(ROOT, 'js/ui/point-info.js'), 'utf8');
-  assert.match(piSrc, /\bimport\s*\{[^}]*\bcoreState\b[^}]*\}\s*from\s*['"]\.\.\/core\/state\.js['"]/, 'point-info.js must import coreState');
-
-  const cardSrc = stripJs(fs.readFileSync(path.join(ROOT, 'js/ui/active-nav-card.js'), 'utf8'), true);
-  assert.equal(/\.style\.transform\b/.test(cardSrc), false, 'active-nav-card.js must not mutate .style.transform');
-  assert.equal(/\.style\.display\b/.test(cardSrc), false, 'active-nav-card.js must not mutate .style.display');
-
-  const cssSrc = fs.readFileSync(path.join(ROOT, 'css/core/08l-vp-active-nav.css'), 'utf8');
-  assert.match(
-    cssSrc,
-    /\.vp-card\[data-vp-tool="active-nav"\]\[data-vp-state="glance"\]\s+\.vp-anav-deep\s*\{\s*display:\s*none\s*;?\s*\}/,
-    '08l-vp-active-nav.css must hide .vp-anav-deep in glance state'
-  );
-});
-
