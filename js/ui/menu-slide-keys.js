@@ -9,14 +9,16 @@ export function initMenuThumbSlide(gKey) {
   const itemIdxAt = (x, y) => {
     const hit = document.elementFromPoint(x, y);
     const row = hit && hit.closest ? hit.closest('#gMenuList .gItem') : null;
-    return row && row.dataset.idx != null ? Number(row.dataset.idx) : -1;
+    const raw = row ? (row.dataset.i ?? row.dataset.idx) : null;
+    return raw != null && raw !== '' ? Number(raw) : -1;
   };
   let st = null;
   listEl.addEventListener('pointerdown', e => {
     if (!uiState.gTouchMode || !menuEl.classList.contains('on')) return;
+    const isCross = menuEl.classList.contains('cross-menu');
     const scrollable = listEl.scrollHeight > listEl.clientHeight + 4;
     const idx = itemIdxAt(e.clientX, e.clientY);
-    st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, scrollable, idx };
+    st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, scrollable, isCross, startIdx: idx, idx };
     listEl.classList.add('is-sliding');
     if (idx >= 0) gMenuSetSlideIdx(idx, true);
   });
@@ -42,8 +44,12 @@ export function initMenuThumbSlide(gKey) {
     listEl.querySelectorAll('.gItem.slide-hot').forEach(el => el.classList.remove('slide-hot'));
     uiState.gSlideHoverIdx = -1;
     if (e.type === 'pointercancel') return;
+    const endIdx = !cur.scrollable && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)
+      ? itemIdxAt(e.clientX, e.clientY)
+      : cur.idx;
+    const hoveredIdx = cur.isCross ? endIdx : (endIdx >= 0 ? endIdx : cur.idx);
     const res = HikeMath.resolveMenuSlideRelease({
-      dx: cur.dx, dy: cur.dy, hoveredIdx: cur.idx, scrollable: cur.scrollable, moved: cur.moved
+      dx: cur.dx, dy: cur.dy, hoveredIdx, scrollable: cur.scrollable, moved: cur.moved
     });
     if (res.action === 'close') {
       uiState.gMenuSlideBlockUntil = Date.now() + 450;

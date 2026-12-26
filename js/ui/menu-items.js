@@ -105,11 +105,21 @@ export function gSubItems(id) {
     ];
   }
   if (id === 'cross') {
-    const top = uiState.gStack[uiState.gStack.length - 1];
-    const locked = HikeMath.resolveFrozenMenuPoint((top && top.pt) || uiState.gMenuCrossPt, gCrossLatLng()) || gCrossLatLng();
-    const p = L.latLng(locked.lat, locked.lng);
-    const nearNm = gLastPlace && dist(p, gLastPlace.ll) < 250 ? gLastPlace.name : '';
-    const subPt = me ? fmtD(dist(me, p)) + ' · ' + brg(bearing(me, p)) : fmtLL(p);
+    const { p, nearNm, subPt } = getCrossMeta();
+    if (isTouchCrossUi()) {
+      return [
+        { grp: 'MJERENJE', span: 2, ico: 'ruler', tone: 'sky', t: 'Mjeri', fn: () => { gMenuClose(); locLock = false; setMode('measure', true); measureAdd(p); gUpdateCross(); gTickHud(); } },
+        { grp: 'MJERENJE', span: 2, ico: 'compass', tone: 'sky', t: 'Azimut', fn: () => { gMenuClose(); locLock = false; setMode('bearing', true); bearingTo(p); gUpdateCross(); gTickHud(); } },
+        { grp: 'MJERENJE', span: 2, ico: 'circleDot', tone: 'amber', t: 'Radius', fn: () => { gMenuClose(); gOpenRadius(p); } },
+        { grp: 'OKOLINA', span: 2, ico: 'pin', tone: 'amber', t: 'Marker', cls: 'mkAct', fn: () => { gMenuClose(); markForm({ lat: p.lat, lng: p.lng, name: nearNm }); } },
+        { grp: 'OKOLINA', span: 2, ico: 'horizon', tone: 'sky', t: 'Horizont', fn: () => { gMenuClose(true); gOpenHorizon(p, nearNm); } },
+        { grp: 'OKOLINA', span: 2, ico: 'search', tone: 'slate', t: 'Traži', fn: () => { gMenuClose(); gOpenSearch(); } },
+        { grp: 'VOĐENJE', span: 3, ico: 'routePlan', tone: 'sky', t: 'Planiraj', fn: () => { gMenuClose(); locLock = false; if (typeof gOpenRoutePlan === 'function') gOpenRoutePlan({ startPt: { lat: p.lat, lng: p.lng, label: nearNm } }); } },
+        { grp: 'VOĐENJE', span: 3, ico: 'nav', tone: 'sky', t: 'Vrati me', fn: () => { gMenuClose(); navTo(p, nearNm || 'Tačka s karte'); gUpdateCross(); gTickHud(); } },
+        { grp: 'VOĐENJE', span: 3, prio: 'pri', ico: 'routeTo', tone: 'green', t: 'Ruta do ovdje', fn: () => { routeToPoint(p, nearNm); } },
+        { grp: 'VOĐENJE', span: 3, prio: 'hi', ico: 'elevation', tone: 'green', t: 'Info tačke', fn: () => { gMenuClose(); locLock = false; setMode('elev', true); elevAt(p); gUpdateCross(); gTickHud(); } }
+      ];
+    }
     return [
       { ico: 'pin', tone: 'amber', t: 'Dodaj marker ovdje', s: nearNm || subPt, cls: 'mkAct', fn: () => { gMenuClose(); markForm({ lat: p.lat, lng: p.lng, name: nearNm }); } },
       { ico: 'routeTo', tone: 'green', t: 'Ruta do ovdje', s: me ? 'Od tebe · ' + subPt : 'Od moje lokacije (GPS)', fn: () => { routeToPoint(p, nearNm); } },
@@ -260,8 +270,33 @@ export function gSubItems(id) {
   return gMainItems();
 }
 
-export function gCurMenu() {
-  if (!uiState.gStack.length) return { title: 'MENI', items: gMainItems() };
+function isTouchCrossUi() {
+  return typeof document !== 'undefined' && document.body && document.body.classList.contains('g-touch');
+}
+
+function getCrossMeta() {
   const top = uiState.gStack[uiState.gStack.length - 1];
-  return { title: top.title, items: gSubItems(top.id) };
+  const locked = HikeMath.resolveFrozenMenuPoint((top && top.pt) || uiState.gMenuCrossPt, gCrossLatLng()) || gCrossLatLng();
+  const p = L.latLng(locked.lat, locked.lng);
+  const nearNm = gLastPlace && gLastPlace.ll && dist(p, gLastPlace.ll) < 250 ? String(gLastPlace.name || '').trim() : '';
+  const hasGps = !!(me && Number.isFinite(me.lat) && Number.isFinite(me.lng));
+  const dM = hasGps ? dist(me, p) : NaN;
+  const bDeg = hasGps ? bearing(me, p) : NaN;
+  const gpsSub = Number.isFinite(dM) && Number.isFinite(bDeg) ? fmtD(dM) + ' · ' + brg(bDeg) : '';
+  const llTxt = Number.isFinite(p.lat) && Number.isFinite(p.lng) ? fmtLL(p) : '';
+  const subPt = gpsSub || llTxt;
+  const hdrSub = nearNm && gpsSub ? nearNm + ' · ' + gpsSub : gpsSub ? gpsSub : nearNm ? nearNm + (llTxt ? ' · ' + llTxt : '') : llTxt;
+  return { p, nearNm, subPt, hdrSub };
+}
+
+export function gCurMenu() {
+  if (!uiState.gStack.length) return { id: 'main', title: 'MENI', sub: '', items: gMainItems() };
+  const top = uiState.gStack[uiState.gStack.length - 1];
+  const touchCross = top.id === 'cross' && isTouchCrossUi();
+  return {
+    id: top.id,
+    title: touchCross ? 'TAČKA NA KARTI' : top.title,
+    sub: touchCross ? getCrossMeta().hdrSub : '',
+    items: gSubItems(top.id)
+  };
 }

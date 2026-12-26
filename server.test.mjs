@@ -56,8 +56,8 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /const C = 'hike-v159'/);
-    assert.doesNotMatch(body, /hike-v15[0-8]/);
+    assert.match(body, /const C = 'hike-v161'/);
+    assert.doesNotMatch(body, /hike-v15\d|hike-v160/);
     assert.match(body, /tile-fetch\.js/);
     assert.match(body, /tile-recovery\.js/);
     for (const mod of [
@@ -78,7 +78,7 @@ test('Express static server routes', async (t) => {
       'js/horizon/state.js', 'js/horizon/dem.js', 'js/horizon/mvt-peaks.js',
       'js/horizon/targets.js', 'js/horizon/map-sync.js', 'js/horizon/render-terrain.js',
       'js/horizon/render.js', 'js/horizon/drawer.js', 'js/horizon/gestures.js', 'js/horizon/glove-nav.js', 'js/horizon/controls.js',
-      'css/core/08h-vp-horizon.css', 'css/core/08i-vp-route-to.css', 'css/core/08j-vp-return-zone.css', 'css/core/08k-vp-rz-strip.css',
+      'css/core/08h-vp-horizon.css', 'css/core/08i-vp-route-to.css', 'css/core/08j-vp-return-zone.css', 'css/core/08k-vp-rz-strip.css', 'css/core/16-vp-cross-menu.css',
       'js/terrain3d/gestures.js'
     ]) {
       assert.ok(body.includes(`'${mod}'`), `Expected ${mod} in sw.js PRECACHE`);
@@ -116,7 +116,7 @@ test('Express static server routes', async (t) => {
 
     for (const p of [
       '/css/maplibre-gl.css', '/css/base.css', '/css/overlays.css', '/css/features.css',
-      '/css/modern-ui.css', '/css/theme-core.css', '/css/core/08b-vp-point-info.css', '/css/core/08c-vp-bearing.css', '/css/core/08d-vp-route.css', '/css/core/08e-vp-radius.css', '/css/core/08f-vp-measure.css', '/css/core/08g-vp-measure-profile.css', '/css/core/08h-vp-horizon.css', '/css/core/08i-vp-route-to.css', '/css/core/08j-vp-return-zone.css', '/css/core/08k-vp-rz-strip.css', '/css/core/12b-vp-markers-editor.css', '/css/theme-views.css',
+      '/css/modern-ui.css', '/css/theme-core.css', '/css/core/08b-vp-point-info.css', '/css/core/08c-vp-bearing.css', '/css/core/08d-vp-route.css', '/css/core/08e-vp-radius.css', '/css/core/08f-vp-measure.css', '/css/core/08g-vp-measure-profile.css', '/css/core/08h-vp-horizon.css', '/css/core/08i-vp-route-to.css', '/css/core/08j-vp-return-zone.css', '/css/core/08k-vp-rz-strip.css', '/css/core/12b-vp-markers-editor.css', '/css/core/16-vp-cross-menu.css', '/css/theme-views.css',
       '/css/architects-daughter-latin.woff2', '/css/architects-daughter-latin-ext.woff2',
       '/js/maplibre-gl.mjs', '/js/maplibre-gl-worker.mjs', '/js/maplibre-contour.min.js',
       '/js/bridge/geometry.js', '/js/bridge/dem-dedup.js', '/js/bridge/dem-cache-core.js', '/js/bridge/contour-worker.js', '/js/bridge/contour-setup.js', '/js/bridge/relief-worker-rz.js', '/js/bridge/relief-worker.js', '/js/bridge/relief-worker-client.js', '/js/bridge/relief-protocol.js', '/js/bridge/protocols.js', '/js/bridge/sprites.js',
@@ -174,13 +174,13 @@ test('Express production dist server routes', async (t) => {
   const baseUrl = `http://127.0.0.1:${port}`;
   let precacheEntries = [];
 
-  await t.test('GET /sw.js serves dist service worker with 21 PRECACHE entries and hike-v159', async () => {
+  await t.test('GET /sw.js serves dist service worker with 21 PRECACHE entries and hike-v161', async () => {
     const res = await fetch(`${baseUrl}/sw.js`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
-    assert.match(body, /const C = 'hike-v159'/);
-    assert.doesNotMatch(body, /hike-v15[0-8]/);
+    assert.match(body, /const C = 'hike-v161'/);
+    assert.doesNotMatch(body, /hike-v15\d|hike-v160/);
     assert.doesNotMatch(body, /js\/math\//);
     const m = body.match(/const PRECACHE = \[([\s\S]*?)\];/);
     assert.ok(m, 'Expected PRECACHE array in dist/sw.js');

@@ -1,4 +1,4 @@
-const C = 'hike-v159';
+const C = 'hike-v161';
 const MVT_CACHE = 'hike-mvt-v1';
 const DEM_CACHE = 'hike-dem-v1';
 const FONT_CACHE = 'hike-fonts-v1';
@@ -27,7 +27,7 @@ const PRECACHE = [
   'css/core/01-tokens-and-shell.css', 'css/core/02-menu-and-windows.css', 'css/core/03-buttons-and-search.css', 'css/core/04-popups-dock-and-calbar.css',
   'css/core/05-night-mode-polish.css', 'css/core/06-vp-host-and-glove.css', 'css/core/07-vp-card-head-and-pills.css', 'css/core/08-vp-body-solar-and-actions.css', 'css/core/08b-vp-point-info.css',
   'css/core/09-vp-bearing.css', 'css/core/08c-vp-bearing.css', 'css/core/10-vp-measure.css', 'css/core/11-vp-radius.css', 'css/core/12-vp-markers-card.css', 'css/core/12b-vp-markers-editor.css',
-  'css/core/13-vp-markers-list-and-bridge.css', 'css/core/14-vp-route-plan-card.css', 'css/core/15-vp-route-plan-profile-and-glove.css', 'css/core/08d-vp-route.css', 'css/core/08e-vp-radius.css', 'css/core/08f-vp-measure.css', 'css/core/08g-vp-measure-profile.css', 'css/core/08h-vp-horizon.css', 'css/core/08i-vp-route-to.css', 'css/core/08j-vp-return-zone.css', 'css/core/08k-vp-rz-strip.css',
+  'css/core/13-vp-markers-list-and-bridge.css', 'css/core/14-vp-route-plan-card.css', 'css/core/15-vp-route-plan-profile-and-glove.css', 'css/core/08d-vp-route.css', 'css/core/08e-vp-radius.css', 'css/core/08f-vp-measure.css', 'css/core/08g-vp-measure-profile.css', 'css/core/08h-vp-horizon.css', 'css/core/08i-vp-route-to.css', 'css/core/08j-vp-return-zone.css', 'css/core/08k-vp-rz-strip.css', 'css/core/16-vp-cross-menu.css',
   'css/views/01-nav-banner.css', 'css/views/02-car-nav-and-placesign.css', 'css/views/03-horizon-weather-offline.css', 'css/views/04-visibility-and-night-views.css',
   'css/architects-daughter-latin.woff2', 'css/architects-daughter-latin-ext.woff2',
   'js/maplibre-gl.mjs', 'js/maplibre-gl-worker.mjs', 'js/maplibre-contour.min.js', 'js/bridge/geometry.js', 'js/bridge/dem-dedup.js', 'js/bridge/dem-cache-core.js', 'js/bridge/contour-worker.js', 'js/bridge/contour-setup.js', 'js/bridge/relief-worker-rz.js', 'js/bridge/relief-worker.js', 'js/bridge/relief-worker-client.js', 'js/bridge/relief-protocol.js', 'js/bridge/protocols.js', 'js/bridge/sprites.js', 'js/bridge/overlays.js', 'js/bridge/marker.js', 'js/bridge/detail-sync.js', 'js/bridge/map-layers.js', 'js/bridge/camera-base.js', 'js/bridge/camera-carnav.js', 'js/bridge/map-events.js', 'js/bridge/map-adapter.js', 'js/maplibre-bridge.js',

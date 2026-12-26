@@ -120,7 +120,7 @@ export function gOpenCrossMenu(frozenPt = null) {
   if (coreState.returnZoneApi && coreState.returnZoneApi.isCardOpen()) coreState.returnZoneApi.close();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
-  $('gMenu').classList.add('on');
+  $('gMenu').classList.add('on', 'cross-menu');
   gMenuRender();
   gUpdateCross();
   gTickHud();
@@ -145,13 +145,17 @@ export function gMenuTap(i) {
 export function gMenuSetSlideIdx(idx, silent = false) {
   const list = $('gMenuList'); if (!list) return;
   const rows = list.querySelectorAll('.gItem');
-  const valid = idx >= 0 && idx < rows.length ? idx : -1;
-  rows.forEach((el, i) => {
-    const active = i === valid;
+  let matched = false;
+  rows.forEach((el) => {
+    const raw = el.dataset.i ?? el.dataset.idx;
+    const itemIdx = raw != null && raw !== '' ? Number(raw) : -1;
+    const active = idx >= 0 && itemIdx === idx;
+    if (active) matched = true;
     el.classList.toggle('slide-hot', active);
     if (!uiState.gTouchMode) el.classList.toggle('sel', active);
     else el.classList.remove('sel');
   });
+  const valid = matched ? idx : -1;
   if (valid >= 0) {
     if (!silent && uiState.gSlideHoverIdx !== valid) gBeep(false);
     uiState.gSlideHoverIdx = valid;
@@ -163,12 +167,14 @@ export function gMenuSetSlideIdx(idx, silent = false) {
 }
 
 export function gMenuRender(resetScroll = false) {
-  const m = gCurMenu(), list = $('gMenuList');
+  const m = gCurMenu(), list = $('gMenuList'), menuEl = $('gMenu');
   const menuKey = uiState.gStack.map(s => s.id).join('/') || 'main';
   const changedMenu = resetScroll || menuKey !== uiState.gLastMenuKey;
   uiState.gLastMenuKey = menuKey;
   if (uiState.gIdx >= m.items.length) uiState.gIdx = Math.max(0, m.items.length - 1);
+  if (menuEl) menuEl.classList.toggle('cross-menu', m.id === 'cross');
   $('gMenuTitle').textContent = m.title;
+  if ($('gMenuSub')) $('gMenuSub').textContent = m.sub || '';
   $('gMenuPos').textContent = (uiState.gIdx + 1) + '/' + m.items.length;
   if ($('gMenuBackBtn')) $('gMenuBackBtn').classList.toggle('hide', HikeMath.resolveMenuBackAction(uiState.gStack) !== 'pop');
   if ($('gMenuFt')) {
@@ -178,16 +184,28 @@ export function gMenuRender(resetScroll = false) {
   }
   list.classList.remove('is-sliding');
   uiState.gSlideHoverIdx = -1;
-  list.innerHTML = m.items.map((it, i) => {
-    const icoHtml = it.ico ? '<span class="mIco tone-' + (it.tone || 'slate') + '">' + gIco(it.ico) + '</span>' : '';
-    const arrHtml = it.sub ? '<span class="mArr">' + gIco('chevron', 'sm') + '</span>' : '';
-    const isSel = !uiState.gTouchMode && i === uiState.gIdx;
-    return '<div class="gItem' + (it.cls ? ' ' + it.cls : '') + (isSel ? ' sel' : '') + '" data-idx="' + i + '" onclick="gMenuTap(' + i + ')">' +
-      icoHtml +
-      '<div class="gItemTxt"><span>' + it.t + '</span><small>' + (it.s || '') + '</small></div>' +
-      arrHtml +
-    '</div>';
-  }).join('');
+  const isTouchCross = m.id === 'cross' && document.body.classList.contains('g-touch');
+  if (isTouchCross) {
+    let lastGrp = '';
+    list.innerHTML = m.items.map((it, i) => {
+      const grpHtml = it.grp && it.grp !== lastGrp ? (lastGrp = it.grp, '<div class="cm-grp" aria-hidden="true">' + it.grp + '</div>') : '';
+      const icoHtml = it.ico ? '<span class="mIco tone-' + (it.tone || 'slate') + '">' + gIco(it.ico) + '</span>' : '';
+      const cls = 'gItem cm-s' + (it.span || 2) + (it.prio ? ' cm-' + it.prio : '') + (it.cls ? ' ' + it.cls : '');
+      return grpHtml + '<div class="' + cls + '" data-i="' + i + '" data-idx="' + i + '" onclick="gMenuTap(' + i + ')">' +
+        icoHtml + '<div class="gItemTxt"><span>' + it.t + '</span></div></div>';
+    }).join('');
+  } else {
+    list.innerHTML = m.items.map((it, i) => {
+      const icoHtml = it.ico ? '<span class="mIco tone-' + (it.tone || 'slate') + '">' + gIco(it.ico) + '</span>' : '';
+      const arrHtml = it.sub ? '<span class="mArr">' + gIco('chevron', 'sm') + '</span>' : '';
+      const isSel = !uiState.gTouchMode && i === uiState.gIdx;
+      return '<div class="gItem' + (it.cls ? ' ' + it.cls : '') + (isSel ? ' sel' : '') + '" data-i="' + i + '" data-idx="' + i + '" onclick="gMenuTap(' + i + ')">' +
+        icoHtml +
+        '<div class="gItemTxt"><span>' + it.t + '</span><small>' + (it.s || '') + '</small></div>' +
+        arrHtml +
+      '</div>';
+    }).join('');
+  }
   if (changedMenu) {
     list.scrollTop = 0;
     if (typeof requestAnimationFrame === 'function') {
