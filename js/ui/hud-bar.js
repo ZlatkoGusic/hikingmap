@@ -12,7 +12,9 @@ let _init = false;
 
 export function gSyncTouchBar() {
   const tb = $('gTouchBar');
+  const accOpen = !!uiState.gAccountOpen;
   const menuOpen = $('gMenu').classList.contains('on');
+  const anyMenuOpen = menuOpen || accOpen;
   const shOpen = $('sheet').style.display === 'block';
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
   const ipOpen = isIpOpen($('ip'));
@@ -26,7 +28,7 @@ export function gSyncTouchBar() {
   const menuCanPop = menuOpen && HikeMath.resolveMenuBackAction(uiState.gStack) === 'pop' && !(uiState.gStack.length === 1 && uiState.gStack[0].root);
   const actSt = (typeof HikeMath !== 'undefined' && HikeMath.getTouchActionButtonState)
     ? HikeMath.getTouchActionButtonState({
-        isMenuOpen: menuOpen,
+        isMenuOpen: anyMenuOpen,
         menuCanPop,
         isSheetOpen: shOpen,
         isSearchOpen: sbOpen,
@@ -57,7 +59,7 @@ export function gSyncTouchBar() {
     const snapped = uiState.gSnapRtIdx !== null || uiState.gSnapAltIdx !== null || uiState.gSnapRouteOpen || (!gAimActive() && !!(uiState.gSnapMk || uiState.gSnapTrk));
     const toolSt = (typeof HikeMath !== 'undefined' && HikeMath.getTouchToolButtonState)
       ? HikeMath.getTouchToolButtonState({
-          isMenuOpen: menuOpen,
+          isMenuOpen: anyMenuOpen,
           isSheetOpen: shOpen,
           isSearchOpen: sbOpen,
           isDockOpen: dockOpen,
@@ -80,14 +82,14 @@ export function gSyncTouchBar() {
     okBtn.classList.toggle('active', toolSt.action === 'menu' && ((menuOpen && curMenuId === 'cross') || uiState.gNavRulerMode));
   }
   const menuBtn = $('tMenuBtn');
-  if (menuBtn) menuBtn.classList.toggle('active', menuOpen && curMenuId !== 'cross' && curMenuId !== 'folder' && curMenuId !== 'layers');
+  if (menuBtn) menuBtn.classList.toggle('active', accOpen || (menuOpen && curMenuId !== 'cross' && curMenuId !== 'folder' && curMenuId !== 'layers'));
   const searchBtn = $('tSearchBtn');
   if (searchBtn) searchBtn.classList.toggle('active', sbOpen);
   const folderBtn = $('tFolderBtn');
   if (folderBtn) folderBtn.classList.toggle('active', (menuOpen && curMenuId === 'folder') || offOpenNow);
   const layersBtn = $('tLayersBtn');
   if (layersBtn) {
-    const showLayers = uiState.gTouchMode && !menuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow;
+    const showLayers = uiState.gTouchMode && !anyMenuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow;
     layersBtn.classList.toggle('show', uiState.gTouchMode && (showLayers || (menuOpen && curMenuId === 'layers')));
     layersBtn.classList.toggle('active', uiState.gTouchMode && menuOpen && curMenuId === 'layers');
   }
@@ -98,18 +100,18 @@ export function gSyncTouchBar() {
     if (gOverlayBlocksStatus() && Date.now() >= uiState.gSosHintUntil && Date.now() >= uiState.gRotHintUntil) st.style.display = 'none';
   }
   const sc = $('gScaleBar');
-  if (sc) sc.style.display = (menuOpen || (!uiState.gTouchMode && sbOpen)) ? 'none' : 'flex';
+  if (sc) sc.style.display = (anyMenuOpen || (!uiState.gTouchMode && sbOpen)) ? 'none' : 'flex';
   const tZoom = $('tZoomStack');
-  if (tZoom) tZoom.classList.toggle('show', uiState.gTouchMode && !menuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow);
+  if (tZoom) tZoom.classList.toggle('show', uiState.gTouchMode && !anyMenuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow);
   const carViewBtn = $('tCarViewBtn');
   if (carViewBtn) {
-    const showCarView = !!(typeof navT !== 'undefined' && navT && navT.rt && navT.prof === 'car') && !menuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow;
+    const showCarView = !!(typeof navT !== 'undefined' && navT && navT.rt && navT.prof === 'car') && !anyMenuOpen && !shOpen && !sbOpen && !calOn && !dockOpen && !offOpenNow && !horizOpenNow;
     carViewBtn.classList.toggle('show', showCarView);
     if (showCarView && typeof gSyncCarViewBtn === 'function') gSyncCarViewBtn();
   }
   const navRzBtn = $('navRzBtn');
   if (navRzBtn) {
-    const rzBlocked = Boolean(menuOpen || shOpen || sbOpen || calOn || dockOpen || offOpenNow || horizOpenNow || ipOpen);
+    const rzBlocked = Boolean(anyMenuOpen || shOpen || sbOpen || calOn || dockOpen || offOpenNow || horizOpenNow || ipOpen);
     navRzBtn.classList.toggle('is-blocked', rzBlocked);
     if (rzBlocked) navRzBtn.classList.remove('gFocus');
   }
@@ -131,7 +133,7 @@ function syncVpCardBodyClasses() {
 }
 
 export function gUpdateCross() {
-  const cr = $('gCross'), menuOpen = $('gMenu').classList.contains('on'), shOpen = $('sheet').style.display === 'block';
+  const cr = $('gCross'), menuOpen = $('gMenu').classList.contains('on') || !!uiState.gAccountOpen, shOpen = $('sheet').style.display === 'block';
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
   const dockOpen = isIpOpen($('ip')) && ($('ip').classList.contains('route-dock') || !!info.querySelector('[data-vp-tool="route-to"]'));
   const hasNav = typeof navT !== 'undefined' && !!navT;

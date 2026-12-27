@@ -11,9 +11,11 @@ import { resumePedestrianNavCourseUp } from '../nav/nav-rz-camera.js';
 
 let _init = false;
 let _onMenuRender = null;
+let _onCloseAccountSheet = null;
 
-export function bindTouchModeHandlers({ onMenuRender } = {}) {
+export function bindTouchModeHandlers({ onMenuRender, onCloseAccountSheet } = {}) {
   _onMenuRender = typeof onMenuRender === 'function' ? onMenuRender : null;
+  _onCloseAccountSheet = typeof onCloseAccountSheet === 'function' ? onCloseAccountSheet : null;
 }
 
 export function initTouchMode() {
@@ -46,7 +48,7 @@ export function initTouchMode() {
   });
   map.on('moveend', () => {
     if (!uiState.gTouchMode) return;
-    if ($('sheet').style.display === 'block' || $('gMenu').classList.contains('on')) return;
+    if ($('sheet').style.display === 'block' || $('gMenu').classList.contains('on') || uiState.gAccountOpen) return;
     if ($('ip').style.display === 'block' && $('ip').classList.contains('route-dock')) return;
     const canSnapRoute = mode === 'route' && rPts.length > 0;
     const canSnapMapObj = !locLock && !gAimActive() && (MK.length > 0 || (curTrack && trk.getLayers().length > 0));
@@ -62,6 +64,7 @@ export function gSetTouchMode(on, silent = false) {
   document.body.classList.toggle('g-glove', !uiState.gTouchMode);
   const deck = $('gDeck');
   if (deck) deck.hidden = uiState.gTouchMode;
+  if (!uiState.gTouchMode && uiState.gAccountOpen && _onCloseAccountSheet) _onCloseAccountSheet(false);
   if (!uiState.gTouchMode && uiState.gStack.length && uiState.gStack[uiState.gStack.length - 1].id === 'layers') {
     uiState.gStack.pop();
     if (!uiState.gStack.length) gMenuClose();
@@ -84,6 +87,7 @@ export function gSetTouchMode(on, silent = false) {
 }
 
 export function gLocCycle() {
+  if (uiState.gAccountOpen && _onCloseAccountSheet) _onCloseAccountSheet(true);
   const isPedNav = typeof navT !== 'undefined' && Boolean(navT && navT.rt && navT.prof !== 'car');
   if (isPedNav && (!locLock || !mapRot)) {
     gBeep(true);

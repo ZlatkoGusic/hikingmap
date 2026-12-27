@@ -88,10 +88,17 @@ import { wxResetNow, wxSetModel } from './ui/weather-chart.js';
 import { gOpenWeather, getCachedWeatherSnapshot } from './ui/weather-open.js';
 import { bindMenuItemsHandlers } from './ui/menu-items.js';
 import {
+  bindAccountSheetHandlers,
+  toggleAccountSheet,
+  closeAccountSheet
+} from './ui/account-sheet.js';
+import {
+  bindMenuCoreHandlers,
   initTheme,
   gApplyTheme,
   gOpenFolderMenu,
   gOpenLayersMenu,
+  gOpenCalRootMenu,
   gMenuTap,
   gMenuRender,
   gMenuToggle,
@@ -191,7 +198,19 @@ Object.assign(window, {
   gHandleRoutePlanBack: handleRoutePlanBack
 });
 
-bindTouchModeHandlers({ onMenuRender: () => gMenuRender() });
+bindTouchModeHandlers({
+  onMenuRender: () => gMenuRender(),
+  onCloseAccountSheet: (sync) => closeAccountSheet(sync)
+});
+bindAccountSheetHandlers({
+  onApplyTheme: (id, save) => gApplyTheme(id, save),
+  onOpenLayersMenu: () => gOpenLayersMenu(),
+  onOpenCalRoot: () => gOpenCalRootMenu()
+});
+bindMenuCoreHandlers({
+  onToggleTouchAccount: (force) => toggleAccountSheet(force),
+  onCloseAccountSheet: (sync) => closeAccountSheet(sync)
+});
 bindMenuItemsHandlers({
   onMenuRender: () => gMenuRender(),
   onApplyTheme: (id, save) => gApplyTheme(id, save)

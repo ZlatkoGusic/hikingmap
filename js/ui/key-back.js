@@ -26,9 +26,11 @@ import {
   gCloseSearch
 } from './keyboards.js';
 import { gMenuRender } from './menu-core.js';
+import { handleAccountSheetBack } from './account-sheet.js';
 
 export function handleBackKey(menuOpen) {
   gBeep(false);
+  if (uiState.gAccountOpen && handleAccountSheetBack()) return;
   if (menuOpen) {
     if (HikeMath.resolveMenuBackAction(uiState.gStack) === 'pop' && !(uiState.gStack.length === 1 && uiState.gStack[0].root)) {
       const p = uiState.gStack.pop(); uiState.gIdx = p.prevIdx || 0; gMenuRender();

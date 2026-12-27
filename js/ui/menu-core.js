@@ -8,6 +8,13 @@ import { wxRenderChart } from './weather-chart.js';
 import { gCurMenu } from './menu-items.js';
 
 let themeInitDone = false;
+let _onToggleTouchAccount = null;
+let _onCloseAccountSheet = null;
+
+export function bindMenuCoreHandlers({ onToggleTouchAccount, onCloseAccountSheet } = {}) {
+  _onToggleTouchAccount = typeof onToggleTouchAccount === 'function' ? onToggleTouchAccount : null;
+  _onCloseAccountSheet = typeof onCloseAccountSheet === 'function' ? onCloseAccountSheet : null;
+}
 
 export function initTheme() {
   if (themeInitDone) return;
@@ -59,6 +66,7 @@ export function gOpenFolderMenu() {
     gMenuClose();
     return;
   }
+  if (uiState.gAccountOpen && _onCloseAccountSheet) _onCloseAccountSheet(false);
   gClearMenuPin();
   uiState.gRotHintUntil = 0; uiState.gSosHintUntil = 0;
   uiState.gStack = [{ id: 'folder', title: 'MOJA FASCIKLA', prevIdx: 0, root: true }];
@@ -82,6 +90,7 @@ export function gOpenLayersMenu() {
     gMenuClose();
     return;
   }
+  if (uiState.gAccountOpen && _onCloseAccountSheet) _onCloseAccountSheet(false);
   gClearMenuPin();
   uiState.gRotHintUntil = 0; uiState.gSosHintUntil = 0;
   uiState.gStack = [{ id: 'layers', title: 'SLOJEVI KARTE', prevIdx: 0, root: true }];
@@ -102,6 +111,7 @@ export function gOpenCrossMenu(frozenPt = null) {
   const freshDown = !frozenPt && uiState.gLastOkDownPt && (Date.now() - uiState.gLastOkDownPt.t < 800) ? uiState.gLastOkDownPt.pt : null;
   uiState.gLastOkDownPt = null;
   const locked = HikeMath.resolveFrozenMenuPoint(frozenPt || freshDown, gCrossLatLng()) || gCrossLatLng();
+  if (uiState.gAccountOpen && _onCloseAccountSheet) _onCloseAccountSheet(false);
   gClearMenuPin();
   uiState.gRotHintUntil = 0; uiState.gSosHintUntil = 0;
   uiState.gMenuCrossPt = L.latLng(locked.lat, locked.lng);
@@ -135,6 +145,13 @@ export function gToggleCrossMenu() {
   }
   gBeep(true);
   gOpenCrossMenu();
+}
+
+export function gOpenCalRootMenu() {
+  if (uiState.gAccountOpen && _onCloseAccountSheet) _onCloseAccountSheet(false);
+  gClearMenuPin(); uiState.gStack = [{ id: 'cal', title: 'Kompas i kalibracija', prevIdx: 0, root: true }];
+  uiState.gIdx = 0; uiState.gObjPick = false; sheet(); closeSearch();
+  $('gMenu').classList.add('on'); gMenuRender(true); gUpdateCross(); gTickHud();
 }
 
 export function gMenuTap(i) {
@@ -222,6 +239,7 @@ export function gMenuRender(resetScroll = false) {
 }
 
 export function gMenuToggle(force) {
+  if (uiState.gTouchMode && _onToggleTouchAccount) { _onToggleTouchAccount(force); return; }
   const el = $('gMenu');
   if (force == null) {
     const act = HikeMath.resolveMenuButtonAction(el.classList.contains('on'), uiState.gStack.length);

@@ -109,7 +109,8 @@ export const uiState = {
   gLastOkDownPt: null,
   gLastMenuKey: '',
   gSlideHoverIdx: -1,
-  gVpMovedSincePick: false
+  gVpMovedSincePick: false,
+  gAccountOpen: false
 };
 
 let persistedInitDone = false;
@@ -175,6 +176,7 @@ export function isIpOpen(ipEl = null) {
 export function gOverlayBlocksStatus() {
   const ip = $('ip');
   return $('gMenu').classList.contains('on')
+    || uiState.gAccountOpen
     || (typeof gHorizOn !== 'undefined' && gHorizOn)
     || $('sheet').style.display === 'block'
     || $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block'

@@ -45,7 +45,7 @@ export function gTouchToolTap() {
     gKey('ok');
     return;
   }
-  const menuOpen = $('gMenu') && $('gMenu').classList.contains('on');
+  const menuOpen = ($('gMenu') && $('gMenu').classList.contains('on')) || !!uiState.gAccountOpen;
   if (typeof navT !== 'undefined' && navT && navT.prof !== 'car' && !uiState.gNavRulerMode && !gAimActive() && !menuOpen) {
     uiState.gNavRulerMode = true;
     gBeep(true);

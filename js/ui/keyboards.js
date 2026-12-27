@@ -154,7 +154,7 @@ export function gKbdRender() {
 
 export function gOpenSearch() {
   if (calOn) calToggle(false);
-  if ($('gMenu') && $('gMenu').classList.contains('on')) gMenuClose();
+  if (($('gMenu') && $('gMenu').classList.contains('on')) || uiState.gAccountOpen) gMenuClose();
   sheet();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   const sb = $('sb');

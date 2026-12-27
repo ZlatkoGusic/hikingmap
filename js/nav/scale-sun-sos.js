@@ -1,5 +1,6 @@
 // ViaPeak — Map Scale Bar, Offline Sunrise/Sunset & Emergency SOS Position (Level 1)
 import { navState, MPP0, CSSPX, gScalePresets, nfd } from './state.js';
+import { getUserProfile, sanitizePhoneForUri } from '../ui/account-profile.js';
 
 let scaleBarBound = false;
 let scaleRaf = 0;
@@ -130,7 +131,12 @@ export async function sosOpen() {
   navState.sosOn = true;
   startWatch();
   if (!navState.lastFix) navState.lastFix = await dbGet('meta', 'last');
-  sheet('<b class="warn">Hitno: moja pozicija</b><div id="sSt" class="kv"></div><div id="sMsg" class="kv" style="display:none"></div><div class="kv"><small>Koordinate (WGS84)</small><div class="mono" id="sDD">—</div><span id="sDMS"></span></div><div class="kv"><small>UTM</small><b id="sUTM">—</b></div><div class="kv" id="sMeta"></div><div class="kv" id="sNear"></div>' +
+  const prof = getUserProfile();
+  const contactHtml = prof.sosPhone
+    ? '<div class="kv" id="sContact"><small>SOS kontakt</small><b>' +
+      (prof.sosName ? esc(prof.sosName) + ' · ' : '') + esc(prof.sosPhone) + '</b></div>'
+    : '';
+  sheet('<b class="warn">Hitno: moja pozicija</b>' + contactHtml + '<div id="sSt" class="kv"></div><div id="sMsg" class="kv" style="display:none"></div><div class="kv"><small>Koordinate (WGS84)</small><div class="mono" id="sDD">—</div><span id="sDMS"></span></div><div class="kv"><small>UTM</small><b id="sUTM">—</b></div><div class="kv" id="sMeta"></div><div class="kv" id="sNear"></div>' +
     '<div class="row actRow"><button onclick="sosCopy()">Kopiraj</button><button class="gray" onclick="sosShare()">Podijeli</button><button class="gray" onclick="sosSms()">SMS</button><button class="red" onclick="location.href=\'tel:112\'">Pozovi 112</button></div><small>Ako nemaš signal, izađi na otvoren prostor i pokušaj SMS – on često prođe i kad poziv ne može.</small>');
   sosDraw();
 }
@@ -182,5 +188,6 @@ export const sosShare = () => {
 export const sosSms = () => {
   const t = sosText(navState.lastFix);
   if (!t) { sosMsg('Nema GPS signala – izađi na otvoreno i sačekaj lokaciju.', true); gBeep(false); return; }
-  location.href = 'sms:?&body=' + encodeURIComponent(t);
+  const phoneUri = sanitizePhoneForUri(getUserProfile().sosPhone);
+  location.href = 'sms:' + phoneUri + '?&body=' + encodeURIComponent(t);
 };

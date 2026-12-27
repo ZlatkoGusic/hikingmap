@@ -86,7 +86,9 @@ export function initHudMapListeners() {
 
 export function gMenuClose(keepReturn = false) {
   uiState.gReturnMenu = keepReturn && uiState.gStack.length ? { stack: uiState.gStack.map(x => ({ ...x })), idx: uiState.gIdx } : null;
-  $('gMenu').classList.remove('on'); $('gMenu').classList.remove('cross-menu'); uiState.gStack = []; uiState.gLastMenuKey = ''; gClearMenuPin(); gUpdateCross(); gTickHud();
+  $('gMenu').classList.remove('on'); $('gMenu').classList.remove('cross-menu'); uiState.gStack = []; uiState.gLastMenuKey = ''; gClearMenuPin();
+  if (uiState.gAccountOpen) { uiState.gAccountOpen = false; const as = $('vpAccountSheet'); if (as) as.hidden = true; }
+  gUpdateCross(); gTickHud();
 }
 
 export function gPanDir(sx, sy, fast = false) {
@@ -237,7 +239,7 @@ export function gTickHud(moveOnly = false) {
   );
   if (!moveOnly) {
     if (navT && navT.rt && navT.offSince && !navT.rerouting) navUpdate();
-    const overlayOpen = $('gMenu').classList.contains('on') || $('sheet').style.display === 'block' || $('sb').classList.contains('g-open') || calOn;
+    const overlayOpen = $('gMenu').classList.contains('on') || uiState.gAccountOpen || $('sheet').style.display === 'block' || $('sb').classList.contains('g-open') || calOn;
     if (!gOledOn && HikeMath.shouldAutoOled({
       enabled: gAutoOled, isVisible: document.visibilityState === 'visible', oledOn: gOledOn, overlayOpen,
       isRecording: !!rec, isRecPaused: !!(rec && rec.paused), isRouteNav: !!(navT && navT.rt),
