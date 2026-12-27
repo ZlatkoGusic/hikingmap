@@ -4,10 +4,21 @@ import { idb } from '../core/idb.js';
 import { loadReturnZonePrefs } from '../core/return-zone-route-sync.js';
 
 export const PROFILE_STORAGE_KEY = 'hike_user_profile_v1';
+export const TRAVEL_PLACE_KEY = 'hike_travel_place_v1';
 const RZ_PREFS_KEY = 'hike_return_zone_prefs_v1';
 const ALP_COUNTRIES_KEY = 'hike_off_alp_countries';
 const TOPO_REGIONS_KEY = 'hike_off_topo_regions';
 const VALID_PACE_MODES = ['auto', 'easy', 'std', 'fast'];
+
+export function getTravelPlaceEnabled() {
+  try { return localStorage.getItem(TRAVEL_PLACE_KEY) !== '0'; } catch (e) { return true; }
+}
+
+export function setTravelPlaceEnabled(on) {
+  const next = Boolean(on);
+  try { localStorage.setItem(TRAVEL_PLACE_KEY, next ? '1' : '0'); } catch (e) {}
+  return next;
+}
 
 export function escHtml(value) {
   return String(value == null ? '' : value)
@@ -136,6 +147,7 @@ export function resetProfileAndSettings({ onApplyTheme, uiState } = {}) {
     localStorage.setItem('hike_autoZoom', '1');
     localStorage.setItem('hike_navSound', '1');
     localStorage.setItem('hike_rtProf', 'trail');
+    localStorage.setItem(TRAVEL_PLACE_KEY, '1');
   } catch (e) {}
   if (typeof onApplyTheme === 'function') onApplyTheme('day', true);
   if (uiState) uiState.gDispMode = 0;
@@ -160,4 +172,48 @@ export function resetProfileAndSettings({ onApplyTheme, uiState } = {}) {
     globalThis.rtProfVal = 'trail';
   }
   setWalkPaceMode('auto');
+}
+
+export function collectAccountMainState(tracksCount, clearArmed, uiState) {
+  const statsSync = getQuickStatsSync();
+  const hasRec = typeof rec !== 'undefined' && !!rec;
+  let recInfo = null;
+  if (hasRec) {
+    const dTxt = typeof fmtD === 'function' && typeof stats === 'function' ? fmtD(stats(rec.pts).d) : '0 m';
+    const tTxt = typeof fmtT === 'function' && typeof recElapsed === 'function' ? fmtT(recElapsed()) : '00:00';
+    const col = typeof recColor === 'function' ? recColor() : { hex: '#e11d48', name: 'Crvena' };
+    recInfo = { paused: !!rec.paused, meta: dTxt + ' · ' + tTxt, hex: col.hex, colName: col.name };
+  }
+  const actTool = typeof HikeMath !== 'undefined' && typeof HikeMath.getActiveToolLabel === 'function'
+    ? HikeMath.getActiveToolLabel({
+        mode: typeof mode !== 'undefined' ? mode : null,
+        pickCb: !uiState.gMarkMode && typeof pickCb !== 'undefined' && !!pickCb,
+        markMode: false,
+        objPick: uiState.gObjPick,
+        calOn: typeof calOn !== 'undefined' && !!calOn
+      })
+    : '';
+  const hasNav = typeof navT !== 'undefined' && !!navT;
+  const offSub = typeof offMenuSubtitle === 'function' ? offMenuSubtitle() : 'Alpska Topo';
+  const compassSub = (typeof mapRot !== 'undefined' && mapRot ? 'Po smjeru' : 'Po sjeveru') +
+    (typeof hdgOff !== 'undefined' && hdgOff && typeof fmtSign === 'function' ? ' · ' + fmtSign(hdgOff) : '');
+  return {
+    profile: getUserProfile(),
+    tracksCount,
+    markersCount: statsSync.markers,
+    offlineCount: statsSync.offline,
+    recInfo,
+    navTitle: hasNav ? (navT.name || 'Aktivna ruta') : '',
+    toolLabel: uiState.gMarkMode ? 'Dodavanje markera' : (actTool || ''),
+    offSub,
+    compassSub,
+    rtProf: typeof rtProfVal !== 'undefined' ? rtProfVal : 'trail',
+    paceMode: getWalkPaceMode(),
+    autoZoom: typeof gAutoZoom !== 'undefined' ? !!gAutoZoom : true,
+    navSound: typeof navSoundOn !== 'undefined' ? !!navSoundOn : true,
+    travelPlace: getTravelPlaceEnabled(),
+    keepAwake: typeof gKeepAwake !== 'undefined' ? !!gKeepAwake : true,
+    autoOled: typeof gAutoOled !== 'undefined' ? !!gAutoOled : true,
+    clearArmed
+  };
 }

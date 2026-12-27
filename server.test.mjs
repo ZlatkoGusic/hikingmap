@@ -56,12 +56,12 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /const C = 'hike-v165'/);
-    assert.doesNotMatch(body, /hike-v15\d|hike-v160|hike-v161|hike-v162|hike-v163|hike-v164/);
+    assert.match(body, /const C = 'hike-v166'/);
+    assert.doesNotMatch(body, /hike-v15\d|hike-v160|hike-v161|hike-v162|hike-v163|hike-v164|hike-v165/);
     assert.match(body, /tile-fetch\.js/);
     assert.match(body, /tile-recovery\.js/);
     for (const mod of [
-      'js/math/ui-controls.js', 'js/math/horizon-los.js', 'js/math/horizon-render-math.js', 'js/math/terrain-3d-camera.js',
+      'js/math/travel-place-math.js', 'js/math/ui-controls.js', 'js/math/horizon-los.js', 'js/math/horizon-render-math.js', 'js/math/terrain-3d-camera.js',
       'js/math/dem-terrain.js', 'js/math/solar-horizon.js', 'js/math/bearing-calc.js', 'js/math/bearing-present.js', 'js/math/measure-calc.js', 'js/math/measure-present.js', 'js/math/radius-calc.js', 'js/math/radius-sample.js', 'js/math/radius-present.js', 'js/math/marker-presets.js', 'js/math/marker-model.js', 'js/math/marker-gpx.js', 'js/math/route-plan-model.js', 'js/math/route-plan-calc.js', 'js/math/route-plan-gpx.js', 'js/math/route-profile-geom.js', 'js/math/point-info-present.js', 'js/math/return-zone-model.js', 'js/math/return-zone-iso.js', 'js/math/return-zone-grid.js', 'js/math/return-zone-contour.js', 'js/math/return-zone-present.js', 'js/math/nav-alert-and-dedupe.js', 'js/math/offline-location.js', 'js/math/png-decode.js', 'js/math/map-perf.js',
       'js/math/car-zoom.js', 'js/math/turns-osrm.js', 'js/math/turns-fallback.js',
       'js/math/route-elevation.js', 'js/math/route-routing.js', 'js/math/route-rank.js', 'js/math/route-hybrid.js', 'js/math/mvt-detail.js',
@@ -124,7 +124,7 @@ test('Express static server routes', async (t) => {
       '/js/bridge/map-layers.js', '/js/bridge/camera-base.js', '/js/bridge/camera-carnav.js',
       '/js/bridge/map-events.js', '/js/bridge/map-adapter.js', '/js/maplibre-bridge.js',
       '/js/math/tile-fetch.js', '/js/math/tile-recovery.js',
-      '/js/math/ui-controls.js', '/js/math/horizon-los.js', '/js/math/horizon-render-math.js', '/js/math/terrain-3d-camera.js',
+      '/js/math/travel-place-math.js', '/js/math/ui-controls.js', '/js/math/horizon-los.js', '/js/math/horizon-render-math.js', '/js/math/terrain-3d-camera.js',
       '/js/math/dem-terrain.js', '/js/math/solar-horizon.js', '/js/math/bearing-calc.js', '/js/math/bearing-present.js', '/js/math/measure-calc.js', '/js/math/measure-present.js', '/js/math/radius-calc.js', '/js/math/radius-sample.js', '/js/math/radius-present.js', '/js/math/marker-presets.js', '/js/math/marker-model.js', '/js/math/marker-gpx.js', '/js/math/route-plan-model.js', '/js/math/route-plan-calc.js', '/js/math/route-plan-gpx.js', '/js/math/route-profile-geom.js', '/js/math/point-info-present.js', '/js/math/return-zone-model.js', '/js/math/return-zone-iso.js', '/js/math/return-zone-grid.js', '/js/math/return-zone-contour.js', '/js/math/return-zone-present.js', '/js/math/nav-alert-and-dedupe.js', '/js/math/offline-location.js', '/js/math/png-decode.js', '/js/math/map-perf.js',
       '/js/math/car-zoom.js', '/js/math/turns-osrm.js', '/js/math/turns-fallback.js',
       '/js/math/route-elevation.js', '/js/math/route-routing.js', '/js/math/route-rank.js', '/js/math/route-hybrid.js', '/js/math/mvt-detail.js',
@@ -174,13 +174,13 @@ test('Express production dist server routes', async (t) => {
   const baseUrl = `http://127.0.0.1:${port}`;
   let precacheEntries = [];
 
-  await t.test('GET /sw.js serves dist service worker with 21 PRECACHE entries and hike-v165', async () => {
+  await t.test('GET /sw.js serves dist service worker with 21 PRECACHE entries and hike-v166', async () => {
     const res = await fetch(`${baseUrl}/sw.js`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
-    assert.match(body, /const C = 'hike-v165'/);
-    assert.doesNotMatch(body, /hike-v15\d|hike-v160|hike-v161|hike-v162|hike-v163|hike-v164/);
+    assert.match(body, /const C = 'hike-v166'/);
+    assert.doesNotMatch(body, /hike-v15\d|hike-v160|hike-v161|hike-v162|hike-v163|hike-v164|hike-v165/);
     assert.doesNotMatch(body, /js\/math\//);
     const m = body.match(/const PRECACHE = \[([\s\S]*?)\];/);
     assert.ok(m, 'Expected PRECACHE array in dist/sw.js');

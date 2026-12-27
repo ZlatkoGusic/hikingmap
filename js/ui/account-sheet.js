@@ -8,11 +8,12 @@ import { gSetTouchMode } from './touch-mode.js';
 import {
   getUserProfile,
   saveUserProfile,
-  getWalkPaceMode,
   setWalkPaceMode,
-  getQuickStatsSync,
   countSavedTracks,
-  resetProfileAndSettings
+  resetProfileAndSettings,
+  getTravelPlaceEnabled,
+  setTravelPlaceEnabled,
+  collectAccountMainState
 } from './account-profile.js';
 import {
   renderAccountMain,
@@ -49,50 +50,6 @@ function clearTimers() {
   _resetArmed = false;
 }
 
-function collectMainState() {
-  const statsSync = getQuickStatsSync();
-  const hasRec = typeof rec !== 'undefined' && !!rec;
-  let recInfo = null;
-  if (hasRec) {
-    const dTxt = typeof fmtD === 'function' && typeof stats === 'function' ? fmtD(stats(rec.pts).d) : '0 m';
-    const tTxt = typeof fmtT === 'function' && typeof recElapsed === 'function' ? fmtT(recElapsed()) : '00:00';
-    const col = typeof recColor === 'function' ? recColor() : { hex: '#e11d48', name: 'Crvena' };
-    recInfo = { paused: !!rec.paused, meta: dTxt + ' · ' + tTxt, hex: col.hex, colName: col.name };
-  }
-  const actTool = typeof HikeMath !== 'undefined' && typeof HikeMath.getActiveToolLabel === 'function'
-    ? HikeMath.getActiveToolLabel({
-        mode: typeof mode !== 'undefined' ? mode : null,
-        pickCb: !uiState.gMarkMode && typeof pickCb !== 'undefined' && !!pickCb,
-        markMode: false,
-        objPick: uiState.gObjPick,
-        calOn: typeof calOn !== 'undefined' && !!calOn
-      })
-    : '';
-  const hasNav = typeof navT !== 'undefined' && !!navT;
-  const offSub = typeof offMenuSubtitle === 'function' ? offMenuSubtitle() : 'Alpska Topo';
-  const compassSub = (typeof mapRot !== 'undefined' && mapRot ? 'Po smjeru' : 'Po sjeveru') +
-    (typeof hdgOff !== 'undefined' && hdgOff && typeof fmtSign === 'function' ? ' · ' + fmtSign(hdgOff) : '');
-
-  return {
-    profile: getUserProfile(),
-    tracksCount: _tracksCount,
-    markersCount: statsSync.markers,
-    offlineCount: statsSync.offline,
-    recInfo,
-    navTitle: hasNav ? (navT.name || 'Aktivna ruta') : '',
-    toolLabel: uiState.gMarkMode ? 'Dodavanje markera' : (actTool || ''),
-    offSub,
-    compassSub,
-    rtProf: typeof rtProfVal !== 'undefined' ? rtProfVal : 'trail',
-    paceMode: getWalkPaceMode(),
-    autoZoom: typeof gAutoZoom !== 'undefined' ? !!gAutoZoom : true,
-    navSound: typeof navSoundOn !== 'undefined' ? !!navSoundOn : true,
-    keepAwake: typeof gKeepAwake !== 'undefined' ? !!gKeepAwake : true,
-    autoOled: typeof gAutoOled !== 'undefined' ? !!gAutoOled : true,
-    clearArmed: _clearArmed
-  };
-}
-
 export function renderAccountSheet(preserveScroll = true) {
   const el = getSheetEl();
   if (!el || !uiState.gAccountOpen) return;
@@ -101,7 +58,7 @@ export function renderAccountSheet(preserveScroll = true) {
 
   if (_view === 'profile') el.innerHTML = renderAccountProfileView(getUserProfile(), false);
   else if (_view === 'privacy') el.innerHTML = renderAccountPrivacyView(_resetArmed, _resetDone);
-  else el.innerHTML = renderAccountMain(collectMainState());
+  else el.innerHTML = renderAccountMain(collectAccountMainState(_tracksCount, _clearArmed, uiState));
 
   el.querySelectorAll('.vp-acc-sw-dot[data-rec-hex]').forEach(dot => {
     dot.style.backgroundColor = dot.dataset.recHex || '';
@@ -217,6 +174,12 @@ function handleAction(btn) {
   if (act === 'install-app') { closeAccountSheet(true); gOpenInstallApp(); return; }
   if (act === 'toggle-autozoom') { toggleAutoZoom(); renderAccountSheet(true); return; }
   if (act === 'toggle-navsound') { toggleNavSound(); renderAccountSheet(true); return; }
+  if (act === 'toggle-travelplace') {
+    const next = setTravelPlaceEnabled(!getTravelPlaceEnabled());
+    if (!next && typeof globalThis.gHideTravelPlace === 'function') globalThis.gHideTravelPlace();
+    renderAccountSheet(true);
+    return;
+  }
   if (act === 'toggle-awake') { toggleKeepAwake(); renderAccountSheet(true); return; }
   if (act === 'toggle-oled') { toggleAutoOled(); renderAccountSheet(true); return; }
   if (act === 'toggle-fs') { if (typeof gToggleFs === 'function') gToggleFs(); setTimeout(() => renderAccountSheet(true), 80); return; }

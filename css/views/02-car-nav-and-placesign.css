@@ -206,45 +206,74 @@
   body[data-theme="night"].nav-car #gScreen #nav #navProg i { background: #ffffff; }
 
   /* ==========================================================================
-     BOLD 10-SECOND REGION / VILLAGE / CITY ROAD SIGN (#gPlaceSign)
+     BOLD 10-SECOND REGION / VILLAGE / CITY ROAD SIGN (#gPlaceSign — Left/Right/Center)
      ========================================================================== */
   #gPlaceSign {
-    left: 12px; top: 58px;
-    max-width: min(334px, calc(100% - 24px)); min-width: 210px;
+    left: 10px; right: auto; top: 58px;
+    max-width: min(268px, calc(100% - 20px)); min-width: 176px;
     background: var(--ui-sign-bg) !important; color: var(--ui-sign-ink) !important;
     border: 1.5px solid var(--ui-border) !important;
-    border-left: 1.5px solid var(--ui-border) !important;
-    border-top: 3px solid #f59e0b !important;
     border-radius: 16px !important;
-    padding: 11px 14px 14px !important;
+    padding: 10px 14px 13px !important;
     box-shadow: var(--ui-shadow) !important;
   }
-  #gPlaceSign.k-selo { border-top-color: #16a34a !important; }
-  #gPlaceSign.k-grad, #gPlaceSign.k-regija { border-top-color: #0284c7 !important; }
+  #gPlaceSign.ps-left {
+    left: 10px; right: auto; text-align: left;
+    border-left: 4px solid #f59e0b !important;
+  }
+  #gPlaceSign.ps-right {
+    right: 10px; left: auto; text-align: right;
+    border-right: 4px solid #f59e0b !important;
+  }
+  body:not(.nav-car) #gPlaceSign.ps-right {
+    right: 62px; max-width: min(252px, calc(100% - 72px));
+  }
+  #gPlaceSign.ps-center {
+    left: 0; right: 0; margin-inline: auto; width: fit-content;
+    max-width: min(304px, calc(100% - 20px)); min-width: 196px;
+    text-align: center; border-top: 3.5px solid #f59e0b !important;
+  }
+  #gPlaceSign.ps-left.k-selo { border-left-color: #16a34a !important; }
+  #gPlaceSign.ps-left.k-grad, #gPlaceSign.ps-left.k-regija { border-left-color: #0284c7 !important; }
+  #gPlaceSign.ps-left.k-drzava { border-left-color: #2563eb !important; }
+  #gPlaceSign.ps-right.k-selo { border-right-color: #16a34a !important; }
+  #gPlaceSign.ps-right.k-grad, #gPlaceSign.ps-right.k-regija { border-right-color: #0284c7 !important; }
+  #gPlaceSign.ps-right.k-drzava { border-right-color: #2563eb !important; }
+  #gPlaceSign.ps-center.k-selo { border-top-color: #16a34a !important; }
+  #gPlaceSign.ps-center.k-grad, #gPlaceSign.ps-center.k-regija { border-top-color: #0284c7 !important; }
+  #gPlaceSign.ps-center.k-drzava { border-top-color: #2563eb !important; }
   body.nav-on #gScreen #gPlaceSign { top: 196px; }
   body.nav-car #gScreen #gPlaceSign { top: 224px; }
   body.nav-car:has(#navLanes:not(.hide)) #gScreen #gPlaceSign { top: 280px; }
   #gPlaceSign .psHd {
-    font: 800 11.5px/1.1 system-ui, -apple-system, sans-serif !important;
-    letter-spacing: .06em; color: #b45309; margin-bottom: 4px;
+    font: 800 10.5px/1.15 system-ui, -apple-system, sans-serif !important;
+    letter-spacing: .05em; color: #b45309; margin-bottom: 3px;
   }
+  #gPlaceSign.ps-right .psHd { justify-content: flex-end; }
+  #gPlaceSign.ps-center .psHd { justify-content: center; }
   #gPlaceSign.k-selo .psHd { color: #15803d; }
   #gPlaceSign.k-grad .psHd, #gPlaceSign.k-regija .psHd { color: #0284c7; }
+  #gPlaceSign.k-drzava .psHd { color: #1d4ed8; }
   body[data-theme="night"] #gPlaceSign .psHd { color: #fbbf24; }
   body[data-theme="night"] #gPlaceSign.k-selo .psHd { color: #6ee7b7; }
   body[data-theme="night"] #gPlaceSign.k-grad .psHd,
   body[data-theme="night"] #gPlaceSign.k-regija .psHd { color: #7dd3fc; }
+  body[data-theme="night"] #gPlaceSign.k-drzava .psHd { color: #93c5fd; }
+  body[data-theme="night"] #gPlaceSign.ps-left.k-drzava { border-left-color: #60a5fa !important; }
+  body[data-theme="night"] #gPlaceSign.ps-right.k-drzava { border-right-color: #60a5fa !important; }
+  body[data-theme="night"] #gPlaceSign.ps-center.k-drzava { border-top-color: #60a5fa !important; }
   #gPlaceSign .psX { font-size: 14px; color: var(--ui-text-dim); padding: 2px 4px; }
   #gPlaceSign .psMain {
-    font: 800 21px/1.18 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
+    font: 800 19.5px/1.18 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
     color: var(--ui-sign-ink) !important; letter-spacing: -.01em;
   }
   #gPlaceSign .psSub {
-    font: 600 13.5px/1.3 system-ui, -apple-system, sans-serif !important;
-    color: var(--ui-sign-sub) !important; margin-top: 3px;
+    font: 600 12.5px/1.28 system-ui, -apple-system, sans-serif !important;
+    color: var(--ui-sign-sub) !important; margin-top: 2px;
   }
   #gPlaceSign .psBar { height: 4px !important; background: var(--ui-border-soft) !important; }
   #gPlaceSign .psBar i { background: #f59e0b; }
   #gPlaceSign.k-selo .psBar i { background: #16a34a; }
   #gPlaceSign.k-grad .psBar i, #gPlaceSign.k-regija .psBar i { background: #0284c7; }
-
+  #gPlaceSign.k-drzava .psBar i { background: #2563eb; }
+  body[data-theme="night"] #gPlaceSign.k-drzava .psBar i { background: #60a5fa; }

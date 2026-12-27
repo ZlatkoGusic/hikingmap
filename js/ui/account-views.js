@@ -131,6 +131,7 @@ export function renderAccountMain(st) {
         '</div></div>' +
         swRow('toggle-autozoom', 'Auto-zum u vožnji', 'Prilagođava zum brzini i skretanju', st.autoZoom) +
         swRow('toggle-navsound', 'Zvuk skretanja', 'Kratki zvučni tonovi bez glasa', st.navSound) +
+        swRow('toggle-travelplace', 'Obavijesti o mjestima', 'Gradovi, regije i sela u Auto vožnji', st.travelPlace) +
         navRow('open-cal', 'Kompas i kalibracija', st.compassSub) +
       '</div>' +
 
@@ -153,7 +154,7 @@ export function renderAccountMain(st) {
         navRow('open-privacy', 'Privatnost (Privacy)', '100% lokalno · bez praćenja i naloga') +
         (showInstall ? navRow('install-app', 'Instaliraj aplikaciju', HikePlatform.canPrompt ? 'Instaliraj jednim dodirom (offline)' : 'Dodaj na početni ekran · PWA') : '') +
       '</div>' +
-      '<div class="vp-acc-foot">ViaPeak · v164 · Lokalni offline rad</div>' +
+      '<div class="vp-acc-foot">ViaPeak · v166 · Lokalni offline rad</div>' +
     '</div>'
   );
 }

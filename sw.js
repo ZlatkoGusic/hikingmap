@@ -1,4 +1,4 @@
-const C = 'hike-v165';
+const C = 'hike-v166';
 const MVT_CACHE = 'hike-mvt-v1';
 const DEM_CACHE = 'hike-dem-v1';
 const FONT_CACHE = 'hike-fonts-v1';
@@ -7,7 +7,7 @@ const PERSISTENT_CACHES = new Set([C, MVT_CACHE, DEM_CACHE, FONT_CACHE, RENDERED
 const PRECACHE = [
   './', 'index.html', 'manifest.json', 'hike-math.js',
   'js/math/constants.js', 'js/math/geo.js', 'js/math/compass.js', 'js/math/protractor.js',
-  'js/math/weather.js', 'js/math/weather-search.js', 'js/math/search-parse.js', 'js/math/search-rank.js',
+  'js/math/weather.js', 'js/math/weather-search.js', 'js/math/search-parse.js', 'js/math/search-rank.js', 'js/math/travel-place-math.js',
   'js/math/route-core.js', 'js/math/route-routing.js', 'js/math/route-rank.js', 'js/math/route-hybrid.js', 'js/math/route-geometry.js', 'js/math/route-elevation.js',
   'js/math/roundabout.js', 'js/math/turns-parse.js', 'js/math/turns-osrm.js', 'js/math/turns-fallback.js', 'js/math/turns-nav.js',
   'js/math/car-snap.js', 'js/math/car-motion.js', 'js/math/car-zoom.js',

@@ -1287,70 +1287,219 @@ test('extractRouteCorridorLabel and rankRouteAlternatives prefer fast highway/ma
   assert.equal(urbRanked[0].d, 450);
 });
 
-test('parseTravelPlace extracts Bosnian naselje, selo, grad, and regija cleanly without clutter', () => {
+test('classifyTravelRoad and parseTravelPlace enforce global road tiers, block hillside villages on highways, and dedupe subtitles', () => {
+  assert.equal(HikeMath.classifyTravelRoad('highway', 'trunk_link', 14), 'highway');
+  assert.equal(HikeMath.classifyTravelRoad('highway', 'motorway', 20), 'highway');
+  assert.equal(HikeMath.classifyTravelRoad('place', 'village', 30.6), 'highway'); // 110 km/h
+  assert.equal(HikeMath.classifyTravelRoad('place', 'village', 25.0), 'highway'); // 90 km/h
+  assert.equal(HikeMath.classifyTravelRoad('highway', 'primary', 14), 'major');
+  assert.equal(HikeMath.classifyTravelRoad('highway', 'residential', 19.5), 'major'); // 70 km/h
+  assert.equal(HikeMath.classifyTravelRoad('highway', 'residential', 11.1), 'local'); // 40 km/h
+  assert.equal(HikeMath.classifyTravelRoad('highway', 'service', 8), 'ignore');
+  assert.equal(HikeMath.classifyTravelRoad('highway', 'track', 8), 'ignore');
+
+  // Gumanci regression on trunk_link: village blocked, falls back cleanly to Region
+  const gumanci = HikeMath.parseTravelPlace({
+    category: 'highway',
+    type: 'trunk_link',
+    address: {
+      village: 'Gumanci',
+      county: 'Zeničko-dobojski kanton',
+      country: 'Bosna i Hercegovina'
+    }
+  }, { source: 'nominatim', speedMps: 18 });
+  assert.equal(gumanci.roadTier, 'highway');
+  assert.equal(gumanci.minAllowedRank, 3);
+  assert.equal(gumanci.levels[2], undefined);
+  assert.equal(gumanci.primary, 'Zeničko-dobojski kanton');
+  assert.equal(gumanci.kind, 'REGIJA');
+  assert.equal(gumanci.secondary, 'Bosna i Hercegovina');
+
+  // Service road ignored completely
+  const svc = HikeMath.parseTravelPlace({
+    category: 'highway',
+    type: 'service',
+    address: { suburb: 'Parking', city: 'Zenica', country: 'Bosna i Hercegovina' }
+  }, { source: 'nominatim', speedMps: 8 });
+  assert.equal(svc, null);
+
+  // Local road: Nova Zenica with deduped Zenica / Grad Zenica
   const naselje = HikeMath.parseTravelPlace({
-    suburb: 'Nova Zenica',
-    city: 'Zenica',
-    county: 'Grad Zenica',
-    state_district: 'Zeničko-dobojski kanton'
-  }, null);
+    category: 'highway',
+    type: 'residential',
+    address: {
+      suburb: 'Nova Zenica',
+      city: 'Zenica',
+      county: 'Grad Zenica',
+      state_district: 'Zeničko-dobojski kanton',
+      country: 'Bosna i Hercegovina'
+    }
+  }, { source: 'nominatim', speedMps: 10 });
   assert.equal(naselje.primary, 'Nova Zenica');
   assert.equal(naselje.kind, 'NASELJE');
   assert.equal(naselje.secondary, 'Zenica · Zeničko-dobojski kanton');
 
-  const selo = HikeMath.parseTravelPlace({
-    village: 'Umoljani',
-    town: 'Općina Trnovo (FBiH)',
-    state_district: 'Kanton Sarajevo'
-  }, null);
-  assert.equal(selo.primary, 'Umoljani');
-  assert.equal(selo.kind, 'SELO');
-  assert.equal(selo.secondary, 'Općina Trnovo · Kanton Sarajevo');
+  // Micro-places (hamlet/quarter/neighbourhood) never become primary
+  const micro = HikeMath.parseTravelPlace({
+    category: 'highway',
+    type: 'unclassified',
+    address: {
+      hamlet: 'Kolotin',
+      quarter: 'Donji Dio',
+      village: 'Umoljani',
+      town: 'Općina Trnovo (FBiH)',
+      state_district: 'Kanton Sarajevo'
+    }
+  }, { source: 'nominatim', speedMps: 10 });
+  assert.equal(micro.primary, 'Umoljani');
+  assert.equal(micro.kind, 'SELO');
+  assert.equal(micro.secondary, 'Općina Trnovo · Kanton Sarajevo');
 
-  const bila = HikeMath.parseTravelPlace({
-    hamlet: 'Kolotin',
-    city_district: 'Bila',
-    municipality: 'Općina Vitez',
-    state_district: 'Srednjobosanski kanton'
-  }, null);
-  assert.equal(bila.primary, 'Bila');
-  assert.equal(bila.kind, 'NASELJE');
-  assert.equal(bila.secondary, 'Općina Vitez · Srednjobosanski kanton');
-
-  const photon = HikeMath.parseTravelPlace(null, {
-    district: 'Kolotin',
-    city: 'Bila',
-    county: 'Srednjobosanski kanton / Županija Središnja Bosna'
-  });
-  assert.equal(photon.primary, 'Kolotin');
-  assert.equal(photon.secondary, 'Bila · Srednjobosanski kanton');
+  // Photon fallback: minAllowedRank === 3 (never emits villages/suburbs)
+  const photon = HikeMath.parseTravelPlace({
+    properties: {
+      district: 'Kolotin',
+      city: 'Vitez',
+      county: 'Srednjobosanski kanton / Županija Središnja Bosna',
+      country: 'Bosna i Hercegovina'
+    }
+  }, { source: 'photon', speedMps: 15 });
+  assert.equal(photon.minAllowedRank, 3);
+  assert.equal(photon.levels[1], undefined);
+  assert.equal(photon.levels[2], undefined);
+  assert.equal(photon.primary, 'Vitez');
+  assert.equal(photon.kind, 'GRAD');
+  assert.equal(photon.secondary, 'Srednjobosanski kanton · Bosna i Hercegovina');
 });
 
-test('shouldPollTravelPlace and evaluateTravelPlaceChange gate polling and suppress boundary flicker', () => {
-  assert.equal(HikeMath.shouldPollTravelPlace({ online: false, navActive: true, nowMs: 20000 }), false);
-  assert.equal(HikeMath.shouldPollTravelPlace({ online: true, navActive: false, recActive: false, speedMps: 1.0, nowMs: 20000 }), false);
-  assert.equal(HikeMath.shouldPollTravelPlace({ online: true, navActive: true, lastPollPos: null, nowMs: 20000 }), true);
-  assert.equal(HikeMath.shouldPollTravelPlace({ online: true, navActive: true, profile: 'car', lastPollPos: { lat: 44, lng: 17 }, lastPollMs: 15000, nowMs: 20000, movedM: 600 }), false); // <12s
-  assert.equal(HikeMath.shouldPollTravelPlace({ online: true, navActive: true, profile: 'car', lastPollPos: { lat: 44, lng: 17 }, lastPollMs: 5000, nowMs: 20000, movedM: 250 }), false); // <400m
-  assert.equal(HikeMath.shouldPollTravelPlace({ online: true, navActive: true, profile: 'car', lastPollPos: { lat: 44, lng: 17 }, lastPollMs: 5000, nowMs: 20000, movedM: 450 }), true);
-  assert.equal(HikeMath.shouldPollTravelPlace({ online: true, navActive: true, profile: 'trail', lastPollPos: { lat: 44, lng: 17 }, lastPollMs: 5000, nowMs: 20000, movedM: 180 }), true);
+test('shouldPollTravelPlace and evaluateTravelPlaceChange enforce Car-only gating, silent start, 2-poll village confirm & anti-ping-pong', () => {
+  const base = {
+    enabled: true, online: true, inFlight: false, navActive: true, navProfile: 'car',
+    onRoute: true, accuracyM: 12, speedMps: 14, initialized: true, lastPollMs: 5000, nowMs: 25000, movedM: 420
+  };
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, enabled: false }), false);
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, online: false }), false);
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, navActive: false }), false);
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, navProfile: 'trail' }), false);
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, navProfile: 'foot' }), false);
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, onRoute: false }), false);
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, accuracyM: 1500 }), false);
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, accuracyM: 50 }), false);
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, speedMps: 2.0 }), false);
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, initialized: false, movedM: 0, lastPollMs: 0 }), true);
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, lastPollMs: 18000, nowMs: 25000, movedM: 500 }), false); // <12s
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, movedM: 250 }), false); // <350m
+  assert.equal(HikeMath.shouldPollTravelPlace(base), true);
 
-  const p1 = { primary: 'Nova Zenica', key: 'nova zenica|zenica' };
-  const p2 = { primary: 'Dusina', key: 'dusina|zenica' };
-  const recent = {};
-  let ev = HikeMath.evaluateTravelPlaceChange('', recent, p1, 10000);
-  assert.equal(ev.announce, true);
-  recent[ev.nextKey] = 10000;
-  // Same place -> no repeat
-  assert.equal(HikeMath.evaluateTravelPlaceChange(ev.nextKey, recent, p1, 25000).announce, false);
-  // New place -> announce
-  ev = HikeMath.evaluateTravelPlaceChange(ev.nextKey, recent, p2, 30000);
-  assert.equal(ev.announce, true);
-  recent[ev.nextKey] = 30000;
-  // Immediate boundary wobble back to p1 within 3 min -> suppressed
-  assert.equal(HikeMath.evaluateTravelPlaceChange(ev.nextKey, recent, p1, 60000).announce, false);
-  // Returning to p1 after >3 min -> announce again
-  assert.equal(HikeMath.evaluateTravelPlaceChange(ev.nextKey, recent, p1, 250000).announce, true);
+  const mkParsed = (addr, type = 'primary') => HikeMath.parseTravelPlace({
+    category: 'highway', type, address: addr
+  }, { source: 'nominatim', speedMps: 14 });
+
+  // Poll 1: silent start (never mutates input state)
+  const s0 = { initialized: false, levels: {}, pendingKey: '', recent: [], lastSuburbMs: 0 };
+  const pInit = mkParsed({ village: 'Selo A', city: 'Zenica', state_district: 'ZDK', country: 'BiH' });
+  const r1 = HikeMath.evaluateTravelPlaceChange(s0, pInit, 10000);
+  assert.equal(r1.show, false);
+  assert.equal(r1.reason, 'init');
+  assert.equal(s0.initialized, false);
+  assert.equal(r1.state.initialized, true);
+
+  // Higher-rank priority: city + village both change -> shows city immediately and syncs village silently
+  const pCity = mkParsed({ village: 'Selo X', city: 'Kakanj', state_district: 'ZDK', country: 'BiH' });
+  const r2 = HikeMath.evaluateTravelPlaceChange(r1.state, pCity, 30000);
+  assert.equal(r2.show, true);
+  assert.equal(r2.place.rank, 3);
+  assert.equal(r2.place.primary, 'Kakanj');
+  const r2Same = HikeMath.evaluateTravelPlaceChange(r2.state, pCity, 50000);
+  assert.equal(r2Same.show, false);
+
+  // 2-poll confirmation for rank <= 2 (village)
+  const pVilB = mkParsed({ village: 'Selo B', city: 'Kakanj', state_district: 'ZDK', country: 'BiH' });
+  const r3a = HikeMath.evaluateTravelPlaceChange(r2.state, pVilB, 70000);
+  assert.equal(r3a.show, false);
+  assert.equal(r3a.reason, 'pending');
+  const r3b = HikeMath.evaluateTravelPlaceChange(r3a.state, pVilB, 90000);
+  assert.equal(r3b.show, true);
+  assert.equal(r3b.place.primary, 'Selo B');
+
+  // Anti-ping-pong A -> B -> A within 10 min suppressed, allowed after 10 min
+  const pVilC = mkParsed({ village: 'Selo C', city: 'Kakanj', state_district: 'ZDK', country: 'BiH' });
+  let st = HikeMath.evaluateTravelPlaceChange(r3b.state, pVilC, 110000).state;
+  const rC = HikeMath.evaluateTravelPlaceChange(st, pVilC, 130000);
+  assert.equal(rC.show, true);
+  const rBackEarly = HikeMath.evaluateTravelPlaceChange(rC.state, pVilB, 200000);
+  assert.equal(rBackEarly.show, false);
+  assert.equal(rBackEarly.reason, 'cooldown');
+  const rBackLate1 = HikeMath.evaluateTravelPlaceChange(rC.state, pVilB, 750000);
+  assert.equal(rBackLate1.reason, 'pending');
+  const rBackLate2 = HikeMath.evaluateTravelPlaceChange(rBackLate1.state, pVilB, 770000);
+  assert.equal(rBackLate2.show, true);
+
+  // Suburb anti-spam (60s + 1000m)
+  const pSub1 = mkParsed({ suburb: 'Blatuša', city: 'Zenica', state_district: 'ZDK', country: 'BiH' }, 'residential');
+  const pSub2 = mkParsed({ suburb: 'Crkvice', city: 'Zenica', state_district: 'ZDK', country: 'BiH' }, 'residential');
+  let ss = HikeMath.evaluateTravelPlaceChange(r1.state, pSub1, 100000, Infinity).state;
+  const rs1 = HikeMath.evaluateTravelPlaceChange(ss, pSub1, 120000, Infinity);
+  assert.equal(rs1.show, true);
+  assert.equal(rs1.place.rank, 1);
+  assert.equal(rs1.place.primary, 'Blatuša');
+  let ss2 = HikeMath.evaluateTravelPlaceChange(rs1.state, pSub2, 140000, 500).state;
+  const rs2Blocked = HikeMath.evaluateTravelPlaceChange(ss2, pSub2, 150000, 500);
+  assert.equal(rs2Blocked.show, false);
+  assert.equal(rs2Blocked.reason, 'suburb-throttle');
+  let ss3 = HikeMath.evaluateTravelPlaceChange(rs1.state, pSub2, 200000, 1200).state;
+  const rs2Ok = HikeMath.evaluateTravelPlaceChange(ss3, pSub2, 220000, 1200);
+  assert.equal(rs2Ok.show, true);
+  assert.equal(rs2Ok.place.primary, 'Crkvice');
+});
+
+test('computePlaceSideAndFilter rejects hillside/distant villages and resolves Left/Right/Center side accurately', () => {
+  const carPos = { lat: 44.2000, lng: 17.9000 };
+  // |Δh| = 95m > 70m -> rejected for village
+  const elevRej = HikeMath.computePlaceSideAndFilter({
+    carPos, courseDeg: 0, placePos: { lat: 44.2015, lng: 17.8980 }, carElevM: 320, placeElevM: 415, rank: 2
+  });
+  assert.equal(elevRej.reject, true);
+  assert.equal(elevRej.reason, 'elev');
+
+  // Distance ~650m > 550m -> rejected for village
+  const distRej = HikeMath.computePlaceSideAndFilter({
+    carPos, courseDeg: 0, placePos: { lat: 44.2000, lng: 17.9082 }, carElevM: 320, placeElevM: 335, rank: 2
+  });
+  assert.equal(distRej.reject, true);
+  assert.equal(distRej.reason, 'dist');
+
+  // courseDeg 0 (North): West -> left, East -> right, 5° ahead -> center, <120m -> center
+  const leftRes = HikeMath.computePlaceSideAndFilter({
+    carPos, courseDeg: 0, placePos: { lat: 44.2008, lng: 17.8965 }, carElevM: 320, placeElevM: 340, rank: 2
+  });
+  assert.equal(leftRes.reject, false);
+  assert.equal(leftRes.side, 'left');
+
+  const rightRes = HikeMath.computePlaceSideAndFilter({
+    carPos, courseDeg: 0, placePos: { lat: 44.2008, lng: 17.9035 }, carElevM: 320, placeElevM: 340, rank: 2
+  });
+  assert.equal(rightRes.reject, false);
+  assert.equal(rightRes.side, 'right');
+
+  const aheadRes = HikeMath.computePlaceSideAndFilter({
+    carPos, courseDeg: 0, placePos: { lat: 44.2030, lng: 17.9003 }, carElevM: 320, placeElevM: 330, rank: 2
+  });
+  assert.equal(aheadRes.reject, false);
+  assert.equal(aheadRes.side, 'center');
+
+  const closeRes = HikeMath.computePlaceSideAndFilter({
+    carPos, courseDeg: 0, placePos: { lat: 44.2000, lng: 17.8990 }, carElevM: 320, placeElevM: 330, rank: 2
+  });
+  assert.equal(closeRes.reject, false);
+  assert.equal(closeRes.side, 'center');
+
+  // City (rank 3) East at 1500m & Δh=200m -> NEVER rejected, ALWAYS center
+  const cityRes = HikeMath.computePlaceSideAndFilter({
+    carPos, courseDeg: 0, placePos: { lat: 44.2000, lng: 17.9190 }, carElevM: 320, placeElevM: 520, rank: 3
+  });
+  assert.equal(cityRes.reject, false);
+  assert.equal(cityRes.side, 'center');
 });
 
 test('formatWeatherSearchResults merges markers, prioritizes BA/regional matches, includes region & full country, and dedupes', () => {

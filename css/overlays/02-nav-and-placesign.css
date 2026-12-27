@@ -175,18 +175,28 @@
     transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .22s ease, visibility 0s linear .28s;
     cursor: pointer; overflow: hidden; user-select: none;
   }
-  #gPlaceSign.on { transform: translateX(0); opacity: 1; visibility: visible; pointer-events: auto; transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .22s ease, visibility 0s linear 0s; }
+  #gPlaceSign.ps-right { transform: translateX(115%); }
+  #gPlaceSign.ps-center { transform: translateY(-14px); }
+  #gPlaceSign.on,
+  #gPlaceSign.ps-left.on,
+  #gPlaceSign.ps-right.on,
+  #gPlaceSign.ps-center.on {
+    transform: translate3d(0, 0, 0); opacity: 1; visibility: visible; pointer-events: auto;
+    transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .22s ease, visibility 0s linear 0s;
+  }
   #gPlaceSign.k-selo { border-left-color: #6ee7b7; }
-  #gPlaceSign.k-grad, #gPlaceSign.k-regija { border-left-color: #93c5fd; }
+  #gPlaceSign.k-grad, #gPlaceSign.k-regija, #gPlaceSign.k-drzava { border-left-color: #93c5fd; }
   body.nav-on #gScreen #gPlaceSign { top: 178px; }
   body.nav-car #gScreen #gPlaceSign { top: 140px; }
   #gPlaceSign .psHd {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    font: 700 8.5px/1 ui-monospace, Menlo, monospace; letter-spacing: .07em;
+    display: flex; align-items: center; justify-content: flex-start; gap: 6px;
+    font: 700 8.5px/1.1 ui-monospace, Menlo, monospace; letter-spacing: .06em;
     color: #f5b942; text-transform: uppercase; margin-bottom: 3px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+  #gPlaceSign .psHd span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #gPlaceSign.k-selo .psHd { color: #6ee7b7; }
-  #gPlaceSign.k-grad .psHd, #gPlaceSign.k-regija .psHd { color: #93c5fd; }
+  #gPlaceSign.k-grad .psHd, #gPlaceSign.k-regija .psHd, #gPlaceSign.k-drzava .psHd { color: #93c5fd; }
   #gPlaceSign .psX {
     color: #8f9b95; font: 700 11px/1 system-ui, sans-serif; padding: 0 2px;
   }
@@ -208,7 +218,7 @@
     transform-origin: left center; transform: scaleX(1);
   }
   #gPlaceSign.k-selo .psBar i { background: #6ee7b7; }
-  #gPlaceSign.k-grad .psBar i, #gPlaceSign.k-regija .psBar i { background: #93c5fd; }
+  #gPlaceSign.k-grad .psBar i, #gPlaceSign.k-regija .psBar i, #gPlaceSign.k-drzava .psBar i { background: #93c5fd; }
   #gPlaceSign.run .psBar i {
     transition: transform 10s linear; transform: scaleX(0);
   }
