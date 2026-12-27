@@ -211,6 +211,7 @@ body.g-touch.vp-card-open.vp-rt-glance-prof:not(.vp-card-deep) #gScreen #tZoomSt
   font: 700 11px/1.25 system-ui, -apple-system, sans-serif; color: var(--vp-ink-2); padding-top: 2px;
 }
 .vp-card[data-vp-tool="route-to"] .vp-rt-status.is-ok { color: var(--rt-up); }
+.vp-card[data-vp-tool="route-to"] .vp-rt-status.is-warn { color: var(--vp-warn, #b45309); }
 
 .vp-card[data-vp-tool="route-to"] .vp-rt-load-sub {
   font: 600 12px/1.25 system-ui, -apple-system, sans-serif; color: var(--vp-ink-2);

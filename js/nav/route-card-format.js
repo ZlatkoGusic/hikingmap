@@ -107,3 +107,10 @@ export function buildRouteToRzSnap(rSegs, rPts, pf) {
   if (pf === 'car' || !Array.isArray(rSegs) || !rSegs.length) return null;
   return { kind: 'route-to', prof: pf, rSegs, rPts };
 }
+
+export function formatCarUnpavedNotice(unpavedM, unpavedHint) {
+  const m = Math.max(0, Math.round(Number(unpavedM) || 0));
+  if (m >= 150) return 'Makadam · ' + formatRouteCompactDist(m);
+  if (unpavedHint) return 'Prilaz može imati makadam';
+  return '';
+}

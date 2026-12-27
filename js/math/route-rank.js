@@ -107,13 +107,72 @@ function areRoutesGeometricallyDuplicate(a, b) {
   return false;
 }
 
+/**
+ * Scores a car route alternative in effective seconds (lower is better).
+ * Penalizes zig-zag turns, unnamed alley turns, U-turns, pointless detours,
+ * and unpaved shortcuts (when a paved route is within +5 min), while rewarding
+ * major corridors and Valhalla routes. Minimal objects without turns/engine get 0 penalties.
+ */
+export function scoreCarRouteAlt(alt, refs) {
+  const baseSec = getValidDurationSec(alt);
+  if (!Number.isFinite(baseSec)) return Infinity;
+  const distM = getValidDistM(alt, NaN);
+  const turnsArr = Array.isArray(alt && alt.turns) ? alt.turns : [];
+  let turnCount = 0;
+  let uturnCount = 0;
+  for (let i = 0; i < turnsArr.length; i++) {
+    const t = turnsArr[i];
+    if (!t || t.type === 'lane-hint') continue;
+    turnCount++;
+    if (t.type === 'uturn') uturnCount++;
+  }
+  const extraTurns = Math.max(0, turnCount - 4);
+  const unnamedTurns = Math.max(0, Number(alt && alt.unnamedTurns) || 0);
+  const via = String((alt && alt.via) || '');
+  const hasMajor = Boolean((alt && alt.hasHighway) || /\b(A\d|M-\d|E\s?\d)/i.test(via));
+
+  let score = baseSec + extraTurns * 6 + unnamedTurns * 14 + uturnCount * 30;
+  if (hasMajor) score -= Math.min(40, baseSec * 0.04);
+  if (alt && alt.engine === 'valhalla') score -= 25;
+
+  const list = Array.isArray(refs) ? refs : [];
+  const isUnpaved = (Number(alt && alt.unpavedM) || 0) >= 200 || Boolean(alt && alt.unpavedHint);
+  let detourPenalized = false;
+  let unpavedPenalized = false;
+  for (let i = 0; i < list.length; i++) {
+    const other = list[i];
+    if (!other || other === alt) continue;
+    const oDur = getValidDurationSec(other);
+    const oDist = getValidDistM(other, NaN);
+    if (!Number.isFinite(oDur)) continue;
+    if (!detourPenalized && Number.isFinite(distM) && Number.isFinite(oDist) && oDist > 0) {
+      if (distM >= 1.25 * oDist && (oDur - baseSec) < 45) {
+        score += 90;
+        detourPenalized = true;
+      }
+    }
+    if (isUnpaved && !unpavedPenalized) {
+      const oUnpaved = (Number(other.unpavedM) || 0) >= 200 || Boolean(other.unpavedHint);
+      if (!oUnpaved && (oDur - baseSec) < 300) {
+        score += 75;
+        unpavedPenalized = true;
+      }
+    }
+    if (detourPenalized && (!isUnpaved || unpavedPenalized)) break;
+  }
+  return score;
+}
+
 function compareRouteMeta(a, b, pf) {
   const aValid = Number.isFinite(a.durSec);
   const bValid = Number.isFinite(b.durSec);
   if (aValid !== bValid) return aValid ? -1 : 1;
 
   if (aValid && bValid) {
-    if (pf === 'trail') {
+    if (pf === 'car') {
+      if (Math.abs(a.carScore - b.carScore) > 1e-6) return a.carScore - b.carScore;
+      if (Math.abs(a.durSec - b.durSec) > 1e-6) return a.durSec - b.durSec;
+    } else if (pf === 'trail') {
       // Preserve modest hiking-trail preference for BRouter mountain trails without letting multi-fold detours win
       const aScore = a.durSec * (a.route.engine === 'brouter' ? 0.92 : 1);
       const bScore = b.durSec * (b.route.engine === 'brouter' ? 0.92 : 1);
@@ -130,7 +189,7 @@ function compareRouteMeta(a, b, pf) {
 /**
  * Pure Level-0 route alternative ranker & geometric deduplicator (never mutates inputs).
  * - Invalid/<= 0 durations sort as Infinity (never ahead of valid routes).
- * - car: shortest duration first (tie-break shorter distance).
+ * - car: smart road-quality score (ETA + anti-zig-zag/detour/unpaved + highway/Valhalla trust).
  * - foot/trail: realistic walking/hiking priority without letting multi-fold detours take slot 0.
  * - Drops duplicates only when distance & duration match AND geometry overlaps (>85% / <300m midpoint).
  * - Extreme detour filter: when >= 2 normal routes exist, drops routes with
@@ -151,12 +210,20 @@ export function rankAndDedupeRouteAlts(routes, profileId = 'car') {
       origIdx: i,
       durSec: getValidDurationSec(r),
       distM: getValidDistM(r, s12.totalM),
+      carScore: Infinity,
       samples12: s12.samples,
       dense24: s24.samples,
       mid: s12.mid
     });
   }
   if (!entries.length) return [];
+
+  if (pf === 'car') {
+    const validRefs = entries.map((e) => e.route);
+    for (let i = 0; i < entries.length; i++) {
+      entries[i].carScore = scoreCarRouteAlt(entries[i].route, validRefs);
+    }
+  }
 
   entries.sort((a, b) => compareRouteMeta(a, b, pf));
 

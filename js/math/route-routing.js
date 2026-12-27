@@ -23,7 +23,7 @@ export function buildValhallaRequest(a, b, profile, opts) {
     orig.radius = 15;
     if (headingDeg != null) {
       orig.heading = headingDeg;
-      orig.heading_tolerance = 60;
+      orig.heading_tolerance = 45;
     }
   }
   const dest = { lat: Number(b.lat), lon: Number(b.lng) };
@@ -45,6 +45,7 @@ export function buildValhallaRequest(a, b, profile, opts) {
       use_tracks: 0.0,
       use_living_streets: 0.05,
       use_ferry: 0.1,
+      use_distance: 0.08,
       maneuver_penalty: 18,
       alley_factor: 10.0,
       service_penalty: 120,

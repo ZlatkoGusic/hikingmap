@@ -204,3 +204,56 @@ export function spliceRerouteTail(connectorSeg, oldRt, rejoinIdx, mode) {
   return { pts, turns };
 }
 
+/**
+ * Selects a trustworthy GPS driving heading (0..359) for live car rerouting.
+ * Never falls back to magnetic compass; returns null when stopped/slow (< 2.5 m/s),
+ * course is stale (> 5000 ms), or GPS accuracy is poor (> 45 m).
+ */
+export function selectCarRerouteHeading(opts) {
+  if (!opts || typeof opts !== 'object') return null;
+  const rawCourse = opts.courseDeg;
+  if (rawCourse === null || rawCourse === undefined || rawCourse === '') return null;
+  const course = Number(rawCourse);
+  const speed = opts.speedMps !== null && opts.speedMps !== undefined && opts.speedMps !== '' ? Number(opts.speedMps) : NaN;
+  const age = opts.courseAgeMs !== null && opts.courseAgeMs !== undefined && opts.courseAgeMs !== '' ? Number(opts.courseAgeMs) : NaN;
+  if (!Number.isFinite(course) || !Number.isFinite(speed) || speed < 2.5) return null;
+  if (!Number.isFinite(age) || age < 0 || age > 5000) return null;
+  const hasAcc = opts.accuracyM !== null && opts.accuracyM !== undefined && opts.accuracyM !== '';
+  if (hasAcc) {
+    const acc = Number(opts.accuracyM);
+    if (!Number.isFinite(acc) || acc <= 0 || acc > 45) return null;
+  }
+  return ((Math.round(course) % 360) + 360) % 360;
+}
+
+function normLatLng(p) {
+  if (!p) return null;
+  if (Array.isArray(p) && p.length >= 2) {
+    const lat = Number(p[0]), lng = Number(p[1]);
+    return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+  }
+  if (typeof p === 'object') {
+    const lat = Number(p.lat);
+    const lng = Number(p.lng !== undefined ? p.lng : p.lon);
+    return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+  }
+  return null;
+}
+
+/**
+ * Picks the forward rejoin target along the trail (snap.aim, ~40m ahead) for pedestrian
+ * off-trail return guidance, falling back cleanly to perpendicular snap.pt when aim is absent.
+ */
+export function pickTrailReturnTarget(me, snap) {
+  if (!snap || typeof snap !== 'object') return null;
+  const pt = normLatLng(snap.pt);
+  const aim = normLatLng(snap.aim);
+  if (!aim) return pt;
+  const pos = normLatLng(me);
+  if (pos && pt) {
+    const dPt = haversineApproxM(pos.lat, pos.lng, pt.lat, pt.lng);
+    const dAim = haversineApproxM(pos.lat, pos.lng, aim.lat, aim.lng);
+    if (Number.isFinite(dPt) && Number.isFinite(dAim) && dAim > dPt + 120) return pt;
+  }
+  return aim;
+}

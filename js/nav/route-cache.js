@@ -34,13 +34,38 @@ export function buildRouteCacheKey(a, b, prof = 'trail', wantAlts = true) {
   return base ? `${base}|${pf}|${wantAlts ? 'alts' : 'single'}` : '';
 }
 
+const routeAltMeta = new WeakMap();
+
+function readAltMeta(al) {
+  const saved = al && Array.isArray(al.pts) ? routeAltMeta.get(al.pts) : null;
+  const engine = (al && al.engine) || (saved && saved.engine) || '';
+  const hasHighway = Boolean((al && al.hasHighway) || (saved && saved.hasHighway));
+  const unnamedTurns = Math.max(0, Number(al && al.unnamedTurns != null ? al.unnamedTurns : (saved && saved.unnamedTurns)) || 0);
+  const unpavedM = Math.max(0, Math.round(Number(al && al.unpavedM != null ? al.unpavedM : (saved && saved.unpavedM)) || 0));
+  const unpavedHint = Boolean((al && al.unpavedHint) || (saved && saved.unpavedHint));
+  return { engine, hasHighway, unnamedTurns, unpavedM, unpavedHint };
+}
+
+function storeAltMeta(pts, meta) {
+  if (Array.isArray(pts) && meta) routeAltMeta.set(pts, meta);
+}
+
+export function getRouteSurfaceMeta(al) {
+  const m = readAltMeta(al);
+  return { unpavedM: m.unpavedM, unpavedHint: m.unpavedHint };
+}
+
 export function snapshotRouteAlt(al) {
   if (!al || typeof al !== 'object') return null;
+  const pts = Array.isArray(al.pts) ? al.pts : [];
+  const meta = readAltMeta(al);
+  storeAltMeta(pts, meta);
   return {
-    pts: Array.isArray(al.pts) ? al.pts : [],
+    pts,
     d: al.d, up: al.up || 0, dn: al.dn || 0, durSec: al.durSec, ms: al.ms,
     prof: al.prof, direct: !!al.direct, turns: Array.isArray(al.turns) ? al.turns : [],
-    via: al.via || '', engine: al.engine || '', hasHighway: !!al.hasHighway, unnamedTurns: al.unnamedTurns || 0
+    via: al.via || '', engine: meta.engine, hasHighway: meta.hasHighway, unnamedTurns: meta.unnamedTurns,
+    unpavedM: meta.unpavedM, unpavedHint: meta.unpavedHint
   };
 }
 
@@ -52,20 +77,25 @@ export function applyActiveAltToSeg(seg, idx = 0, listOverride = null) {
   if (list[safeIdx] === seg) list[safeIdx] = snapshotRouteAlt(seg);
   const al = list[safeIdx];
   if (!al) return false;
+  const meta = readAltMeta(al);
+  storeAltMeta(al.pts, meta);
   seg.altIdx = safeIdx;
   seg.pts = al.pts; seg.d = al.d; seg.up = al.up || 0; seg.dn = al.dn || 0;
   seg.durSec = al.durSec; seg.ms = al.ms; seg.direct = !!al.direct;
   seg.turns = al.turns || []; seg.via = al.via || '';
-  if (al.engine) seg.engine = al.engine;
+  seg.unpavedM = meta.unpavedM; seg.unpavedHint = meta.unpavedHint;
+  if (meta.engine) seg.engine = meta.engine;
   return true;
 }
 
 export function cloneRouteAlt(al) {
   if (!al || typeof al !== 'object') return null;
+  const meta = readAltMeta(al);
   const pts = Array.isArray(al.pts) ? al.pts.map((p) => ({ lat: Number(p.lat), lng: Number(p.lng !== undefined ? p.lng : p.lon), alt: isFiniteElev(p.alt) ? Number(p.alt) : null })) : [];
   const turns = Array.isArray(al.turns) ? al.turns.map((t) => (t && typeof t === 'object' ? { ...t } : t)) : [];
-  const copy = { ...al, pts, turns };
+  const copy = { ...al, pts, turns, engine: meta.engine, hasHighway: meta.hasHighway, unnamedTurns: meta.unnamedTurns, unpavedM: meta.unpavedM, unpavedHint: meta.unpavedHint };
   delete copy.alts; delete copy.altIdx; delete copy.userPickedAlt;
+  storeAltMeta(pts, meta);
   return copy;
 }
 

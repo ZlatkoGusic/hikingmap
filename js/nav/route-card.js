@@ -5,12 +5,12 @@ import { restoreGloveSpatialFocus, resetGloveSpatialAnchor } from '../ui/glove-s
 import {
   RT_ICO, escHtml, formatRouteCompactDist, formatRouteElevDelta,
   formatRouteAltCompactMeta, formatRouteMetricsSummary,
-  buildRouteToProfileAnalysis, buildModeSegmentHtml, buildRouteToRzSnap
+  buildRouteToProfileAnalysis, buildModeSegmentHtml, buildRouteToRzSnap, formatCarUnpavedNotice
 } from './route-card-format.js';
 
 export {
   formatRouteCompactDist, formatRouteElevDelta, formatRouteAltCompactMeta,
-  formatRouteMetricsSummary, buildRouteToProfileAnalysis, buildRouteToRzSnap
+  formatRouteMetricsSummary, buildRouteToProfileAnalysis, buildRouteToRzSnap, formatCarUnpavedNotice
 };
 
 const STAGE_ROUTE = 'route-to:route', STAGE_LOADING = 'route-to:loading', STAGE_GPS_WAIT = 'route-to:gps-wait';
@@ -183,6 +183,8 @@ export function renderRouteToCard(model) {
     '<button type="button" class="vp-rt-btn" data-rt-act="save" data-rt-focus="save">Spremi</button>' +
     '<button type="button" class="vp-rt-btn" data-rt-act="gpx" data-rt-focus="gpx">GPX</button>' +
     '<button type="button" class="vp-rt-btn is-danger" data-rt-act="undo" data-rt-focus="undo">Ukloni ' + escHtml(model.lastPtLbl || 'B') + '</button></div></div>' : '';
+  const unpavedMsg = pf === 'car' && !model.directFallback ? formatCarUnpavedNotice(model.unpavedM, model.unpavedHint) : '';
+  const unpavedHtml = unpavedMsg ? '<div class="vp-rt-status is-warn" data-rt-unpaved="1" role="status">' + escHtml(unpavedMsg) + '</div>' : '';
   const statusMsg = navState.routeStatusMsg || (model.directFallback ? 'Offline · zračna linija' : '');
   const statusHtml = statusMsg ? '<div class="vp-rt-status' + (navState.routeStatusOk ? ' is-ok' : '') + '" id="rtFootMsg" role="status">' + escHtml(statusMsg) + '</div>' : '';
 
@@ -195,7 +197,7 @@ export function renderRouteToCard(model) {
       '</button>' +
       buildRzPillHtml(model.rzSummary, pf, darkInfo) +
     '</div>' +
-    '<div class="vp-rt-metrics">' + metricsHtml + '</div>' + altsHtml + profHtml +
+    '<div class="vp-rt-metrics">' + metricsHtml + '</div>' + altsHtml + unpavedHtml + profHtml +
     '<div class="vp-rt-cta"><button type="button" class="vp-rt-go" data-rt-act="go" data-rt-focus="go">' + RT_ICO.play + '<span>Prati</span></button></div>' +
     deepHtml + statusHtml + '</div>';
 

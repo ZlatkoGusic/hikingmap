@@ -67,12 +67,14 @@ export function snapToRoute(pos, rt, hintIdx) {
 
 export function updateTrailReturnArrow() {
   if (!navState.navT || !navState.navT.rt || !navState.navT.returnPtrOn || !me || !navState.navT.lastSnap || !navState.navT.lastSnap.pt) return;
+  const pf = navState.navT.prof || 'trail';
+  const retTgt = (pf !== 'car' && HikeMath.pickTrailReturnTarget(me, navState.navT.lastSnap)) || navState.navT.lastSnap.pt;
   const ptr = HikeMath.getTrailReturnPointer({
-    navProfile: navState.navT.prof || 'trail',
+    navProfile: pf,
     atEnd: false,
     offDistM: navState.navT.lastSnap.d,
     redLineThresholdM: 15,
-    bearingToTrailDeg: bearing(me, navState.navT.lastSnap.pt),
+    bearingToTrailDeg: bearing(me, retTgt),
     headingDeg: navState.hdg,
     headingFresh: Date.now() - navState.hdgAt < 8000,
     prevRotDeg: navState.navT.retRot || 0

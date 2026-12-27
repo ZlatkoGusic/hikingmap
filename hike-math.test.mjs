@@ -1173,11 +1173,13 @@ test('buildValhallaRequest prioritizes highways/magistrale for car, heading on r
   assert.ok(carReq.costing_options.auto.use_highways >= 0.9);
   assert.equal(carReq.costing_options.auto.use_tracks, 0);
   assert.equal(carReq.locations[0].heading, 275);
-  assert.equal(carReq.locations[0].heading_tolerance, 60);
+  assert.equal(carReq.locations[0].heading_tolerance, 45);
   assert.equal(carReq.locations[0].radius, 15);
   assert.equal(carReq.locations[1].radius, 45);
   assert.equal(carReq.locations[1].rank_candidates, false);
   assert.deepEqual(carReq.locations[1].search_filter, { max_road_class: 'trunk', exclude_tunnel: true });
+  assert.equal(carReq.costing_options.auto.use_distance, 0.08);
+  assert.equal(carReq.format, 'osrm');
   assert.ok(carReq.costing_options.auto.service_penalty >= 100);
   assert.ok(carReq.costing_options.auto.alley_factor >= 10);
   assert.equal(carReq.costing_options.auto.exclude_unpaved, true);
@@ -13011,3 +13013,145 @@ test('Korak B (hike-v163): snapCarToRoute 2-stage parking map-matching & weak GP
   assert.equal(sWeak.snapped, false);
   assert.equal(sWeak.offRoute, false);
 });
+
+test('hike-v165 scoreCarRouteAlt and rankAndDedupeRouteAlts protect main roads against OSRM zig-zag, detours, and unpaved shortcuts', () => {
+  const mkPts = (latOff) => [
+    { lat: 43.850 + latOff, lng: 18.350 },
+    { lat: 43.860 + latOff, lng: 18.390 },
+    { lat: 43.870 + latOff, lng: 18.430 }
+  ];
+  const valhallaMain = {
+    pts: mkPts(0), d: 9200, durSec: 615, ms: 615000, prof: 'car', via: 'M-17', hasHighway: true,
+    unnamedTurns: 0, unpavedM: 0, unpavedHint: false, engine: 'valhalla',
+    turns: [{ type: 'right' }, { type: 'lane-hint' }, { type: 'left' }, { type: 'roundabout' }, { type: 'straight' }]
+  };
+  const osrmZigZag = {
+    pts: mkPts(0.025), d: 8900, durSec: 590, ms: 590000, prof: 'car', via: '', hasHighway: false,
+    unnamedTurns: 8, unpavedM: 0, unpavedHint: false, engine: 'osrm',
+    turns: Array.from({ length: 14 }, () => ({ type: 'left' }))
+  };
+  assert.ok(HikeMath.scoreCarRouteAlt(valhallaMain, [valhallaMain, osrmZigZag]) < HikeMath.scoreCarRouteAlt(osrmZigZag, [valhallaMain, osrmZigZag]));
+  const ranked1 = HikeMath.rankAndDedupeRouteAlts([osrmZigZag, valhallaMain], 'car');
+  assert.equal(ranked1[0].engine, 'valhalla');
+  assert.equal(ranked1[1].engine, 'osrm');
+
+  // Anti-detour guard: >=25% longer saving <45s loses to shorter route
+  const shortDirect = { pts: mkPts(0), d: 10000, durSec: 600, ms: 600000, prof: 'car', engine: 'valhalla', turns: [] };
+  const longDetour = { pts: mkPts(0.04), d: 13200, durSec: 570, ms: 570000, prof: 'car', hasHighway: true, engine: 'valhalla', turns: [] };
+  assert.ok(HikeMath.scoreCarRouteAlt(shortDirect, [shortDirect, longDetour]) < HikeMath.scoreCarRouteAlt(longDetour, [shortDirect, longDetour]));
+  const longFastDetour = { ...longDetour, durSec: 540, ms: 540000 }; // saves 60s >= 45s -> allowed to win
+  assert.ok(HikeMath.scoreCarRouteAlt(longFastDetour, [shortDirect, longFastDetour]) < HikeMath.scoreCarRouteAlt(shortDirect, [shortDirect, longFastDetour]));
+
+  // Unpaved penalty when paved route exists within +5 min (<300s)
+  const paved = { pts: mkPts(0), d: 12000, durSec: 720, ms: 720000, prof: 'car', engine: 'valhalla', unpavedM: 0, turns: [] };
+  const gravelCut = { pts: mkPts(0.03), d: 10500, durSec: 690, ms: 690000, prof: 'car', engine: 'valhalla', unpavedM: 600, turns: [] };
+  const rankedSurface = HikeMath.rankAndDedupeRouteAlts([gravelCut, paved], 'car');
+  assert.equal(rankedSurface[0], paved);
+
+  // U-turn penalty (+30s) and lane-hint exclusion
+  const clean4 = { d: 5000, durSec: 300, turns: [{ type: 'left' }, { type: 'right' }, { type: 'left' }, { type: 'right' }, { type: 'lane-hint' }, { type: 'lane-hint' }] };
+  const withUturn = { d: 5000, durSec: 300, turns: [{ type: 'left' }, { type: 'uturn' }] };
+  assert.equal(HikeMath.scoreCarRouteAlt(clean4, [clean4]), 300);
+  assert.equal(HikeMath.scoreCarRouteAlt(withUturn, [withUturn]), 330);
+
+  // Trail profile remains untouched by car scoring
+  const trailA = { pts: mkPts(0), d: 4000, durSec: 3600, ms: 3600000, prof: 'trail', engine: 'brouter', turns: Array.from({ length: 20 }, () => ({ type: 'left' })) };
+  const trailB = { pts: mkPts(0.02), d: 4000, durSec: 3500, ms: 3500000, prof: 'trail', engine: 'valhalla', turns: [] };
+  assert.equal(HikeMath.rankAndDedupeRouteAlts([trailB, trailA], 'trail')[0], trailA);
+});
+
+test('hike-v165 selectCarRerouteHeading and pickTrailReturnTarget guard live reroute and pedestrian return', () => {
+  assert.equal(HikeMath.selectCarRerouteHeading({ courseDeg: 89.6, courseAgeMs: 400, speedMps: 12, accuracyM: 10 }), 90);
+  assert.equal(HikeMath.selectCarRerouteHeading({ courseDeg: -10, courseAgeMs: 1000, speedMps: 5, accuracyM: 25 }), 350);
+  assert.equal(HikeMath.selectCarRerouteHeading({ courseDeg: 180, courseAgeMs: 200, speedMps: 0.4, accuracyM: 8 }), null);
+  assert.equal(HikeMath.selectCarRerouteHeading({ courseDeg: 180, courseAgeMs: 6500, speedMps: 14, accuracyM: 8 }), null);
+  assert.equal(HikeMath.selectCarRerouteHeading({ courseDeg: 180, courseAgeMs: 500, speedMps: 14, accuracyM: 60 }), null);
+  assert.equal(HikeMath.selectCarRerouteHeading({ courseDeg: null, courseAgeMs: 200, speedMps: 12, accuracyM: 8 }), null);
+
+  // Forward trail return picks snap.aim (~40m ahead) over perpendicular snap.pt
+  const me = { lat: 43.8500, lng: 18.4000 + 60 / (111320 * Math.cos(43.85 * Math.PI / 180)) };
+  const snap = {
+    d: 60,
+    pt: { lat: 43.8500, lng: 18.4000 },
+    aim: { lat: 43.8500 + 40 / 111320, lng: 18.4000 }
+  };
+  const tgt = HikeMath.pickTrailReturnTarget(me, snap);
+  assert.ok(Math.abs(tgt.lat - snap.aim.lat) < 1e-7);
+  assert.ok(Math.abs(tgt.lng - snap.aim.lng) < 1e-7);
+
+  // Fallback to snap.pt when aim is absent or wildly far
+  assert.deepEqual(HikeMath.pickTrailReturnTarget(me, { d: 60, pt: snap.pt }), snap.pt);
+  const wildSnap = { d: 60, pt: snap.pt, aim: { lat: 43.855, lng: 18.4000 } };
+  assert.deepEqual(HikeMath.pickTrailReturnTarget(me, wildSnap), snap.pt);
+  // Array input support
+  const arrTgt = HikeMath.pickTrailReturnTarget([me.lat, me.lng], { pt: [snap.pt.lat, snap.pt.lng], aim: [snap.aim.lat, snap.aim.lng] });
+  assert.ok(Math.abs(arrTgt.lat - snap.aim.lat) < 1e-7);
+});
+
+test('hike-v165 extracts unpaved surface metadata, survives stripped makeSeg via WeakMap, and formats Auto card notice', async () => {
+  const [{ parseValhallaResponse, parseOsrmResponse }, { snapshotRouteAlt, getRouteSurfaceMeta, mergeProgressiveRouteAlts }, { formatCarUnpavedNotice }] = await Promise.all([
+    import('./js/nav/route-providers.js'),
+    import('./js/nav/route-cache.js'),
+    import('./js/nav/route-card-format.js')
+  ]);
+
+  const osrmRes = parseOsrmResponse({
+    code: 'Ok',
+    routes: [{
+      distance: 9000, duration: 590,
+      geometry: { coordinates: [[18.35, 43.85], [18.39, 43.87], [18.43, 43.87]] },
+      legs: [{
+        steps: [
+          { distance: 800, duration: 90, name: '', ref: '', maneuver: { type: 'turn', modifier: 'left', location: [18.36, 43.855] }, intersections: [{ classes: ['unpaved'] }] },
+          { distance: 450, duration: 50, name: '', ref: '', maneuver: { type: 'turn', modifier: 'right', location: [18.37, 43.86] }, intersections: [{ classes: ['gravel'] }] }
+        ]
+      }]
+    }]
+  }, 'car', true);
+  assert.equal(osrmRes[0].unpavedM, 1250);
+  assert.equal(osrmRes[0].unnamedTurns, 2);
+  assert.equal(osrmRes[0].unpavedHint, false);
+
+  const enc6 = (pts) => {
+    let out = '', pLat = 0, pLng = 0;
+    const encV = (v) => { let n = v < 0 ? ~(v << 1) : (v << 1); while (n >= 0x20) { out += String.fromCharCode((0x20 | (n & 0x1f)) + 63); n >>= 5; } out += String.fromCharCode(n + 63); };
+    for (const p of pts) { const la = Math.round(p.lat * 1e6), ln = Math.round(p.lng * 1e6); encV(la - pLat); encV(ln - pLng); pLat = la; pLng = ln; }
+    return out;
+  };
+  const valNative = parseValhallaResponse({
+    trip: {
+      summary: { length: 5.2, time: 420, has_highway: false, has_unpaved: true },
+      legs: [{
+        shape: enc6([{ lat: 43.85, lng: 18.35 }, { lat: 43.86, lng: 18.37 }]),
+        maneuvers: [{ type: 10, length: 0.4, rough: true, begin_shape_index: 0, street_names: [] }]
+      }]
+    }
+  }, 'car');
+  assert.equal(valNative[0].unpavedM, 400);
+  assert.equal(valNative[0].unpavedHint, true);
+
+  // WeakMap preserves engine/hasHighway/unpavedHint across a stripped makeSeg object during progressive merge
+  const valPrimary = {
+    pts: [{ lat: 43.85, lng: 18.35 }, { lat: 43.85, lng: 18.39 }, { lat: 43.85, lng: 18.43 }],
+    d: 9200, durSec: 615, ms: 615000, prof: 'car', via: 'M-17', hasHighway: true, unnamedTurns: 0,
+    unpavedM: 0, unpavedHint: true, engine: 'valhalla', turns: [{ type: 'right' }]
+  };
+  const snap = snapshotRouteAlt(valPrimary);
+  const strippedSeg = { pts: snap.pts, d: snap.d, durSec: snap.durSec, ms: snap.ms, prof: 'car', via: snap.via, turns: snap.turns, alts: null, altIdx: 0 };
+  assert.deepEqual(getRouteSurfaceMeta(strippedSeg), { unpavedM: 0, unpavedHint: true });
+
+  const osrmShortcut = {
+    pts: [{ lat: 43.85, lng: 18.35 }, { lat: 43.875, lng: 18.39 }, { lat: 43.85, lng: 18.43 }],
+    d: 8900, durSec: 590, ms: 590000, prof: 'car', via: '', hasHighway: false, unnamedTurns: 8,
+    unpavedM: 0, unpavedHint: false, engine: 'osrm', turns: Array.from({ length: 14 }, () => ({ type: 'left' }))
+  };
+  const merged = mergeProgressiveRouteAlts(strippedSeg, [osrmShortcut], 'car');
+  assert.equal(merged.alts.length, 2);
+  assert.equal(merged.alts[0].engine, 'valhalla');
+  assert.equal(merged.alts[1].engine, 'osrm');
+
+  assert.equal(formatCarUnpavedNotice(1200, false), 'Makadam · 1.2 km');
+  assert.equal(formatCarUnpavedNotice(0, true), 'Prilaz može imati makadam');
+  assert.equal(formatCarUnpavedNotice(140, false), '');
+});
+

@@ -10,7 +10,7 @@ import {
   gSyncCarNavArrowMode, gCarNavSyncArrowRotation, gCarNavCapturePreTerrain, gCarNavRestorePostTerrain
 } from './car-nav-ui.js';
 import { gStartCarNavLoop, gResetCarNavFreeState } from './car-nav.js';
-import { navUpdate } from './nav-update.js';
+import { navUpdate, navAbortReroute } from './nav-update.js';
 import { enrichRoutePtsOfflineDem } from './route-cache.js';
 import { onNavFollowStart, onNavStopCleanup, syncNavHeightVar } from './nav-rz-camera.js';
 
@@ -247,6 +247,7 @@ export function navCancelStop() {
 }
 
 export function navStop(opts = null) {
+  navAbortReroute();
   const wasCar = document.body.classList.contains('nav-car');
   const wasPedNav = Boolean(navState.navT && navState.navT.rt && navState.navT.prof !== 'car');
   const preserveRz = Boolean(opts && opts.preserveRz);

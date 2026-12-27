@@ -1,7 +1,7 @@
 // ViaPeak — Route lifecycle, card handlers, save/GPX export & info observer (Level 2)
 import { coreState } from '../core/state.js';
 import { navState } from './state.js';
-import { enrichRouteSegmentOfflineDem, applyActiveAltToSeg } from './route-cache.js';
+import { enrichRouteSegmentOfflineDem, applyActiveAltToSeg, getRouteSurfaceMeta } from './route-cache.js';
 import { setRouteCardHandlers, buildRouteToProfileAnalysis, buildRouteToRzSnap, updateRouteCardRzUi, renderRouteToCard, clearRouteToCardDom } from './route-card.js';
 import { setRouteDrawHandlers, getRouteThemeMode, isReturnZoneFocusActive, routeSetScrubMarker, routeFitMap, routeDraw } from './route-map-draw.js';
 import { sunTimes, hm } from './scale-sun-sos.js';
@@ -186,7 +186,17 @@ export async function routeInfo(preserveFocusKey = null) {
   const darkInfo = getRouteDarkInfo(a);
   if (pf === 'car' || darkInfo.isDarkNow) { if (api) api.stopOverlayOnly('route'); }
   else if (api) { const rs = buildRouteToRzSnap(navState.rSegs, navState.rPts, pf); if (rs) api.syncOverlayRoute('route', rs); }
-  const baseModel = { title, pf, distM: d, directDistM: dist(a, b), brgText: brg(bearing(a, b)), alts, selIdx, directFallback: hasDirect, lastPtLbl, deep: navState.routeDeepOpen, preserveFocusKey, darkInfo, rzSummary: api ? api.getOverlaySummary() : null };
+  let unpavedM = 0, unpavedHint = false;
+  if (pf === 'car') {
+    for (let i = 0; i < navState.rSegs.length; i++) {
+      const seg = navState.rSegs[i];
+      const act = seg && Array.isArray(seg.alts) && seg.alts[seg.altIdx || 0] ? seg.alts[seg.altIdx || 0] : seg;
+      const sm = getRouteSurfaceMeta(act);
+      unpavedM += sm.unpavedM;
+      if (sm.unpavedHint) unpavedHint = true;
+    }
+  }
+  const baseModel = { title, pf, distM: d, directDistM: dist(a, b), brgText: brg(bearing(a, b)), alts, selIdx, directFallback: hasDirect, lastPtLbl, deep: navState.routeDeepOpen, preserveFocusKey, darkInfo, rzSummary: api ? api.getOverlaySummary() : null, unpavedM, unpavedHint };
   const my = ++token;
   if (pf === 'car') {
     navState.routeEstMs = HikeMath.calcRouteEtaMs({ distanceM: d, profile: pf, routerDurationSec: totalDurSec });

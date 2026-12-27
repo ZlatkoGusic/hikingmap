@@ -16,6 +16,14 @@ import {
 } from './nav-hud.js';
 import { updatePedestrianCourseUp, getNavAlertPillModel } from './nav-rz-camera.js';
 
+let rerouteCtrl = null;
+
+export function navAbortReroute() {
+  if (!rerouteCtrl) return;
+  const c = rerouteCtrl; rerouteCtrl = null;
+  try { c.abort(); } catch (e) {}
+}
+
 export async function navTryReroute(curNav, pos, snap) {
   if (!curNav || !curNav.rt || curNav.rerouting || !pos) return;
   const tgt = HikeMath.pickRerouteTarget(curNav.rt, snap, curNav.prof);
@@ -24,13 +32,16 @@ export async function navTryReroute(curNav, pos, snap) {
   curNav.lastRerouteT = Date.now();
   curNav.lastReroutePos = { lat: pos.lat, lng: pos.lng };
   const seq = ++curNav.rerouteSeq;
+  navAbortReroute();
+  const myCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  rerouteCtrl = myCtrl;
   $('nav').classList.add('rerouting');
   $('navN').textContent = tgt.mode === 'rejoin' ? '↻ Preračunavam rutu nazad na stazu…' : '↻ Preračunavam novu rutu…';
   try {
-    const freshCourse = meCourse != null && (Date.now() - meCourseAt < 15000) ? meCourse : null;
-    const curHdg = curNav.prof === 'car' ? (freshCourse != null ? freshCourse : ((navState.gpsMode || navState.gotOri) && typeof navState.hdg === 'number' && isFinite(navState.hdg) ? navState.hdg : null)) : null;
-    const alts = await routeSegAlts(pos, tgt.target, curNav.prof, false, curHdg);
-    if (navState.navT !== curNav || curNav.rerouteSeq !== seq) return;
+    const spd = typeof lastGpsSpeedMps !== 'undefined' ? lastGpsSpeedMps : null;
+    const curHdg = curNav.prof === 'car' ? HikeMath.selectCarRerouteHeading({ courseDeg: meCourse, courseAgeMs: Date.now() - meCourseAt, speedMps: spd, accuracyM: navState.meAcc }) : null;
+    const alts = await routeSegAlts(pos, tgt.target, curNav.prof, false, curHdg, { signal: myCtrl ? myCtrl.signal : null, hardTimeoutMs: 6500, hedged: true, hedgeDelayMs: 2200 });
+    if (navState.navT !== curNav || curNav.rerouteSeq !== seq || (myCtrl && myCtrl.signal.aborted)) return;
     const seg = alts && alts[0];
     if (!seg || seg.direct || !seg.pts || seg.pts.length < 2) return;
     const oldTotalD = curNav.rt.totalD || 0;
@@ -68,6 +79,7 @@ export async function navTryReroute(curNav, pos, snap) {
     }
     if (navState.navSoundOn) calTick(true);
   } catch (e) {} finally {
+    if (rerouteCtrl === myCtrl) rerouteCtrl = null;
     if (navState.navT === curNav && curNav.rerouteSeq === seq) {
       curNav.rerouting = false;
       $('nav').classList.remove('rerouting');
@@ -109,12 +121,13 @@ export function navUpdate() {
       navState.navT.idx = s.idx; navState.navT.lastSnap = s; navState.navT.lastMeKey = meKey;
       const weakOffSuppress = accNow != null && accNow > 150 && s.d <= accNow * 1.3;
       const showOffLine = weakOffSuppress ? false : (pf === 'car' ? (s.offRoute || s.d > offLim) : (s.d > 15));
-      const offPts = showOffLine ? [me, s.pt] : [];
+      const offTgt = (pf !== 'car' && HikeMath.pickTrailReturnTarget(me, s)) || s.pt;
+      const offPts = showOffLine ? [me, offTgt] : [];
       if (navState.navLineCasing) navState.navLineCasing.setLatLngs(offPts);
       navState.navLine.setLatLngs(offPts);
       if (navState.navSnapDot) {
         if (offPts.length) {
-          navState.navSnapDot.setLatLng(s.pt);
+          navState.navSnapDot.setLatLng(offTgt);
           if (!map.hasLayer(navState.navSnapDot)) navState.navSnapDot.addTo(map);
         } else if (map.hasLayer(navState.navSnapDot)) {
           map.removeLayer(navState.navSnapDot);
@@ -130,12 +143,13 @@ export function navUpdate() {
     const atEnd = s.remD < 30 && pct >= 85;
     const nt = HikeMath.getNextTurn(rt.turns, rt.cumD, s.doneD, rt.totalD, pf);
     navState.navT.lastTurn = nt;
+    const retTgt = (pf !== 'car' && HikeMath.pickTrailReturnTarget(me, s)) || s.pt;
     const retPtr = HikeMath.getTrailReturnPointer({
       navProfile: pf,
       atEnd,
       offDistM: s.d,
       redLineThresholdM: 15,
-      bearingToTrailDeg: bearing(me, s.pt),
+      bearingToTrailDeg: bearing(me, retTgt),
       headingDeg: navState.hdg,
       headingFresh: Date.now() - navState.hdgAt < 8000,
       prevRotDeg: navState.navT.retRot || 0
@@ -249,7 +263,7 @@ export function navUpdate() {
         $('navN').textContent = '↻ Preračunavam novu rutu…';
       } else {
         $('nav').classList.remove('rerouting');
-        $('navN').innerHTML = '<span class="navFootIco">' + NAV_ICO.warn + '<span>VAN RUTE · ' + esc(fmtD(s.d)) + ' · Pravac ' + esc(brg(bearing(me, s.pt))) + '</span></span>';
+        $('navN').innerHTML = '<span class="navFootIco">' + NAV_ICO.warn + '<span>VAN RUTE · ' + esc(fmtD(s.d)) + ' · Pravac ' + esc(brg(bearing(me, retTgt))) + '</span></span>';
       }
       if (nowMs - (navState.navT.lastOffAlert || 0) > 25000) {
         navState.navT.lastOffAlert = nowMs;

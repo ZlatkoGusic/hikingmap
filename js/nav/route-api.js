@@ -31,14 +31,19 @@ function createProviderKit(a, b, pf, useWantAlts, headingDeg, snapM, extSignal, 
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
       }, msBudget, sig);
     };
+    let usedRelaxed = false;
     let r = await queryValhalla(false, timeoutMs);
     if (!r.ok && targetPf === 'car' && r.status < 500 && r.status !== 429) {
       const remMs = timeoutMs - (Date.now() - startedAt);
-      if (remMs >= 800 && !(sig && sig.aborted) && !(extSignal && extSignal.aborted)) r = await queryValhalla(true, remMs);
+      if (remMs >= 800 && !(sig && sig.aborted) && !(extSignal && extSignal.aborted)) {
+        r = await queryValhalla(true, remMs);
+        if (r.ok) usedRelaxed = true;
+      }
     }
     if (!r.ok) throw makeRouteErr(classifyHttpStatus(r.status), r.status);
     const parsed = parseValhallaResponse(await r.json(), targetPf);
     if (!parsed.length) throw makeRouteErr('no_route', 200);
+    if (usedRelaxed) parsed.forEach((p) => { p.unpavedHint = true; });
     const ranked = rankAlts(parsed, targetPf);
     if (!ranked.length) throw makeRouteErr('no_route', 200);
     return ranked;
@@ -251,11 +256,12 @@ export async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null,
 
   if (pf === 'car') {
     if (opts && opts.hedged) {
+      const carDelayMs = Math.max(delayMs, 2200);
       return maybeSupplementAlts(await runHedgedProviders([
         (sig) => valhalla('car', sig, hardMs),
         (sig) => osm('car', 'car', sig, hardMs)(),
         (sig) => brouterProgressive('car-fast', 'car', sig, hardMs)
-      ], { hedgeDelayMs: delayMs, hardTimeoutMs: hardMs, extSignal, onAllFailed: directFallback }));
+      ], { hedgeDelayMs: carDelayMs, hardTimeoutMs: hardMs, extSignal, onAllFailed: directFallback }));
     }
     try { return maybeSupplementAlts(await valhalla('car', extSignal)); } catch (e) { if (extSignal && extSignal.aborted) return directFallback('aborted'); }
     try { return maybeSupplementAlts(await osm('car', 'car', extSignal)()); } catch (e) { if (extSignal && extSignal.aborted) return directFallback('aborted'); }

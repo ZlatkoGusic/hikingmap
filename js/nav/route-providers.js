@@ -90,6 +90,30 @@ export function runHedgedProviders(providers, opts) {
   });
 }
 
+const UNPAVED_CLS_RE = /^(?:unpaved|gravel|dirt|track)$/i;
+
+function sumOsrmUnpavedM(steps) {
+  let sum = 0;
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i], inters = st && Array.isArray(st.intersections) ? st.intersections : null;
+    if (!inters) continue;
+    const hasUnpaved = inters.some((ix) => ix && Array.isArray(ix.classes) && ix.classes.some((c) => UNPAVED_CLS_RE.test(String(c || '').trim())));
+    if (hasUnpaved) sum += Math.max(0, Number(st.distance) || 0);
+  }
+  return Math.round(sum);
+}
+
+function countOsrmUnnamedTurns(steps) {
+  return steps.filter((st) => {
+    const m = st && st.maneuver, mt = m ? String(m.type || '').toLowerCase() : '', md = m ? String(m.modifier || '').toLowerCase() : '';
+    return (mt === 'turn' || mt === 'end of road') && md && md !== 'straight' && !(st.name && st.name.trim()) && !(st.ref && st.ref.trim());
+  }).length;
+}
+
+function hasOsrmHighway(steps) {
+  return steps.some((st) => /\b(A\d|M-\d|E\s?\d)/i.test((st && st.ref) || ''));
+}
+
 export function parseValhallaResponse(j, targetPf) {
   if (j && Array.isArray(j.routes) && j.routes.length) {
     return j.routes.filter((rt) => rt && rt.geometry && Array.isArray(rt.legs) && rt.legs.length).map((rt) => {
@@ -98,13 +122,11 @@ export function parseValhallaResponse(j, targetPf) {
       const ms = HikeMath.calcRouteEtaMs({ distanceM: d, profile: targetPf, routerDurationSec: targetPf === 'car' ? durSec : null });
       const turns = HikeMath.parseOsrmTurns(rt.legs, pts), steps = rt.legs.flatMap((lg) => (lg && Array.isArray(lg.steps) ? lg.steps : []));
       const roadNames = steps.flatMap((st) => [st && st.ref, st && st.name].filter((v) => typeof v === 'string' && v.trim()));
-      const unnamedTurns = steps.filter((st) => {
-        const m = st && st.maneuver, mt = m ? String(m.type || '').toLowerCase() : '', md = m ? String(m.modifier || '').toLowerCase() : '';
-        return (mt === 'turn' || mt === 'end of road') && md && md !== 'straight' && !(st.name && st.name.trim()) && !(st.ref && st.ref.trim());
-      }).length;
+      const unnamedTurns = countOsrmUnnamedTurns(steps);
       const via = targetPf === 'car' ? HikeMath.extractRouteCorridorLabel(roadNames) : '';
-      const hasHighway = steps.some((st) => /\b(A\d|M-\d|E\s?\d)/i.test((st && st.ref) || ''));
-      return { pts, d, up: 0, dn: 0, durSec: targetPf === 'car' ? durSec : null, ms, prof: targetPf, turns, unnamedTurns, via, hasHighway, engine: 'valhalla' };
+      const hasHighway = hasOsrmHighway(steps);
+      const unpavedM = targetPf === 'car' ? sumOsrmUnpavedM(steps) : 0;
+      return { pts, d, up: 0, dn: 0, durSec: targetPf === 'car' ? durSec : null, ms, prof: targetPf, turns, unnamedTurns, via, hasHighway, unpavedM, unpavedHint: false, engine: 'valhalla' };
     });
   }
   const trips = [j && j.trip, ...((j && j.alternates) || []).map((x) => x && x.trip)].filter((t) => t && t.legs && t.legs[0] && t.legs[0].shape);
@@ -117,7 +139,9 @@ export function parseValhallaResponse(j, targetPf) {
     const roadNames = man.flatMap((m) => (m && Array.isArray(m.street_names) ? m.street_names : []));
     const unnamedTurns = man.filter((m) => m && [9, 10, 11, 14, 15, 16].includes(Number(m.type)) && (!Array.isArray(m.street_names) || !m.street_names.length)).length;
     const via = targetPf === 'car' ? HikeMath.extractRouteCorridorLabel(roadNames) : '';
-    return { pts, d, up: 0, dn: 0, durSec: targetPf === 'car' ? durSec : null, ms, prof: targetPf, turns, unnamedTurns, via, hasHighway: !!(t.summary && t.summary.has_highway), engine: 'valhalla' };
+    const unpavedM = targetPf === 'car' ? Math.round(man.reduce((acc, m) => acc + (m && (m.rough || m.unpaved) ? Math.max(0, Number(m.length) || 0) * 1000 : 0), 0)) : 0;
+    const unpavedHint = targetPf === 'car' && Boolean(t.summary && t.summary.has_unpaved);
+    return { pts, d, up: 0, dn: 0, durSec: targetPf === 'car' ? durSec : null, ms, prof: targetPf, turns, unnamedTurns, via, hasHighway: !!(t.summary && t.summary.has_highway), unpavedM, unpavedHint, engine: 'valhalla' };
   });
 }
 
@@ -128,8 +152,13 @@ export function parseOsrmResponse(j, targetPf, useWantAlts) {
   return routes.map((o) => {
     const pts = o.geometry.coordinates.map((x) => ({ lat: x[1], lng: x[0], alt: null }));
     const ms = HikeMath.calcRouteEtaMs({ distanceM: o.distance, profile: targetPf, routerDurationSec: targetPf === 'car' ? o.duration : null });
-    const turns = HikeMath.parseOsrmTurns(o.legs, pts), roadNames = (o.legs || []).flatMap((l) => (l.steps || []).flatMap((s) => [s.ref, s.name].filter(Boolean)));
-    return { pts, d: o.distance, up: 0, dn: 0, durSec: targetPf === 'car' ? o.duration : null, ms, prof: targetPf, turns, via: targetPf === 'car' ? HikeMath.extractRouteCorridorLabel(roadNames) : '', engine: 'osrm' };
+    const turns = HikeMath.parseOsrmTurns(o.legs, pts);
+    const steps = (o.legs || []).flatMap((l) => (l && Array.isArray(l.steps) ? l.steps : []));
+    const roadNames = steps.flatMap((s) => [s && s.ref, s && s.name].filter(Boolean));
+    const unnamedTurns = countOsrmUnnamedTurns(steps);
+    const hasHighway = hasOsrmHighway(steps);
+    const unpavedM = targetPf === 'car' ? sumOsrmUnpavedM(steps) : 0;
+    return { pts, d: o.distance, up: 0, dn: 0, durSec: targetPf === 'car' ? o.duration : null, ms, prof: targetPf, turns, unnamedTurns, hasHighway, unpavedM, unpavedHint: false, via: targetPf === 'car' ? HikeMath.extractRouteCorridorLabel(roadNames) : '', engine: 'osrm' };
   });
 }
 
@@ -140,7 +169,7 @@ export function parseBrouterFeature(j, targetPf) {
   const d = +f.properties['track-length'] || stats(pts).d, [up, dn] = asc(pts.map((p) => p.alt));
   const durSec = targetPf === 'car' && f.properties['total-time'] ? Number(f.properties['total-time']) : null;
   const ms = HikeMath.calcRouteEtaMs({ distanceM: d, ascentM: up, profile: targetPf, routerDurationSec: durSec });
-  return { pts, d, up, dn, durSec, ms, prof: targetPf, turns: HikeMath.parseBrouterTurns(f.properties && f.properties.voicehints, pts), via: '', engine: 'brouter' };
+  return { pts, d, up, dn, durSec, ms, prof: targetPf, turns: HikeMath.parseBrouterTurns(f.properties && f.properties.voicehints, pts), via: '', unpavedM: 0, unpavedHint: false, engine: 'brouter' };
 }
 
 export function runAltsSupplement(baseAlts, tasks, targetPf = 'car', opts = null) {
