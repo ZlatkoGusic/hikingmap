@@ -91,6 +91,11 @@ export function renderAccountMain(st) {
       '<button type="button" class="vp-acc-edit-btn" data-acc-act="open-profile">Uredi</button>' +
     '</div>' +
     '<div class="vp-acc-body">' +
+      '<button type="button" class="vp-acc-plan-pill" data-acc-act="open-plan">' +
+        '<span class="vp-acc-plan-dot" aria-hidden="true"></span>' +
+        '<span class="vp-acc-plan-pill-txt">' + escHtml(st.entitlement && !st.entitlement.earlyAccess ? 'Plan i alati · ViaPeak' : 'Rani pristup · Svi alati otključani') + '</span>' +
+        '<span class="vp-acc-chev" aria-hidden="true">' + SVG_CHEV + '</span>' +
+      '</button>' +
       renderActiveStrip(st) +
       '<div class="vp-acc-quick" role="group" aria-label="Brze terenske akcije">' +
         '<button type="button" class="vp-acc-qbtn' + (st.recInfo ? ' is-rec' : '') + '" data-acc-act="quick-rec">' +
@@ -154,7 +159,7 @@ export function renderAccountMain(st) {
         navRow('open-privacy', 'Privatnost (Privacy)', '100% lokalno · bez praćenja i naloga') +
         (showInstall ? navRow('install-app', 'Instaliraj aplikaciju', HikePlatform.canPrompt ? 'Instaliraj jednim dodirom (offline)' : 'Dodaj na početni ekran · PWA') : '') +
       '</div>' +
-      '<div class="vp-acc-foot">ViaPeak · v166 · Lokalni offline rad</div>' +
+      '<div class="vp-acc-foot">ViaPeak · v167 · Rani pristup</div>' +
     '</div>'
   );
 }

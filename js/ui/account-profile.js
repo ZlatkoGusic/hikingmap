@@ -2,6 +2,7 @@
 import { coreState } from '../core/state.js';
 import { idb } from '../core/idb.js';
 import { loadReturnZonePrefs } from '../core/return-zone-route-sync.js';
+import { getEntitlementSnapshot } from '../core/entitlements.js';
 
 export const PROFILE_STORAGE_KEY = 'hike_user_profile_v1';
 export const TRAVEL_PLACE_KEY = 'hike_travel_place_v1';
@@ -138,6 +139,7 @@ export async function countSavedTracks() {
   }
 }
 
+// Preserves saved tracks, markers, offline maps, compass calibration, and hike_entitlements_v1.
 export function resetProfileAndSettings({ onApplyTheme, uiState } = {}) {
   try { localStorage.removeItem(PROFILE_STORAGE_KEY); } catch (e) {}
   try {
@@ -214,6 +216,7 @@ export function collectAccountMainState(tracksCount, clearArmed, uiState) {
     travelPlace: getTravelPlaceEnabled(),
     keepAwake: typeof gKeepAwake !== 'undefined' ? !!gKeepAwake : true,
     autoOled: typeof gAutoOled !== 'undefined' ? !!gAutoOled : true,
+    entitlement: getEntitlementSnapshot(),
     clearArmed
   };
 }

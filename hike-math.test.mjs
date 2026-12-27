@@ -13304,3 +13304,127 @@ test('hike-v165 extracts unpaved surface metadata, survives stripped makeSeg via
   assert.equal(formatCarUnpavedNotice(140, false), '');
 });
 
+test('hike-v167 entitlements-math: early access, billing gates, free account limits, grace period, malformed expiry guard, and UTF-8 JWT payload decoder', () => {
+  const NOW = 1_750_000_000_000;
+  const DAY = 86400000;
+
+  // 1) billingEnabled = false (Early Access): every Account & PRO key is allowed with earlyAccess: true
+  for (const key of Object.keys(HikeMath.ENTITLEMENT_FEATURES)) {
+    const res = HikeMath.evaluateEntitlement(key, null, { billingEnabled: false, nowMs: NOW });
+    assert.equal(res.allowed, true, `Early access must unlock ${key}`);
+    assert.equal(res.reason, 'early_access');
+    assert.equal(res.earlyAccess, true);
+    assert.equal(res.requiresAuth, false);
+    assert.equal(res.requiresPro, false);
+  }
+
+  // 2) billingEnabled = true: Guest (signedIn: false, plan: 'free')
+  const guest = { plan: 'free', signedIn: false };
+  const gMk = HikeMath.evaluateEntitlement('cloud_sync_markers', guest, { billingEnabled: true, nowMs: NOW });
+  assert.equal(gMk.allowed, false);
+  assert.equal(gMk.reason, 'auth_required');
+  assert.equal(gMk.requiresAuth, true);
+  assert.equal(gMk.requiresPro, false);
+  assert.equal(gMk.limit, 15);
+
+  const g3d = HikeMath.evaluateEntitlement('terrain_3d', guest, { billingEnabled: true, nowMs: NOW });
+  assert.equal(g3d.allowed, false);
+  assert.equal(g3d.reason, 'pro_required');
+  assert.equal(g3d.requiresPro, true);
+  assert.equal(g3d.requiresAuth, true);
+
+  // Unknown/free key and mode: 'read' are ALWAYS allowed
+  assert.equal(HikeMath.evaluateEntitlement('basic_map_2d', guest, { billingEnabled: true, nowMs: NOW }).allowed, true);
+  const gRead = HikeMath.evaluateEntitlement('cloud_sync_markers', guest, { billingEnabled: true, nowMs: NOW, mode: 'read', currentCount: 99 });
+  assert.equal(gRead.allowed, true);
+  assert.equal(gRead.reason, 'read_always_free');
+  assert.equal(HikeMath.evaluateEntitlement('terrain_3d', guest, { billingEnabled: true, nowMs: NOW, mode: 'read' }).allowed, true);
+
+  // 3) billingEnabled = true: Free signed-in account resource limits
+  const freeAcc = { plan: 'free', signedIn: true };
+  assert.equal(HikeMath.evaluateEntitlement('cloud_sync_profile', freeAcc, { billingEnabled: true, nowMs: NOW }).allowed, true);
+
+  // Markers limit 15
+  assert.equal(HikeMath.evaluateEntitlement('cloud_sync_markers', freeAcc, { billingEnabled: true, nowMs: NOW, mode: 'create', currentCount: 14 }).allowed, true);
+  const mkCap = HikeMath.evaluateEntitlement('cloud_sync_markers', freeAcc, { billingEnabled: true, nowMs: NOW, mode: 'create', currentCount: 15 });
+  assert.equal(mkCap.allowed, false);
+  assert.equal(mkCap.reason, 'limit_reached');
+  assert.equal(mkCap.requiresPro, true);
+  assert.equal(mkCap.limit, 15);
+  assert.equal(HikeMath.evaluateEntitlement('cloud_sync_markers', freeAcc, { billingEnabled: true, nowMs: NOW, mode: 'read', currentCount: 40 }).allowed, true);
+
+  // Tracks limit 3
+  assert.equal(HikeMath.evaluateEntitlement('cloud_sync_tracks', freeAcc, { billingEnabled: true, nowMs: NOW, mode: 'create', currentCount: 2 }).allowed, true);
+  const trkCap = HikeMath.evaluateEntitlement('cloud_sync_tracks', freeAcc, { billingEnabled: true, nowMs: NOW, mode: 'create', currentCount: 3 });
+  assert.equal(trkCap.allowed, false);
+  assert.equal(trkCap.reason, 'limit_reached');
+  assert.equal(trkCap.requiresPro, true);
+
+  // Offline region limit 1
+  assert.equal(HikeMath.evaluateEntitlement('offline_region_1', freeAcc, { billingEnabled: true, nowMs: NOW, mode: 'create', currentCount: 0 }).allowed, true);
+  const offCap = HikeMath.evaluateEntitlement('offline_region_1', freeAcc, { billingEnabled: true, nowMs: NOW, mode: 'create', currentCount: 1 });
+  assert.equal(offCap.allowed, false);
+  assert.equal(offCap.reason, 'limit_reached');
+  assert.equal(offCap.requiresPro, true);
+
+  // 4) PRO & Founding: lifetime, 3-day grace, expired, malformed expiresAt, unknown plan
+  assert.equal(HikeMath.evaluateEntitlement('terrain_3d', { plan: 'pro', signedIn: true, expiresAt: null }, { billingEnabled: true, nowMs: NOW }).allowed, true);
+  assert.equal(HikeMath.evaluateEntitlement('terrain_3d', { plan: 'founding', signedIn: true, expiresAt: null }, { billingEnabled: true, nowMs: NOW }).reason, 'founding');
+  assert.equal(HikeMath.evaluateEntitlement('terrain_3d', { plan: 'pro', signedIn: true, expiresAt: NOW - 2 * DAY }, { billingEnabled: true, nowMs: NOW }).allowed, true);
+  assert.equal(HikeMath.evaluateEntitlement('terrain_3d', { plan: 'pro', signedIn: true, expiresAt: NOW - 4 * DAY }, { billingEnabled: true, nowMs: NOW }).allowed, false);
+
+  for (const badExp of [NaN, 'bad', 0, -5, Infinity, true, {}]) {
+    const norm = HikeMath.normalizeEntitlementState({ plan: 'pro', signedIn: true, expiresAt: badExp }, NOW);
+    assert.equal(norm.plan, 'free', `Malformed expiresAt=${String(badExp)} must downgrade to free`);
+    assert.equal(norm.tokenValid, false);
+    assert.equal(norm.expired, true);
+    assert.equal(HikeMath.evaluateEntitlement('terrain_3d', { plan: 'pro', signedIn: true, expiresAt: badExp }, { billingEnabled: true, nowMs: NOW }).allowed, false);
+  }
+  assert.equal(HikeMath.normalizeEntitlementState({ plan: 'admin', signedIn: true }, NOW).plan, 'free');
+
+  // 5) parseOfflineTokenPayload: pure JS base64url + UTF-8 (čćžšđ) and strict rejection
+  const b64u = (str) => Buffer.from(str, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const hdr = b64u(JSON.stringify({ alg: 'EdDSA', typ: 'JWT' }));
+  const expSec = Math.floor((NOW + DAY) / 1000);
+  const iatSec = Math.floor((NOW - DAY) / 1000);
+  const pay = b64u(JSON.stringify({ plan: 'founding', sub: 'planinar-čćžšđ-Žepa', exp: expSec, iat: iatSec }));
+  const parsed = HikeMath.parseOfflineTokenPayload(`${hdr}.${pay}.sig123`, NOW);
+  assert.ok(parsed);
+  assert.equal(parsed.plan, 'founding');
+  assert.equal(parsed.sub, 'planinar-čćžšđ-Žepa');
+  assert.equal(parsed.expMs, expSec * 1000);
+  assert.equal(parsed.iatMs, iatSec * 1000);
+  assert.equal(parsed.expired, false);
+  assert.equal(parsed.withinGrace, true);
+
+  // Malformed / invalid tokens safely return null without throwing
+  for (const badTok of [
+    null, '', 'abc', 'a.b', 'a.b.c.d', '..c',
+    `${hdr}.${b64u('[]')}.sig`,
+    `${hdr}.${b64u('"str"')}.sig`,
+    `${hdr}.${b64u(JSON.stringify({ plan: 'admin' }))}.sig`,
+    `${hdr}.${b64u(JSON.stringify({ plan: 'pro', exp: 'bad' }))}.sig`,
+    `${hdr}.${b64u(JSON.stringify({ plan: 'pro', exp: -10 }))}.sig`,
+    `${hdr}.!!!invalid!!!.sig`
+  ]) {
+    assert.equal(HikeMath.parseOfflineTokenPayload(badTok, NOW), null, `Expected null for bad token ${String(badTok)}`);
+  }
+});
+
+test('hike-v167 runtime entitlements module defaults to BILLING_ENABLED = false and unlocks all features', async () => {
+  const ent = await import('./js/core/entitlements.js');
+  assert.equal(ent.BILLING_ENABLED, false);
+  assert.equal(ent.ENTITLEMENTS_STORAGE_KEY, 'hike_entitlements_v1');
+  const snap = ent.getEntitlementSnapshot();
+  assert.equal(snap.billingEnabled, false);
+  assert.equal(snap.earlyAccess, true);
+  assert.equal(ent.canUseFeature('terrain_3d'), true);
+  assert.equal(ent.canUseFeature('cloud_sync_markers', { mode: 'create', currentCount: 99 }), true);
+  let deniedCalled = false;
+  assert.equal(ent.guardFeatureAccess('return_zone', () => { deniedCalled = true; }), true);
+  assert.equal(deniedCalled, false);
+  const cat = ent.getPlanCatalog();
+  assert.ok(cat.freeForever.length >= 5 && cat.freeAccount.length === 3 && cat.proFeatures.length >= 5);
+});
+
+

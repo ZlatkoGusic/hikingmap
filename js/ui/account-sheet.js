@@ -20,6 +20,7 @@ import {
   renderAccountProfileView,
   renderAccountPrivacyView
 } from './account-views.js';
+import { renderAccountPlanView } from './account-plan-view.js';
 
 let _view = 'main';
 let _tracksCount = 0;
@@ -58,16 +59,15 @@ export function renderAccountSheet(preserveScroll = true) {
 
   if (_view === 'profile') el.innerHTML = renderAccountProfileView(getUserProfile(), false);
   else if (_view === 'privacy') el.innerHTML = renderAccountPrivacyView(_resetArmed, _resetDone);
+  else if (_view === 'plan') el.innerHTML = renderAccountPlanView();
   else el.innerHTML = renderAccountMain(collectAccountMainState(_tracksCount, _clearArmed, uiState));
 
   el.querySelectorAll('.vp-acc-sw-dot[data-rec-hex]').forEach(dot => {
     dot.style.backgroundColor = dot.dataset.recHex || '';
   });
 
-  if (preserveScroll && savedScroll > 0) {
-    const newBody = el.querySelector('.vp-acc-body');
-    if (newBody) newBody.scrollTop = savedScroll;
-  }
+  const newBody = el.querySelector('.vp-acc-body');
+  if (newBody) newBody.scrollTop = preserveScroll && savedScroll > 0 ? savedScroll : 0;
 }
 
 export function isAccountSheetOpen() {
@@ -148,6 +148,7 @@ function handleAction(btn) {
   gBeep(true);
   if (act === 'open-profile') { _view = 'profile'; clearTimers(); renderAccountSheet(false); return; }
   if (act === 'open-privacy') { _view = 'privacy'; _resetDone = false; clearTimers(); renderAccountSheet(false); return; }
+  if (act === 'open-plan') { _view = 'plan'; clearTimers(); renderAccountSheet(false); return; }
   if (act === 'back-main') { _view = 'main'; _resetDone = false; clearTimers(); renderAccountSheet(false); return; }
   if (act === 'quick-rec') { closeAccountSheet(true); if (typeof rec !== 'undefined' && rec) recAskStop(); else recAskStart(); return; }
   if (act === 'quick-sun') { closeAccountSheet(true); sunOpen(0); return; }
