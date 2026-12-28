@@ -3,6 +3,7 @@
 import { haversineApproxM } from './geo.js';
 import { formatAreaM2, formatMeasureDist } from './measure-calc.js';
 import { clampRadiusM, computeRadiusMetrics } from './radius-calc.js';
+import { mt, mtMarkers } from './tools-i18n.js';
 
 const MINUS = '\u2212';
 const CARDINAL_8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -39,13 +40,12 @@ export function formatRadiusHalfLabel(radiusM) {
   return half < 1000 ? (Math.round(half) + ' m') : ((half / 1000).toFixed(1) + ' km');
 }
 
-export function formatRadiusOriginLabel(originMode) {
-  return originMode === 'gps' ? 'Moj GPS' : 'Tačka na mapi';
+export function formatRadiusOriginLabel(originMode, lang = 'bs') {
+  return originMode === 'gps' ? mt('r.myGps', lang) : mt('r.mapPt', lang);
 }
 
-export function formatRadiusMarkerCount(count) {
-  const c = Math.max(0, Math.round(finNum(count) || 0));
-  return (c % 10 === 1 && c % 100 !== 11) ? (c + ' marker') : (c + ' markera');
+export function formatRadiusMarkerCount(count, lang = 'bs') {
+  return mtMarkers(finNum(count) || 0, lang);
 }
 
 export function countMarkersInRadius(center, radiusM, markers) {
@@ -68,20 +68,20 @@ export function countMarkersInRadius(center, radiusM, markers) {
   return { count: inside.length, nearestDistM: inside[0].distM, nearestName: inside[0].name || null, inside };
 }
 
-function formatPeakDisplayName(rawName) {
+function formatPeakDisplayName(rawName, lang = 'bs') {
   const s = typeof rawName === 'string' ? rawName.trim() : '';
-  if (!s) return 'Najviša';
+  if (!s) return mt('r.highestShort', lang);
   return s.length > 16 ? (s.slice(0, 15).trimEnd() + '…') : s;
 }
 
-export function formatRadiusPeakLine(highestPoint) {
-  if (!highestPoint || typeof highestPoint !== 'object') return 'Najviša tačka · Bez DEM-a';
+export function formatRadiusPeakLine(highestPoint, lang = 'bs') {
+  if (!highestPoint || typeof highestPoint !== 'object') return mt('r.peakNoDem', lang);
   const elev = finNum(highestPoint.elevM);
-  if (elev == null || !normCoords(highestPoint)) return 'Najviša tačka · Bez DEM-a';
+  if (elev == null || !normCoords(highestPoint)) return mt('r.peakNoDem', lang);
   const az = normAzDeg(highestPoint.azDeg);
   const azStr = String(Math.round(az) % 360).padStart(3, '0') + '° ' + (highestPoint.cardinal || azToCard8(az));
   const distStr = formatMeasureDist(Math.max(0, finNum(highestPoint.distM) || 0));
-  return '▲ ' + formatPeakDisplayName(highestPoint.name) + ' · ' + Math.round(elev) + ' m · ' + azStr + ' · ' + distStr;
+  return '▲ ' + formatPeakDisplayName(highestPoint.name, lang) + ' · ' + Math.round(elev) + ' m · ' + azStr + ' · ' + distStr;
 }
 
 function ringSignedArea(ring) {
@@ -111,13 +111,13 @@ export function buildSpotlightPolygon(ringCoords) {
   };
 }
 
-export function buildRadiusPresentation(snap) {
+export function buildRadiusPresentation(snap, lang = 'bs') {
   const safeSnap = snap || {};
   const radiusM = clampRadiusM(safeSnap.radiusM);
   const metrics = safeSnap.metrics && Number.isFinite(safeSnap.metrics.radiusM)
     ? safeSnap.metrics
     : computeRadiusMetrics(radiusM);
-  const originLabel = formatRadiusOriginLabel(safeSnap.originMode);
+  const originLabel = formatRadiusOriginLabel(safeSnap.originMode, lang);
   const isLoading = safeSnap.demStatus === 'loading';
   const t = safeSnap.terrain;
   const hasDem = Boolean(t && t.validCount > 0 && finNum(t.minElevM) != null && finNum(t.maxElevM) != null);
@@ -128,44 +128,45 @@ export function buildRadiusPresentation(snap) {
   const ctrM = hasCenterElev ? Math.round(centerElev) : null;
   const areaText = metrics.areaText || formatAreaM2(metrics.areaM2);
   const circumText = metrics.circumferenceText || formatMeasureDist(metrics.circumferenceM);
+  const noDemTag = isLoading ? mt('m.loadingDem', lang) : mt('m.noDem', lang);
 
   const glanceHero = 'R ' + metrics.radiusText + ' · ' + areaText;
   const glanceSub = hasDem
-    ? ('Centar ' + (hasCenterElev ? ctrM + ' m' : '—') + ' · Raspon ' + minM + '–' + maxM + ' m')
-    : (originLabel + ' · ' + (isLoading ? 'Učitavam reljef…' : 'Bez DEM-a'));
-  const deepHero = 'Radijus ' + metrics.radiusText;
+    ? mt('r.centerRange', lang, { ctr: hasCenterElev ? (ctrM + ' m') : '—', min: minM, max: maxM })
+    : (originLabel + ' · ' + noDemTag);
+  const deepHero = mt('r.radiusHero', lang, { val: metrics.radiusText });
   const deepSub = hasCenterElev
-    ? ('Centar ' + ctrM + ' m · ' + originLabel)
-    : (hasDem ? originLabel : (originLabel + ' · ' + (isLoading ? 'Učitavam reljef…' : 'Bez DEM-a')));
-  const areaBox = { label: 'POVRŠINA', value: areaText, sub: 'Obim ' + circumText };
+    ? mt('r.centerOrig', lang, { ctr: ctrM, orig: originLabel })
+    : (hasDem ? originLabel : (originLabel + ' · ' + noDemTag));
+  const areaBox = { label: mt('r.boxArea', lang), value: areaText, sub: mt('m.perimeter', lang, { val: circumText }) };
 
   let reliefBox;
   if (hasDem) {
     const up = hasCenterElev ? Math.max(0, Math.round(t.maxElevM - centerElev)) : null;
     const dn = hasCenterElev ? Math.max(0, Math.round(centerElev - t.minElevM)) : null;
     reliefBox = {
-      label: 'RELJEF',
+      label: mt('m.boxRelief', lang),
       value: minM + ' – ' + maxM + ' m',
       sub: hasCenterElev ? ('+' + up + ' / ' + MINUS + dn + ' m') : ('Δ ' + Math.round(t.reliefSpanM || 0) + ' m')
     };
   } else {
-    reliefBox = { label: 'RELJEF', value: '—', sub: isLoading ? 'Učitavam…' : 'Bez DEM-a' };
+    reliefBox = { label: mt('m.boxRelief', lang), value: '—', sub: isLoading ? mt('m.loading', lang) : mt('m.noDem', lang) };
   }
 
   const mInfo = safeSnap.markersInfo || null;
   const mCount = mInfo ? Math.max(0, Math.round(finNum(mInfo.count) || 0)) : Math.max(0, Math.round(finNum(safeSnap.markersInCount) || 0));
   const nearestDist = mInfo ? finNum(mInfo.nearestDistM) : null;
   const zoneBox = {
-    label: 'U ZONI',
-    value: formatRadiusMarkerCount(mCount),
-    sub: mCount > 0 ? (nearestDist != null ? ('Najbliži ' + formatMeasureDist(nearestDist)) : 'Sačuvani markeri') : 'Prazna zona'
+    label: mt('r.boxZone', lang),
+    value: formatRadiusMarkerCount(mCount, lang),
+    sub: mCount > 0 ? (nearestDist != null ? mt('r.nearest', lang, { val: formatMeasureDist(nearestDist) }) : mt('r.savedMarkers', lang)) : mt('r.emptyZone', lang)
   };
 
   const hp = t && (t.highestPoint || t.peak) ? (t.highestPoint || t.peak) : null;
   const validPeak = Boolean(hp && finNum(hp.elevM) != null && normCoords(hp));
   const peakText = validPeak
-    ? formatRadiusPeakLine(hp)
-    : (isLoading ? 'Najviša tačka · Učitavam…' : 'Najviša tačka · Bez DEM-a');
+    ? formatRadiusPeakLine(hp, lang)
+    : (isLoading ? mt('r.peakLoading', lang) : mt('r.peakNoDem', lang));
 
   return {
     radiusM: metrics.radiusM, radiusText: metrics.radiusText,
@@ -175,15 +176,15 @@ export function buildRadiusPresentation(snap) {
   };
 }
 
-export function formatRadiusSummaryCopyText(snap) {
+export function formatRadiusSummaryCopyText(snap, lang = 'bs') {
   const c = normCoords(snap && snap.center);
   if (!c) return '';
-  const p = buildRadiusPresentation(snap);
+  const p = buildRadiusPresentation(snap, lang);
   const lines = [
     'ViaPeak ' + p.deepHero + ' · ' + p.areaBox.value + ' · ' + p.areaBox.sub,
-    'Centar: ' + c.lat.toFixed(5) + '°, ' + c.lon.toFixed(5) + '° (' + p.originLabel + ') · ' + p.zoneBox.value
+    mt('r.copyCenter', lang, { lat: c.lat.toFixed(5), lon: c.lon.toFixed(5), orig: p.originLabel, zone: p.zoneBox.value })
   ];
-  if (p.hasDem) lines.push('Reljef: ' + p.reliefBox.value + ' (' + p.reliefBox.sub + ') · ' + p.peakText);
+  if (p.hasDem) lines.push(mt('r.copyRelief', lang, { val: p.reliefBox.value, sub: p.reliefBox.sub, peak: p.peakText }));
   else if (p.peakClickable) lines.push(p.peakText);
   return lines.join('\n');
 }

@@ -60,7 +60,8 @@ export function gMarkMenuItems() {
 export function gMainItems() {
   const list = [];
   if (uiState.gMarkMode) list.push(...gMarkMenuItems());
-  const actTool = HikeMath.getActiveToolLabel({ mode, pickCb: !uiState.gMarkMode && !!pickCb, markMode: false, objPick: uiState.gObjPick, calOn });
+  const actTool = (calOn || uiState.gObjPick) ? t('tool.name.cal')
+    : ((!uiState.gMarkMode && !!pickCb) ? t('tool.name.pick') : (mode ? (t('tool.name.' + mode) !== 'tool.name.' + mode ? t('tool.name.' + mode) : mode) : ''));
   if (actTool) {
     if (mode === 'route' && rSegs.length > 0) {
       list.push({ ico: 'list', tone: 'green', t: t('menu.rtOpts'), s: fmtD(rSegs.reduce((a, s) => a + s.d, 0)) + ' · ' + t('menu.mkPointsCount', { n: rPts.length }), cls: 'mkAct', fn: () => {

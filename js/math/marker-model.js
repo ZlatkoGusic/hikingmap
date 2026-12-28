@@ -3,7 +3,7 @@ import { haversineApproxM, normAngle360 } from './geo.js';
 import {
   MARKER_PROXIMITY_M,
   normalizeMarkerCategory,
-  getMarkerCategory,
+  getMarkerCategoryLabel,
   normalizeMarkerColor,
   getMarkerColor,
   normalizeMarkerTags
@@ -58,7 +58,7 @@ export function normalizeMarker(raw, opts = {}) {
   const createdAt = normalizeTimestamp(raw.createdAt !== undefined ? raw.createdAt : raw.t, nowMs);
   const updatedAt = normalizeTimestamp(raw.updatedAt, createdAt);
   const rawName = typeof raw.name === 'string' ? raw.name.trim() : '';
-  const name = rawName || getMarkerCategory(cat).label;
+  const name = rawName || getMarkerCategoryLabel(cat, opts.lang || 'bs');
   const note = typeof raw.note === 'string' ? raw.note.trim() : (typeof raw.desc === 'string' ? raw.desc.trim() : '');
   const tags = normalizeMarkerTags(raw.tags);
   const idRaw = raw.id != null ? String(raw.id).trim() : '';
@@ -98,8 +98,8 @@ export function migrateMarkersList(rawList, opts = {}) {
 }
 
 // Clean default name without appending elevation (deduplicates with #2, #3 only when needed)
-export function generateMarkerAutoName(catId, _eleM, existingMarkers = [], excludeId = null) {
-  const cat = getMarkerCategory(catId);
+export function generateMarkerAutoName(catId, _eleM, existingMarkers = [], excludeId = null, lang = 'bs') {
+  const baseLabel = getMarkerCategoryLabel(catId, lang);
   const list = Array.isArray(existingMarkers) ? existingMarkers : [];
   const used = new Set();
   for (let i = 0; i < list.length; i++) {
@@ -107,12 +107,12 @@ export function generateMarkerAutoName(catId, _eleM, existingMarkers = [], exclu
     if (!m || (excludeId && m.id === excludeId)) continue;
     if (typeof m.name === 'string' && m.name.trim()) used.add(m.name.trim().toLowerCase());
   }
-  if (!used.has(cat.label.toLowerCase())) return cat.label;
+  if (!used.has(baseLabel.toLowerCase())) return baseLabel;
   for (let n = 2; n < 9999; n++) {
-    const cand = cat.label + ' #' + n;
+    const cand = baseLabel + ' #' + n;
     if (!used.has(cand.toLowerCase())) return cand;
   }
-  return cat.label + ' #2';
+  return baseLabel + ' #2';
 }
 
 function sphericalBearingDeg(lat1, lon1, lat2, lon2) {
@@ -208,7 +208,7 @@ export function filterAndSortMarkers(markers = [], opts = {}) {
       const eb = b.m.ele != null ? b.m.ele : -Infinity;
       return eb !== ea ? eb - ea : String(a.m.name || '').localeCompare(String(b.m.name || ''));
     }
-    if (sortBy === 'name') return String(a.m.name || '').localeCompare(String(b.m.name || ''), 'bs');
+    if (sortBy === 'name') return String(a.m.name || '').localeCompare(String(b.m.name || ''), opts.lang === 'en' ? 'en' : 'bs');
     return a.d !== b.d ? a.d - b.d : String(a.m.name || '').localeCompare(String(b.m.name || ''));
   });
   return filtered.map(x => x.m);
@@ -238,7 +238,7 @@ export function markersToGeoJson(markers = [], opts = {}) {
       geometry: { type: 'Point', coordinates: [lon, lat] },
       properties: {
         id: m.id,
-        name: m.name || getMarkerCategory(cat).label,
+        name: m.name || getMarkerCategoryLabel(cat, opts.lang || 'bs'),
         cat,
         color,
         fill: colDef[theme],

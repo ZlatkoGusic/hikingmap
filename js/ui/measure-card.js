@@ -2,6 +2,7 @@
 // Zero DEM Z* badges, zero header back/undo buttons, zero close/chevron buttons, 4 clean Deep zones.
 import { restoreGloveSpatialFocus, resetGloveSpatialAnchor } from './glove-spatial-nav.js';
 import { buildMeasureProfileSvg, bindMeasureProfileScrub } from './measure-profile-svg.js';
+import { t, getLang } from '../core/i18n.js';
 
 const STAGE_DEEP = 'measure:deep';
 
@@ -36,7 +37,7 @@ function buildProfileZoneHtml(snap, pres, opts) {
   }
   const svgHtml = buildMeasureProfileSvg(snap.samples, { compact, glove });
   if (!svgHtml) {
-    return '<div class="vp-m-prof-empty' + boxCls + '" data-vp-prof-empty="1">Profil čeka offline DEM</div>';
+    return '<div class="vp-m-prof-empty' + boxCls + '" data-vp-prof-empty="1">' + escHtml(t('msr.waitDem')) + '</div>';
   }
   const idleText = pres.profileIdleHeader;
   return '<div class="vp-prof-box vp-m-prof-box' + boxCls + '" data-vp-prof-box="1">' +
@@ -51,7 +52,7 @@ function buildDeepBodyHtml(pres, opts) {
   const isArea = pres.mode === 'area';
   const canArea = n >= 3;
   const warnHtml = pres.selfIntersects
-    ? '<div class="vp-m-warn">Poligon se siječe — provjeri redoslijed tjemena</div>'
+    ? '<div class="vp-m-warn">' + escHtml(t('msr.selfIntersect')) + '</div>'
     : '';
 
   return '<div class="vp-body">' +
@@ -62,18 +63,19 @@ function buildDeepBodyHtml(pres, opts) {
       buildBoxHtml(pres.boxes.time) +
     '</div>' +
     '<div class="vp-acts vp-acts-4 vp-m-acts">' +
-      '<button type="button" class="vp-btn vp-act" data-vp-msr="undo"' + (n === 0 ? ' disabled' : '') + '>' + ic('undo') + '<span>Poništi</span></button>' +
-      '<button type="button" class="vp-btn vp-act' + (isArea ? ' is-active' : '') + '" data-vp-msr="toggle-area" aria-pressed="' + (isArea ? 'true' : 'false') + '"' + (canArea ? '' : ' disabled') + '>' + ic('polygon') + '<span>Površina</span></button>' +
-      '<button type="button" class="vp-btn vp-act vp-act-danger" data-vp-msr="clear">' + ic('trash') + '<span>Očisti</span></button>' +
-      '<button type="button" class="vp-btn vp-act' + (copied ? ' is-ok' : '') + '" data-vp-msr="copy">' + ic(copied ? 'check' : 'copy') + '<span>' + (copied ? 'Kopirano ✓' : 'Kopiraj') + '</span></button>' +
+      '<button type="button" class="vp-btn vp-act" data-vp-msr="undo"' + (n === 0 ? ' disabled' : '') + '>' + ic('undo') + '<span>' + escHtml(t('tool.undo')) + '</span></button>' +
+      '<button type="button" class="vp-btn vp-act' + (isArea ? ' is-active' : '') + '" data-vp-msr="toggle-area" aria-pressed="' + (isArea ? 'true' : 'false') + '"' + (canArea ? '' : ' disabled') + '>' + ic('polygon') + '<span>' + escHtml(t('msr.area')) + '</span></button>' +
+      '<button type="button" class="vp-btn vp-act vp-act-danger" data-vp-msr="clear">' + ic('trash') + '<span>' + escHtml(t('tool.clear')) + '</span></button>' +
+      '<button type="button" class="vp-btn vp-act' + (copied ? ' is-ok' : '') + '" data-vp-msr="copy">' + ic(copied ? 'check' : 'copy') + '<span>' + escHtml(copied ? t('tool.copied') : t('tool.copy')) + '</span></button>' +
     '</div>' +
   '</div>';
 }
 
 export function buildMeasureCardHtml(snap, opts = {}) {
   const hm = globalThis.HikeMath;
+  const lang = (opts && opts.lang) || getLang();
   const pres = (opts && opts.presentation) || (hm && typeof hm.buildMeasurePresentation === 'function'
-    ? hm.buildMeasurePresentation(snap)
+    ? hm.buildMeasurePresentation(snap, lang)
     : null);
   if (!pres) return '';
 
@@ -158,7 +160,7 @@ function handleAction(act) {
   if (act === 'copy') {
     const hm = globalThis.HikeMath;
     const txt = hm && typeof hm.formatMeasureSummaryCopyText === 'function'
-      ? hm.formatMeasureSummaryCopyText(snap)
+      ? hm.formatMeasureSummaryCopyText(snap, getLang())
       : (hm && typeof hm.formatMeasureCopyText === 'function' ? hm.formatMeasureCopyText(snap) : '');
     if (!txt) return;
     const done = () => {

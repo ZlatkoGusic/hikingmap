@@ -94,32 +94,24 @@ export function formatWeatherSearchResults(opts) {
   }
 
   // 2. Open-Meteo geocoding results (with BA/Balkans tie-break priority and full Region, Country)
-  const countryNamesByCode = {
-    BA: 'Bosna i Hercegovina',
-    HR: 'Hrvatska',
-    RS: 'Srbija',
-    ME: 'Crna Gora',
-    SI: 'Slovenija',
-    MK: 'Sjeverna Makedonija',
-    AL: 'Albanija',
-    XK: 'Kosovo',
-    AT: 'Austrija',
-    DE: 'Njemačka',
-    CH: 'Švicarska',
-    IT: 'Italija',
-    FR: 'Francuska',
-    HU: 'Mađarska',
-    RO: 'Rumunija',
-    BG: 'Bugarska',
-    GR: 'Grčka',
-    TR: 'Turska',
-    CZ: 'Češka',
-    SK: 'Slovačka',
-    PL: 'Poljska',
-    ES: 'Španija',
-    GB: 'Ujedinjeno Kraljevstvo',
-    US: 'SAD'
+  const lang = (opts && opts.lang) === 'en' ? 'en' : 'bs';
+  const countryNamesBs = {
+    BA: 'Bosna i Hercegovina', HR: 'Hrvatska', RS: 'Srbija', ME: 'Crna Gora',
+    SI: 'Slovenija', MK: 'Sjeverna Makedonija', AL: 'Albanija', XK: 'Kosovo',
+    AT: 'Austrija', DE: 'Njemačka', CH: 'Švicarska', IT: 'Italija',
+    FR: 'Francuska', HU: 'Mađarska', RO: 'Rumunija', BG: 'Bugarska',
+    GR: 'Grčka', TR: 'Turska', CZ: 'Češka', SK: 'Slovačka',
+    PL: 'Poljska', ES: 'Španija', GB: 'Ujedinjeno Kraljevstvo', US: 'SAD'
   };
+  const countryNamesEn = {
+    BA: 'Bosnia and Herzegovina', HR: 'Croatia', RS: 'Serbia', ME: 'Montenegro',
+    SI: 'Slovenia', MK: 'North Macedonia', AL: 'Albania', XK: 'Kosovo',
+    AT: 'Austria', DE: 'Germany', CH: 'Switzerland', IT: 'Italy',
+    FR: 'France', HU: 'Hungary', RO: 'Romania', BG: 'Bulgaria',
+    GR: 'Greece', TR: 'Turkey', CZ: 'Czechia', SK: 'Slovakia',
+    PL: 'Poland', ES: 'Spain', GB: 'United Kingdom', US: 'USA'
+  };
+  const countryNamesByCode = lang === 'en' ? countryNamesEn : countryNamesBs;
   const cleanAdmin = (s) => {
     if (typeof s !== 'string') return '';
     let t = s.trim();

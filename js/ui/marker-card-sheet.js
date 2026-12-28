@@ -1,5 +1,6 @@
 // ViaPeak — Tactical Field Marker Slide-Sheet State, Blur, BACK Cascade & Helpers (<= 160 lines)
 import { restoreGloveSpatialFocus, resetGloveSpatialAnchor } from './glove-spatial-nav.js';
+import { t } from '../core/i18n.js';
 
 export const MARKER_CHEV_UP_SVG = '<svg class="vp-mk-chev-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>';
 export const MARKER_CHEV_DOWN_SVG = '<svg class="vp-mk-chev-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
@@ -36,7 +37,7 @@ export function syncMarkerExpandedDom(ip, card, expanded) {
   const headBtn = card.querySelector('button.vp-head');
   if (headBtn) {
     headBtn.setAttribute('aria-expanded', isExp ? 'true' : 'false');
-    headBtn.setAttribute('aria-label', isExp ? 'Sažmi karticu markera' : 'Proširi karticu markera');
+    headBtn.setAttribute('aria-label', isExp ? t('mk.collapseAria') : t('mk.expandAria'));
     const chev = headBtn.querySelector('.vp-mk-chev');
     if (chev) chev.innerHTML = isExp ? MARKER_CHEV_DOWN_SVG : MARKER_CHEV_UP_SVG;
   }
@@ -78,7 +79,7 @@ export function disarmMarkerDelButtonDom(info) {
   if (!delBtn) return;
   delBtn.classList.remove('is-danger');
   const sp = delBtn.querySelector('span');
-  if (sp) sp.textContent = 'Obriši';
+  if (sp) sp.textContent = t('tool.delete');
 }
 
 export function restoreMarkerInputCursor(info, activeField, selStart) {

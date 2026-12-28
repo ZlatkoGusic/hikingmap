@@ -8891,40 +8891,46 @@ test('bearing-present: No-DEM, same-point (< 1 m), and No-GPS / Null-Island edge
 test('bearing-card-view & 2D glove-spatial-nav: DOM contract (0 inline styles, 0 DEM badge, data-los, 4 buttons) & 1-row D-pad containment', async () => {
   const { buildBearingCardHtml } = await import('./js/ui/bearing-card-view.js');
   const { computeSpatialGridStep } = await import('./js/ui/glove-spatial-nav.js');
+  const { setLangPref } = await import('./js/core/i18n.js');
 
   const ptA = { lat: 44.205, lng: 17.920 };
   const ptB = { lat: 44.2027, lng: 17.9001 };
   const m = HikeMath.computeBearingMetrics(ptA, ptB, { elevA: 338, elevB: 759, declDeg: 5.2 });
 
-  // Glance HTML: no DEM badge, no ↔, rich 1-line subtitle, no vp-body
-  const htmlGlance = buildBearingCardHtml({
-    ptA, ptB, metrics: m, los: { visible: false, obstructionDistM: 321 },
-    originMode: 'gps', hasGps: true, hasDem: true, expanded: false, copiedOn: false, sourceId: 'dem'
-  });
-  assert.ok(htmlGlance.includes('data-vp-tool="bearing"'));
-  assert.ok(!htmlGlance.includes('vp-badge'), 'must remove green DEM badge from header');
-  assert.ok(!htmlGlance.includes('↔'), 'must not show ↔ symbol in hero or boxes');
-  assert.ok(!htmlGlance.includes('style='), 'must have 0 inline style attributes');
-  assert.ok(htmlGlance.includes('Zaklonjeno 321 m'));
-  assert.ok(!htmlGlance.includes('vp-body'));
+  setLangPref('bs');
+  try {
+    // Glance HTML: no DEM badge, no ↔, rich 1-line subtitle, no vp-body
+    const htmlGlance = buildBearingCardHtml({
+      ptA, ptB, metrics: m, los: { visible: false, obstructionDistM: 321 },
+      originMode: 'gps', hasGps: true, hasDem: true, expanded: false, copiedOn: false, sourceId: 'dem'
+    });
+    assert.ok(htmlGlance.includes('data-vp-tool="bearing"'));
+    assert.ok(!htmlGlance.includes('vp-badge'), 'must remove green DEM badge from header');
+    assert.ok(!htmlGlance.includes('↔'), 'must not show ↔ symbol in hero or boxes');
+    assert.ok(!htmlGlance.includes('style='), 'must have 0 inline style attributes');
+    assert.ok(htmlGlance.includes('Zaklonjeno 321 m'));
+    assert.ok(!htmlGlance.includes('vp-body'));
 
-  // Deep HTML: Dekl. in subtitle, Nazad in boxes, data-los="blocked", 4 action buttons, 0 DEM Z12, 0 inline styles
-  const htmlDeep = buildBearingCardHtml({
-    ptA, ptB, metrics: m, los: { visible: false, obstructionDistM: 1420 },
-    originMode: 'gps', hasGps: true, hasDem: true, expanded: true, copiedOn: true, sourceId: 'dem'
-  });
-  assert.ok(htmlDeep.includes('GPS → Tačka · Dekl. +5.2° E'));
-  assert.ok(htmlDeep.includes('Nazad ' + m.backAzText));
-  assert.ok(htmlDeep.includes('Nazad ' + m.magBackAzText));
-  assert.ok(htmlDeep.includes('data-los="blocked"'));
-  assert.ok(htmlDeep.includes('Zaklonjeno · 1.42 km'));
-  assert.ok(!/DEM Z\d/i.test(htmlDeep));
-  assert.ok(!htmlDeep.includes('style='));
-  assert.ok(htmlDeep.includes('data-vp-brg="swap"'));
-  assert.ok(htmlDeep.includes('data-vp-brg="manualA"'));
-  assert.ok(htmlDeep.includes('data-vp-brg="route"'));
-  assert.ok(htmlDeep.includes('data-vp-brg="copy"'));
-  assert.ok(htmlDeep.includes('Kopirano ✓'));
+    // Deep HTML: Dekl. in subtitle, Nazad in boxes, data-los="blocked", 4 action buttons, 0 DEM Z12, 0 inline styles
+    const htmlDeep = buildBearingCardHtml({
+      ptA, ptB, metrics: m, los: { visible: false, obstructionDistM: 1420 },
+      originMode: 'gps', hasGps: true, hasDem: true, expanded: true, copiedOn: true, sourceId: 'dem'
+    });
+    assert.ok(htmlDeep.includes('GPS → Tačka · Dekl. +5.2° E'));
+    assert.ok(htmlDeep.includes('Nazad ' + m.backAzText));
+    assert.ok(htmlDeep.includes('Nazad ' + m.magBackAzText));
+    assert.ok(htmlDeep.includes('data-los="blocked"'));
+    assert.ok(htmlDeep.includes('Zaklonjeno · 1.42 km'));
+    assert.ok(!/DEM Z\d/i.test(htmlDeep));
+    assert.ok(!htmlDeep.includes('style='));
+    assert.ok(htmlDeep.includes('data-vp-brg="swap"'));
+    assert.ok(htmlDeep.includes('data-vp-brg="manualA"'));
+    assert.ok(htmlDeep.includes('data-vp-brg="route"'));
+    assert.ok(htmlDeep.includes('data-vp-brg="copy"'));
+    assert.ok(htmlDeep.includes('Kopirano ✓'));
+  } finally {
+    setLangPref('auto');
+  }
 
   // 1-row 4-button g-glove D-pad for Azimut: left/right wraps across all 4, up/down stays calmly on same button
   const btnRow = [
@@ -9061,6 +9067,7 @@ test('route-profile-geom: edge cases (<2 pts, totalDistM=0, flat terrain min=max
 test('route-plan-views, route-plan-svg & 2D glove-spatial-nav: inline Glance profile, 0 inline styles, no preserveAspectRatio=none, 9 Deep actions & 3-row D-pad', async () => {
   const { buildRoutePlanGlanceHtml, buildRoutePlanDeepHtml } = await import('./js/ui/route-plan-views.js');
   const { computeSpatialGridStep } = await import('./js/ui/glove-spatial-nav.js');
+  const { setLangPref } = await import('./js/core/i18n.js');
 
   const baseSamples = [
     { distM: 0, eleM: 520, slopePct: 4, slopeDeg: 2, slopeBand: 'flat', lat: 44.2, lng: 17.9 },
@@ -9084,42 +9091,47 @@ test('route-plan-views, route-plan-svg & 2D glove-spatial-nav: inline Glance pro
     }
   };
 
-  // 0-waypoint & 1-waypoint standby: ultra-compact, no profile frame, no bottom action buttons
-  const html0 = buildRoutePlanGlanceHtml({ ...snapWithDem, waypoints: [], segments: [], analysis: null });
-  assert.ok(html0.includes('Dodirni kartu za tačku A'));
-  assert.ok(!html0.includes('vp-rp-prof-box') && !html0.includes('vp-acts') && !html0.includes('style='));
+  setLangPref('bs');
+  try {
+    // 0-waypoint & 1-waypoint standby: ultra-compact, no profile frame, no bottom action buttons
+    const html0 = buildRoutePlanGlanceHtml({ ...snapWithDem, waypoints: [], segments: [], analysis: null });
+    assert.ok(html0.includes('Dodirni kartu za tačku A'));
+    assert.ok(!html0.includes('vp-rp-prof-box') && !html0.includes('vp-acts') && !html0.includes('style='));
 
-  const html1 = buildRoutePlanGlanceHtml({ ...snapWithDem, waypoints: [snapWithDem.waypoints[0]], segments: [], analysis: null });
-  assert.ok(html1.includes('Dodaj tačku B'));
-  assert.ok(!html1.includes('vp-rp-prof-box') && !html1.includes('vp-acts') && !html1.includes('style='));
+    const html1 = buildRoutePlanGlanceHtml({ ...snapWithDem, waypoints: [snapWithDem.waypoints[0]], segments: [], analysis: null });
+    assert.ok(html1.includes('Dodaj tačku B'));
+    assert.ok(!html1.includes('vp-rp-prof-box') && !html1.includes('vp-acts') && !html1.includes('style='));
 
-  // Glance with >= 2 waypoints & DEM: inline profile directly in Glance, NO bottom buttons, NO preserveAspectRatio="none"
-  const htmlGlance = buildRoutePlanGlanceHtml(snapWithDem, { glove: false });
-  assert.ok(htmlGlance.includes('data-vp-tool="route-plan"'));
-  assert.ok(htmlGlance.includes('3.20 km') && htmlGlance.includes('~1h 22m'));
-  assert.ok(htmlGlance.includes('+560 m') && htmlGlance.includes('\u2212190 m'));
-  assert.ok(htmlGlance.includes('data-rp-svg="1"') && htmlGlance.includes('data-rp-compact="1"'));
-  assert.ok(htmlGlance.includes('data-rp-polyline="1"'));
-  assert.ok(htmlGlance.includes('preserveAspectRatio="xMidYMid meet"'));
-  assert.ok(!htmlGlance.includes('preserveAspectRatio="none"'), 'SVG must never distort with preserveAspectRatio=none');
-  assert.ok(!htmlGlance.includes('vp-acts') && !htmlGlance.includes('vp-rp-tools'), 'Glance must have ZERO bottom action buttons');
-  assert.ok(!htmlGlance.includes('style=') && !/DEM Z\d/i.test(htmlGlance));
+    // Glance with >= 2 waypoints & DEM: inline profile directly in Glance, NO bottom buttons, NO preserveAspectRatio="none"
+    const htmlGlance = buildRoutePlanGlanceHtml(snapWithDem, { glove: false });
+    assert.ok(htmlGlance.includes('data-vp-tool="route-plan"'));
+    assert.ok(htmlGlance.includes('3.20 km') && htmlGlance.includes('~1h 22m'));
+    assert.ok(htmlGlance.includes('+560 m') && htmlGlance.includes('\u2212190 m'));
+    assert.ok(htmlGlance.includes('data-rp-svg="1"') && htmlGlance.includes('data-rp-compact="1"'));
+    assert.ok(htmlGlance.includes('data-rp-polyline="1"'));
+    assert.ok(htmlGlance.includes('preserveAspectRatio="xMidYMid meet"'));
+    assert.ok(!htmlGlance.includes('preserveAspectRatio="none"'), 'SVG must never distort with preserveAspectRatio=none');
+    assert.ok(!htmlGlance.includes('vp-acts') && !htmlGlance.includes('vp-rp-tools'), 'Glance must have ZERO bottom action buttons');
+    assert.ok(!htmlGlance.includes('style=') && !/DEM Z\d/i.test(htmlGlance));
 
-  // Glance without DEM: compact 1-line bar, 0 NaN, no empty SVG
-  const snapNoDem = {
-    ...snapWithDem,
-    analysis: { ...snapWithDem.analysis, hasDem: false, gainM: null, lossM: null, minEleM: null, maxEleM: null, difficulty: null, samples: [] }
-  };
-  const htmlNoDem = buildRoutePlanGlanceHtml(snapNoDem, { glove: false });
-  assert.ok(htmlNoDem.includes('Profil čeka offline DEM'));
-  assert.ok(!htmlNoDem.includes('<svg') && !htmlNoDem.includes('NaN') && !htmlNoDem.includes('style='));
+    // Glance without DEM: compact 1-line bar, 0 NaN, no empty SVG
+    const snapNoDem = {
+      ...snapWithDem,
+      analysis: { ...snapWithDem.analysis, hasDem: false, gainM: null, lossM: null, minEleM: null, maxEleM: null, difficulty: null, samples: [] }
+    };
+    const htmlNoDem = buildRoutePlanGlanceHtml(snapNoDem, { glove: false });
+    assert.ok(htmlNoDem.includes('Profil čeka offline DEM'));
+    assert.ok(!htmlNoDem.includes('<svg') && !htmlNoDem.includes('NaN') && !htmlNoDem.includes('style='));
 
-  // Deep: taller profile + all 9 existing actions, 0 inline styles, 0 preserveAspectRatio="none"
-  const htmlDeep = buildRoutePlanDeepHtml(snapWithDem, { glove: false, clearArmed: false });
-  assert.ok(htmlDeep.includes('data-rp-compact="0"') && htmlDeep.includes('data-rp-polyline="1"'));
-  assert.ok(!htmlDeep.includes('preserveAspectRatio="none"') && !htmlDeep.includes('style='));
-  for (const act of ['mode-toggle', 'pace', 'undo', 'reverse', 'return', 'clear', 'nav', 'save', 'gpx']) {
-    assert.ok(htmlDeep.includes(`data-vp-rp="${act}"`), `Deep card must preserve action ${act}`);
+    // Deep: taller profile + all 9 existing actions, 0 inline styles, 0 preserveAspectRatio="none"
+    const htmlDeep = buildRoutePlanDeepHtml(snapWithDem, { glove: false, clearArmed: false });
+    assert.ok(htmlDeep.includes('data-rp-compact="0"') && htmlDeep.includes('data-rp-polyline="1"'));
+    assert.ok(!htmlDeep.includes('preserveAspectRatio="none"') && !htmlDeep.includes('style='));
+    for (const act of ['mode-toggle', 'pace', 'undo', 'reverse', 'return', 'clear', 'nav', 'save', 'gpx']) {
+      assert.ok(htmlDeep.includes(`data-vp-rp="${act}"`), `Deep card must preserve action ${act}`);
+    }
+  } finally {
+    setLangPref('auto');
   }
 
   // 3-row 2D g-glove D-pad grid for Route Planner Deep (2 + 4 + 3 = 9 buttons)
@@ -9139,6 +9151,7 @@ test('route-plan-views, route-plan-svg & 2D glove-spatial-nav: inline Glance pro
 
 test('route-plan mode-toggle: resolveNextRoutePlanMode deterministically unlocks busy trail -> offtrail & clears notice', async () => {
   const { buildRoutePlanDeepHtml } = await import('./js/ui/route-plan-views.js');
+  const { setLangPref } = await import('./js/core/i18n.js');
 
   assert.equal(HikeMath.resolveNextRoutePlanMode('offtrail'), 'trail');
   assert.equal(HikeMath.resolveNextRoutePlanMode('trail'), 'offtrail');
@@ -9165,17 +9178,22 @@ test('route-plan mode-toggle: resolveNextRoutePlanMode deterministically unlocks
     }
   };
 
-  const busyTrailHtml = buildRoutePlanDeepHtml(baseSnap, { glove: false, clearArmed: false });
-  assert.ok(busyTrailHtml.includes('Po stazi'), 'Busy trail mode still shows Po stazi active');
-  assert.ok(busyTrailHtml.includes('Ruter zauzet · prava linija'), 'Busy trail mode shows busy notice');
+  setLangPref('bs');
+  try {
+    const busyTrailHtml = buildRoutePlanDeepHtml(baseSnap, { glove: false, clearArmed: false });
+    assert.ok(busyTrailHtml.includes('Po stazi'), 'Busy trail mode still shows Po stazi active');
+    assert.ok(busyTrailHtml.includes('Ruter zauzet · prava linija'), 'Busy trail mode shows busy notice');
 
-  // Clicking mode-toggle in busy trail mode MUST deterministically produce offtrail & clear notice
-  const nextMode = HikeMath.resolveNextRoutePlanMode(baseSnap.mode);
-  assert.equal(nextMode, 'offtrail');
-  const offtrailHtml = buildRoutePlanDeepHtml({ ...baseSnap, mode: nextMode, fallbackReason: 'busy' }, { glove: false, clearArmed: false });
-  assert.ok(offtrailHtml.includes('Prava linija'), 'Offtrail mode renders Prava linija');
-  assert.ok(!offtrailHtml.includes('Ruter zauzet'), 'Offtrail mode must immediately clear Ruter zauzet notice');
-  assert.ok(!offtrailHtml.includes('Offline · prava linija'), 'Offtrail mode must immediately clear Offline notice');
+    // Clicking mode-toggle in busy trail mode MUST deterministically produce offtrail & clear notice
+    const nextMode = HikeMath.resolveNextRoutePlanMode(baseSnap.mode);
+    assert.equal(nextMode, 'offtrail');
+    const offtrailHtml = buildRoutePlanDeepHtml({ ...baseSnap, mode: nextMode, fallbackReason: 'busy' }, { glove: false, clearArmed: false });
+    assert.ok(offtrailHtml.includes('Prava linija'), 'Offtrail mode renders Prava linija');
+    assert.ok(!offtrailHtml.includes('Ruter zauzet'), 'Offtrail mode must immediately clear Ruter zauzet notice');
+    assert.ok(!offtrailHtml.includes('Offline · prava linija'), 'Offtrail mode must immediately clear Offline notice');
+  } finally {
+    setLangPref('auto');
+  }
 });
 
 test('radius-present: buildRadiusPresentation, countMarkersInRadius & buildSpotlightPolygon', () => {
@@ -9273,6 +9291,7 @@ test('radius-present: buildRadiusPresentation, countMarkersInRadius & buildSpotl
 test('radius-card-view: Glance/Deep HTML contract, zero forbidden copy/inline styles & 3-row 2D g-glove grid', async () => {
   const { buildRadiusCardHtml } = await import('./js/ui/radius-card-view.js');
   const { computeSpatialGridStep } = await import('./js/ui/glove-spatial-nav.js');
+  const { setLangPref } = await import('./js/core/i18n.js');
 
   const center = { lat: 44.2036, lng: 17.9077 };
   const snapDem = {
@@ -9292,33 +9311,38 @@ test('radius-card-view: Glance/Deep HTML contract, zero forbidden copy/inline st
     markersInCount: 1
   };
 
-  // Glance: compact 2-line header, 0 bottom buttons, 0 badges, 0 inline styles, 0 DEM Z12 / Ručni
-  const htmlGlance = buildRadiusCardHtml(snapDem, { expanded: false, copiedOn: false });
-  assert.ok(htmlGlance.includes('data-vp-tool="radius"'));
-  assert.ok(htmlGlance.includes('R 1.00 km · 3.14 km²'));
-  assert.ok(htmlGlance.includes('Centar 472 m · Raspon 298–747 m'));
-  assert.ok(!htmlGlance.includes('vp-rad-strip') && !htmlGlance.includes('vp-acts'));
-  assert.ok(!htmlGlance.includes('style=') && !/DEM Z\d/i.test(htmlGlance) && !htmlGlance.includes('Ručni'));
+  setLangPref('bs');
+  try {
+    // Glance: compact 2-line header, 0 bottom buttons, 0 badges, 0 inline styles, 0 DEM Z12 / Ručni
+    const htmlGlance = buildRadiusCardHtml(snapDem, { expanded: false, copiedOn: false });
+    assert.ok(htmlGlance.includes('data-vp-tool="radius"'));
+    assert.ok(htmlGlance.includes('R 1.00 km · 3.14 km²'));
+    assert.ok(htmlGlance.includes('Centar 472 m · Raspon 298–747 m'));
+    assert.ok(!htmlGlance.includes('vp-rad-strip') && !htmlGlance.includes('vp-acts'));
+    assert.ok(!htmlGlance.includes('style=') && !/DEM Z\d/i.test(htmlGlance) && !htmlGlance.includes('Ručni'));
 
-  // Deep with DEM: 7 preset buttons, 3 boxes (POVRŠINA/RELJEF/U ZONI), clickable peak button, 4 bottom buttons, no Uklopi/×
-  const htmlDeep = buildRadiusCardHtml(snapDem, { expanded: true, copiedOn: false });
-  assert.ok(htmlDeep.includes('Radijus 1.00 km') && htmlDeep.includes('Centar 472 m · Tačka na mapi'));
-  assert.ok(htmlDeep.includes('POVRŠINA') && htmlDeep.includes('Obim 6.28 km'));
-  assert.ok(htmlDeep.includes('RELJEF') && htmlDeep.includes('+275 / \u2212174 m'));
-  assert.ok(htmlDeep.includes('U ZONI') && htmlDeep.includes('1 marker'));
-  assert.ok(htmlDeep.includes('<button type="button" class="vp-btn vp-rad-peak-btn" data-vp-rad="peak-info">'));
-  for (const act of ['step-down', 'preset:500', 'preset:1000', 'preset:2000', 'preset:5000', 'preset:10000', 'step-up', 'peak-info', 'pick-center', 'gps', 'copy', 'clear']) {
-    assert.ok(htmlDeep.includes(`data-vp-rad="${act}"`), `Deep card must include action ${act}`);
+    // Deep with DEM: 7 preset buttons, 3 boxes (POVRŠINA/RELJEF/U ZONI), clickable peak button, 4 bottom buttons, no Uklopi/×
+    const htmlDeep = buildRadiusCardHtml(snapDem, { expanded: true, copiedOn: false });
+    assert.ok(htmlDeep.includes('Radijus 1.00 km') && htmlDeep.includes('Centar 472 m · Tačka na mapi'));
+    assert.ok(htmlDeep.includes('POVRŠINA') && htmlDeep.includes('Obim 6.28 km'));
+    assert.ok(htmlDeep.includes('RELJEF') && htmlDeep.includes('+275 / \u2212174 m'));
+    assert.ok(htmlDeep.includes('U ZONI') && htmlDeep.includes('1 marker'));
+    assert.ok(htmlDeep.includes('<button type="button" class="vp-btn vp-rad-peak-btn" data-vp-rad="peak-info">'));
+    for (const act of ['step-down', 'preset:500', 'preset:1000', 'preset:2000', 'preset:5000', 'preset:10000', 'step-up', 'peak-info', 'pick-center', 'gps', 'copy', 'clear']) {
+      assert.ok(htmlDeep.includes(`data-vp-rad="${act}"`), `Deep card must include action ${act}`);
+    }
+    assert.ok(!htmlDeep.includes('Uklopi') && !htmlDeep.includes('DEM Z12') && !htmlDeep.includes('Ručni'));
+    assert.ok(!htmlDeep.includes('O 6.28 km') && !htmlDeep.includes('style=') && !htmlDeep.includes('NaN'));
+
+    // Deep without DEM: peak row is neutral non-button div, 0 NaN
+    const htmlNoDem = buildRadiusCardHtml({ ...snapDem, demStatus: 'nodem', terrain: null, hasGps: false }, { expanded: true, copiedOn: true });
+    assert.ok(!htmlNoDem.includes('data-vp-rad="peak-info"'));
+    assert.ok(htmlNoDem.includes('Najviša tačka · Bez DEM-a'));
+    assert.ok(htmlNoDem.includes('Kopirano ✓') && htmlNoDem.includes('data-vp-rad="gps" disabled'));
+    assert.ok(!htmlNoDem.includes('NaN') && !htmlNoDem.includes('style='));
+  } finally {
+    setLangPref('auto');
   }
-  assert.ok(!htmlDeep.includes('Uklopi') && !htmlDeep.includes('DEM Z12') && !htmlDeep.includes('Ručni'));
-  assert.ok(!htmlDeep.includes('O 6.28 km') && !htmlDeep.includes('style=') && !htmlDeep.includes('NaN'));
-
-  // Deep without DEM: peak row is neutral non-button div, 0 NaN
-  const htmlNoDem = buildRadiusCardHtml({ ...snapDem, demStatus: 'nodem', terrain: null, hasGps: false }, { expanded: true, copiedOn: true });
-  assert.ok(!htmlNoDem.includes('data-vp-rad="peak-info"'));
-  assert.ok(htmlNoDem.includes('Najviša tačka · Bez DEM-a'));
-  assert.ok(htmlNoDem.includes('Kopirano ✓') && htmlNoDem.includes('data-vp-rad="gps" disabled'));
-  assert.ok(!htmlNoDem.includes('NaN') && !htmlNoDem.includes('style='));
 
   // 3-row 2D g-glove D-pad grid for Radius Deep (Row 0: 7 strip btns, Row 1: 1 peak btn, Row 2: 4 action btns)
   const radGrid = [
@@ -9499,13 +9523,19 @@ test('radius-sample & radius-present: known-peak fusion upgrades Z12 DEM max to 
   assert.equal(presNoDem.peakMapLabel, '2228 m');
   assert.ok(presNoDem.peakText.startsWith('▲ Pločno · 2228 m · '));
   assert.ok(!JSON.stringify(presNoDem).includes('NaN'));
-  const htmlNoDemPeak = buildRadiusCardHtml({
-    center, radiusM: 10000, originMode: 'manual', demStatus: 'offline-missing', terrain: noDemFused,
-    markersInfo: { count: 0, nearestDistM: null, nearestName: null }, hasGps: false
-  }, { expanded: true, copiedOn: false });
-  assert.ok(htmlNoDemPeak.includes('data-vp-rad="peak-info"'));
-  assert.ok(htmlNoDemPeak.includes('▲ Pločno · 2228 m'));
-  assert.ok(htmlNoDemPeak.includes('Bez DEM-a') && !htmlNoDemPeak.includes('NaN'));
+  const { setLangPref } = await import('./js/core/i18n.js');
+  setLangPref('bs');
+  try {
+    const htmlNoDemPeak = buildRadiusCardHtml({
+      center, radiusM: 10000, originMode: 'manual', demStatus: 'offline-missing', terrain: noDemFused,
+      markersInfo: { count: 0, nearestDistM: null, nearestName: null }, hasGps: false
+    }, { expanded: true, copiedOn: false });
+    assert.ok(htmlNoDemPeak.includes('data-vp-rad="peak-info"'));
+    assert.ok(htmlNoDemPeak.includes('▲ Pločno · 2228 m'));
+    assert.ok(htmlNoDemPeak.includes('Bez DEM-a') && !htmlNoDemPeak.includes('NaN'));
+  } finally {
+    setLangPref('auto');
+  }
 });
 
 test('measure-present: Bosnian point declension, Glance vs Deep zero-duplication copy, Polygon, No-DEM & typographic minus (0 DEM Z*, 0 NaN)', () => {
@@ -9705,45 +9735,51 @@ test('measure-profile-svg, measure-card HTML contract & 2D glove-spatial-nav: in
   const svgFlat = buildMeasureProfileSvg(flatSamples, { compact: true, glove: false });
   assert.ok(svgFlat.includes('vp-m-st-flat') && svgFlat.includes('gradientUnits="userSpaceOnUse"') && !svgFlat.includes('NaN'));
 
-  // 0-1 point standby: compact 2-line Glance without profile (no .style.display)
-  const htmlStandby0 = buildMeasureCardHtml({ active: true, points: [] }, { expanded: false });
-  const htmlStandby1 = buildMeasureCardHtml({ active: true, points: [{ lat: 44.2, lng: 17.9 }] }, { expanded: false });
-  assert.ok(htmlStandby0.includes('data-vp-prof="0"') && !htmlStandby0.includes('<svg') && !htmlStandby0.includes('style='));
-  assert.ok(htmlStandby1.includes('data-vp-prof="0"') && !htmlStandby1.includes('<svg') && !htmlStandby1.includes('style='));
+  const { setLangPref } = await import('./js/core/i18n.js');
+  setLangPref('bs');
+  try {
+    // 0-1 point standby: compact 2-line Glance without profile (no .style.display)
+    const htmlStandby0 = buildMeasureCardHtml({ active: true, points: [] }, { expanded: false });
+    const htmlStandby1 = buildMeasureCardHtml({ active: true, points: [{ lat: 44.2, lng: 17.9 }] }, { expanded: false });
+    assert.ok(htmlStandby0.includes('data-vp-prof="0"') && !htmlStandby0.includes('<svg') && !htmlStandby0.includes('style='));
+    assert.ok(htmlStandby1.includes('data-vp-prof="0"') && !htmlStandby1.includes('<svg') && !htmlStandby1.includes('style='));
 
-  // 2+ pts Glance card: header + SINGLE inline profile (compact), 0 boxes, 0 bottom buttons, 0 DEM badge, 0 header undo
-  const htmlGlance = buildMeasureCardHtml(snap, { expanded: false, copiedOn: false, glove: false });
-  assert.ok(htmlGlance.includes('data-vp-tool="measure"') && htmlGlance.includes('data-vp-prof="1"'));
-  assert.ok(htmlGlance.includes('6.92 km · ~2h 25m') && htmlGlance.includes('vp-m-prof-glance'));
-  assert.equal((htmlGlance.match(/id="vp-meas-slope-grad"/g) || []).length, 1);
-  assert.equal((htmlGlance.match(/id="vp-meas-prof-grad"/g) || []).length, 1);
-  assert.equal((htmlGlance.match(/id="vp-meas-prof-mask"/g) || []).length, 1);
-  assert.ok(!htmlGlance.includes('vp-body') && !htmlGlance.includes('vp-acts') && !htmlGlance.includes('RELJEF'));
-  assert.ok(!htmlGlance.includes('vp-badge') && !htmlGlance.includes('vp-head-undo') && !htmlGlance.includes('style='));
+    // 2+ pts Glance card: header + SINGLE inline profile (compact), 0 boxes, 0 bottom buttons, 0 DEM badge, 0 header undo
+    const htmlGlance = buildMeasureCardHtml(snap, { expanded: false, copiedOn: false, glove: false });
+    assert.ok(htmlGlance.includes('data-vp-tool="measure"') && htmlGlance.includes('data-vp-prof="1"'));
+    assert.ok(htmlGlance.includes('6.92 km · ~2h 25m') && htmlGlance.includes('vp-m-prof-glance'));
+    assert.equal((htmlGlance.match(/id="vp-meas-slope-grad"/g) || []).length, 1);
+    assert.equal((htmlGlance.match(/id="vp-meas-prof-grad"/g) || []).length, 1);
+    assert.equal((htmlGlance.match(/id="vp-meas-prof-mask"/g) || []).length, 1);
+    assert.ok(!htmlGlance.includes('vp-body') && !htmlGlance.includes('vp-acts') && !htmlGlance.includes('RELJEF'));
+    assert.ok(!htmlGlance.includes('vp-badge') && !htmlGlance.includes('vp-head-undo') && !htmlGlance.includes('style='));
 
-  // 2+ pts Glance offline No-DEM: compact 1-line strip in Glance, 0 SVG, 0 NaN
-  const htmlGlanceNoDem = buildMeasureCardHtml({ ...snap, samples: [], profile: { hasDem: false, validCount: 0, minElevM: null, maxElevM: null } }, { expanded: false, glove: false });
-  assert.ok(htmlGlanceNoDem.includes('Profil čeka offline DEM') && !htmlGlanceNoDem.includes('<svg') && !htmlGlanceNoDem.includes('vp-body'));
+    // 2+ pts Glance offline No-DEM: compact 1-line strip in Glance, 0 SVG, 0 NaN
+    const htmlGlanceNoDem = buildMeasureCardHtml({ ...snap, samples: [], profile: { hasDem: false, validCount: 0, minElevM: null, maxElevM: null } }, { expanded: false, glove: false });
+    assert.ok(htmlGlanceNoDem.includes('Profil čeka offline DEM') && !htmlGlanceNoDem.includes('<svg') && !htmlGlanceNoDem.includes('vp-body'));
 
-  // Deep card (2 pts): SINGLE profile slot (0 duplication) + 3 boxes + exact 4 buttons, Površina disabled (<3 pts), 0 vp-m-bridge, 0 DEM Z*
-  const htmlDeep2 = buildMeasureCardHtml(snap, { expanded: true, copiedOn: true, glove: false });
-  assert.equal((htmlDeep2.match(/id="vp-meas-slope-grad"/g) || []).length, 1);
-  assert.equal((htmlDeep2.match(/id="vp-meas-prof-grad"/g) || []).length, 1);
-  assert.equal((htmlDeep2.match(/id="vp-meas-prof-mask"/g) || []).length, 1);
-  assert.equal((htmlDeep2.match(/data-vp-prof-box="1"/g) || []).length, 1);
-  assert.ok(htmlDeep2.includes('vp-m-prof-deep') && htmlDeep2.includes('342 – 914 m'));
-  assert.ok(htmlDeep2.includes('RELJEF') && htmlDeep2.includes('NAGIB') && htmlDeep2.includes('VRIJEME'));
-  assert.ok(htmlDeep2.includes('data-vp-msr="undo"'));
-  assert.ok(htmlDeep2.includes('data-vp-msr="toggle-area" aria-pressed="false" disabled'));
-  assert.ok(htmlDeep2.includes('data-vp-msr="clear"'));
-  assert.ok(htmlDeep2.includes('data-vp-msr="copy"') && htmlDeep2.includes('Kopirano ✓'));
-  assert.ok(!htmlDeep2.includes('vp-m-bridge') && !htmlDeep2.includes('to-route'));
-  assert.ok(!htmlDeep2.includes('vp-badge') && !htmlDeep2.includes('vp-head-undo') && !htmlDeep2.includes('Prevlači profil'));
-  assert.ok(!htmlDeep2.includes('preserveAspectRatio="none"') && !htmlDeep2.includes('style=') && !/DEM Z\d/i.test(htmlDeep2));
+    // Deep card (2 pts): SINGLE profile slot (0 duplication) + 3 boxes + exact 4 buttons, Površina disabled (<3 pts), 0 vp-m-bridge, 0 DEM Z*
+    const htmlDeep2 = buildMeasureCardHtml(snap, { expanded: true, copiedOn: true, glove: false });
+    assert.equal((htmlDeep2.match(/id="vp-meas-slope-grad"/g) || []).length, 1);
+    assert.equal((htmlDeep2.match(/id="vp-meas-prof-grad"/g) || []).length, 1);
+    assert.equal((htmlDeep2.match(/id="vp-meas-prof-mask"/g) || []).length, 1);
+    assert.equal((htmlDeep2.match(/data-vp-prof-box="1"/g) || []).length, 1);
+    assert.ok(htmlDeep2.includes('vp-m-prof-deep') && htmlDeep2.includes('342 – 914 m'));
+    assert.ok(htmlDeep2.includes('RELJEF') && htmlDeep2.includes('NAGIB') && htmlDeep2.includes('VRIJEME'));
+    assert.ok(htmlDeep2.includes('data-vp-msr="undo"'));
+    assert.ok(htmlDeep2.includes('data-vp-msr="toggle-area" aria-pressed="false" disabled'));
+    assert.ok(htmlDeep2.includes('data-vp-msr="clear"'));
+    assert.ok(htmlDeep2.includes('data-vp-msr="copy"') && htmlDeep2.includes('Kopirano ✓'));
+    assert.ok(!htmlDeep2.includes('vp-m-bridge') && !htmlDeep2.includes('to-route'));
+    assert.ok(!htmlDeep2.includes('vp-badge') && !htmlDeep2.includes('vp-head-undo') && !htmlDeep2.includes('Prevlači profil'));
+    assert.ok(!htmlDeep2.includes('preserveAspectRatio="none"') && !htmlDeep2.includes('style=') && !/DEM Z\d/i.test(htmlDeep2));
 
-  // Deep card offline No-DEM: 1-line strip, 0 SVG, 0 NaN
-  const htmlNoDem = buildMeasureCardHtml({ ...snap, samples: [], profile: { hasDem: false, validCount: 0, minElevM: null, maxElevM: null } }, { expanded: true, glove: false });
-  assert.ok(htmlNoDem.includes('Profil čeka offline DEM') && !htmlNoDem.includes('vp-meas-slope-grad') && !htmlNoDem.includes('vp-meas-prof-grad') && !htmlNoDem.includes('NaN'));
+    // Deep card offline No-DEM: 1-line strip, 0 SVG, 0 NaN
+    const htmlNoDem = buildMeasureCardHtml({ ...snap, samples: [], profile: { hasDem: false, validCount: 0, minElevM: null, maxElevM: null } }, { expanded: true, glove: false });
+    assert.ok(htmlNoDem.includes('Profil čeka offline DEM') && !htmlNoDem.includes('vp-meas-slope-grad') && !htmlNoDem.includes('vp-meas-prof-grad') && !htmlNoDem.includes('NaN'));
+  } finally {
+    setLangPref('auto');
+  }
 
   // 1-row 4-button g-glove D-pad containment for Measure Deep
   const msrRow = [{ cx: 52, cy: 590 }, { cx: 142, cy: 590 }, { cx: 232, cy: 590 }, { cx: 322, cy: 590 }];
@@ -12024,47 +12060,53 @@ test('Korak A5: 8/8 .vp-card slide-sheet standard, marker unification, BACK casc
   assert.equal(resolveMarkerBackTransition({ mode: 'relocate', expanded: false, delConfirmId: null }), 'cancel-relocate');
   assert.equal(resolveMarkerBackTransition({ mode: 'edit', expanded: true, delConfirmId: 'mk1' }), 'disarm-delete');
 
-  const sampleDraft = {
-    id: null, lat: 44.2035, lon: 17.9078, posSource: 'point', ele: 842,
-    cat: 'water', color: 'sky', tags: ['Pitka'], name: 'Izvor Zmajevac', note: 'Hladna voda',
-    nearbyCount: 0, loadingDem: false
-  };
-  const createDeepHtml = buildEditorHtml({ active: true, mode: 'create', hasGps: true, draft: sampleDraft }, { glove: false, expanded: true });
-  const createGlanceHtml = buildEditorHtml({ active: true, mode: 'create', hasGps: true, draft: sampleDraft }, { glove: false, expanded: false });
-  assert.match(createDeepHtml, /class="vp-card is-expanded"[^>]*data-vp-tool="marker" data-vp-stage="create"/);
-  assert.match(createDeepHtml, /class="vp-grab" data-vp-mk="toggle"/);
-  assert.match(createDeepHtml, /<button[^>]*class="vp-btn vp-head vp-mk-head" data-vp-mk="toggle" aria-expanded="true"/);
-  assert.match(createDeepHtml, /<input[^>]*data-vp-mk-in="name"[^>]*value="Izvor Zmajevac"/);
-  assert.match(createDeepHtml, /<textarea[^>]*data-vp-mk-in="note"[^>]*>Hladna voda<\/textarea>/);
-  assert.equal((createDeepHtml.match(/data-vp-mk="save"/g) || []).length, 1, 'Create must have exactly 1 Spremi button');
-  assert.equal((createGlanceHtml.match(/data-vp-mk="save"/g) || []).length, 1, 'Create Glance must keep the same single Spremi button');
-  // Sandwich DOM keeps .vp-deep with input/textarea values intact across Deep -> Glance -> Deep
-  assert.match(createGlanceHtml, /class="vp-body vp-deep"/);
-  assert.match(createGlanceHtml, /value="Izvor Zmajevac"/);
-  assert.match(createGlanceHtml, />Hladna voda<\/textarea>/);
+  const { setLangPref } = await import('./js/core/i18n.js');
+  setLangPref('bs');
+  try {
+    const sampleDraft = {
+      id: null, lat: 44.2035, lon: 17.9078, posSource: 'point', ele: 842,
+      cat: 'water', color: 'sky', tags: ['Pitka'], name: 'Izvor Zmajevac', note: 'Hladna voda',
+      nearbyCount: 0, loadingDem: false
+    };
+    const createDeepHtml = buildEditorHtml({ active: true, mode: 'create', hasGps: true, draft: sampleDraft }, { glove: false, expanded: true });
+    const createGlanceHtml = buildEditorHtml({ active: true, mode: 'create', hasGps: true, draft: sampleDraft }, { glove: false, expanded: false });
+    assert.match(createDeepHtml, /class="vp-card is-expanded"[^>]*data-vp-tool="marker" data-vp-stage="create"/);
+    assert.match(createDeepHtml, /class="vp-grab" data-vp-mk="toggle"/);
+    assert.match(createDeepHtml, /<button[^>]*class="vp-btn vp-head vp-mk-head" data-vp-mk="toggle" aria-expanded="true"/);
+    assert.match(createDeepHtml, /<input[^>]*data-vp-mk-in="name"[^>]*value="Izvor Zmajevac"/);
+    assert.match(createDeepHtml, /<textarea[^>]*data-vp-mk-in="note"[^>]*>Hladna voda<\/textarea>/);
+    assert.equal((createDeepHtml.match(/data-vp-mk="save"/g) || []).length, 1, 'Create must have exactly 1 Spremi button');
+    assert.equal((createGlanceHtml.match(/data-vp-mk="save"/g) || []).length, 1, 'Create Glance must keep the same single Spremi button');
+    // Sandwich DOM keeps .vp-deep with input/textarea values intact across Deep -> Glance -> Deep
+    assert.match(createGlanceHtml, /class="vp-body vp-deep"/);
+    assert.match(createGlanceHtml, /value="Izvor Zmajevac"/);
+    assert.match(createGlanceHtml, />Hladna voda<\/textarea>/);
 
-  const editHtml = buildEditorHtml({ active: true, mode: 'edit', hasGps: true, draft: { ...sampleDraft, id: 'mk1' } }, { glove: false, expanded: true });
-  assert.equal((editHtml.match(/data-vp-mk="save"/g) || []).length, 1, 'Edit must have exactly 1 Spremi button');
-  assert.match(editHtml, /data-vp-mk="relocate"/);
-  assert.match(editHtml, /data-vp-mk="delete"/);
+    const editHtml = buildEditorHtml({ active: true, mode: 'edit', hasGps: true, draft: { ...sampleDraft, id: 'mk1' } }, { glove: false, expanded: true });
+    assert.equal((editHtml.match(/data-vp-mk="save"/g) || []).length, 1, 'Edit must have exactly 1 Spremi button');
+    assert.match(editHtml, /data-vp-mk="relocate"/);
+    assert.match(editHtml, /data-vp-mk="delete"/);
 
-  const inspectGlance = buildInspectHtml({
-    active: true, mode: 'inspect', hasGps: true,
-    marker: { id: 'mk1', name: 'Izvor Zmajevac', cat: 'water', color: 'sky', lat: 44.2035, lon: 17.9078, ele: 842, tags: ['Pitka'], note: 'Hladna voda' },
-    telemetry: { distM: 420, distText: '420 m', deltaEleText: '+120 m', bearingDeg: 45, bearingText: '045°', cardinal: 'NE', backBearingText: '225°' }
-  }, { coordFmt: 'dd', copiedOn: false, expanded: false });
-  assert.match(inspectGlance, /class="vp-card" data-vp-tool="marker" data-vp-stage="inspect"/);
-  assert.match(inspectGlance, /<button[^>]*class="vp-btn vp-head vp-mk-head" data-vp-mk="toggle" aria-expanded="false"/);
-  assert.match(inspectGlance, /data-vp-mk="route"[^>]*>.*Ruta do/);
-  assert.match(inspectGlance, /class="vp-body vp-deep"/);
+    const inspectGlance = buildInspectHtml({
+      active: true, mode: 'inspect', hasGps: true,
+      marker: { id: 'mk1', name: 'Izvor Zmajevac', cat: 'water', color: 'sky', lat: 44.2035, lon: 17.9078, ele: 842, tags: ['Pitka'], note: 'Hladna voda' },
+      telemetry: { distM: 420, distText: '420 m', deltaEleText: '+120 m', bearingDeg: 45, bearingText: '045°', cardinal: 'NE', backBearingText: '225°' }
+    }, { coordFmt: 'dd', copiedOn: false, expanded: false });
+    assert.match(inspectGlance, /class="vp-card" data-vp-tool="marker" data-vp-stage="inspect"/);
+    assert.match(inspectGlance, /<button[^>]*class="vp-btn vp-head vp-mk-head" data-vp-mk="toggle" aria-expanded="false"/);
+    assert.match(inspectGlance, /data-vp-mk="route"[^>]*>.*Ruta do/);
+    assert.match(inspectGlance, /class="vp-body vp-deep"/);
 
-  const relocateHtml = buildRelocateHtml({
-    active: true, mode: 'relocate',
-    marker: { id: 'mk1', cat: 'water', color: 'sky', lat: 44.2035, lon: 17.9078 },
-    relocate: { pt: { lat: 44.204, lon: 17.908 }, ele: 850, loading: false }
-  });
-  assert.doesNotMatch(relocateHtml, /vp-grab/, 'Marker relocate must not render .vp-grab');
-  assert.doesNotMatch(relocateHtml, /button[^>]*vp-head/, 'Marker relocate must not render interactive button.vp-head');
+    const relocateHtml = buildRelocateHtml({
+      active: true, mode: 'relocate',
+      marker: { id: 'mk1', cat: 'water', color: 'sky', lat: 44.2035, lon: 17.9078 },
+      relocate: { pt: { lat: 44.204, lon: 17.908 }, ele: 850, loading: false }
+    });
+    assert.doesNotMatch(relocateHtml, /vp-grab/, 'Marker relocate must not render .vp-grab');
+    assert.doesNotMatch(relocateHtml, /button[^>]*vp-head/, 'Marker relocate must not render interactive button.vp-head');
+  } finally {
+    setLangPref('auto');
+  }
 
   // 4. In-place toggle + blur + g-glove focus rescue from hidden .vp-deep onto button.vp-mk-head
   const mkClassList = (init = []) => {
@@ -12209,25 +12251,31 @@ test('Korak A6: 100% offline location picker (HikeMath.pickOfflineLocationName) 
   const flatHoriz = { anglesDeg: new Float32Array(72).fill(0), validCount: 72, stepDeg: 5 };
   const solar = HikeMath.computeSolarHorizon(pt.lat, pt.lng, Date.UTC(2026, 5, 21, 10, 0, 0), flatHoriz, { tzOffsetMin: 120 });
 
-  const glanceHtml = buildPointInfoCardHtml({
-    pt, data: { source: 'offline-dem', elevM: 604, solar }, loading: false, expanded: false,
-    coordFmt: 'dd', copiedOn: false, userFix: gps, userElevM: 320, locationName: 'Velika Broda'
-  });
-  assert.match(glanceHtml, /class="vp-grab"/);
-  assert.match(glanceHtml, /button type="button" class="vp-btn vp-head vp-pi-head"/);
-  assert.match(glanceHtml, /<strong class="vp-pi-loc">Velika Broda<\/strong>/);
-  assert.match(glanceHtml, /<strong class="vp-hero vp-pi-elev">604 m<\/strong>/);
-  assert.doesNotMatch(glanceHtml, /Zona povratka|return-zone|Opcije|Sakrij|style\s*=/i);
+  const { setLangPref } = await import('./js/core/i18n.js');
+  setLangPref('bs');
+  try {
+    const glanceHtml = buildPointInfoCardHtml({
+      pt, data: { source: 'offline-dem', elevM: 604, solar }, loading: false, expanded: false,
+      coordFmt: 'dd', copiedOn: false, userFix: gps, userElevM: 320, locationName: 'Velika Broda'
+    });
+    assert.match(glanceHtml, /class="vp-grab"/);
+    assert.match(glanceHtml, /button type="button" class="vp-btn vp-head vp-pi-head"/);
+    assert.match(glanceHtml, /<strong class="vp-pi-loc">Velika Broda<\/strong>/);
+    assert.match(glanceHtml, /<strong class="vp-hero vp-pi-elev">604 m<\/strong>/);
+    assert.doesNotMatch(glanceHtml, /Zona povratka|return-zone|Opcije|Sakrij|style\s*=/i);
 
-  const highHtml = buildPointInfoCardHtml({
-    pt, data: { source: 'offline-dem', elevM: 2180, solar }, loading: false, expanded: true,
-    coordFmt: 'dd', copiedOn: false, userFix: gps, userElevM: 320, locationName: ''
-  });
-  assert.match(highHtml, /<strong class="vp-pi-loc">Tačka na karti<\/strong>/);
-  assert.match(highHtml, /<strong class="vp-hero vp-pi-elev">2 180 m<\/strong>/);
-  assert.doesNotMatch(highHtml, /Zona povratka|data-vp-act="return-zone"|vp-pi-rz-btn|Opcije|Sakrij|style\s*=/i);
-  const actButtons = [...highHtml.matchAll(/class="vp-btn vp-act" data-vp-act="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(actButtons, ['marker', 'route', 'bearing', 'horizon', 'weather']);
+    const highHtml = buildPointInfoCardHtml({
+      pt, data: { source: 'offline-dem', elevM: 2180, solar }, loading: false, expanded: true,
+      coordFmt: 'dd', copiedOn: false, userFix: gps, userElevM: 320, locationName: ''
+    });
+    assert.match(highHtml, /<strong class="vp-pi-loc">Tačka na karti<\/strong>/);
+    assert.match(highHtml, /<strong class="vp-hero vp-pi-elev">2 180 m<\/strong>/);
+    assert.doesNotMatch(highHtml, /Zona povratka|data-vp-act="return-zone"|vp-pi-rz-btn|Opcije|Sakrij|style\s*=/i);
+    const actButtons = [...highHtml.matchAll(/class="vp-btn vp-act" data-vp-act="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(actButtons, ['marker', 'route', 'bearing', 'horizon', 'weather']);
+  } finally {
+    setLangPref('auto');
+  }
 
   // 6. Hygiene, offline purity, DEM persistence & untouched Return Zone entries elsewhere
   const piCtrl = read('./js/ui/point-info.js');
@@ -12244,10 +12292,10 @@ test('Korak A6: 100% offline location picker (HikeMath.pickOfflineLocationName) 
   assert.doesNotMatch(mapEvents, /\bfetch\s*\(/);
   for (const s of [piCtrl, piCss, offLoc]) assert.doesNotMatch(s, emojiRe);
 
-  // Other Zona povratka entry points remain untouched
-  assert.match(read('./js/ui/return-zone-view.js'), /Zona povratka/);
+  // Other Zona povratka entry points remain untouched (i18n keys)
+  assert.match(read('./js/ui/return-zone-view.js'), /t\('rz\.title'\)/);
   assert.match(read('./js/nav/route-card.js'), /t\('nav\.rzBtn'\)/);
-  assert.match(read('./js/ui/route-plan-views.js'), /Zona/);
+  assert.match(read('./js/ui/route-plan-views.js'), /t\('plan\.zone'\)/);
   assert.match(read('./js/nav/nav-rz-camera.js'), /navRzBtn/);
 
   // 7. WCAG 2.1 contrast check for Glance header tokens (--vp-ink & --vp-ink-2 over --vp-bg)
@@ -13665,4 +13713,191 @@ test('hike-v169 Zone 2 SOS 24h format, sky calibration options, car view config 
   const mBs = rcf.formatRouteMetricsSummary({ distM: 4200, directDistM: 3100, pf: 'car' });
   assert.ok(mBs.some((it) => it.text === 'Zračno 3.1 km'));
 });
+
+test('hike-v170 Zone 3a i18n dictionaries: 100% key symmetry and 0 empty strings across math & UI bundles', async () => {
+  const { EN_TOOLS } = await import('./js/i18n/en-tools.js');
+  const { BS_TOOLS } = await import('./js/i18n/bs-tools.js');
+  const { EN_PLAN } = await import('./js/i18n/en-plan.js');
+  const { BS_PLAN } = await import('./js/i18n/bs-plan.js');
+  const { TOOLS_I18N_EN } = await import('./js/math/tools-i18n-en.js');
+  const { TOOLS_I18N_BS } = await import('./js/math/tools-i18n-bs.js');
+
+  for (const [label, a, b] of [
+    ['UI_TOOLS', EN_TOOLS, BS_TOOLS],
+    ['UI_PLAN', EN_PLAN, BS_PLAN],
+    ['MATH_TOOLS', TOOLS_I18N_EN, TOOLS_I18N_BS]
+  ]) {
+    const keysA = Object.keys(a).sort();
+    const keysB = Object.keys(b).sort();
+    assert.deepEqual(keysA, keysB, `${label} dictionary keys must match 100% between EN and BS`);
+    for (const k of keysA) {
+      assert.ok(typeof a[k] === 'string' && a[k].trim().length > 0, `EN_${label}[${k}] must be non-empty`);
+      assert.ok(typeof b[k] === 'string' && b[k].trim().length > 0, `BS_${label}[${k}] must be non-empty`);
+    }
+  }
+});
+
+test('hike-v170 Zone 3a pure presenters & EN UI views: Measure, Bearing, Radius, Point Info & Return Zone (EN vs BS default)', async () => {
+  // Measure
+  const m0En = HikeMath.buildMeasurePresentation({ active: true, points: [] }, 'en');
+  assert.equal(m0En.glanceHero, 'Measure');
+  assert.equal(m0En.glanceSub, 'Tap map for first point');
+  const m0Bs = HikeMath.buildMeasurePresentation({ active: true, points: [] });
+  assert.equal(m0Bs.glanceHero, 'Mjerenje');
+  assert.equal(m0Bs.glanceSub, 'Dodirni kartu za prvu tačku');
+  assert.equal(HikeMath.formatMeasurePointsCount(1, 'en'), '1 point');
+  assert.equal(HikeMath.formatMeasurePointsCount(3, 'en'), '3 points');
+  assert.equal(HikeMath.formatMeasurePointsCount(3), '3 tačke');
+
+  const mSnap = {
+    active: true, areaMode: true,
+    points: [{ lat: 44.2, lng: 17.9 }, { lat: 44.21, lng: 17.91 }, { lat: 44.2, lng: 17.92 }],
+    polyline: { dist2DM: 3200, count: 3, segments: [1600, 1600] },
+    polygon: { areaM2: 142000, areaText: '14.2 ha', perimeterM: 3200, perimeterText: '3.20 km', selfIntersects: false },
+    profile: { hasDem: true, validCount: 12, minElevM: 500, maxElevM: 750, gainM: 250, lossM: 120, netElevM: 130, dist3DM: 3320, maxGradePct: 18, avgGradePct: 9 },
+    toblerMin: 68, demStatus: 'dem'
+  };
+  const mEn = HikeMath.buildMeasurePresentation(mSnap, 'en');
+  assert.equal(mEn.deepHero, 'Polygon · 14.2 ha');
+  assert.equal(mEn.boxes.relief.label, 'RELIEF');
+  assert.equal(mEn.boxes.slope.label, 'SLOPE');
+  assert.equal(mEn.boxes.time.label, 'TIME');
+  assert.ok(HikeMath.formatMeasureSummaryCopyText(mSnap, 'en').includes('Polygon · 14.2 ha'));
+
+  // Bearing + summary copy text
+  const ptA = { lat: 44.205, lng: 17.920 };
+  const ptB = { lat: 44.2027, lng: 17.9001 };
+  const bm = HikeMath.computeBearingMetrics(ptA, ptB, { elevA: 338, elevB: 759, declDeg: 5.2 });
+  const bEn = HikeMath.buildBearingPresentation({
+    ptA, ptB, metrics: bm, los: { visible: false, obstructionDistM: 321 },
+    originMode: 'gps', hasGps: true, hasDem: true, lang: 'en'
+  });
+  assert.equal(bEn.boxes.trueBox.label, 'True');
+  assert.equal(bEn.boxes.magBox.label, 'Magnetic');
+  assert.ok(bEn.deepSub.includes('GPS → Point'));
+  assert.ok(bEn.strip && bEn.strip.losText.includes('Blocked') && bEn.glanceSub.includes('Blocked 321 m'));
+  const bCopyEn = HikeMath.formatBearingSummaryCopyText(bm, ptA, ptB, { visible: false, obstructionDistM: 321 }, 'en');
+  assert.ok(bCopyEn.includes('ViaPeak Bearing:') && bCopyEn.includes('Back:') && bCopyEn.includes('Line of sight (LOS): Blocked'));
+  const bCopyBs = HikeMath.formatBearingSummaryCopyText(bm, ptA, ptB, { visible: false, obstructionDistM: 321 });
+  assert.ok(bCopyBs.includes('ViaPeak Azimut:') && bCopyBs.includes('Povratni:'));
+
+  // Radius
+  assert.equal(HikeMath.formatRadiusOriginLabel('gps', 'en'), 'My GPS');
+  assert.equal(HikeMath.formatRadiusOriginLabel('manual', 'en'), 'Map point');
+  assert.equal(HikeMath.formatRadiusMarkerCount(1, 'en'), '1 marker');
+  assert.equal(HikeMath.formatRadiusMarkerCount(2, 'en'), '2 markers');
+  assert.equal(HikeMath.formatRadiusMarkerCount(2), '2 markera');
+  const rEn = HikeMath.buildRadiusPresentation({
+    active: true, center: ptA, originMode: 'gps', radiusM: 1000,
+    metrics: HikeMath.computeRadiusMetrics(1000), demStatus: 'nodem', terrain: null,
+    markersInfo: { count: 2, nearestDistM: 150, nearestName: 'Spring' }, markersInCount: 2
+  }, 'en');
+  assert.equal(rEn.deepHero, 'Radius 1.00 km');
+  assert.equal(rEn.areaBox.label, 'AREA');
+  assert.equal(rEn.reliefBox.sub, 'No DEM');
+  assert.equal(rEn.zoneBox.value, '2 markers');
+  assert.equal(rEn.peakText, 'Highest point · No DEM');
+
+  // Point Info presenters
+  const piHdrEn = HikeMath.buildPointInfoHeader(ptB, 759, null, null, false, 'en');
+  assert.equal(piHdrEn.subText, 'Waiting for GPS');
+  const piSlopeEn = HikeMath.classifyPointInfoSlope({ slopeDeg: 22, aspectCompass: 'S' }, 'en');
+  const piSlopeBs = HikeMath.classifyPointInfoSlope({ slopeDeg: 22, aspectCompass: 'S' });
+  assert.equal(piSlopeEn.sub, 'Moderate · S');
+  assert.notEqual(piSlopeEn.sub, piSlopeBs.sub);
+  assert.equal(HikeMath.classifyPointInfoRelief({ id: 'ridge' }, null, 'en').value, 'Ridge / peak');
+  assert.equal(HikeMath.computePointInfoTempDiff(1200, 700, true, 'en').sub, 'vs your elevation');
+
+  // Return Zone (translates canonical default BS base label when lang === 'en')
+  const rzSnap = {
+    baseName: 'Početak / Auto',
+    decision: { status: 'safe', decisionMin: 95, budgetMin: 170, returnMin: 75 },
+    pace: { mode: 'std', factor: 1.0, isAuto: false },
+    cutoff: { sunsetMs: Date.UTC(2026, 5, 15, 18, 30), marginMin: 30, hasTopo: true, eveningLossMin: 18 },
+    pointEval: { returnMin: 75, distToBaseM: 4200, ascentM: 240, descentM: 0, inside: true },
+    tzOffsetMin: 120, hasGps: true
+  };
+  const rzEn = HikeMath.buildReturnZonePresentation(rzSnap, 'en');
+  assert.equal(rzEn.statusLabel, 'SAFE');
+  assert.ok(rzEn.heroSub.includes('Start / Auto') && rzEn.heroSub.includes('Margin 30 min'));
+  assert.equal(rzEn.paceValue, 'Normal');
+  const rzBs = HikeMath.buildReturnZonePresentation(rzSnap);
+  assert.equal(rzBs.statusLabel, 'SIGURNO');
+  assert.ok(rzBs.heroSub.includes('Početak / Auto'));
+
+  // Live EN UI views check (ensures default EN locale renders English HTML across Zone 3a cards)
+  const { setLangPref } = await import('./js/core/i18n.js');
+  const { buildMeasureCardHtml } = await import('./js/ui/measure-card.js');
+  const { buildBearingCardHtml } = await import('./js/ui/bearing-card-view.js');
+  const { buildRadiusCardHtml } = await import('./js/ui/radius-card-view.js');
+  const { buildPointInfoCardHtml } = await import('./js/ui/point-info-view.js');
+  const { buildRoutePlanGlanceHtml } = await import('./js/ui/route-plan-views.js');
+  const { buildInspectHtml } = await import('./js/ui/marker-card-views.js');
+  setLangPref('en');
+  try {
+    assert.ok(buildMeasureCardHtml({ active: true, points: [] }, { expanded: false }).includes('Tap map for first point'));
+    assert.ok(buildBearingCardHtml({ ptA, ptB, metrics: bm, los: { visible: false, obstructionDistM: 321 }, originMode: 'gps', hasGps: true, hasDem: true, expanded: true, copiedOn: true }).includes('Copied ✓'));
+    assert.ok(buildRadiusCardHtml({ active: true, center: ptA, originMode: 'manual', radiusM: 1000, metrics: HikeMath.computeRadiusMetrics(1000), demStatus: 'nodem', terrain: null, markersInfo: { count: 0 }, markersInCount: 0, hasGps: false }, { expanded: true }).includes('AREA'));
+    assert.ok(buildPointInfoCardHtml({ pt: ptA, data: { source: 'offline-dem', elevM: 604 }, loading: false, expanded: true, coordFmt: 'dd', userFix: null, locationName: '' }).includes('Map point'));
+    assert.ok(buildRoutePlanGlanceHtml({ active: true, mode: 'trail', waypoints: [], segments: [], analysis: null }).includes('Tap map for point A'));
+    assert.ok(buildInspectHtml({ active: true, mode: 'inspect', hasGps: true, marker: { id: 'm1', name: 'Spring', cat: 'water', color: 'sky', lat: 44.2, lon: 17.9, tags: ['Pitka'] }, telemetry: { distText: '420 m' } }, { coordFmt: 'dd', expanded: false }).includes('Route to'));
+  } finally {
+    setLangPref('auto');
+  }
+});
+
+test('hike-v170 Zone 3a Marker presets immutability, Marker model, UI controls, Route GPX & Weather search', () => {
+  // Stored canonical IDs & tags remain strictly unchanged for backward compatibility
+  assert.equal(HikeMath.MARKER_CATEGORIES[0].id, 'peak');
+  assert.ok(Array.isArray(HikeMath.MARKER_QUICK_TAGS.water) && HikeMath.MARKER_QUICK_TAGS.water.includes('Pitka'));
+  assert.equal(HikeMath.getMarkerCategoryLabel('water', 'en'), 'Water');
+  assert.equal(HikeMath.getMarkerCategoryLabel('water', 'bs'), 'Izvor');
+  assert.equal(HikeMath.getMarkerColorLabel('blue', 'parking', 'en'), 'Blue');
+  assert.equal(HikeMath.getMarkerColorLabel('blue', 'parking', 'bs'), 'Plava');
+  assert.equal(HikeMath.getMarkerQuickTagLabel('Pitka', 'en'), 'Drinkable');
+  assert.equal(HikeMath.getMarkerQuickTagLabel('Pitka', 'bs'), 'Pitka');
+
+  assert.equal(HikeMath.generateMarkerAutoName('water', null, [], null, 'en'), 'Water');
+  assert.equal(HikeMath.generateMarkerAutoName('water', null, [{ name: 'Water' }], null, 'en'), 'Water #2');
+  assert.equal(HikeMath.generateMarkerAutoName('water', null, [], null, 'bs'), 'Izvor');
+  const mkEn = HikeMath.normalizeMarker({ lat: 43.85, lng: 18.41, cat: 'water' }, { lang: 'en' });
+  assert.equal(mkEn.name, 'Water');
+  const mkBs = HikeMath.normalizeMarker({ lat: 43.85, lng: 18.41, cat: 'water' });
+  assert.equal(mkBs.name, 'Izvor');
+
+  // UI controls EN vs BS default
+  assert.equal(HikeMath.getTouchOkButtonState({ mode: 'route', lang: 'en' }).label, 'Add route point');
+  assert.equal(HikeMath.getTouchOkButtonState({ mode: 'route' }).label, 'Dodaj tačku rute');
+  assert.equal(HikeMath.getTouchActionButtonState({ isOffOpen: true, lang: 'en' }).label, 'Close offline maps');
+  assert.equal(HikeMath.getTouchToolButtonState({ lang: 'en' }).label, 'Crosshair point tools');
+  assert.equal(HikeMath.computeCompassPillState({ mapRot: true, driftDeg: 18, lang: 'en' }).text, 'Align compass · offset +18°');
+
+  // Route Plan GPX localization
+  const gpxEn = HikeMath.serializePlannedRouteGpx({
+    name: '', pts: [{ lat: 43.85, lng: 18.41 }, { lat: 43.86, lng: 18.42 }],
+    waypoints: [{ lat: 43.85, lng: 18.41 }, { lat: 43.86, lng: 18.42 }]
+  }, 'en');
+  assert.ok(gpxEn.includes('<name>Planned route</name>'));
+  assert.ok(gpxEn.includes('<name>Point A</name>'));
+  const gpxBs = HikeMath.serializePlannedRouteGpx({
+    name: '', pts: [{ lat: 43.85, lng: 18.41 }, { lat: 43.86, lng: 18.42 }],
+    waypoints: [{ lat: 43.85, lng: 18.41 }, { lat: 43.86, lng: 18.42 }]
+  });
+  assert.ok(gpxBs.includes('<name>Planirana ruta</name>'));
+  assert.ok(gpxBs.includes('<name>Tačka A</name>'));
+
+  // Weather search country labels in EN vs BS
+  const wsRes = HikeMath.formatWeatherSearchResults({
+    query: 'Sarajevo',
+    openMeteo: [{ name: 'Sarajevo', country_code: 'BA', admin1: 'FBiH', latitude: 43.8563, longitude: 18.4131 }],
+    lang: 'en'
+  });
+  assert.ok(wsRes.length === 1 && wsRes[0].sub.includes('Bosnia and Herzegovina'));
+  const wsResBs = HikeMath.formatWeatherSearchResults({
+    query: 'Sarajevo',
+    openMeteo: [{ name: 'Sarajevo', country_code: 'BA', admin1: 'FBiH', latitude: 43.8563, longitude: 18.4131 }]
+  });
+  assert.ok(wsResBs.length === 1 && wsResBs[0].sub.includes('Bosna i Hercegovina'));
+});
+
 

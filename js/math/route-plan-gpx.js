@@ -1,4 +1,5 @@
-// ViaPeak — Tactical Hybrid Route Planner GPX 1.1 Serializer (Level 0 pure math, 0 imports, 0 DOM/window)
+// ViaPeak — Tactical Hybrid Route Planner GPX 1.1 Serializer (pure math, 0 DOM/window)
+import { mt } from './tools-i18n.js';
 
 function escXml(val) {
   return String(val == null ? '' : val)
@@ -30,9 +31,10 @@ function buildWptTag(wpt) {
   return '  <wpt lat="' + lat.toFixed(6) + '" lon="' + lng.toFixed(6) + '">' + ele + name + sym + type + '</wpt>';
 }
 
-export function serializePlannedRouteGpx(route) {
+export function serializePlannedRouteGpx(route, lang) {
   const r = route && typeof route === 'object' ? route : {};
-  const name = typeof r.name === 'string' && r.name.trim() ? r.name.trim() : 'Planirana ruta';
+  const l = lang || r.lang || 'bs';
+  const name = typeof r.name === 'string' && r.name.trim() ? r.name.trim() : mt('gpx.plannedRoute', l);
   const desc = typeof r.desc === 'string' && r.desc.trim() ? r.desc.trim() : '';
   const waypoints = Array.isArray(r.waypoints) ? r.waypoints : [];
   const projectedMarkers = Array.isArray(r.projectedMarkers) ? r.projectedMarkers : [];
@@ -48,7 +50,7 @@ export function serializePlannedRouteGpx(route) {
     const lng = Number(wp.lng !== undefined ? wp.lng : wp.lon);
     const key = wp.markerId ? 'id:' + wp.markerId : lat.toFixed(5) + ',' + lng.toFixed(5);
     seenKeys.add(key);
-    const label = wp.label && wp.label.trim() ? wp.label.trim() : ('Tačka ' + pinCode(i));
+    const label = wp.label && wp.label.trim() ? wp.label.trim() : mt('gpx.pointPrefix', l, { code: pinCode(i) });
     wptLines.push(buildWptTag({
       lat,
       lng,

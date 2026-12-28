@@ -255,4 +255,7 @@ export async function openPointInfo(p) {
   return activeData;
 }
 
+export function refreshPointInfoLang() {
+  if (activePt) renderCard(false);
+}
 export const getLastPointInfoResult = () => activeData;

@@ -5,19 +5,21 @@ import { clearRadius } from './radius.js';
 import { addMeasurePoint, closeMeasureTool } from './measure-tool.js';
 import { handleRadiusMapTap, closeRadiusTool } from './radius-tool.js';
 import { closeRoutePlanTool, handleRoutePlanMapClick, isRoutePlanToolActive } from './route-plan-tool.js';
+import { t } from './i18n.js';
 
 export function setMode(m, force = false) {
   coreState.mode = (!force && coreState.mode === m) ? null : m;
   resetTools();
   if (coreState.mode === 'route' && coreState.mapRot) setMapRot(false);
   if (typeof syncWakeLock === 'function') syncWakeLock();
+  const profLbl = rtProfVal === 'car' ? t('nav.modeCar') : (rtProfVal === 'foot' ? t('nav.modeFoot') : t('nav.modeTrail'));
   coreState.info.textContent = coreState.mode ? ({
-    measure: 'Označi tačke za mjerenje putanje.',
-    bearing: coreState.me ? 'GPS → Tačka: označi cilj B (dodir ili nišan + OK).' : 'Označi tačku A (dodir ili nišan + OK).',
-    radius: 'Dodirni kartu za promjenu radijusa (ili krstić + OK).',
-    elev: 'Dodirni tačku na karti za Info tačke.',
-    route: 'Planiraj rutu: označi A, pa B (' + HikeMath.getRouteProfile(rtProfVal).label + ').'
-  })[coreState.mode] : 'Alat isključen.';
+    measure: t('tools.modeMeasure'),
+    bearing: coreState.me ? t('tools.modeBearingGps') : t('tools.modeBearingAb'),
+    radius: t('tools.modeRadius'),
+    elev: t('tools.modeElev'),
+    route: t('tools.modeRoute', { prof: profLbl })
+  })[coreState.mode] : t('tools.modeOff');
 }
 
 export function resetTools(opts = null) {
@@ -47,7 +49,7 @@ export function clearDrawings() {
   coreState.trk.clearLayers();
   curTrack = null;
   if (typeof gSnapTrk !== 'undefined') gSnapTrk = null;
-  coreState.info.textContent = 'Obrisano.';
+  coreState.info.textContent = t('tools.cleared');
 }
 
 export function initToolsMapClick() {
@@ -137,7 +139,7 @@ export async function bearingTo(p) {
   coreState.tools.clearLayers(); dot(from, '#2e7d32'); dot(p, '#d96b1f');
   L.polyline([from, p], { color: '#d96b1f', weight: 3.5, dashArray: '8 6' }).addTo(coreState.tools);
   const d = dist(from, p), b = bearing(from, p);
-  label(L.latLng((from.lat + p.lat) / 2, (from.lng + p.lng) / 2), 'Azimut ' + brg(b) + ' · ' + fmtD(d));
+  label(L.latLng((from.lat + p.lat) / 2, (from.lng + p.lng) / 2), t('brg.fallbackLbl') + ' ' + brg(b) + ' · ' + fmtD(d));
   coreState.info.innerHTML = ''; coreState.prof.style.display = 'none';
   return null;
 }
@@ -166,11 +168,11 @@ export async function elevAt(p) {
     return gOpenPointInfo(p);
   }
   coreState.tools.clearLayers(); dot(p);
-  coreState.info.innerHTML = '<b>' + fmtLL(p) + '</b><br><i>Računam visinu…</i>';
+  coreState.info.innerHTML = '<b>' + fmtLL(p) + '</b><br><i>' + t('tools.calcElev') + '</i>';
   const my = ++coreState.token;
   const q = typeof queryElevationOfflineFirst === 'function' ? await queryElevationOfflineFirst(p.lat, p.lng) : null;
   if (my !== coreState.token) return null;
   const elevM = q && Number.isFinite(q.elevM) ? q.elevM : null;
-  coreState.info.innerHTML = '<b>' + fmtLL(p) + '</b><br>' + (elevM != null ? 'Nadmorska visina: <b class="big">' + Math.round(elevM) + ' m</b>' : 'Visina nije u offline kešu.') + (coreState.me ? '<br>Od tebe: ' + fmtD(dist(coreState.me, p)) + ' · ' + brg(bearing(coreState.me, p)) : '');
+  coreState.info.innerHTML = '<b>' + fmtLL(p) + '</b><br>' + (elevM != null ? t('tools.elevLabel') + ' <b class="big">' + Math.round(elevM) + ' m</b>' : t('tools.elevNoCache')) + (coreState.me ? '<br>' + t('tools.fromYou') + ' ' + fmtD(dist(coreState.me, p)) + ' · ' + brg(bearing(coreState.me, p)) : '');
   return q;
 }

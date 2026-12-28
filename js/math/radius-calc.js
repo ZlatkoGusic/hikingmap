@@ -3,6 +3,7 @@
 
 import { destinationPoint } from './geo.js';
 import { formatAreaM2, formatMeasureDist } from './measure-calc.js';
+import { mt } from './tools-i18n.js';
 
 const EARTH_R_M = 6371008.8;
 const GOLDEN_ANGLE_RAD = Math.PI * (3 - Math.sqrt(5));
@@ -193,24 +194,28 @@ export function analyzeRadiusTerrain(samples) {
 /**
  * Formats a clean clipboard summary for the Radius instrument.
  */
-export function formatRadiusCopyText(center, metrics, terrain, markersInCount) {
+export function formatRadiusCopyText(center, metrics, terrain, markersInCount, lang = 'bs') {
   const c = validCenter(center);
   if (!c || !metrics) return '';
   const mCount = Math.max(0, Math.round(Number(markersInCount) || 0));
   const lines = [
-    'ViaPeak Radius: R ' + metrics.radiusText + ' · Ø ' + metrics.diameterText + ' · Obim ' + metrics.circumferenceText + ' · ' + metrics.areaText,
-    'Centar: ' + c.lat.toFixed(5) + '°, ' + c.lng.toFixed(5) + '° · Markeri u krugu: ' + mCount
+    mt('r.copyCalcHdr', lang, { r: metrics.radiusText, d: metrics.diameterText, c: metrics.circumferenceText, a: metrics.areaText }),
+    mt('r.copyCalcCtr', lang, { lat: c.lat.toFixed(5), lon: c.lng.toFixed(5), n: mCount })
   ];
   if (terrain && terrain.highestPoint) {
     const hp = terrain.highestPoint;
     const peakWhere = hp.distM < 40
-      ? 'Centar'
+      ? mt('r.copyCalcCenter', lang)
       : (hp.cardinal + ' · ' + formatMeasureDist(hp.distM));
     const validN = Math.max(0, Math.round(Number(terrain.validCount) || 0));
-    lines.push(
-      'DEM reljef: ' + Math.round(terrain.minElevM) + '–' + Math.round(terrain.maxElevM) + ' m (Δ ' + Math.round(terrain.reliefSpanM) + ' m) · ' +
-      'Najviša ▲ ' + Math.round(hp.elevM) + ' m (' + peakWhere + ') · ' + validN + '/64 uzoraka'
-    );
+    lines.push(mt('r.copyCalcDem', lang, {
+      min: Math.round(terrain.minElevM),
+      max: Math.round(terrain.maxElevM),
+      span: Math.round(terrain.reliefSpanM),
+      elev: Math.round(hp.elevM),
+      where: peakWhere,
+      n: validN
+    }));
   }
   return lines.join('\n');
 }

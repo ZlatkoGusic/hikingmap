@@ -1,4 +1,5 @@
 // ViaPeak — Glove D-pad search navigation, Touch Mode contextual buttons & Compass pill state machines
+import { mt } from './tools-i18n.js';
 
 /**
  * Pure 3-zone D-pad navigation state machine for Glove Mode search:
@@ -114,22 +115,23 @@ export function stepGloveSearchNav(state, key, opts) {
  */
 export function getTouchOkButtonState(opts) {
   const o = opts || {};
+  const l = o.lang || 'bs';
   if (o.isMenuOpen || o.isSheetOpen || o.isSearchOpen || o.isCalOn || o.isObjPick) {
-    return { kind: 'check', label: 'Potvrdi' };
+    return { kind: 'check', label: mt('uc.okConfirm', l) };
   }
   if (o.snapped) {
-    return { kind: 'check', label: 'Otvori ili potvrdi označeno' };
+    return { kind: 'check', label: mt('uc.okOpenSnap', l) };
   }
   if (o.hasPickCb) {
-    if (o.isMarkMode) return { kind: 'plus', label: 'Postavi marker ovdje' };
-    return { kind: 'check', label: 'Potvrdi odabranu tačku' };
+    if (o.isMarkMode) return { kind: 'plus', label: mt('uc.okPlaceMk', l) };
+    return { kind: 'check', label: mt('uc.okConfirmPt', l) };
   }
-  if (o.mode === 'route' || o.mode === 'routeplan') return { kind: 'plus', label: 'Dodaj tačku rute' };
-  if (o.mode === 'measure') return { kind: 'plus', label: 'Dodaj tačku mjerenja' };
-  if (o.mode === 'radius') return { kind: 'plus', label: 'Postavi tačku kruga' };
-  if (o.mode === 'bearing') return { kind: 'check', label: 'Izmjeri azimut do tačke' };
-  if (o.mode === 'elev') return { kind: 'check', label: 'Prikaži visinu tačke' };
-  return { kind: 'pin', label: 'Akcije za tačku pod krstićem' };
+  if (o.mode === 'route' || o.mode === 'routeplan') return { kind: 'plus', label: mt('uc.okAddRt', l) };
+  if (o.mode === 'measure') return { kind: 'plus', label: mt('uc.okAddMsr', l) };
+  if (o.mode === 'radius') return { kind: 'plus', label: mt('uc.okSetRad', l) };
+  if (o.mode === 'bearing') return { kind: 'check', label: mt('uc.okBearing', l) };
+  if (o.mode === 'elev') return { kind: 'check', label: mt('uc.okElev', l) };
+  return { kind: 'pin', label: mt('uc.okCrossAct', l) };
 }
 
 /**
@@ -141,17 +143,18 @@ export function getTouchOkButtonState(opts) {
  */
 export function getTouchActionButtonState(opts) {
   const o = opts || {};
-  if (o.isOffOpen) return { kind: 'back', label: 'Zatvori offline mape' };
-  if (o.isHorizOpen) return { kind: 'back', label: 'Zatvori horizont' };
-  if (o.isMenuOpen) return { kind: 'back', label: o.menuCanPop ? 'Nazad u prethodni meni' : 'Zatvori meni' };
-  if (o.isSheetOpen) return { kind: 'back', label: 'Zatvori prozor' };
-  if (o.isSearchOpen) return { kind: 'back', label: 'Zatvori pretragu' };
-  if (o.isObjPick) return { kind: 'back', label: 'Odustani od objekta' };
-  if (o.isCalOn) return { kind: 'back', label: 'Zatvori kalibraciju' };
-  if (o.hasInfo) return { kind: 'back', label: 'Zatvori informacije' };
-  if (o.hasTool) return { kind: 'back', label: 'Izađi iz alata' };
-  if (o.hasNav) return { kind: 'back', label: 'Prekini navigaciju' };
-  if (o.hasDrawings) return { kind: 'back', label: 'Ukloni crtež ili trag' };
+  const l = o.lang || 'bs';
+  if (o.isOffOpen) return { kind: 'back', label: mt('uc.actOff', l) };
+  if (o.isHorizOpen) return { kind: 'back', label: mt('uc.actHoriz', l) };
+  if (o.isMenuOpen) return { kind: 'back', label: o.menuCanPop ? mt('uc.actMenuBack', l) : mt('uc.actMenuClose', l) };
+  if (o.isSheetOpen) return { kind: 'back', label: mt('uc.actSheet', l) };
+  if (o.isSearchOpen) return { kind: 'back', label: mt('uc.actSearch', l) };
+  if (o.isObjPick) return { kind: 'back', label: mt('uc.actObj', l) };
+  if (o.isCalOn) return { kind: 'back', label: mt('uc.actCal', l) };
+  if (o.hasInfo) return { kind: 'back', label: mt('uc.actInfo', l) };
+  if (o.hasTool) return { kind: 'back', label: mt('uc.actTool', l) };
+  if (o.hasNav) return { kind: 'back', label: mt('uc.actNav', l) };
+  if (o.hasDrawings) return { kind: 'back', label: mt('uc.actDraw', l) };
   return { kind: 'hidden', label: '' };
 }
 
@@ -166,22 +169,23 @@ export function getTouchActionButtonState(opts) {
  */
 export function getTouchToolButtonState(opts) {
   const o = opts || {};
+  const l = o.lang || 'bs';
   if (o.isMenuOpen || o.isSheetOpen || o.isSearchOpen || o.isDockOpen || o.isOffOpen || o.isHorizOpen) {
-    return { kind: 'ruler', action: 'menu', label: 'Alati za tačku pod krstićem' };
+    return { kind: 'ruler', action: 'menu', label: mt('uc.toolMenu', l) };
   }
-  if (o.isObjPick) return { kind: 'check', action: 'confirm', label: 'Potvrdi objekat pod krstićem' };
-  if (o.isCalOn) return { kind: 'check', action: 'confirm', label: 'Potvrdi kalibraciju i izađi' };
-  if (o.snapped) return { kind: 'check', action: 'confirm', label: 'Otvori ili potvrdi označeno' };
+  if (o.isObjPick) return { kind: 'check', action: 'confirm', label: mt('uc.toolObj', l) };
+  if (o.isCalOn) return { kind: 'check', action: 'confirm', label: mt('uc.toolCal', l) };
+  if (o.snapped) return { kind: 'check', action: 'confirm', label: mt('uc.okOpenSnap', l) };
   if (o.hasPickCb) {
-    if (o.isMarkMode) return { kind: 'plus', action: 'confirm', label: 'Postavi marker pod krstićem' };
-    return { kind: 'check', action: 'confirm', label: 'Potvrdi tačku pod krstićem' };
+    if (o.isMarkMode) return { kind: 'plus', action: 'confirm', label: mt('uc.toolMk', l) };
+    return { kind: 'check', action: 'confirm', label: mt('uc.toolPt', l) };
   }
-  if (o.mode === 'route' || o.mode === 'routeplan') return { kind: 'plus', action: 'confirm', label: 'Dodaj tačku rute pod krstićem' };
-  if (o.mode === 'measure') return { kind: 'plus', action: 'confirm', label: 'Dodaj tačku mjerenja pod krstićem' };
-  if (o.mode === 'radius') return { kind: 'plus', action: 'confirm', label: 'Postavi tačku kruga pod krstićem' };
-  if (o.mode === 'bearing') return { kind: 'check', action: 'confirm', label: 'Izmjeri azimut do krstića' };
-  if (o.mode === 'elev') return { kind: 'check', action: 'confirm', label: 'Prikaži visinu pod krstićem' };
-  return { kind: 'ruler', action: 'menu', label: 'Alati za tačku pod krstićem' };
+  if (o.mode === 'route' || o.mode === 'routeplan') return { kind: 'plus', action: 'confirm', label: mt('uc.toolRt', l) };
+  if (o.mode === 'measure') return { kind: 'plus', action: 'confirm', label: mt('uc.toolMsr', l) };
+  if (o.mode === 'radius') return { kind: 'plus', action: 'confirm', label: mt('uc.toolRad', l) };
+  if (o.mode === 'bearing') return { kind: 'check', action: 'confirm', label: mt('uc.toolBrg', l) };
+  if (o.mode === 'elev') return { kind: 'check', action: 'confirm', label: mt('uc.toolElev', l) };
+  return { kind: 'ruler', action: 'menu', label: mt('uc.toolMenu', l) };
 }
 
 /**
@@ -189,6 +193,7 @@ export function getTouchToolButtonState(opts) {
  * Respects both permanent ("Ne prikazuj ponovo") and current-session dismissals.
  */
 export function computeCompassPillState(opts = {}) {
+  const l = opts.lang || 'bs';
   const mapRot = Boolean(opts.mapRot);
   const calOn = Boolean(opts.calOn);
   const calDone = Boolean(opts.calDone);
@@ -207,13 +212,13 @@ export function computeCompassPillState(opts = {}) {
   if (driftDeg != null) {
     const r = Math.round(driftDeg);
     const signed = (r > 0 ? '+' : '') + r + '°';
-    return { visible: true, warn: true, text: 'Poravnaj kompas · skrenuto ' + signed };
+    return { visible: true, warn: true, text: mt('uc.calDrift', l, { val: signed }) };
   }
   if (badAcc) {
-    return { visible: true, warn: true, text: 'Poravnaj kompas' };
+    return { visible: true, warn: true, text: mt('uc.calNeed', l) };
   }
   if (calDone) {
-    return { visible: true, warn: false, text: 'Poravnano' };
+    return { visible: true, warn: false, text: mt('uc.calDone', l) };
   }
   return { visible: false, warn: false, text: '' };
 }

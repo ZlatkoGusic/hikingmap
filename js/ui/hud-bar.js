@@ -1,6 +1,6 @@
 // ViaPeak — Touch Action Bar, Crosshair HUD & Sheet/Info MutationObservers
 import { coreState } from '../core/state.js';
-import { t, onLangChange } from '../core/i18n.js';
+import { t, getLang, onLangChange } from '../core/i18n.js';
 import {
   uiState,
   gAimActive,
@@ -27,6 +27,7 @@ export function gSyncTouchBar() {
   const hasTool = !!(mode || pickCb || uiState.gMarkMode || uiState.gObjPick || calOn || hasRz || (typeof gIsMarkerToolActive === 'function' && gIsMarkerToolActive()) || (typeof gIsRoutePlanToolActive === 'function' && gIsRoutePlanToolActive()));
   const hasDrawings = !!(tools.getLayers().length || trk.getLayers().length);
   const menuCanPop = menuOpen && HikeMath.resolveMenuBackAction(uiState.gStack) === 'pop' && !(uiState.gStack.length === 1 && uiState.gStack[0].root);
+  const lang = getLang();
   const actSt = (typeof HikeMath !== 'undefined' && HikeMath.getTouchActionButtonState)
     ? HikeMath.getTouchActionButtonState({
         isMenuOpen: anyMenuOpen,
@@ -40,11 +41,12 @@ export function gSyncTouchBar() {
         hasInfo,
         hasTool,
         hasNav: !!navT,
-        hasDrawings
+        hasDrawings,
+        lang
       })
     : { kind: menuOpen ? 'back' : 'hidden', label: t('hud.barBackClose') };
   const backKind = horizOpenNow ? 'hidden' : actSt.kind;
-  const backLbl = backKind === 'back' ? t('hud.barBack') : (backKind === 'close' ? t('hud.barClose') : t('hud.barBackClose'));
+  const backLbl = actSt.label || (backKind === 'back' ? t('hud.barBack') : (backKind === 'close' ? t('hud.barClose') : t('hud.barBackClose')));
   const backBtn = $('tBackBtn');
   if (backBtn) {
     if (backBtn.dataset.state !== backKind) backBtn.dataset.state = backKind;
@@ -72,10 +74,11 @@ export function gSyncTouchBar() {
           mode,
           hasPickCb: !!(pickCb || (coreState.returnZoneApi && coreState.returnZoneApi.isPickingBase())),
           isMarkMode: uiState.gMarkMode,
-          snapped
+          snapped,
+          lang
         })
       : { kind: 'ruler', action: 'menu', label: t('hud.barToolCross') };
-    const toolLbl = toolSt.kind === 'plus' ? t('hud.barAddPt') : (toolSt.kind === 'check' ? t('hud.barConfirm') : t('hud.barToolCross'));
+    const toolLbl = toolSt.label || (toolSt.kind === 'plus' ? t('hud.barAddPt') : (toolSt.kind === 'check' ? t('hud.barConfirm') : t('hud.barToolCross')));
     if (okBtn.dataset.kind !== toolSt.kind) okBtn.dataset.kind = toolSt.kind;
     if (okBtn.dataset.action !== toolSt.action) okBtn.dataset.action = toolSt.action;
     if (okBtn.getAttribute('aria-label') !== toolLbl) {

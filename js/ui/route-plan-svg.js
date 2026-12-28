@@ -5,6 +5,7 @@ import {
   sampleProfileAtX,
   formatRouteProfileReadout
 } from '../math/route-profile-geom.js';
+import { t } from '../core/i18n.js';
 
 const PEAK_GUARD_LO = 0.2;
 const PEAK_GUARD_HI = 0.8;
@@ -102,7 +103,7 @@ export function buildRouteProfileSvg(analysis, projectedMarkers, opts = {}) {
   const fadeId = compact ? 'vpRpFadeGradG' : 'vpRpFadeGradD';
   const maskId = compact ? 'vpRpFadeMaskG' : 'vpRpFadeMaskD';
 
-  return '<svg class="vp-rp-svg ' + sizeCls + '" data-rp-svg="1" data-rp-compact="' + (compact ? '1' : '0') + '" data-rp-glove="' + (glove ? '1' : '0') + '" viewBox="0 0 ' + geom.width + ' ' + geom.height + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Profil visine rute">' +
+  return '<svg class="vp-rp-svg ' + sizeCls + '" data-rp-svg="1" data-rp-compact="' + (compact ? '1' : '0') + '" data-rp-glove="' + (glove ? '1' : '0') + '" viewBox="0 0 ' + geom.width + ' ' + geom.height + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="' + t('plan.svgAria') + '">' +
     '<defs>' +
       '<linearGradient id="' + strokeId + '" x1="0%" y1="0%" x2="100%" y2="0%">' + stopsHtml + '</linearGradient>' +
       '<linearGradient id="' + fadeId + '" x1="0%" y1="0%" x2="0%" y2="100%">' +

@@ -1,5 +1,6 @@
 // ViaPeak — 5-Day Weather Meteogram Controller, Indicator, Scroll, Model Switch & Glove Key Nav (Level 3)
 import { uiState, WX_MODELS_UI, WX_DAYS_SHORT, gBeep } from './state.js';
+import { t, getLang } from '../core/i18n.js';
 import { wxShiftDate, wxParseTime, wxHeroIconSvg, wxBuildSeries } from './weather-icons.js';
 import {
   wxDrawNightAndWindBands,
@@ -59,8 +60,8 @@ export function wxRenderChart() {
     if (notice) {
       notice.className = 'wxNotice';
       notice.textContent = uiState.gWxModel === 'chmi_aladin_seamless'
-        ? 'ALADIN ne pokriva ovu regiju — izaberi Prosjek, ICON ili ECMWF.'
-        : 'Nema podataka za odabrani model na ovoj lokaciji.';
+        ? t('wx.aladinNoCov')
+        : t('wx.noModelData');
       notice.style.display = 'block';
     }
     const ind = $('wxInd'); if (ind) ind.innerHTML = '';
@@ -159,9 +160,10 @@ export function wxSetIdx(idx, scrollChart, smooth) {
     const [gN, mN, dN] = p.datum.split('-').map(Number);
     const dayS = WX_DAYS_SHORT[new Date(gN, mN - 1, dN).getDay()];
     if (titleEl) {
+      const dd = String(dN).padStart(2, '0'), mm = String(mN).padStart(2, '0');
       titleEl.textContent = isNow
-        ? 'Trenutna temperatura'
-        : `${dayS}, ${String(dN).padStart(2, '0')}.${String(mN).padStart(2, '0')}. • ${p.vreme}h`;
+        ? t('wx.curTemp')
+        : (getLang() === 'en' ? `${dayS}, ${dd}/${mm} • ${p.vreme}` : `${dayS}, ${dd}.${mm}. • ${p.vreme}h`);
     }
     if (resetEl) resetEl.classList.toggle('on', !isNow);
     if (tempEl) tempEl.textContent = p.hasData && p.temp !== null ? `${p.temp} °C` : '-- °C';
@@ -198,8 +200,8 @@ export function wxSyncFocusUi() {
   });
   if (hint) {
     hint.textContent = uiState.gWxZone === 'chart'
-      ? '← → Sat · ↓ Modeli · OK Sada · NAZAD'
-      : '← → Izbor · OK Primijeni · ↑ Graf · NAZAD';
+      ? t('wx.hintChart')
+      : t('wx.hintModels');
   }
 }
 

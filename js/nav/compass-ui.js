@@ -71,7 +71,8 @@ export function updCalPill() {
         driftDeg: navState.driftDeg,
         sensAcc: navState.sensAcc,
         dismissedPermanently: navState.gCalPillHidePerm,
-        dismissedSession: navState.gCalPillHideSess
+        dismissedSession: navState.gCalPillHideSess,
+        lang: getLang()
       })
     : { visible: false, warn: false, text: '' };
   if (!st.visible) {

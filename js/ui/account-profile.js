@@ -188,15 +188,11 @@ export function collectAccountMainState(tracksCount, clearArmed, uiState) {
     const col = typeof recColor === 'function' ? recColor() : { hex: '#e11d48', name: 'Red' };
     recInfo = { paused: !!rec.paused, meta: dTxt + ' · ' + tTxt, hex: col.hex, colName: col.name };
   }
-  const actTool = typeof HikeMath !== 'undefined' && typeof HikeMath.getActiveToolLabel === 'function'
-    ? HikeMath.getActiveToolLabel({
-        mode: typeof mode !== 'undefined' ? mode : null,
-        pickCb: !uiState.gMarkMode && typeof pickCb !== 'undefined' && !!pickCb,
-        markMode: false,
-        objPick: uiState.gObjPick,
-        calOn: typeof calOn !== 'undefined' && !!calOn
-      })
-    : '';
+  const mVal = typeof mode !== 'undefined' ? mode : null;
+  const pickOn = !uiState.gMarkMode && typeof pickCb !== 'undefined' && !!pickCb;
+  const calActive = typeof calOn !== 'undefined' && !!calOn;
+  const actTool = (calActive || uiState.gObjPick) ? t('tool.name.cal')
+    : (pickOn ? t('tool.name.pick') : (mVal ? (t('tool.name.' + mVal) !== 'tool.name.' + mVal ? t('tool.name.' + mVal) : mVal) : ''));
   const hasNav = typeof navT !== 'undefined' && !!navT;
   const offSub = typeof offMenuSubtitle === 'function' ? offMenuSubtitle() : t('layer.alptopo.name');
   const compassSub = (typeof mapRot !== 'undefined' && mapRot ? t('acc.compassHeading') : t('acc.compassNorth')) +

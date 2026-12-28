@@ -2,6 +2,7 @@
 import { coreState } from '../core/state.js';
 import { restoreGloveSpatialFocus, resetGloveSpatialAnchor } from './glove-spatial-nav.js';
 import { buildReturnZoneCardHtml } from './return-zone-view.js';
+import { getLang } from '../core/i18n.js';
 
 let expanded = false;
 
@@ -89,10 +90,14 @@ export function renderReturnZoneCard(passedSnap = null) {
   const prevFocused = isGloveActive() && expanded ? info.querySelector('.gFocus') : null;
   const prevFocusAct = prevFocused ? prevFocused.getAttribute('data-vp-rz') : null;
 
+  const hm = globalThis.HikeMath;
+  const viewSnap = hm && typeof hm.buildReturnZonePresentation === 'function'
+    ? { ...snap, presentation: hm.buildReturnZonePresentation(snap, getLang()) }
+    : snap;
   ip.classList.remove('route-dock', 'rad-panel');
   ip.classList.add('vp-host');
   ip.classList.toggle('vp-expanded', Boolean(expanded && !snap.pickingBase));
-  info.innerHTML = buildReturnZoneCardHtml(snap, { expanded: Boolean(expanded && !snap.pickingBase) });
+  info.innerHTML = buildReturnZoneCardHtml(viewSnap, { expanded: Boolean(expanded && !snap.pickingBase) });
   info.onclick = (ev) => {
     const btn = ev.target && ev.target.closest ? ev.target.closest('[data-vp-rz]') : null;
     if (!btn || btn.disabled) return;

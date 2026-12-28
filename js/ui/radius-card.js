@@ -2,6 +2,7 @@
 // Delegates pure HTML rendering to radius-card-view.js and 2D spatial focus to glove-spatial-nav.js.
 import { restoreGloveSpatialFocus, resetGloveSpatialAnchor } from './glove-spatial-nav.js';
 import { buildRadiusCardHtml } from './radius-card-view.js';
+import { getLang } from '../core/i18n.js';
 
 let expanded = false;
 let copiedOn = false;
@@ -111,10 +112,11 @@ function handleAction(act) {
   }
   if (act === 'copy') {
     const hm = globalThis.HikeMath;
+    const lang = getLang();
     const txt = snap && hm && typeof hm.formatRadiusSummaryCopyText === 'function'
-      ? hm.formatRadiusSummaryCopyText(snap)
+      ? hm.formatRadiusSummaryCopyText(snap, lang)
       : (snap && hm && typeof hm.formatRadiusCopyText === 'function'
-        ? hm.formatRadiusCopyText(snap.center, snap.metrics, snap.terrain, snap.markersInCount) : '');
+        ? hm.formatRadiusCopyText(snap.center, snap.metrics, snap.terrain, snap.markersInCount, lang) : '');
     if (!txt) return;
     const done = () => {
       copiedOn = true;

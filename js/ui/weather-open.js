@@ -1,5 +1,6 @@
 // ViaPeak — 5-Day Weather Sheet Opener, Pointer/Touch Scrub Binding, Open-Meteo Fetch & Reverse Geocoding (Level 4)
 import { uiState, WX_MODELS_UI, gWxPlaceCache, gCrossLatLng } from './state.js';
+import { t, getLang, getAppAcceptLanguage } from '../core/i18n.js';
 import { wxBuildSeries } from './weather-icons.js';
 import {
   wxRenderChart,
@@ -8,6 +9,8 @@ import {
   wxStepHour,
   wxSyncFocusUi
 } from './weather-chart.js';
+
+let lastPlaceCtx = null;
 
 export function getCachedWeatherSnapshot() {
   return {
@@ -127,7 +130,7 @@ export function wxBindChart() {
 
 export async function wxFetch(lat, lon) {
   const notice = $('wxNotice');
-  if (notice) { notice.className = 'wxNotice'; notice.textContent = 'Učitavam prognozu (ICON · ECMWF · ALADIN)…'; notice.style.display = 'block'; }
+  if (notice) { notice.className = 'wxNotice'; notice.textContent = t('wx.loading'); notice.style.display = 'block'; }
   uiState.gWxReqId++;
   const reqId = uiState.gWxReqId;
   try {
@@ -138,7 +141,7 @@ export async function wxFetch(lat, lon) {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     if (reqId !== uiState.gWxReqId || !uiState.gWxOn) return;
-    if (!data || !data.hourly || !data.hourly.time) throw new Error('Prazan odgovor');
+    if (!data || !data.hourly || !data.hourly.time) throw new Error(t('wx.emptyResp'));
     uiState.gWxRaw = { hourly: data.hourly, daily: data.daily || {}, offsetSec: data.utc_offset_seconds || 0 };
     uiState.gWxLastLL = { lat, lng: lon };
     uiState.gWxLastFetchMs = Date.now();
@@ -151,14 +154,15 @@ export async function wxFetch(lat, lon) {
     if (reqId !== uiState.gWxReqId || !uiState.gWxOn) return;
     if (notice) {
       notice.className = 'wxNotice err';
-      notice.textContent = 'Nije moguće učitati prognozu. Provjeri internet konekciju.';
+      notice.textContent = t('wx.fetchErr');
       notice.style.display = 'block';
     }
   }
 }
 
 export async function wxResolvePlace(lat, lon, placeReqId, presetName, prefix) {
-  const key = lat.toFixed(3) + ',' + lon.toFixed(3);
+  const lang = getLang();
+  const key = lang + ':' + lat.toFixed(3) + ',' + lon.toFixed(3);
   const applyText = (areaName) => {
     if (placeReqId !== uiState.gWxPlaceReqId || !uiState.gWxOn) return;
     const el = $('wxLoc');
@@ -180,12 +184,13 @@ export async function wxResolvePlace(lat, lon, placeReqId, presetName, prefix) {
   }
   const fetchT = (url, ms) => {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), ms || 4500);
-    return fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } }).finally(() => clearTimeout(t));
+    const tmr = setTimeout(() => ctrl.abort(), ms || 4500);
+    return fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } }).finally(() => clearTimeout(tmr));
   };
   let areaName = null;
   try {
-    const r = await fetchT(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&zoom=14&addressdetails=1&accept-language=bs,hr,sr-Latn,en`, 4500);
+    const accLang = encodeURIComponent(getAppAcceptLanguage());
+    const r = await fetchT(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&zoom=14&addressdetails=1&accept-language=${accLang}`, 4500);
     if (r && r.ok) {
       const j = await r.json();
       areaName = HikeMath.formatWeatherPlaceName(j && j.address, null);
@@ -193,7 +198,7 @@ export async function wxResolvePlace(lat, lon, placeReqId, presetName, prefix) {
   } catch (e) {}
   if (!areaName) {
     try {
-      const r2 = await fetchT(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(5)}&longitude=${lon.toFixed(5)}&localityLanguage=bs`, 4500);
+      const r2 = await fetchT(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(5)}&longitude=${lon.toFixed(5)}&localityLanguage=${lang}`, 4500);
       if (r2 && r2.ok) {
         const j2 = await r2.json();
         areaName = HikeMath.formatWeatherPlaceName(null, j2);
@@ -204,25 +209,52 @@ export async function wxResolvePlace(lat, lon, placeReqId, presetName, prefix) {
   applyText(areaName);
 }
 
+export function wxRefreshLang() {
+  if (!uiState.gWxOn) return;
+  const resetBtn = $('wxResetBtn');
+  if (resetBtn) resetBtn.textContent = t('wx.resetNow');
+  const modBox = $('wxModels');
+  if (modBox) {
+    modBox.setAttribute('aria-label', t('wx.modelsAria'));
+    modBox.querySelectorAll('.wxModBtn').forEach((b) => {
+      const m = WX_MODELS_UI.find(x => x.id === b.dataset.model);
+      if (m) b.textContent = m.label;
+    });
+  }
+  wxSyncFocusUi();
+  if (uiState.gWxData && uiState.gWxData.length) {
+    wxRenderChart();
+    wxSetIdx(uiState.gWxIdx, false, false);
+  } else {
+    const sub = $('wxSubTitle');
+    if (sub) sub.textContent = t('wx.curTemp');
+  }
+  if (lastPlaceCtx) {
+    uiState.gWxPlaceReqId++;
+    wxResolvePlace(lastPlaceCtx.lat, lastPlaceCtx.lng, uiState.gWxPlaceReqId, lastPlaceCtx.preset, lastPlaceCtx.prefix);
+  }
+}
+
 export function gOpenWeather(targetPt = null, presetName = '') {
   if (calOn) calToggle(false);
   mode = null; pickCb = null; uiState.gObjPick = false;
   const pt = targetPt || me || gCrossLatLng();
   const prefix = (targetPt || me) ? '📍' : '🎯';
   const cleanPreset = (presetName || '').trim();
+  lastPlaceCtx = { lat: pt.lat, lng: pt.lng, preset: cleanPreset, prefix };
   const initPlace = cleanPreset || `${pt.lat.toFixed(3)}, ${pt.lng.toFixed(3)}`;
   uiState.gWxZone = 'chart';
   uiState.gWxModelFocus = Math.max(0, WX_MODELS_UI.findIndex(m => m.id === uiState.gWxModel));
   const modBtns = WX_MODELS_UI.map(m =>
-    `<button type="button" class="wxModBtn${m.id === uiState.gWxModel ? ' active' : ''}" data-model="${m.id}" onclick="wxSetModel('${m.id}')">${m.label}</button>`
+    `<button type="button" class="wxModBtn${m.id === uiState.gWxModel ? ' active' : ''}" data-model="${m.id}" onclick="wxSetModel('${m.id}')">${esc(m.label)}</button>`
   ).join('');
   sheet(
     `<div class="wxTopBar">
       <div id="wxLoc" class="wxLoc">${prefix} ${esc(initPlace)}</div>
-      <button type="button" id="wxResetBtn" class="wxResetBtn" onclick="wxResetNow()">↺ Sada</button>
+      <button type="button" id="wxResetBtn" class="wxResetBtn" onclick="wxResetNow()">${esc(t('wx.resetNow'))}</button>
     </div>
     <div class="wxHero">
-      <div id="wxSubTitle" class="wxSubTitle">Trenutna temperatura</div>
+      <div id="wxSubTitle" class="wxSubTitle">${esc(t('wx.curTemp'))}</div>
       <div class="wxTempRow">
         <div id="wxIcon" class="wxIcon"></div>
         <div id="wxTemp" class="wxTempVal">-- °C</div>
@@ -236,8 +268,8 @@ export function gOpenWeather(targetPt = null, presetName = '') {
       </svg>
     </div>
     <div id="wxNotice" class="wxNotice"></div>
-    <div id="wxModels" class="wxModels" role="group" aria-label="Meteo modeli">${modBtns}</div>
-    <div id="wxGloveHint" class="wxGloveHint">← → Sat · ↓ Modeli · OK Sada · NAZAD</div>`
+    <div id="wxModels" class="wxModels" role="group" aria-label="${esc(t('wx.modelsAria'))}">${modBtns}</div>
+    <div id="wxGloveHint" class="wxGloveHint">${esc(t('wx.hintChart'))}</div>`
   );
   uiState.gWxOn = true;
   $('sheet').classList.add('wx-sheet');

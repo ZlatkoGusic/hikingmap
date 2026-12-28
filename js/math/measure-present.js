@@ -1,6 +1,7 @@
 // ViaPeak — Alat #3: Pure Measure Presentation & Summary Formatter
 // Pure ESM math module: zero window/DOM/storage/fetch/top-level await, zero NaN/Infinity.
 import { formatMeasureDist, formatAreaM2, estimateToblerMinutes } from './measure-calc.js';
+import { mt, mtPoints } from './tools-i18n.js';
 
 const MINUS = '\u2212';
 
@@ -10,13 +11,8 @@ function finNum(v) {
   return Number.isFinite(n) ? n : null;
 }
 
-export function formatMeasurePointsCount(count) {
-  const c = Math.max(0, Math.round(finNum(count) || 0));
-  const mod10 = c % 10;
-  const mod100 = c % 100;
-  if (mod10 === 1 && mod100 !== 11) return c + ' tačka';
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return c + ' tačke';
-  return c + ' tačaka';
+export function formatMeasurePointsCount(count, lang = 'bs') {
+  return mtPoints(finNum(count) || 0, lang);
 }
 
 export function formatMeasureEta(minutes) {
@@ -49,23 +45,25 @@ function formatLossMeters(val) {
   return r > 0 ? (MINUS + r + ' m') : '0 m';
 }
 
-export function formatMeasureElevRange(minM, maxM) {
+export function formatMeasureElevRange(minM, maxM, lang = 'bs') {
   const lo = finNum(minM);
   const hi = finNum(maxM);
-  if (lo == null || hi == null) return 'Profil visine';
+  if (lo == null || hi == null) return mt('m.elevProfile', lang);
   return Math.round(lo) + ' – ' + Math.round(hi) + ' m';
 }
 
-export function buildMeasurePresentation(snap) {
+export function buildMeasurePresentation(snap, lang = 'bs') {
   const s = snap && typeof snap === 'object' ? snap : {};
   const pts = Array.isArray(s.points) ? s.points : [];
   const count = pts.length;
-  const countText = formatMeasurePointsCount(count);
+  const countText = formatMeasurePointsCount(count, lang);
   const isArea = Boolean(s.areaMode && count >= 3 && s.polygon && Number.isFinite(s.polygon.areaM2));
   const loading = Boolean(s.demStatus === 'loading' || s.loading);
 
   if (count < 2) {
-    const standbySub = count === 0 ? 'Dodirni kartu za prvu tačku' : 'Dodaj drugu tačku';
+    const standbySub = count === 0 ? mt('m.tapFirst', lang) : mt('m.addSecond', lang);
+    const title = mt('m.title', lang);
+    const noDem = mt('m.noDem', lang);
     return {
       stage: count === 0 ? 'standby' : 'one-point',
       mode: 'line',
@@ -74,16 +72,16 @@ export function buildMeasurePresentation(snap) {
       canExpand: false,
       hasDem: false,
       loading,
-      glanceHero: 'Mjerenje',
+      glanceHero: title,
       glanceSub: standbySub,
-      deepHero: 'Mjerenje',
+      deepHero: title,
       deepSub: standbySub,
-      profileIdleHeader: 'Profil čeka offline DEM',
+      profileIdleHeader: mt('m.waitDem', lang),
       selfIntersects: false,
       boxes: {
-        relief: { label: 'RELJEF', value: '—', sub: 'Bez DEM-a' },
-        slope: { label: 'NAGIB', value: '—', sub: 'Bez DEM-a' },
-        time: { label: 'VRIJEME', value: '—', sub: 'Ravna staza' }
+        relief: { label: mt('m.boxRelief', lang), value: '—', sub: noDem },
+        slope: { label: mt('m.boxSlope', lang), value: '—', sub: noDem },
+        time: { label: mt('m.boxTime', lang), value: '—', sub: mt('m.flatTrail', lang) }
       }
     };
   }
@@ -134,7 +132,7 @@ export function buildMeasurePresentation(snap) {
 
   const gainText = formatGainMeters(gainM);
   const lossText = formatLossMeters(lossM);
-  const noDemTag = loading ? 'Učitavam reljef…' : 'Bez DEM-a';
+  const noDemTag = loading ? mt('m.loadingDem', lang) : mt('m.noDem', lang);
   const glanceHero = isArea
     ? (areaText + ' · ' + perimText)
     : (hasDem && etaText !== '—' ? (dist2DText + ' · ' + etaText) : dist2DText);
@@ -143,25 +141,26 @@ export function buildMeasurePresentation(snap) {
     : (countText + ' · ' + noDemTag);
 
   const deepHero = isArea
-    ? ('Poligon · ' + areaText)
-    : ('Mjerenje · ' + dist2DText);
+    ? (mt('m.polygon', lang) + ' · ' + areaText)
+    : (mt('m.title', lang) + ' · ' + dist2DText);
   const deepSub = isArea
-    ? ('Obim ' + perimText + ' · ' + countText)
+    ? (mt('m.perimeter', lang, { val: perimText }) + ' · ' + countText)
     : (hasDem
       ? (show3D ? ('3D ' + dist3DText + ' · ' + countText) : countText)
       : (countText + ' · ' + noDemTag));
 
+  const waitSub = loading ? mt('m.loading', lang) : mt('m.noDem', lang);
   const reliefBox = hasDem
-    ? { label: 'RELJEF', value: gainText, sub: lossText }
-    : { label: 'RELJEF', value: '—', sub: loading ? 'Učitavam…' : 'Bez DEM-a' };
+    ? { label: mt('m.boxRelief', lang), value: gainText, sub: lossText }
+    : { label: mt('m.boxRelief', lang), value: '—', sub: waitSub };
 
   const slopeBox = hasDem
-    ? { label: 'NAGIB', value: 'Maks ' + maxSlopePct + '%', sub: 'Prosjek ' + avgSlopePct + '%' }
-    : { label: 'NAGIB', value: '—', sub: loading ? 'Učitavam…' : 'Bez DEM-a' };
+    ? { label: mt('m.boxSlope', lang), value: mt('m.maxSlope', lang, { val: maxSlopePct }), sub: mt('m.avgSlope', lang, { val: avgSlopePct }) }
+    : { label: mt('m.boxSlope', lang), value: '—', sub: waitSub };
 
   const timeBox = hasDem
-    ? { label: 'VRIJEME', value: etaText, sub: 'Neto ' + formatSignedMeters(netM) }
-    : { label: 'VRIJEME', value: etaText, sub: 'Ravna staza' };
+    ? { label: mt('m.boxTime', lang), value: etaText, sub: mt('m.net', lang, { val: formatSignedMeters(netM) }) }
+    : { label: mt('m.boxTime', lang), value: etaText, sub: mt('m.flatTrail', lang) };
 
   return {
     stage: 'ready',
@@ -175,27 +174,21 @@ export function buildMeasurePresentation(snap) {
     glanceSub,
     deepHero,
     deepSub,
-    profileIdleHeader: hasDem ? formatMeasureElevRange(prof.minElevM, prof.maxElevM) : 'Profil čeka offline DEM',
+    profileIdleHeader: hasDem ? formatMeasureElevRange(prof.minElevM, prof.maxElevM, lang) : mt('m.waitDem', lang),
     selfIntersects: Boolean(isArea && s.polygon && s.polygon.selfIntersects),
     boxes: { relief: reliefBox, slope: slopeBox, time: timeBox }
   };
 }
 
-export function formatMeasureSummaryCopyText(snap) {
-  const pres = buildMeasurePresentation(snap);
+export function formatMeasureSummaryCopyText(snap, lang = 'bs') {
+  const pres = buildMeasurePresentation(snap, lang);
   if (!pres.canExpand) return '';
   const lines = ['ViaPeak ' + pres.deepHero + ' · ' + pres.deepSub];
   if (pres.hasDem) {
-    lines.push(
-      'Reljef: ' + pres.boxes.relief.value + ' / ' + pres.boxes.relief.sub +
-      ' (' + pres.boxes.time.sub + ')'
-    );
-    lines.push(
-      'Nagib: ' + pres.boxes.slope.value + ' · ' + pres.boxes.slope.sub +
-      ' · Vrijeme: ' + pres.boxes.time.value
-    );
+    lines.push(mt('m.copyRelief', lang, { up: pres.boxes.relief.value, dn: pres.boxes.relief.sub, net: pres.boxes.time.sub }));
+    lines.push(mt('m.copySlopeTime', lang, { max: pres.boxes.slope.value, avg: pres.boxes.slope.sub, eta: pres.boxes.time.value }));
   } else {
-    lines.push('Vrijeme: ' + pres.boxes.time.value + ' (' + pres.boxes.time.sub + ')');
+    lines.push(mt('m.copyTime', lang, { eta: pres.boxes.time.value, sub: pres.boxes.time.sub }));
   }
   return lines.join('\n');
 }

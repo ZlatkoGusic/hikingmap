@@ -2,8 +2,9 @@
 import { coreState, $, dist, setRotOrig, markAutoZoom } from './state.js';
 import { travelPlaceTick } from './travel-place.js';
 import { renderGpsLocCard } from './gps-card.js';
+import { t } from './i18n.js';
 
-let watchId = null, firstFix = true, coarseRefineUntil = 0;
+let watchId = null, firstFix = true, coarseRefineUntil = 0, showingGpsSearch = false;
 let gpsLastPosAt = 0, gpsLastStartAt = 0, gpsLastRestartAt = 0, gpsPermDenied = false, gpsWatchdogTimer = null;
 let onUpdateRadiusCenter = null, onComputeCarAutoZoom = null;
 const RECENT_GPS_WINDOW_MS = 30 * 60 * 1000;
@@ -145,7 +146,10 @@ function onPos(pos) {
   coreState.lastGpsSpeedMps = spdVal;
   const movedM = prevMe ? dist(prevMe, coreState.me) : 9999;
   gpsLastPosAt = Date.now(); gpsPermDenied = false; coreState.gpsWasHidden = false;
-  if (coreState.info.textContent === 'Tražim lokaciju…') coreState.info.textContent = '';
+  if (showingGpsSearch) {
+    showingGpsSearch = false;
+    if (coreState.info.textContent === t('gps.searching')) coreState.info.textContent = '';
+  }
   updDecl();
   const isCarNavNow = typeof navT !== 'undefined' && !!navT && !!navT.rt && navT.prof === 'car';
   if (hdgVal != null && spdVal != null && spdVal >= 1.5 && (accVal == null || accVal <= 25)) {
@@ -200,8 +204,9 @@ function onErr(e) {
   if (e && e.code === 1) gpsPermDenied = true;
   else if (e && (e.code === 2 || e.code === 3)) maybeRestartWatch('timeout');
   if ($('gMenu') && $('gMenu').classList.contains('on')) return;
-  coreState.info.textContent = ({ 1: 'Pristup lokaciji odbijen.', 2: 'Lokacija nedostupna – uključi GPS.', 3: 'Isteklo vrijeme.' })[e.code] || e.message;
-  if (!isSecureContext) coreState.info.textContent += ' (Potreban je HTTPS.)';
+  showingGpsSearch = false;
+  coreState.info.textContent = ({ 1: t('gps.errDenied'), 2: t('gps.errUnavail'), 3: t('gps.errTimeout') })[e.code] || e.message;
+  if (!isSecureContext) coreState.info.textContent += t('gps.needHttps');
 }
 
 function restartWatch(kickSingle = true) {
@@ -248,7 +253,7 @@ function ensureGpsWatchdog() {
 }
 
 export function startWatch() {
-  if (!navigator.geolocation) { coreState.info.textContent = 'Geolokacija nije podržana.'; return; }
+  if (!navigator.geolocation) { coreState.info.textContent = t('gps.unsupported'); return; }
   gpsPermDenied = false;
   ensureGpsWatchdog();
   if (watchId !== null) {
@@ -257,7 +262,8 @@ export function startWatch() {
     return;
   }
   gpsLastStartAt = Date.now();
-  coreState.info.textContent = 'Tražim lokaciju…';
+  showingGpsSearch = true;
+  coreState.info.textContent = t('gps.searching');
   watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
 }
 

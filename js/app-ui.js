@@ -1,5 +1,7 @@
 // ViaPeak — Thin ESM entry for Handheld/Touch UI, Main Menu, 5-Day Weather Ensemble & PWA/Native Bridge
 import { coreState } from './core/state.js';
+import { onLangChange } from './core/i18n.js';
+import { renderGpsLocCard } from './core/gps-card.js';
 import {
   uiState,
   gLayers,
@@ -24,7 +26,8 @@ import {
   closePointInfo,
   handlePointInfoBack,
   redrawPointInfoPin,
-  getLastPointInfoResult
+  getLastPointInfoResult,
+  refreshPointInfoLang
 } from './ui/point-info.js';
 import {
   openBearingStandby,
@@ -33,7 +36,8 @@ import {
   handleBearingBack,
   redrawBearingOverlay,
   getLastBearingResult,
-  hasBearingStart
+  hasBearingStart,
+  refreshBearingCardLang
 } from './ui/bearing-card.js';
 import {
   renderMeasureCard,
@@ -85,7 +89,7 @@ import {
   initTouchMode
 } from './ui/touch-mode.js';
 import { wxResetNow, wxSetModel } from './ui/weather-chart.js';
-import { gOpenWeather, getCachedWeatherSnapshot } from './ui/weather-open.js';
+import { gOpenWeather, getCachedWeatherSnapshot, wxRefreshLang } from './ui/weather-open.js';
 import { bindMenuItemsHandlers } from './ui/menu-items.js';
 import {
   bindAccountSheetHandlers,
@@ -230,3 +234,16 @@ if (coreState.returnZoneApi) {
   });
   coreState.returnZoneApi.bindWeatherGetter(getCachedWeatherSnapshot);
 }
+onLangChange(() => {
+  if (uiState.gWxOn) wxRefreshLang();
+  const infoEl = typeof $ === 'function' ? $('info') : document.getElementById('info');
+  if (!infoEl) return;
+  if (infoEl.querySelector('[data-vp-tool="point-info"]')) refreshPointInfoLang();
+  else if (infoEl.querySelector('[data-vp-tool="bearing"]')) refreshBearingCardLang();
+  else if (infoEl.querySelector('[data-vp-tool="measure"]')) renderMeasureCard();
+  else if (infoEl.querySelector('[data-vp-tool="radius"]')) renderRadiusCard();
+  else if (infoEl.querySelector('[data-vp-tool="marker"]')) renderMarkerCard();
+  else if (infoEl.querySelector('[data-vp-tool="route-plan"]')) renderRoutePlanCard();
+  else if (infoEl.querySelector('[data-vp-tool="return-zone"]')) renderReturnZoneCard();
+  else if (infoEl.querySelector('[data-vp-tool="gps-loc"]')) renderGpsLocCard();
+});

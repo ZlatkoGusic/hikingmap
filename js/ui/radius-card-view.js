@@ -1,5 +1,6 @@
-// ViaPeak — Alat #4: Pure HTML View Builder for Field Swiss Instrument Radius Card (Level 0, 0 inline styles)
+// ViaPeak — Alat #4: Pure HTML View Builder for Field Swiss Instrument Radius Card (0 inline styles)
 // Zero DEM Z12 badges, zero 'Ručni', zero 'O ...', zero nested buttons, zero close/chevron buttons.
+import { t, getLang } from '../core/i18n.js';
 
 const PRESET_DEFS = [
   { m: 500, lbl: '500m' },
@@ -20,14 +21,14 @@ function buildPresetStripHtml(snap) {
   const atMin = snap.radiusM <= minM + 1e-6;
   const atMax = snap.radiusM >= maxM - 1e-6;
 
-  let html = '<div class="vp-rad-strip" role="group" aria-label="Radijus">' +
-    '<button type="button" class="vp-btn vp-rad-ctl vp-rad-step" data-vp-rad="step-down" aria-label="Smanji radijus"' + (atMin ? ' disabled' : '') + '>−</button>';
+  let html = '<div class="vp-rad-strip" role="group" aria-label="' + escHtml(t('rad.ariaGroup')) + '">' +
+    '<button type="button" class="vp-btn vp-rad-ctl vp-rad-step" data-vp-rad="step-down" aria-label="' + escHtml(t('rad.stepDown')) + '"' + (atMin ? ' disabled' : '') + '>−</button>';
   for (let i = 0; i < PRESET_DEFS.length; i++) {
     const p = PRESET_DEFS[i];
     const isAct = Math.abs(snap.radiusM - p.m) < 1;
     html += '<button type="button" class="vp-btn vp-rad-ctl' + (isAct ? ' is-active' : '') + '" data-vp-rad="preset:' + p.m + '" aria-pressed="' + (isAct ? 'true' : 'false') + '">' + p.lbl + '</button>';
   }
-  html += '<button type="button" class="vp-btn vp-rad-ctl vp-rad-step" data-vp-rad="step-up" aria-label="Povećaj radijus"' + (atMax ? ' disabled' : '') + '>+</button></div>';
+  html += '<button type="button" class="vp-btn vp-rad-ctl vp-rad-step" data-vp-rad="step-up" aria-label="' + escHtml(t('rad.stepUp')) + '"' + (atMax ? ' disabled' : '') + '>+</button></div>';
   return html;
 }
 
@@ -52,10 +53,10 @@ function buildDeepBodyHtml(snap, pres, opts) {
     '</div>' +
     buildPeakBarHtml(pres) +
     '<div class="vp-acts vp-acts-4 vp-rad-acts">' +
-      '<button type="button" class="vp-btn vp-act" data-vp-rad="pick-center">' + ic('target') + '<span>Novi centar</span></button>' +
-      '<button type="button" class="vp-btn vp-act' + (isGps ? ' is-active' : '') + '" data-vp-rad="gps"' + (snap.hasGps ? '' : ' disabled') + '>' + ic('locate') + '<span>Na GPS</span></button>' +
-      '<button type="button" class="vp-btn vp-act' + (copiedOn ? ' is-ok' : '') + '" data-vp-rad="copy">' + ic(copiedOn ? 'check' : 'copy') + '<span>' + (copiedOn ? 'Kopirano ✓' : 'Kopiraj') + '</span></button>' +
-      '<button type="button" class="vp-btn vp-act vp-act-danger" data-vp-rad="clear">' + ic('trash') + '<span>Očisti</span></button>' +
+      '<button type="button" class="vp-btn vp-act" data-vp-rad="pick-center">' + ic('target') + '<span>' + escHtml(t('rad.newCenter')) + '</span></button>' +
+      '<button type="button" class="vp-btn vp-act' + (isGps ? ' is-active' : '') + '" data-vp-rad="gps"' + (snap.hasGps ? '' : ' disabled') + '>' + ic('locate') + '<span>' + escHtml(t('rad.toGps')) + '</span></button>' +
+      '<button type="button" class="vp-btn vp-act' + (copiedOn ? ' is-ok' : '') + '" data-vp-rad="copy">' + ic(copiedOn ? 'check' : 'copy') + '<span>' + escHtml(copiedOn ? t('tool.copied') : t('tool.copy')) + '</span></button>' +
+      '<button type="button" class="vp-btn vp-act vp-act-danger" data-vp-rad="clear">' + ic('trash') + '<span>' + escHtml(t('tool.clear')) + '</span></button>' +
     '</div></div>';
 }
 
@@ -64,19 +65,20 @@ export function buildRadiusCardHtml(snap, opts = {}) {
   if (snap.pickCenter) {
     return '<div class="vp-card" data-vp-tool="radius" data-vp-stage="pick-center" data-vp-origin="' + escHtml(snap.originMode) + '">' +
       '<div class="vp-head-row"><div class="vp-head-static">' +
-        '<strong class="vp-hero vp-hero-sm">Odaberi novi centar</strong>' +
+        '<strong class="vp-hero vp-hero-sm">' + escHtml(t('rad.pickHero')) + '</strong>' +
       '</div></div>' +
-      '<div class="vp-sub"><span>Dodirni kartu ili OK za novi centar</span></div></div>';
+      '<div class="vp-sub"><span>' + escHtml(t('rad.pickSub')) + '</span></div></div>';
   }
   const hm = globalThis.HikeMath;
+  const lang = (opts && opts.lang) || getLang();
   const pres = hm && typeof hm.buildRadiusPresentation === 'function'
-    ? hm.buildRadiusPresentation(snap)
+    ? hm.buildRadiusPresentation(snap, lang)
     : {
-      glanceHero: 'Radius', glanceSub: '', deepHero: 'Radius', deepSub: '',
-      hasDem: false, peakClickable: false, peakText: 'Najviša tačka · Bez DEM-a',
-      areaBox: { label: 'POVRŠINA', value: '—', sub: 'Obim —' },
-      reliefBox: { label: 'RELJEF', value: '—', sub: 'Bez DEM-a' },
-      zoneBox: { label: 'U ZONI', value: '0 markera', sub: 'Prazna zona' }
+      glanceHero: t('rad.fallbackTitle'), glanceSub: '', deepHero: t('rad.fallbackTitle'), deepSub: '',
+      hasDem: false, peakClickable: false, peakText: t('rad.fallbackPeak'),
+      areaBox: { label: t('rad.fallbackArea'), value: '—', sub: t('rad.fallbackPerim') },
+      reliefBox: { label: t('rad.fallbackRelief'), value: '—', sub: t('tool.noDem') },
+      zoneBox: { label: t('rad.fallbackZone'), value: t('rad.fallbackZeroMk'), sub: t('rad.fallbackEmpty') }
     };
 
   const hero = expanded ? pres.deepHero : pres.glanceHero;

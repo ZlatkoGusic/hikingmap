@@ -1,6 +1,7 @@
 // ViaPeak — Alat #2: Azimut Controller (.vp-card Glance -> Deep Dive, 2D g-glove D-pad, cacheOnly DEM/LOS, <= 220 lines)
 import { restoreGloveSpatialFocus, resetGloveSpatialAnchor } from './glove-spatial-nav.js';
 import { buildBearingCardHtml } from './bearing-card-view.js';
+import { getLang } from '../core/i18n.js';
 
 const LOS_SAMPLES = 24, LOS_MIN_DIST_M = 60, LOS_MAX_DIST_M = 30000;
 const STAGE_KEY = 'bearing:deep';
@@ -72,7 +73,8 @@ function renderCard(focusTarget = null) {
     originMode: originMode === 'gps' ? 'gps' : 'manual',
     hasGps: Boolean(gps), hasDem, loading, elevA,
     expanded: Boolean(expanded && ptB),
-    copiedOn, sourceId: getSourceId()
+    copiedOn, sourceId: getSourceId(),
+    lang: getLang()
   });
   info.onclick = (ev) => {
     const btn = ev.target && ev.target.closest ? ev.target.closest('[data-vp-brg]') : null;
@@ -191,7 +193,10 @@ async function handleAction(act) {
     closeBearingCard();
     if (typeof startTrailRouteAB === 'function') await startTrailRouteAB(a, b);
   } else if (act === 'copy' && globalThis.HikeMath && metrics) {
-    const txt = globalThis.HikeMath.formatBearingCopyText(metrics, ptA, ptB, losRes);
+    const hm = globalThis.HikeMath;
+    const txt = typeof hm.formatBearingSummaryCopyText === 'function'
+      ? hm.formatBearingSummaryCopyText(metrics, ptA, ptB, losRes, getLang())
+      : hm.formatBearingCopyText(metrics, ptA, ptB, losRes);
     const done = () => {
       copiedOn = true; clearTimeout(copiedTimer);
       renderCard({ attr: 'data-vp-brg', val: 'copy' });
@@ -255,6 +260,10 @@ export function handleBearingBack() {
 }
 
 export const hasBearingStart = () => Boolean(ptA);
+export function refreshBearingCardLang() {
+  const { info } = getEls();
+  if (info && info.querySelector('[data-vp-tool="bearing"]')) renderCard();
+}
 export const getLastBearingResult = () => (ptA ? {
   a: ptA, b: ptB, originMode: originMode === 'gps' ? 'gps' : 'manual',
   elevA, elevB, srcA, srcB, demZoom,

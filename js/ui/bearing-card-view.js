@@ -1,4 +1,5 @@
-// ViaPeak — Pure HTML View Builders for Alat #2: Azimut (Level 0, 0 internal imports, 0 inline styles, <= 160 lines)
+// ViaPeak — Pure HTML View Builders for Alat #2: Azimut (0 inline styles, <= 160 lines)
+import { t, getLang } from '../core/i18n.js';
 
 const escHtml = (s) => (typeof esc === 'function' ? esc(s)
   : String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
@@ -6,12 +7,12 @@ const ic = (name) => (typeof gIco === 'function' ? gIco(name) : '');
 
 function buildModeActionBtn(originMode, hasGps) {
   if (originMode === 'gps') {
-    return '<button type="button" class="vp-btn vp-act" data-vp-brg="manualA">' + ic('target') + '<span>Ručna A</span></button>';
+    return '<button type="button" class="vp-btn vp-act" data-vp-brg="manualA">' + ic('target') + '<span>' + escHtml(t('brg.manualA')) + '</span></button>';
   }
   if (hasGps) {
-    return '<button type="button" class="vp-btn vp-act" data-vp-brg="fromGps">' + ic('locate') + '<span>Od GPS-a</span></button>';
+    return '<button type="button" class="vp-btn vp-act" data-vp-brg="fromGps">' + ic('locate') + '<span>' + escHtml(t('brg.fromGps')) + '</span></button>';
   }
-  return '<button type="button" class="vp-btn vp-act" data-vp-brg="manualA">' + ic('target') + '<span>Nova A</span></button>';
+  return '<button type="button" class="vp-btn vp-act" data-vp-brg="manualA">' + ic('target') + '<span>' + escHtml(t('brg.newA')) + '</span></button>';
 }
 
 function buildMetricBoxHtml(box, cls) {
@@ -42,11 +43,11 @@ function buildDeepBodyHtml(pres, opts) {
       '<span class="vp-los-tag" data-los="' + escHtml(strip.losState) + '">' + escHtml(strip.losText) + '</span>' +
     '</div>' +
     '<div class="vp-acts vp-acts-4 vp-brg-acts">' +
-      '<button type="button" class="vp-btn vp-act" data-vp-brg="swap"' + swapDisabled + '>' + ic('swap') + '<span>Zamijeni</span></button>' +
+      '<button type="button" class="vp-btn vp-act" data-vp-brg="swap"' + swapDisabled + '>' + ic('swap') + '<span>' + escHtml(t('brg.swap')) + '</span></button>' +
       buildModeActionBtn(originMode, hasGps) +
-      '<button type="button" class="vp-btn vp-act" data-vp-brg="route"' + routeDisabled + '>' + ic('routePlan') + '<span>Ruta</span></button>' +
+      '<button type="button" class="vp-btn vp-act" data-vp-brg="route"' + routeDisabled + '>' + ic('routePlan') + '<span>' + escHtml(t('brg.route')) + '</span></button>' +
       '<button type="button" class="vp-btn vp-act' + (copiedOn ? ' is-ok' : '') + '" data-vp-brg="copy"' + copyDisabled + '>' +
-        ic(copiedOn ? 'check' : 'copy') + '<span>' + (copiedOn ? 'Kopirano ✓' : 'Kopiraj') + '</span>' +
+        ic(copiedOn ? 'check' : 'copy') + '<span>' + escHtml(copiedOn ? t('tool.copied') : t('tool.copy')) + '</span>' +
       '</button>' +
     '</div>' +
   '</div>';
@@ -58,14 +59,14 @@ function buildStandbyCardHtml(pres, opts) {
   let actBtn = '';
   if (isPickA) {
     if (hasGps) {
-      actBtn = '<button type="button" class="vp-btn vp-mini" data-vp-brg="fromGps">Od GPS-a</button>';
+      actBtn = '<button type="button" class="vp-btn vp-mini" data-vp-brg="fromGps">' + escHtml(t('brg.fromGps')) + '</button>';
     } else {
-      actBtn = '<button type="button" class="vp-btn vp-mini" data-vp-brg="manualA">Ručna A</button>';
+      actBtn = '<button type="button" class="vp-btn vp-mini" data-vp-brg="manualA">' + escHtml(t('brg.manualA')) + '</button>';
     }
   } else if (pres.originMode === 'gps') {
-    actBtn = '<button type="button" class="vp-btn vp-mini" data-vp-brg="manualA">Ručna A</button>';
+    actBtn = '<button type="button" class="vp-btn vp-mini" data-vp-brg="manualA">' + escHtml(t('brg.manualA')) + '</button>';
   } else if (hasGps) {
-    actBtn = '<button type="button" class="vp-btn vp-mini" data-vp-brg="fromGps">Od GPS-a</button>';
+    actBtn = '<button type="button" class="vp-btn vp-mini" data-vp-brg="fromGps">' + escHtml(t('brg.fromGps')) + '</button>';
   }
 
   return '<div class="vp-card" data-vp-tool="bearing" data-vp-stage="' + escHtml(pres.stage) + '" data-vp-origin="' + escHtml(pres.originMode) + '">' +
@@ -83,8 +84,9 @@ function buildStandbyCardHtml(pres, opts) {
 
 export function buildBearingCardHtml(opts = {}) {
   const hm = globalThis.HikeMath;
+  const lang = opts.lang || getLang();
   const pres = opts.presentation || (hm && typeof hm.buildBearingPresentation === 'function'
-    ? hm.buildBearingPresentation(opts)
+    ? hm.buildBearingPresentation({ ...opts, lang })
     : null);
   if (!pres) return '';
 

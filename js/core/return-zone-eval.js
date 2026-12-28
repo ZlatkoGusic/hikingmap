@@ -2,6 +2,7 @@
 import { coreState } from './state.js';
 import { getRecentGpsTrack } from './gps.js';
 import { isValidRzPt, normRzPt, detectLiveRoutePoints, hasBaseMovedBeyond } from './return-zone-route-sync.js';
+import { getLang } from './i18n.js';
 
 export function shouldRefreshUserHorizon(lastUserPt, curUserPt, basePt) {
   if (!isValidRzPt(curUserPt) || !isValidRzPt(basePt)) return false;
@@ -163,6 +164,6 @@ export function evaluateReturnZoneSnapshot(ctx) {
     polygon,
     turnaround
   };
-  snap.presentation = hm.buildReturnZonePresentation(snap);
+  snap.presentation = hm.buildReturnZonePresentation(snap, getLang());
   return snap;
 }

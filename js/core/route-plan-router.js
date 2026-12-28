@@ -1,5 +1,6 @@
 // ViaPeak — Tactical Hybrid Route Planner Segment Router (Hedged Race, LRU Cache, AbortSignal, Offline DEM & GPX)
 import { queryElevationsBatch } from './dem-query.js';
+import { t, getLang } from './i18n.js';
 
 const HARD_TIMEOUT_MS = 6500;
 const HEDGE_DELAY_MS = 1500;
@@ -205,7 +206,10 @@ export function buildFinalRouteTrack(plan, analysis, projectedMarkers) {
     }
     return { lat: p.lat, lng: p.lng, alt: alt != null ? Math.round(alt) : null };
   });
-  const name = hm.buildRoutePlanAutoName(plan.waypoints, projectedMarkers, analysis || { totalDistM: flat.totalDistM });
+  const rawName = hm.buildRoutePlanAutoName(plan.waypoints, projectedMarkers, analysis || { totalDistM: flat.totalDistM });
+  let name = rawName;
+  if (rawName === 'Planirana ruta') name = t('plan.autoRouteDefault');
+  else if (/^Ruta\s+([\d.]+)\s*km$/.test(rawName)) name = t('plan.autoRouteKm', { km: rawName.match(/^Ruta\s+([\d.]+)\s*km$/)[1] });
   const hasOfftrail = plan.segments.some((s) => s.mode === 'offtrail' || s.fallback || s.hasApproach);
   return {
     id: 'trk' + Date.now(), name, pts, turns: [], date: Date.now(), prof: 'trail',
@@ -219,7 +223,7 @@ export function buildFinalRouteTrack(plan, analysis, projectedMarkers) {
 export function triggerRouteGpxDownload(track, waypoints, projectedMarkers) {
   const hm = globalThis.HikeMath;
   if (!track || !hm || typeof hm.serializePlannedRouteGpx !== 'function') return false;
-  const xml = hm.serializePlannedRouteGpx({ name: track.name, waypoints, projectedMarkers, pts: track.pts });
+  const xml = hm.serializePlannedRouteGpx({ name: track.name, waypoints, projectedMarkers, pts: track.pts, lang: getLang() });
   const blob = new Blob([xml], { type: 'application/gpx+xml' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

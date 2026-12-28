@@ -1,5 +1,6 @@
 // ViaPeak — Return Zone Route Sync, Base-Shift Guard & Overlay Pub/Sub Bus (Nivo 1)
 import { coreState, dist } from './state.js';
+import { t, getLang } from './i18n.js';
 
 const PREFS_KEY = 'hike_return_zone_prefs_v1';
 
@@ -116,9 +117,10 @@ export function buildOverlaySummary(snap, overlaySource) {
     return { active: false, source: null, loading: false, status: 'safe', pillText: '', lineText: '' };
   }
   const hm = globalThis.HikeMath;
+  const fb = t('plan.rzPillFallback');
   const badge = hm && typeof hm.formatReturnZoneRouteBadge === 'function'
-    ? hm.formatReturnZoneRouteBadge(snap)
-    : { status: (snap.decision && snap.decision.status) || 'safe', pillText: 'Zona povratka ›', lineText: 'Zona povratka ›' };
+    ? hm.formatReturnZoneRouteBadge(snap, getLang())
+    : { status: (snap.decision && snap.decision.status) || 'safe', pillText: fb, lineText: fb };
   return {
     active: true,
     source: overlaySource,

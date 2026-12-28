@@ -2,6 +2,7 @@
 import { coreState, $, dist, bearing, brg, fmtD } from './state.js';
 import { dot, label } from './map-init.js';
 import { startWatch } from './gps.js';
+import { t } from './i18n.js';
 import {
   getProtractorEl,
   syncProtractorBearing,
@@ -67,12 +68,12 @@ export function renderRadiusInfoCard() {
     { m: 5000, l: '5km' }
   ];
   let h = '<div class="radPanel">' +
-    '<b class="big">Radius: ' + fmtD(r) + '</b>' +
-    '<div class="radStats">Promjer: ' + fmtD(2 * r) + ' · Površina: ' + (Math.PI * r * r / 1e6).toFixed(3) + ' km²</div>';
+    '<b class="big">' + t('rad.legacyTitle', { val: fmtD(r) }) + '</b>' +
+    '<div class="radStats">' + t('rad.legacyStats', { diam: fmtD(2 * r), area: (Math.PI * r * r / 1e6).toFixed(3) }) + '</div>';
   if (coreState.gRadProt.edge) {
-    h += '<div class="radStats">Azimut centar→rub: <b>' + brg(bearing(coreState.gRadProt.center, coreState.gRadProt.edge)) + '</b></div>';
+    h += '<div class="radStats">' + t('rad.legacyAz') + ' <b>' + brg(bearing(coreState.gRadProt.center, coreState.gRadProt.edge)) + '</b></div>';
   }
-  h += '<span class="radFollowNote' + (coreState.gRadProt.followMe ? '' : ' fixed') + '">' + (coreState.gRadProt.followMe ? '● Prati moju GPS lokaciju' : '○ Fiksna tačka') + '</span>';
+  h += '<span class="radFollowNote' + (coreState.gRadProt.followMe ? '' : ' fixed') + '">' + (coreState.gRadProt.followMe ? t('rad.legacyFollow') : t('rad.legacyFixed')) + '</span>';
   h += '<div class="radQuickRow">';
   for (let i = 0; i < presets.length; i++) {
     const p = presets[i];
@@ -81,14 +82,14 @@ export function renderRadiusInfoCard() {
   }
   h += '</div>' +
     '<div class="radCustomRow">' +
-      '<button type="button" class="gray radStep" onclick="stepRadiusSize(-1)" aria-label="Smanji radijus">−</button>' +
-      '<div class="radInWrap"><input id="radMetersIn" type="number" inputmode="numeric" min="10" max="500000" value="' + r + '" aria-label="Radijus u metrima" onkeydown="if(event.key===\'Enter\'){event.preventDefault();confirmRadiusPanel();}"/><span class="radUnit">m</span></div>' +
-      '<button type="button" class="radApply" onclick="confirmRadiusPanel()" aria-label="Potvrdi radijus" title="Potvrdi i zatvori">✓</button>' +
-      '<button type="button" class="gray radStep" onclick="stepRadiusSize(1)" aria-label="Povećaj radijus">+</button>' +
+      '<button type="button" class="gray radStep" onclick="stepRadiusSize(-1)" aria-label="' + t('rad.stepDown') + '">−</button>' +
+      '<div class="radInWrap"><input id="radMetersIn" type="number" inputmode="numeric" min="10" max="500000" value="' + r + '" aria-label="' + t('rad.legacyMetersAria') + '" onkeydown="if(event.key===\'Enter\'){event.preventDefault();confirmRadiusPanel();}"/><span class="radUnit">m</span></div>' +
+      '<button type="button" class="radApply" onclick="confirmRadiusPanel()" aria-label="' + t('rad.legacyConfirmAria') + '" title="' + t('rad.legacyConfirmTitle') + '">✓</button>' +
+      '<button type="button" class="gray radStep" onclick="stepRadiusSize(1)" aria-label="' + t('rad.stepUp') + '">+</button>' +
     '</div>' +
     '<div class="radActRow">' +
-      '<button type="button" class="' + (coreState.gRadProt.followMe ? 'on' : 'gray') + '" onclick="toggleRadiusFollow()">' + (coreState.gRadProt.followMe ? 'GPS: DA' : 'Prati GPS') + '</button>' +
-      '<button type="button" class="red off" onclick="clearRadius()">✕ Ugasi</button>' +
+      '<button type="button" class="' + (coreState.gRadProt.followMe ? 'on' : 'gray') + '" onclick="toggleRadiusFollow()">' + (coreState.gRadProt.followMe ? t('rad.legacyGpsOn') : t('rad.legacyFollowGps')) + '</button>' +
+      '<button type="button" class="red off" onclick="clearRadius()">' + t('rad.legacyOff') + '</button>' +
     '</div></div>';
   const wasOpen = gRadPanelOpen;
   coreState.info.innerHTML = h;

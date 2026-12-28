@@ -44,6 +44,48 @@ export const MARKER_QUICK_TAGS = {
   junction: ['Markacija', 'Putokaz', 'Nejasna staza', 'Signal mob.', 'Odmor']
 };
 
+export const MARKER_QUICK_TAGS_EN = Object.freeze({
+  'Kotni kamen': 'Trig point',
+  'Žig': 'Summit stamp',
+  'Knjiga utisaka': 'Summit log',
+  'Izložen vjetru': 'Wind exposed',
+  'Signal mob.': 'Cell signal',
+  'Pitka': 'Drinkable',
+  'Slab protok': 'Low flow',
+  'Presušilo': 'Dry',
+  'Česma': 'Fountain',
+  'Potok': 'Stream',
+  'Otvoreno': 'Open',
+  'Zaključano': 'Locked',
+  'Peć / drva': 'Stove / wood',
+  'Voda blizu': 'Water nearby',
+  'Sklonište od oluje': 'Storm shelter',
+  'Ravna podloga': 'Flat ground',
+  'Zaklon': 'Sheltered',
+  'Mjesto za vatru': 'Fire pit',
+  '1–2 šatora': '1–2 tents',
+  'Odron': 'Rockfall',
+  'Klizavo': 'Slippery',
+  'Srušena stabla': 'Fallen trees',
+  'Strm nagib': 'Steep slope',
+  'Oštećena staza': 'Damaged trail',
+  'Besplatan': 'Free',
+  'Makadam': 'Gravel road',
+  '4×4': '4×4',
+  'Početak staze': 'Trailhead',
+  'Malo mjesta': 'Limited space',
+  '360°': '360°',
+  'Izlazak / zalazak': 'Sunrise / sunset',
+  'Klupa': 'Bench',
+  'Vjetrovito': 'Windy',
+  'Raskrsnica': 'Junction',
+  'Markacija': 'Trail blaze',
+  'Odmor': 'Rest spot',
+  'Prečica': 'Shortcut',
+  'Putokaz': 'Signpost',
+  'Nejasna staza': 'Faint trail'
+});
+
 const ALL_CATS = MARKER_CATEGORIES.concat(LEGACY_MARKER_CATEGORIES);
 const CAT_BY_ID = Object.fromEntries(ALL_CATS.map(c => [c.id, c]));
 const COLOR_BY_ID = Object.fromEntries(MARKER_COLORS.map(c => [c.id, c]));
@@ -71,6 +113,11 @@ export function getMarkerCategory(catId) {
   return CAT_BY_ID[normalizeMarkerCategory(catId)] || CAT_BY_ID.pin;
 }
 
+export function getMarkerCategoryLabel(catId, lang = 'bs') {
+  const c = getMarkerCategory(catId);
+  return lang === 'en' ? (c.labelEn || c.label) : c.label;
+}
+
 export function normalizeMarkerColor(raw, catId = 'pin') {
   if (typeof raw === 'string') {
     const key = raw.trim().toLowerCase();
@@ -83,6 +130,11 @@ export function getMarkerColor(colorId, catId = 'pin') {
   return COLOR_BY_ID[normalizeMarkerColor(colorId, catId)] || COLOR_BY_ID.amber;
 }
 
+export function getMarkerColorLabel(colorId, catId = 'pin', lang = 'bs') {
+  const c = getMarkerColor(colorId, catId);
+  return lang === 'en' ? (c.labelEn || c.label) : c.label;
+}
+
 export function getMarkerCategoryFill(catId, theme = 'day', customColor = null) {
   const th = theme === 'night' ? 'night' : (theme === 'sat' ? 'sat' : 'day');
   const colDef = getMarkerColor(customColor, catId);
@@ -93,6 +145,13 @@ export function getMarkerQuickTags(catId) {
   const norm = normalizeMarkerCategory(catId);
   const list = MARKER_QUICK_TAGS[norm] || MARKER_QUICK_TAGS.pin;
   return list.slice();
+}
+
+export function getMarkerQuickTagLabel(tag, lang = 'bs') {
+  const s = typeof tag === 'string' ? tag.trim() : '';
+  if (!s) return '';
+  if (lang === 'en') return MARKER_QUICK_TAGS_EN[s] || s;
+  return s;
 }
 
 export function normalizeMarkerTags(rawTags) {

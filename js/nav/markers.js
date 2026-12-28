@@ -1,6 +1,6 @@
 // ViaPeak — Tactical Field Markers Bridge, Upgraded Folder List & GPX 1.1 Export (<= 350 lines)
 import { navState, catOf } from './state.js';
-import { t } from '../core/i18n.js';
+import { t, getLang, onLangChange } from '../core/i18n.js';
 import { routeToPoint } from './route-planner.js';
 import { markerIconSvg } from '../ui/marker-icons.js';
 
@@ -140,6 +140,7 @@ export function markList() {
     ? hm.filterAndSortMarkers(all, { cat: listFilterCat, sortBy: 'dist', refPt: r })
     : all.slice();
 
+  const lang = getLang();
   let chipsHtml = '';
   if (all.length > 0 && hm && Array.isArray(hm.MARKER_CATEGORIES)) {
     const allCats = hm.MARKER_CATEGORIES.concat(Array.isArray(hm.LEGACY_MARKER_CATEGORIES) ? hm.LEGACY_MARKER_CATEGORIES : []);
@@ -149,22 +150,25 @@ export function markList() {
       const c = allCats[i];
       if (!presentCats.has(c.id)) continue;
       const cnt = all.filter(m => hm.normalizeMarkerCategory(m.cat) === c.id).length;
+      const chipLbl = typeof hm.getMarkerCategoryLabel === 'function' ? hm.getMarkerCategoryLabel(c.id, lang) : catOf(c.id).n;
       chipsHtml += '<button type="button" class="vp-ml-chip' + (listFilterCat === c.id ? ' is-active' : '') + '" data-ml-cat="' + c.id + '" data-cat="' + c.id + '" data-mcolor="' + c.defaultColor + '" onclick="markListFilter(\'' + c.id + '\')">' +
-        markerIconSvg(c.id, 'vp-ml-chip-ico') + '<span>' + escHtml(c.label) + ' ' + cnt + '</span></button>';
+        markerIconSvg(c.id, 'vp-ml-chip-ico') + '<span>' + escHtml(chipLbl) + ' ' + cnt + '</span></button>';
     }
     chipsHtml += '</div>';
   }
 
+  const fmtTag = (tg) => (hm && typeof hm.getMarkerQuickTagLabel === 'function' ? hm.getMarkerQuickTagLabel(tg, lang) : tg);
   const rowsHtml = items.map(m => {
     const cat = hm && hm.normalizeMarkerCategory ? hm.normalizeMarkerCategory(m.cat) : (m.cat || 'pin');
     const col = hm && hm.normalizeMarkerColor ? hm.normalizeMarkerColor(m.color, cat) : 'amber';
     const tel = hm && hm.computeMarkerTelemetry ? hm.computeMarkerTelemetry(m, r) : null;
     const distTxt = tel ? tel.distText : fmtD(dist(r, m));
     const ele = m.ele != null ? m.ele : m.alt;
-    const metaParts = [catOf(cat).n];
+    const catLbl = hm && typeof hm.getMarkerCategoryLabel === 'function' ? hm.getMarkerCategoryLabel(cat, lang) : catOf(cat).n;
+    const metaParts = [catLbl];
     if (ele != null) metaParts.push(Math.round(ele) + ' m');
     if (tel && tel.bearingDeg != null) metaParts.push(tel.bearingText);
-    if (Array.isArray(m.tags) && m.tags.length) metaParts.push(m.tags.slice(0, 2).join(', '));
+    if (Array.isArray(m.tags) && m.tags.length) metaParts.push(m.tags.slice(0, 2).map(fmtTag).join(', '));
     return '<div class="vp-ml-row">' +
       '<button type="button" class="vp-ml-main" onclick="markListOpen(\'' + escHtml(m.id) + '\')">' +
         '<span class="vp-mk-badge vp-ml-badge" data-cat="' + escHtml(cat) + '" data-mcolor="' + escHtml(col) + '">' + markerIconSvg(cat) + '</span>' +
@@ -217,4 +221,5 @@ export function initMarkers() {
   if (typeof globalThis.gInitMarkerStore === 'function') {
     globalThis.gInitMarkerStore();
   }
+  onLangChange(() => markListRefresh());
 }

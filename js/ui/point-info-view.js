@@ -1,4 +1,5 @@
-// ViaPeak — Pure HTML/SVG View Builders for Alat #1: Info tacke (Level 0, 0 internal imports, 0 inline styles, <= 260 lines)
+// ViaPeak — Pure HTML/SVG View Builders for Alat #1: Info tacke (0 inline styles, <= 260 lines)
+import { t, getLang } from '../core/i18n.js';
 
 export const POINT_INFO_COORD_MODES = ['dd', 'dms', 'utm'];
 const COORD_LABELS = { dd: 'DD', dms: 'DMS', utm: 'UTM' };
@@ -69,15 +70,15 @@ function buildSolarArcSvg(solar, pres) {
     '</svg>';
 }
 
-function buildSolarCardHtml(solar, pt) {
+function buildSolarCardHtml(solar, pt, lang) {
   const hm = globalThis.HikeMath;
   if (!solar || !hm || typeof hm.buildPointInfoSolarPresentation !== 'function') return '';
-  const pres = hm.buildPointInfoSolarPresentation(solar, pt);
+  const pres = hm.buildPointInfoSolarPresentation(solar, pt, { lang });
   if (!pres) return '';
 
   return '<div class="vp-sec vp-solar vp-pi-solar">' +
     '<div class="vp-sec-hd">' +
-      '<span class="vp-sec-t">' + ic('sun') + '<span>Sunce na tački</span></span>' +
+      '<span class="vp-sec-t">' + ic('sun') + '<span>' + escHtml(t('pi.sunTitle')) + '</span></span>' +
       '<span class="vp-sec-v">' + escHtml(pres.durationText) + '</span>' +
     '</div>' +
     '<div class="vp-pi-solar-mid">' +
@@ -89,31 +90,31 @@ function buildSolarCardHtml(solar, pt) {
   '</div>';
 }
 
-function buildMetricsGridHtml(data, userElevM, hasGps) {
+function buildMetricsGridHtml(data, userElevM, hasGps, lang) {
   const hm = globalThis.HikeMath;
   const slope = hm && typeof hm.classifyPointInfoSlope === 'function'
-    ? hm.classifyPointInfoSlope(data && data.slope)
-    : { value: '—', sub: 'Bez DEM-a', level: 'unknown' };
+    ? hm.classifyPointInfoSlope(data && data.slope, lang)
+    : { value: '—', sub: t('tool.noDem'), level: 'unknown' };
   const relief = hm && typeof hm.classifyPointInfoRelief === 'function'
-    ? hm.classifyPointInfoRelief(data && data.tpi, data && data.slope)
-    : { value: '—', sub: 'Bez DEM-a' };
+    ? hm.classifyPointInfoRelief(data && data.tpi, data && data.slope, lang)
+    : { value: '—', sub: t('tool.noDem') };
   const tempDiff = hm && typeof hm.computePointInfoTempDiff === 'function'
-    ? hm.computePointInfoTempDiff(data ? data.elevM : null, userElevM, hasGps)
-    : { value: '—', sub: hasGps ? 'Bez visine' : 'Čeka GPS' };
+    ? hm.computePointInfoTempDiff(data ? data.elevM : null, userElevM, hasGps, lang)
+    : { value: '—', sub: hasGps ? t('tool.noElev') : t('tool.waitGps') };
 
   return '<div class="vp-grid vp-pi-grid">' +
     '<div class="vp-cell vp-pi-slope" data-slope="' + escHtml(slope.level) + '">' +
-      '<span class="vp-k">Nagib tla</span>' +
+      '<span class="vp-k">' + escHtml(t('pi.slopeLbl')) + '</span>' +
       '<strong class="vp-v">' + escHtml(slope.value) + '</strong>' +
       '<span class="vp-m">' + escHtml(slope.sub) + '</span>' +
     '</div>' +
     '<div class="vp-cell">' +
-      '<span class="vp-k">Reljef</span>' +
+      '<span class="vp-k">' + escHtml(t('pi.reliefLbl')) + '</span>' +
       '<strong class="vp-v">' + escHtml(relief.value) + '</strong>' +
       '<span class="vp-m">' + escHtml(relief.sub) + '</span>' +
     '</div>' +
     '<div class="vp-cell">' +
-      '<span class="vp-k">Temp. razlika</span>' +
+      '<span class="vp-k">' + escHtml(t('pi.tempLbl')) + '</span>' +
       '<strong class="vp-v">' + escHtml(tempDiff.value) + '</strong>' +
       '<span class="vp-m">' + escHtml(tempDiff.sub) + '</span>' +
     '</div>' +
@@ -125,11 +126,11 @@ function buildCoordsBarHtml(pt, coordFmt, copiedOn) {
   const fmtLbl = COORD_LABELS[coordFmt] || 'DD';
   return '<div class="vp-coords" data-vp-coords-row="deep">' +
     '<span class="vp-coord-txt vp-coord-val' + (copiedOn ? ' is-copied' : '') + '" data-vp-act="copy">' +
-      escHtml(copiedOn ? 'Kopirano ✓' : coordTxt) +
+      escHtml(copiedOn ? t('tool.copied') : coordTxt) +
     '</span>' +
     '<div class="vp-coords-ctls">' +
-      '<button type="button" class="vp-btn vp-fmt-btn" data-vp-fmt="cycle" aria-label="Format koordinata">' + escHtml(fmtLbl) + '</button>' +
-      '<button type="button" class="vp-btn vp-copy-ico' + (copiedOn ? ' is-ok' : '') + '" data-vp-act="copy" aria-label="Kopiraj koordinate">' +
+      '<button type="button" class="vp-btn vp-fmt-btn" data-vp-fmt="cycle" aria-label="' + escHtml(t('tool.coordFmtAria')) + '">' + escHtml(fmtLbl) + '</button>' +
+      '<button type="button" class="vp-btn vp-copy-ico' + (copiedOn ? ' is-ok' : '') + '" data-vp-act="copy" aria-label="' + escHtml(t('tool.copyCoordsAria')) + '">' +
         ic(copiedOn ? 'check' : 'copy') +
       '</button>' +
     '</div>' +
@@ -138,29 +139,31 @@ function buildCoordsBarHtml(pt, coordFmt, copiedOn) {
 
 function buildActionsRowHtml() {
   return '<div class="vp-acts vp-pi-acts">' +
-    '<button type="button" class="vp-btn vp-act" data-vp-act="marker">' + ic('pin') + '<span>Marker</span></button>' +
-    '<button type="button" class="vp-btn vp-act" data-vp-act="route">' + ic('routeTo') + '<span>Ruta</span></button>' +
-    '<button type="button" class="vp-btn vp-act" data-vp-act="bearing">' + ic('compass') + '<span>Azimut</span></button>' +
-    '<button type="button" class="vp-btn vp-act" data-vp-act="horizon">' + ic('horizon') + '<span>Horizont</span></button>' +
-    '<button type="button" class="vp-btn vp-act" data-vp-act="weather">' + ic('cloudSun') + '<span>Vrijeme</span></button>' +
+    '<button type="button" class="vp-btn vp-act" data-vp-act="marker">' + ic('pin') + '<span>' + escHtml(t('pi.actMarker')) + '</span></button>' +
+    '<button type="button" class="vp-btn vp-act" data-vp-act="route">' + ic('routeTo') + '<span>' + escHtml(t('pi.actRoute')) + '</span></button>' +
+    '<button type="button" class="vp-btn vp-act" data-vp-act="bearing">' + ic('compass') + '<span>' + escHtml(t('pi.actBearing')) + '</span></button>' +
+    '<button type="button" class="vp-btn vp-act" data-vp-act="horizon">' + ic('horizon') + '<span>' + escHtml(t('pi.actHorizon')) + '</span></button>' +
+    '<button type="button" class="vp-btn vp-act" data-vp-act="weather">' + ic('cloudSun') + '<span>' + escHtml(t('pi.actWeather')) + '</span></button>' +
   '</div>';
 }
 
 export function buildPointInfoCardHtml(opts) {
   const { pt, data, loading, expanded, coordFmt, copiedOn, userFix, userElevM, locationName } = opts || {};
   const hm = globalThis.HikeMath;
+  const lang = (opts && opts.lang) || getLang();
   const header = hm && typeof hm.buildPointInfoHeader === 'function'
-    ? hm.buildPointInfoHeader(pt, data ? data.elevM : null, userFix, userElevM, loading)
-    : { heroText: loading ? '…' : '—', subText: 'Čeka GPS', hasGps: false };
+    ? hm.buildPointInfoHeader(pt, data ? data.elevM : null, userFix, userElevM, loading, lang)
+    : { heroText: loading ? '…' : '—', subText: t('tool.waitGps'), hasGps: false };
 
   const fallbackLoc = (hm && hm.OFFLINE_LOCATION_FALLBACK) || 'Tačka na karti';
-  const locTxt = (locationName && String(locationName).trim()) ? String(locationName).trim() : fallbackLoc;
+  const rawLoc = (locationName && String(locationName).trim()) ? String(locationName).trim() : fallbackLoc;
+  const locTxt = rawLoc === fallbackLoc ? t('pi.mapPoint') : rawLoc;
   const elevTxt = formatPointInfoElevDisplay(header.heroText);
 
   const deepHtml = expanded
     ? '<div class="vp-body">' +
-        buildSolarCardHtml(data && data.solar, pt) +
-        buildMetricsGridHtml(data, userElevM, header.hasGps) +
+        buildSolarCardHtml(data && data.solar, pt, lang) +
+        buildMetricsGridHtml(data, userElevM, header.hasGps, lang) +
         buildCoordsBarHtml(pt, coordFmt, copiedOn) +
         buildActionsRowHtml() +
       '</div>'

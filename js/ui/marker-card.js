@@ -1,5 +1,6 @@
 // ViaPeak — Tactical Field Marker .vp-card Controller (Unified Slide-Sheet, 0 inline styles, Glove 2D D-pad, <= 285 lines)
 import { resetGloveSpatialAnchor } from './glove-spatial-nav.js';
+import { t } from '../core/i18n.js';
 import {
   resolveMarkerDefaultExpanded,
   resolveMarkerBackTransition,
@@ -203,7 +204,7 @@ export function renderMarkerCard() {
     if (typeof globalThis.gSetMarkerDraftField === 'function') globalThis.gSetMarkerDraftField(inp, ev.target.value);
     if (inp === 'name' && snap.mode === 'edit') {
       const titleEl = info.querySelector('.vp-mk-title');
-      if (titleEl) titleEl.textContent = String(ev.target.value || '').trim() || 'Uredi marker';
+      if (titleEl) titleEl.textContent = String(ev.target.value || '').trim() || t('mk.editTitle');
     }
   };
   ip.style.display = 'block';

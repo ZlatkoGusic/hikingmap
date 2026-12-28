@@ -7,6 +7,7 @@ import {
   formatRouteProfileReadout
 } from '../math/route-profile-geom.js';
 import { classifyRouteSlopePctBand } from '../math/route-plan-calc.js';
+import { t } from '../core/i18n.js';
 
 const PEAK_GUARD_LO = 0.2;
 const PEAK_GUARD_HI = 0.8;
@@ -108,7 +109,7 @@ export function buildMeasureProfileSvg(samples, opts = {}) {
     '<text class="vp-m-lbl vp-m-lbl-end" data-vp-prof-lbl="end" x="' + geom.plotRight + '" y="' + endLblY + '" text-anchor="end">' + Math.round(last.elevM) + 'm</text>';
 
   const modeCls = compact ? ' vp-m-svg-glance' : ' vp-m-svg-deep';
-  return '<svg class="vp-m-svg' + modeCls + (glove ? ' is-glove' : '') + '" data-vp-prof-svg="1" data-vp-compact="' + (compact ? '1' : '0') + '" data-vp-glove="' + (glove ? '1' : '0') + '" viewBox="0 0 ' + geom.width + ' ' + geom.height + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Visinski profil mjerenja">' +
+  return '<svg class="vp-m-svg' + modeCls + (glove ? ' is-glove' : '') + '" data-vp-prof-svg="1" data-vp-compact="' + (compact ? '1' : '0') + '" data-vp-glove="' + (glove ? '1' : '0') + '" viewBox="0 0 ' + geom.width + ' ' + geom.height + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="' + t('msr.svgAria') + '">' +
     '<defs>' +
       '<linearGradient id="' + SLOPE_GRAD_ID + '" gradientUnits="userSpaceOnUse" x1="' + geom.plotLeft + '" y1="0" x2="' + geom.plotRight + '" y2="0">' + stopsHtml + '</linearGradient>' +
       '<linearGradient id="' + FADE_GRAD_ID + '" x1="0%" y1="0%" x2="0%" y2="100%">' +

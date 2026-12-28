@@ -7,6 +7,7 @@ import {
 } from './state.js';
 import { gUpdateCross } from './hud-bar.js';
 import { gTickHud } from './hud.js';
+import { t as tr } from '../core/i18n.js';
 
 export function gOpenRadius(centerPt = null) {
   if (calOn) calToggle(false);
@@ -40,7 +41,7 @@ export function gRadRender() {
       out += '<i class="' + (isAct ? 'act ' : '') + (sel ? 'kSel' : '') + '" onclick="gRadTap(' + r + ',' + c + ')">' + ch + '</i>';
     }
   }
-  out += '<i class="go ' + (uiState.gRadR === 4 ? 'kSel' : '') + '" onclick="gRadTap(4,0)">NACRTAJ KRUG</i>';
+  out += '<i class="go ' + (uiState.gRadR === 4 ? 'kSel' : '') + '" onclick="gRadTap(4,0)">' + esc(tr('rad.drawBtn')) + '</i>';
   el.innerHTML = out;
 }
 
@@ -66,22 +67,23 @@ export function trkCard(t) {
   if (!t) return;
   const s = stats(t.pts), pf = t.prof || 'trail';
   const h = pf === 'car' && t.estMs ? t.estMs : HikeMath.calcRouteEtaMs({ distanceM: s.d, ascentM: s.up, profile: pf });
-  sheet('<b>' + esc(t.name) + '</b><div class="kv">Dužina: <b>' + fmtD(s.d) + '</b>' +
-    (s.el.length ? '<br>Uspon <b>+' + Math.round(s.up) + ' m</b> · Spust <b>−' + Math.round(s.dn) + ' m</b>' : '') +
-    '<br>Procjena (' + HikeMath.getRouteProfile(pf).short + '): ≈ <b>' + HikeMath.fmtDurationShort(h) + '</b></div>' +
-    '<div class="row"><button onclick="gReturnMenu=null;sheet();navFollow(curTrack)">▶ Prati</button>' +
-    (t.id ? '<button class="gray" onclick="trkRenameOpen(\'' + t.id + '\')">Naziv</button>' : '') +
-    '<button class="gray" onclick="trkHideMap()">Sakrij</button>' +
-    (t.id ? '<button class="red" onclick="trkDelAsk(\'' + t.id + '\',false)">Obriši</button>' : '') + '</div>');
+  const profLbl = pf === 'car' ? tr('nav.modeCar') : (pf === 'foot' ? tr('nav.modeFoot') : tr('nav.modeTrail'));
+  sheet('<b>' + esc(t.name) + '</b><div class="kv">' + esc(tr('trk.length')) + ' <b>' + fmtD(s.d) + '</b>' +
+    (s.el.length ? '<br>' + esc(tr('trk.ascent')) + ' <b>+' + Math.round(s.up) + ' m</b> · ' + esc(tr('trk.descent')) + ' <b>−' + Math.round(s.dn) + ' m</b>' : '') +
+    '<br>' + esc(tr('trk.est', { prof: profLbl })) + ' ≈ <b>' + HikeMath.fmtDurationShort(h) + '</b></div>' +
+    '<div class="row"><button onclick="gReturnMenu=null;sheet();navFollow(curTrack)">' + esc(tr('trk.follow')) + '</button>' +
+    (t.id ? '<button class="gray" onclick="trkRenameOpen(\'' + t.id + '\')">' + esc(tr('trk.rename')) + '</button>' : '') +
+    '<button class="gray" onclick="trkHideMap()">' + esc(tr('trk.hide')) + '</button>' +
+    (t.id ? '<button class="red" onclick="trkDelAsk(\'' + t.id + '\',false)">' + esc(tr('tool.delete')) + '</button>' : '') + '</div>');
 }
 
 export function trkHideMap() { trk.clearLayers(); curTrack = null; uiState.gSnapTrk = null; uiState.gTrkClearUntil = 0; sheet(); info.innerHTML = ''; prof.style.display = 'none'; gUpdateCross(); gTickHud(); }
 
 export function trkDelAsk(id, backToList = false) {
   const t = trackCache[id] || curTrack; if (!t) return;
-  sheet('<b>Obrisati stazu?</b><div class="kv">Želite li trajno obrisati stazu <b>„' + esc(t.name) + '“</b>?</div>' +
-    '<div class="row"><button class="red" onclick="trkDelYes(\'' + id + '\',' + (backToList ? 'true' : 'false') + ')">Da, obriši</button>' +
-    '<button class="gray" onclick="' + (backToList ? 'tracksOpen()' : 'sheet()') + '">Ne, odustani</button></div>');
+  sheet('<b>' + esc(tr('trk.delTitle')) + '</b><div class="kv">' + tr('trk.delBody', { name: '<b>' + esc(t.name) + '</b>' }) + '</div>' +
+    '<div class="row"><button class="red" onclick="trkDelYes(\'' + id + '\',' + (backToList ? 'true' : 'false') + ')">' + esc(tr('trk.delYes')) + '</button>' +
+    '<button class="gray" onclick="' + (backToList ? 'tracksOpen()' : 'sheet()') + '">' + esc(tr('trk.delNo')) + '</button></div>');
 }
 
 export async function trkDelYes(id, backToList = false) {

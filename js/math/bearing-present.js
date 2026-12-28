@@ -3,6 +3,7 @@
 
 import { formatBearingDist, formatDeclination } from './bearing-calc.js';
 import { isValidPointCoords, isValidGpsFix, parseStrictFiniteNum, parseValidElevM } from './point-info-present.js';
+import { mt } from './tools-i18n.js';
 
 export const BEARING_LOS_MIN_DIST_M = 60;
 export const BEARING_LOS_MAX_DIST_M = 30000;
@@ -44,31 +45,31 @@ export function buildBearingHeroText(metrics) {
  * Clean LOS pill model for data-los="clear|blocked|nodem" (zero '(DEM Z12)' or zoom tags).
  */
 export function buildBearingLosPill(los, opts = {}) {
+  const lang = opts.lang || 'bs';
   if (los && typeof los === 'object' && typeof los.visible === 'boolean') {
     if (los.visible) {
-      return { state: 'clear', text: 'Vidljivo', shortText: 'Vidljivo' };
+      const vis = mt('b.visible', lang);
+      return { state: 'clear', text: vis, shortText: vis };
     }
     const obsM = parseStrictFiniteNum(los.obstructionDistM);
     if (obsM !== null && obsM >= 0) {
       const distStr = formatBearingDist(obsM);
-      return { state: 'blocked', text: 'Zaklonjeno · ' + distStr, shortText: 'Zaklonjeno ' + distStr };
+      return { state: 'blocked', text: mt('b.blockedDist', lang, { dist: distStr }), shortText: mt('b.blockedShort', lang, { dist: distStr }) };
     }
-    return { state: 'blocked', text: 'Zaklonjeno', shortText: 'Zaklonjeno' };
+    const blk = mt('b.blocked', lang);
+    return { state: 'blocked', text: blk, shortText: blk };
   }
   const hasDem = Boolean(opts.hasDem);
   const distM = parseStrictFiniteNum(opts.distM);
   if (hasDem && distM !== null && (distM < BEARING_LOS_MIN_DIST_M || distM > BEARING_LOS_MAX_DIST_M)) {
-    return { state: 'nodem', text: 'LOS 60 m–30 km', shortText: null };
+    return { state: 'nodem', text: mt('b.losRange', lang), shortText: null };
   }
-  return { state: 'nodem', text: 'Bez DEM-a', shortText: null };
+  return { state: 'nodem', text: mt('m.noDem', lang), shortText: null };
 }
 
-/**
- * Rich 1-line Glance subtitle: 'GPS → Tačka · Mag 255° · +421 m · Zaklonjeno 321 m'
- * Omits elevation and LOS cleanly when DEM is missing.
- */
 export function buildBearingGlanceSub(metrics, los = null, opts = {}) {
-  const prefix = opts.originMode === 'gps' ? 'GPS → Tačka' : 'A → B';
+  const lang = opts.lang || 'bs';
+  const prefix = opts.originMode === 'gps' ? mt('b.gpsToPt', lang) : mt('b.aToB', lang);
   if (!metrics || typeof metrics !== 'object') return prefix;
   const parts = [prefix];
   if (typeof metrics.magAzText === 'string' && metrics.magAzText) {
@@ -81,47 +82,42 @@ export function buildBearingGlanceSub(metrics, los = null, opts = {}) {
   if (hasElev) {
     parts.push(formatBearingSigned(dE, ' m', 0));
   }
-  const losPill = buildBearingLosPill(los, { hasDem: opts.hasDem ?? hasElev, distM: metrics.distM });
-  if (losPill.shortText) {
-    parts.push(losPill.shortText);
-  }
+  const losPill = buildBearingLosPill(los, { hasDem: opts.hasDem ?? hasElev, distM: metrics.distM, lang });
+  if (losPill.shortText) parts.push(losPill.shortText);
   return parts.join(' · ');
 }
 
-/**
- * Deep Dive subtitle (zero duplication of boxes below): 'GPS → Tačka · Dekl. +5.2° E' or 'A → B · Dekl. +5.2° E'.
- */
-export function buildBearingDeepSub(metrics, originMode = 'manual') {
-  const prefix = originMode === 'gps' ? 'GPS → Tačka' : 'A → B';
+export function buildBearingDeepSub(metrics, originMode = 'manual', lang = 'bs') {
+  const prefix = originMode === 'gps' ? mt('b.gpsToPt', lang) : mt('b.aToB', lang);
   if (!metrics || typeof metrics !== 'object') return prefix;
   let decl = typeof metrics.declText === 'string' && metrics.declText.trim() ? metrics.declText.trim() : null;
   if (!decl) {
     const declDeg = parseStrictFiniteNum(metrics.declDeg);
     if (declDeg !== null) decl = formatDeclination(declDeg);
   }
-  return decl ? (prefix + ' · Dekl. ' + decl) : prefix;
+  return decl ? (prefix + ' · ' + mt('b.decl', lang, { val: decl })) : prefix;
 }
 
-/**
- * Builds the 3 static metric boxes: Pravi, Magnetni, Visina.
- */
 export function buildBearingBoxes(metrics, opts = {}) {
+  const lang = opts.lang || 'bs';
+  const trueLbl = mt('b.trueLbl', lang);
+  const magLbl = mt('b.magLbl', lang);
+  const elevLbl = mt('b.elevLbl', lang);
   if (!metrics || typeof metrics !== 'object' || opts.waitingGps) {
-    const subFallback = opts.waitingGps ? 'Čeka GPS' : '—';
+    const wait = mt('b.waitGps', lang);
+    const subFallback = opts.waitingGps ? wait : '—';
     return {
-      trueBox: { label: 'Pravi', value: '—', sub: subFallback },
-      magBox: { label: 'Magnetni', value: '—', sub: subFallback },
-      elevBox: { label: 'Visina', value: '—', sub: opts.waitingGps ? 'Čeka GPS' : 'Bez DEM-a' }
+      trueBox: { label: trueLbl, value: '—', sub: subFallback },
+      magBox: { label: magLbl, value: '—', sub: subFallback },
+      elevBox: { label: elevLbl, value: '—', sub: opts.waitingGps ? wait : mt('m.noDem', lang) }
     };
   }
-  const dir = typeof metrics.cardinal === 'string' && metrics.cardinal && metrics.cardinal !== '—'
-    ? ' ' + metrics.cardinal : '';
-  const backDir = typeof metrics.backCardinal === 'string' && metrics.backCardinal && metrics.backCardinal !== '—'
-    ? ' ' + metrics.backCardinal : '';
+  const dir = typeof metrics.cardinal === 'string' && metrics.cardinal && metrics.cardinal !== '—' ? ' ' + metrics.cardinal : '';
+  const backDir = typeof metrics.backCardinal === 'string' && metrics.backCardinal && metrics.backCardinal !== '—' ? ' ' + metrics.backCardinal : '';
   const trueVal = (metrics.trueAzText || '—') + (metrics.trueAzText ? dir : '');
-  const backSub = metrics.backAzText ? ('Nazad ' + metrics.backAzText + backDir) : '—';
+  const backSub = metrics.backAzText ? mt('b.back', lang, { val: metrics.backAzText + backDir }) : '—';
   const magVal = metrics.magAzText || '—';
-  const magBackSub = metrics.magBackAzText ? ('Nazad ' + metrics.magBackAzText) : '—';
+  const magBackSub = metrics.magBackAzText ? mt('b.back', lang, { val: metrics.magBackAzText }) : '—';
 
   const eA = parseValidElevM(metrics.elevA);
   const eB = parseValidElevM(metrics.elevB);
@@ -129,20 +125,18 @@ export function buildBearingBoxes(metrics, opts = {}) {
   const hasEl = eA !== null && eB !== null && dE !== null;
 
   return {
-    trueBox: { label: 'Pravi', value: trueVal, sub: backSub },
-    magBox: { label: 'Magnetni', value: magVal, sub: magBackSub },
+    trueBox: { label: trueLbl, value: trueVal, sub: backSub },
+    magBox: { label: magLbl, value: magVal, sub: magBackSub },
     elevBox: hasEl
-      ? { label: 'Visina', value: formatBearingSigned(dE, ' m', 0), sub: Math.round(eA) + ' → ' + Math.round(eB) + ' m' }
-      : { label: 'Visina', value: '—', sub: 'Bez DEM-a' }
+      ? { label: elevLbl, value: formatBearingSigned(dE, ' m', 0), sub: Math.round(eA) + ' → ' + Math.round(eB) + ' m' }
+      : { label: elevLbl, value: '—', sub: mt('m.noDem', lang) }
   };
 }
 
-/**
- * Builds the slope + 3D distance + LOS pill strip (zero zoom tags, zero NaN).
- */
 export function buildBearingStrip(metrics, los = null, opts = {}) {
+  const lang = opts.lang || 'bs';
   if (!metrics || typeof metrics !== 'object' || opts.waitingGps) {
-    return { leftText: '—', losState: 'nodem', losText: 'Bez DEM-a' };
+    return { leftText: '—', losState: 'nodem', losText: mt('m.noDem', lang) };
   }
   const eA = parseValidElevM(metrics.elevA);
   const eB = parseValidElevM(metrics.elevB);
@@ -157,7 +151,7 @@ export function buildBearingStrip(metrics, los = null, opts = {}) {
     const slope3d = (typeof metrics.slopeDistText === 'string' && metrics.slopeDistText && metrics.slopeDistText !== '—')
       ? metrics.slopeDistText
       : formatBearingDist(Math.hypot(distM, eB - eA));
-    leftText = 'Nagib ' + formatBearingSigned(gDeg, '°', 1) + ' (' + formatBearingSigned(gPct, '%', 0) + ') · 3D ' + slope3d;
+    leftText = mt('b.slopeStrip', lang, { deg: formatBearingSigned(gDeg, '°', 1), pct: formatBearingSigned(gPct, '%', 0), d3: slope3d });
   } else {
     const d2 = (typeof metrics.distText === 'string' && metrics.distText && metrics.distText !== '—')
       ? metrics.distText
@@ -165,14 +159,12 @@ export function buildBearingStrip(metrics, los = null, opts = {}) {
     leftText = d2 === '—' ? '—' : ('2D ' + d2);
   }
 
-  const losPill = buildBearingLosPill(los, { hasDem: opts.hasDem ?? hasElev, distM });
+  const losPill = buildBearingLosPill(los, { hasDem: opts.hasDem ?? hasElev, distM, lang });
   return { leftText, losState: losPill.state, losText: losPill.text };
 }
 
-/**
- * Unified presentation view-model for Azimut stages: pick-a, pick-b, waiting-gps, ready.
- */
 export function buildBearingPresentation(input = {}) {
+  const lang = input.lang || 'bs';
   const originMode = input.originMode === 'gps' ? 'gps' : 'manual';
   const hasGps = Boolean(input.hasGps);
   const ptAValid = originMode === 'gps' ? isValidGpsFix(input.ptA) : isValidPointCoords(input.ptA);
@@ -186,11 +178,11 @@ export function buildBearingPresentation(input = {}) {
       stage: ptBValid ? 'ready' : 'pick-a',
       originMode: 'gps',
       waitingGps: true,
-      heroText: 'Čeka GPS',
-      glanceSub: ptBValid ? 'GPS → Tačka · Ručna A dostupna' : 'Označi tačku A ručno ili sačekaj GPS',
-      deepSub: 'GPS → Tačka',
-      boxes: buildBearingBoxes(null, { waitingGps: true }),
-      strip: buildBearingStrip(null, null, { waitingGps: true })
+      heroText: mt('b.waitGps', lang),
+      glanceSub: ptBValid ? mt('b.gpsManualAvail', lang) : mt('b.pickAManualOrGps', lang),
+      deepSub: mt('b.gpsToPt', lang),
+      boxes: buildBearingBoxes(null, { waitingGps: true, lang }),
+      strip: buildBearingStrip(null, null, { waitingGps: true, lang })
     };
   }
 
@@ -199,28 +191,28 @@ export function buildBearingPresentation(input = {}) {
       stage: 'pick-a',
       originMode: 'manual',
       waitingGps: !hasGps,
-      heroText: hasGps ? 'Tačka A' : 'Čeka GPS',
-      glanceSub: hasGps ? 'Označi tačku A (dodir ili nišan + OK)' : 'Označi ručnu tačku A (dodir ili nišan + OK)',
-      deepSub: 'A → B',
-      boxes: buildBearingBoxes(null, { waitingGps: !hasGps }),
-      strip: buildBearingStrip(null, null, { waitingGps: !hasGps })
+      heroText: hasGps ? mt('b.pointA', lang) : mt('b.waitGps', lang),
+      glanceSub: hasGps ? mt('b.pickA', lang) : mt('b.pickAManual', lang),
+      deepSub: mt('b.aToB', lang),
+      boxes: buildBearingBoxes(null, { waitingGps: !hasGps, lang }),
+      strip: buildBearingStrip(null, null, { waitingGps: !hasGps, lang })
     };
   }
 
   if (!ptBValid || !metrics) {
     const isGps = originMode === 'gps';
     const meta = isGps
-      ? (elevA !== null ? 'GPS · ' + Math.round(elevA) + ' m' : 'Moja lokacija')
+      ? (elevA !== null ? 'GPS · ' + Math.round(elevA) + ' m' : mt('b.myLoc', lang))
       : (elevA !== null ? 'A · ' + Math.round(elevA) + ' m' : Number(input.ptA.lat).toFixed(4) + ', ' + Number(input.ptA.lng).toFixed(4));
     return {
       stage: 'pick-b',
       originMode,
       waitingGps: false,
-      heroText: isGps ? 'GPS → Tačka' : 'Tačka A postavljena',
-      glanceSub: 'Označi cilj B (dodir ili nišan + OK) · ' + meta,
-      deepSub: isGps ? 'GPS → Tačka' : 'A → B',
-      boxes: buildBearingBoxes(null),
-      strip: buildBearingStrip(null)
+      heroText: isGps ? mt('b.gpsToPt', lang) : mt('b.pointASet', lang),
+      glanceSub: mt('b.pickB', lang, { meta }),
+      deepSub: isGps ? mt('b.gpsToPt', lang) : mt('b.aToB', lang),
+      boxes: buildBearingBoxes(null, { lang }),
+      strip: buildBearingStrip(null, null, { lang })
     };
   }
 
@@ -231,9 +223,39 @@ export function buildBearingPresentation(input = {}) {
     originMode,
     waitingGps: false,
     heroText: buildBearingHeroText(metrics),
-    glanceSub: buildBearingGlanceSub(metrics, los, { originMode, hasDem }),
-    deepSub: buildBearingDeepSub(metrics, originMode),
-    boxes: buildBearingBoxes(metrics),
-    strip: buildBearingStrip(metrics, los, { hasDem })
+    glanceSub: buildBearingGlanceSub(metrics, los, { originMode, hasDem, lang }),
+    deepSub: buildBearingDeepSub(metrics, originMode, lang),
+    boxes: buildBearingBoxes(metrics, { lang }),
+    strip: buildBearingStrip(metrics, los, { hasDem, lang })
   };
+}
+
+export function formatBearingSummaryCopyText(metrics, ptA, ptB, los = null, lang = 'bs') {
+  if (!metrics || typeof metrics !== 'object') return '';
+  const card = metrics.cardinal ? ' ' + metrics.cardinal : '';
+  const backCard = metrics.backCardinal ? ' ' + metrics.backCardinal : '';
+  const lines = [
+    mt('b.copyHdr', lang, { trueAz: metrics.trueAzText || '—', card, magAz: metrics.magAzText || '—', decl: metrics.declText || '—' }),
+    mt('b.copyBack', lang, { backAz: metrics.backAzText || '—', backCard, magBack: metrics.magBackAzText || '—' }),
+    mt('b.copyDist', lang, { d2: metrics.distText || '—', d3: metrics.slopeDistText ? (' (3D ' + metrics.slopeDistText + ')') : '' })
+  ];
+  const eA = parseValidElevM(metrics.elevA), eB = parseValidElevM(metrics.elevB), dE = parseStrictFiniteNum(metrics.deltaElevM);
+  if (eA !== null && eB !== null && dE !== null) {
+    const gDeg = parseStrictFiniteNum(metrics.gradeDeg), gPct = parseStrictFiniteNum(metrics.gradePct);
+    lines.push(mt('b.copyElev', lang, {
+      eA: Math.round(eA), eB: Math.round(eB),
+      dE: formatBearingSigned(dE, ' m', 0),
+      gDeg: gDeg !== null ? formatBearingSigned(gDeg, '', 1) : '0.0',
+      gPct: gPct !== null ? formatBearingSigned(gPct, '', 0) : '0'
+    }));
+  }
+  if (los && typeof los.visible === 'boolean') {
+    lines.push(los.visible
+      ? mt('b.copyLosClear', lang, { m: Math.round(parseStrictFiniteNum(los.minClearanceM) || 0) })
+      : mt('b.copyLosBlocked', lang, { dist: formatBearingDist(parseStrictFiniteNum(los.obstructionDistM) || 0) }));
+  }
+  if (isValidPointCoords(ptA) && isValidPointCoords(ptB)) {
+    lines.push('A: ' + Number(ptA.lat).toFixed(5) + ', ' + Number(ptA.lng).toFixed(5) + ' → B: ' + Number(ptB.lat).toFixed(5) + ', ' + Number(ptB.lng).toFixed(5));
+  }
+  return lines.join('\n');
 }

@@ -1,14 +1,12 @@
 // ViaPeak — Tactical Hybrid Route Planner .vp-card Pure HTML View Builders (0 inline styles, 0 nested buttons, 0 close X)
 import { buildRouteProfileSvg } from './route-plan-svg.js';
 import { formatRoutePlanDist, formatRoutePlanDuration } from '../math/route-profile-geom.js';
+import { mtPoints, mtMarkers } from '../math/tools-i18n.js';
+import { t, getLang } from '../core/i18n.js';
 
 const MINUS = '\u2212';
 
-const PACE_META = {
-  easy: { label: 'Lagano', aria: 'Tempo: Lagano (0.8×)' },
-  std:  { label: 'Srednji', aria: 'Tempo: Srednji (1.0×)' },
-  fast: { label: 'Brzo', aria: 'Tempo: Brzo (1.25×)' }
-};
+const PACE_IDS = new Set(['easy', 'std', 'fast']);
 
 function escHtml(s) {
   if (typeof globalThis.esc === 'function') return globalThis.esc(s);
@@ -20,14 +18,13 @@ function ico(name, cls = '') {
 }
 
 function fmtPointsCount(n) {
-  if (n === 1) return '1 tačka';
-  if (n >= 2 && n <= 4) return n + ' tačke';
-  return n + ' tačaka';
+  return mtPoints(n, getLang());
 }
 
 function buildDiffBadge(diff) {
   if (!diff || !diff.level || !diff.label) return '';
-  return '<span class="vp-rp-diff" data-rtdiff="' + diff.level + '">' + escHtml(diff.label) + '</span>';
+  const lbl = t('plan.diff.' + diff.level);
+  return '<span class="vp-rp-diff" data-rtdiff="' + diff.level + '">' + escHtml(lbl) + '</span>';
 }
 
 function isPlanRzOn(rzSummary) {
@@ -37,8 +34,8 @@ function isPlanRzOn(rzSummary) {
 export function buildPlanRzHeaderPill(rzSummary) {
   if (!isPlanRzOn(rzSummary)) return '';
   const st = escHtml(rzSummary.status || 'safe');
-  return '<button type="button" class="vp-rz-strip-pill is-' + st + '" data-vp-rp="rz-open" data-vp-act="rz-open" aria-label="Otvori Zonu povratka">' +
-    escHtml(rzSummary.pillText || 'Zona povratka ›') +
+  return '<button type="button" class="vp-rz-strip-pill is-' + st + '" data-vp-rp="rz-open" data-vp-act="rz-open" aria-label="' + escHtml(t('plan.rzOpenAria')) + '">' +
+    escHtml(rzSummary.pillText || t('plan.rzPillFallback')) +
   '</button>';
 }
 
@@ -50,7 +47,7 @@ export function updatePlanCardRzUi(card, hasRoute, rzSummary, onLostPillFocus) {
     const prevPill = row.querySelector('button.vp-rz-strip-pill');
     if (on) {
       const nextCls = 'vp-rz-strip-pill is-' + (rzSummary.status || 'safe');
-      const nextText = rzSummary.pillText || 'Zona povratka ›';
+      const nextText = rzSummary.pillText || t('plan.rzPillFallback');
       if (prevPill) {
         prevPill.className = prevPill.classList.contains('gFocus') ? nextCls + ' gFocus' : nextCls;
         prevPill.textContent = nextText;
@@ -71,13 +68,13 @@ export function updatePlanCardRzUi(card, hasRoute, rzSummary, onLostPillFocus) {
 }
 
 function buildStatusNotice(snap) {
-  if (snap.routing) return 'Tražim stazu…';
-  if (snap.loopSameWay) return 'Nema druge staze · povratak istim putem';
+  if (snap.routing) return t('plan.routing');
+  if (snap.loopSameWay) return t('plan.loopSameWay');
   if (snap.mode === 'offtrail') return '';
-  if (snap.fallbackReason === 'offline') return 'Offline · prava linija';
-  if (snap.fallbackReason === 'busy') return 'Ruter zauzet · prava linija';
-  if (snap.fallbackReason === 'no_route') return 'Nema staze · prava linija';
-  if (snap.offlineFallback) return snap.isOffline ? 'Offline · prava linija' : 'Nema staze · prava linija';
+  if (snap.fallbackReason === 'offline') return t('plan.offlineLine');
+  if (snap.fallbackReason === 'busy') return t('plan.busyLine');
+  if (snap.fallbackReason === 'no_route') return t('plan.noTrailLine');
+  if (snap.offlineFallback) return snap.isOffline ? t('plan.offlineLine') : t('plan.noTrailLine');
   return '';
 }
 
@@ -85,9 +82,9 @@ function buildModeSummary(snap) {
   const a = snap.analysis;
   const notice = buildStatusNotice(snap);
   if (notice) return notice;
-  if (snap.mode === 'offtrail') return 'Prava linija';
-  if (a && a.trailPct > 0 && a.offtrailPct > 0) return 'Hibrid ' + a.trailPct + '% staza';
-  return 'Po stazi';
+  if (snap.mode === 'offtrail') return t('plan.offtrail');
+  if (a && a.trailPct > 0 && a.offtrailPct > 0) return t('plan.hybridTrail', { pct: a.trailPct });
+  return t('plan.onTrail');
 }
 
 function buildHeaderSubLine(snap) {
@@ -107,7 +104,7 @@ function buildHeaderSubLine(snap) {
 
 function buildProfileDefaultHeader(snap, compact) {
   const a = snap.analysis;
-  if (!a || !a.hasDem) return 'Profil visine';
+  if (!a || !a.hasDem) return t('plan.profTitle');
   const parts = [];
   if (a.minEleM != null && a.maxEleM != null) {
     parts.push(a.minEleM + '–' + a.maxEleM + ' m');
@@ -117,10 +114,10 @@ function buildProfileDefaultHeader(snap, compact) {
   }
   if (!compact) {
     const mkCount = Array.isArray(snap.projectedMarkers) ? snap.projectedMarkers.length : 0;
-    if (mkCount > 0) parts.push(mkCount + (mkCount === 1 ? ' marker' : ' markera'));
+    if (mkCount > 0) parts.push(mtMarkers(mkCount, getLang()));
     else parts.push(buildModeSummary(snap));
   } else {
-    parts.push('Povuci za visinu');
+    parts.push(t('plan.dragElev'));
   }
   return parts.join(' · ');
 }
@@ -131,9 +128,9 @@ export function buildRoutePlanMetaHtml(snap) {
   if (a && a.hasDem && a.minEleM != null && a.maxEleM != null) {
     parts.push('<span>' + a.minEleM + '–' + a.maxEleM + ' m</span>');
   }
-  if (a && a.crux) parts.push('<span>Max nagib ' + a.crux.deg + '°</span>');
+  if (a && a.crux) parts.push('<span>' + escHtml(t('plan.maxGrade', { deg: a.crux.deg })) + '</span>');
   const mkCount = Array.isArray(snap.projectedMarkers) ? snap.projectedMarkers.length : 0;
-  if (mkCount > 0) parts.push('<span>' + mkCount + (mkCount === 1 ? ' marker' : ' markera') + '</span>');
+  if (mkCount > 0) parts.push('<span>' + escHtml(mtMarkers(mkCount, getLang())) + '</span>');
   if (!parts.length) parts.push('<span>' + escHtml(buildModeSummary(snap)) + '</span>');
   return parts.join('<span class="vp-rp-sep">·</span>');
 }
@@ -143,13 +140,13 @@ function buildHeroBlock(snap) {
   const count = snap.waypoints.length;
   if (count === 0) {
     return '<span class="vp-hero-row">' +
-      '<strong class="vp-hero vp-hero-sm">Planiraj rutu</strong>' +
+      '<strong class="vp-hero vp-hero-sm">' + escHtml(t('plan.title')) + '</strong>' +
       '<span class="vp-badge vp-b-miss">' + escHtml(buildModeSummary(snap)) + '</span>' +
     '</span>';
   }
   if (count === 1) {
     return '<span class="vp-hero-row">' +
-      '<strong class="vp-hero vp-hero-sm">Tačka A postavljena</strong>' +
+      '<strong class="vp-hero vp-hero-sm">' + escHtml(t('plan.pointASet')) + '</strong>' +
       '<span class="vp-badge vp-b-miss">' + escHtml(buildModeSummary(snap)) + '</span>' +
     '</span>';
   }
@@ -185,7 +182,7 @@ function buildInlineProfileBlock(snap, opts) {
     }
   }
   return '<div class="vp-rp-prof-empty ' + boxCls + '" data-rp-readout="1">' +
-    '<span>Profil čeka offline DEM</span>' +
+    '<span>' + escHtml(t('plan.profWaitDem')) + '</span>' +
     '<span class="vp-rp-empty-sub">' + escHtml(buildModeSummary(snap)) + '</span>' +
   '</div>';
 }
@@ -196,15 +193,15 @@ export function buildRoutePlanGlanceHtml(snap, opts = {}) {
   const hero = buildHeroBlock(snap);
 
   if (count === 0) {
-    const hint = glove ? 'Pomjeri nišan · OK postavlja tačku A' : 'Dodirni kartu za tačku A';
+    const hint = glove ? t('plan.hintGloveA') : t('plan.hintTouchA');
     return '<div class="vp-card vp-rp-standby" data-vp-tool="route-plan">' +
       '<div class="vp-head-row"><div class="vp-head-static">' + hero + '</div></div>' +
-      '<div class="vp-sub"><span>' + hint + '</span></div>' +
+      '<div class="vp-sub"><span>' + escHtml(hint) + '</span></div>' +
     '</div>';
   }
 
   if (count === 1) {
-    const subTxt = fmtPointsCount(1) + ' · ' + (glove ? 'OK dodaje tačku B' : 'Dodaj tačku B');
+    const subTxt = fmtPointsCount(1) + ' · ' + (glove ? t('plan.hintGloveB') : t('plan.hintTouchB'));
     return '<div class="vp-card vp-rp-onept" data-vp-tool="route-plan">' +
       '<div class="vp-grab" data-vp-rp="toggle" aria-hidden="true"><span></span></div>' +
       '<div class="vp-head-row">' +
@@ -236,20 +233,20 @@ export function buildRoutePlanDeepHtml(snap, opts = {}) {
   const count = snap.waypoints.length;
   const hasRoute = count >= 2;
   const isTrail = snap.mode !== 'offtrail';
-  const pace = PACE_META[snap.paceId] || PACE_META.std;
+  const pid = PACE_IDS.has(snap.paceId) ? snap.paceId : 'std';
+  const paceLbl = t('plan.pace.' + pid);
+  const paceAria = t('plan.paceAria.' + pid);
   const hero = buildHeroBlock(snap);
-  const saveLbl = snap.savedState === 'saved' ? 'Sačuvano ✓' : 'Sačuvaj';
-  const clearLbl = clearArmed ? 'Potvrdi?' : 'Očisti';
-  const modeLbl = isTrail ? 'Po stazi' : 'Prava linija';
-  const modeAria = isTrail
-    ? 'Način crtanja: Po stazi (promijeni na Prava linija)'
-    : 'Način crtanja: Prava linija (promijeni na Po stazi)';
+  const saveLbl = snap.savedState === 'saved' ? t('plan.saved') : t('plan.save');
+  const clearLbl = clearArmed ? t('tool.confirmAsk') : t('tool.clear');
+  const modeLbl = isTrail ? t('plan.onTrail') : t('plan.offtrail');
+  const modeAria = isTrail ? t('plan.modeAriaTrail') : t('plan.modeAriaOfftrail');
   const rzOn = hasRoute && isPlanRzOn(opts.rzSummary);
   const rzPill = hasRoute ? buildPlanRzHeaderPill(opts.rzSummary) : '';
 
   const profSection = hasRoute
     ? buildInlineProfileBlock(snap, { compact: false, glove })
-    : '<div class="vp-rp-prof-empty" data-rp-readout="1"><span>Dodaj tačku B za profil visine</span></div>';
+    : '<div class="vp-rp-prof-empty" data-rp-readout="1"><span>' + escHtml(t('plan.addBForProf')) + '</span></div>';
 
   return '<div class="vp-card is-expanded vp-rp-deep" data-vp-tool="route-plan">' +
     '<div class="vp-grab" data-vp-rp="toggle" aria-hidden="true"><span></span></div>' +
@@ -262,24 +259,24 @@ export function buildRoutePlanDeepHtml(snap, opts = {}) {
     '<div class="vp-body">' +
       '<div class="vp-rp-top-ctl">' +
         '<button type="button" class="vp-btn vp-rp-seg' + (!isTrail ? ' is-active' : '') + '" data-vp-rp="mode-toggle" aria-label="' + escHtml(modeAria) + '">' +
-          ico(isTrail ? 'route' : 'ruler', 'sm') + '<span>' + modeLbl + '</span>' +
+          ico(isTrail ? 'route' : 'ruler', 'sm') + '<span>' + escHtml(modeLbl) + '</span>' +
         '</button>' +
-        '<button type="button" class="vp-btn vp-rp-pace" data-vp-rp="pace" aria-label="' + escHtml(pace.aria) + '" title="' + escHtml(pace.aria) + '">' +
-          ico('footprints', 'sm') + '<span>Tempo: ' + escHtml(pace.label) + '</span>' +
+        '<button type="button" class="vp-btn vp-rp-pace" data-vp-rp="pace" aria-label="' + escHtml(paceAria) + '" title="' + escHtml(paceAria) + '">' +
+          ico('footprints', 'sm') + '<span>' + escHtml(t('plan.paceBtn', { lbl: paceLbl })) + '</span>' +
         '</button>' +
       '</div>' +
       profSection +
       '<div class="vp-rp-tools">' +
-        '<button type="button" class="vp-btn vp-rp-tool" data-vp-rp="undo"' + (count === 0 ? ' disabled' : '') + '>' + ico('undo', 'sm') + '<span>Undo</span></button>' +
-        '<button type="button" class="vp-btn vp-rp-tool" data-vp-rp="reverse"' + (!hasRoute ? ' disabled' : '') + '>' + ico('swap', 'sm') + '<span>Obrni</span></button>' +
-        '<button type="button" class="vp-btn vp-rp-tool" data-vp-rp="return"' + (!hasRoute ? ' disabled' : '') + '>' + ico('refresh', 'sm') + '<span>Krug</span></button>' +
-        '<button type="button" class="vp-btn vp-rp-tool' + (clearArmed ? ' is-danger' : '') + '" data-vp-rp="clear"' + (count === 0 ? ' disabled' : '') + '>' + ico('trash', 'sm') + '<span>' + clearLbl + '</span></button>' +
+        '<button type="button" class="vp-btn vp-rp-tool" data-vp-rp="undo"' + (count === 0 ? ' disabled' : '') + '>' + ico('undo', 'sm') + '<span>' + escHtml(t('plan.undo')) + '</span></button>' +
+        '<button type="button" class="vp-btn vp-rp-tool" data-vp-rp="reverse"' + (!hasRoute ? ' disabled' : '') + '>' + ico('swap', 'sm') + '<span>' + escHtml(t('plan.reverse')) + '</span></button>' +
+        '<button type="button" class="vp-btn vp-rp-tool" data-vp-rp="return"' + (!hasRoute ? ' disabled' : '') + '>' + ico('refresh', 'sm') + '<span>' + escHtml(t('plan.loop')) + '</span></button>' +
+        '<button type="button" class="vp-btn vp-rp-tool' + (clearArmed ? ' is-danger' : '') + '" data-vp-rp="clear"' + (count === 0 ? ' disabled' : '') + '>' + ico('trash', 'sm') + '<span>' + escHtml(clearLbl) + '</span></button>' +
       '</div>' +
       '<div class="vp-acts vp-acts-4">' +
-        '<button type="button" class="vp-btn vp-act is-primary" data-vp-rp="nav"' + (!hasRoute ? ' disabled' : '') + '>' + ico('play') + '<span>Kreni</span></button>' +
-        '<button type="button" class="vp-btn vp-act' + (snap.savedState === 'saved' ? ' is-ok' : '') + '" data-vp-rp="save"' + (!hasRoute ? ' disabled' : '') + '>' + ico('save') + '<span>' + saveLbl + '</span></button>' +
+        '<button type="button" class="vp-btn vp-act is-primary" data-vp-rp="nav"' + (!hasRoute ? ' disabled' : '') + '>' + ico('play') + '<span>' + escHtml(t('plan.go')) + '</span></button>' +
+        '<button type="button" class="vp-btn vp-act' + (snap.savedState === 'saved' ? ' is-ok' : '') + '" data-vp-rp="save"' + (!hasRoute ? ' disabled' : '') + '>' + ico('save') + '<span>' + escHtml(saveLbl) + '</span></button>' +
         '<button type="button" class="vp-btn vp-act" data-vp-rp="gpx"' + (!hasRoute ? ' disabled' : '') + '>' + ico('download') + '<span>GPX</span></button>' +
-        '<button type="button" class="vp-btn vp-act vp-rp-rz-btn' + (rzOn ? ' is-rz-on' : '') + '" data-vp-rp="rz-toggle" data-vp-act="rz-toggle" aria-pressed="' + (rzOn ? 'true' : 'false') + '"' + (!hasRoute ? ' disabled' : '') + '>' + ico('returnZone') + '<span>Zona</span></button>' +
+        '<button type="button" class="vp-btn vp-act vp-rp-rz-btn' + (rzOn ? ' is-rz-on' : '') + '" data-vp-rp="rz-toggle" data-vp-act="rz-toggle" aria-pressed="' + (rzOn ? 'true' : 'false') + '"' + (!hasRoute ? ' disabled' : '') + '>' + ico('returnZone') + '<span>' + escHtml(t('plan.zone')) + '</span></button>' +
       '</div>' +
     '</div>' +
   '</div>';

@@ -6,6 +6,7 @@ import { haversineApproxM, normAngle360 } from './geo.js';
 import { calcSunPosition } from './compass.js';
 import { formatTimeHm, formatDurationHm } from './solar-horizon.js';
 import { tempDeltaC, formatSlopeDegPct } from './dem-terrain.js';
+import { mt } from './tools-i18n.js';
 
 export const CIVIL_TWILIGHT_ALT_DEG = -6;
 export const POINT_INFO_SOLAR_SVG = Object.freeze({ width: 220, height: 34, padX: 6, baseY: 29, topY: 5 });
@@ -103,11 +104,11 @@ export function computeCivilTwilightEndMs(lat, lng, dateInput, opts = {}) {
   return lastCross;
 }
 
-export function buildPointInfoHeader(targetPt, targetElevM, userFix, userElevM, loading = false) {
+export function buildPointInfoHeader(targetPt, targetElevM, userFix, userElevM, loading = false, lang = 'bs') {
   const tEle = parseValidElevM(targetElevM), uEle = parseValidElevM(userElevM);
   const heroText = loading ? '…' : (tEle !== null ? Math.round(tEle) + ' m' : '—');
   if (!isValidGpsFix(userFix) || !isValidPointCoords(targetPt)) {
-    return { heroText, subText: 'Čeka GPS', hasGps: false, distM: null, deltaElevM: null, bearingDeg: null, compass: null };
+    return { heroText, subText: mt('b.waitGps', lang), hasGps: false, distM: null, deltaElevM: null, bearingDeg: null, compass: null };
   }
   const uLat = Number(userFix.lat), uLng = Number(userFix.lng !== undefined ? userFix.lng : userFix.lon);
   const tLat = Number(targetPt.lat), tLng = Number(targetPt.lng !== undefined ? targetPt.lng : targetPt.lon);
@@ -121,47 +122,48 @@ export function buildPointInfoHeader(targetPt, targetElevM, userFix, userElevM, 
   return { heroText, subText: parts.join(' · '), hasGps: true, distM, deltaElevM, bearingDeg, compass };
 }
 
-export function classifyPointInfoSlope(slope) {
+export function classifyPointInfoSlope(slope, lang = 'bs') {
   const deg = parseStrictFiniteNum(slope && slope.slopeDeg);
   if (deg === null || deg < 0) {
-    return { value: '—', sub: 'Bez DEM-a', level: 'unknown', slopeDeg: null, slopePct: null, aspectCompass: null };
+    return { value: '—', sub: mt('m.noDem', lang), level: 'unknown', slopeDeg: null, slopePct: null, aspectCompass: null };
   }
   const pctRaw = parseStrictFiniteNum(slope && slope.slopePct);
   const slopePct = pctRaw !== null ? pctRaw : Math.tan((deg * Math.PI) / 180) * 100;
   const rawDir = slope && typeof slope.aspectCompass === 'string' ? slope.aspectCompass.trim().toUpperCase() : '';
   const dir = VALID_COMPASS.has(rawDir) ? rawDir : null;
   const value = formatSlopeDegPct(deg, slopePct);
-  if (deg < 3) return { value, sub: 'Ravno · za odmor', level: 'flat', slopeDeg: deg, slopePct, aspectCompass: null };
-  if (deg < 15) return { value, sub: dir ? ('Blago · ' + dir) : 'Blago', level: 'gentle', slopeDeg: deg, slopePct, aspectCompass: dir };
-  if (deg < 30) return { value, sub: dir ? ('Umjereno · ' + dir) : 'Umjereno', level: 'moderate', slopeDeg: deg, slopePct, aspectCompass: dir };
-  return { value, sub: dir ? ('Strmo · ' + dir) : 'Strmo', level: 'steep', slopeDeg: deg, slopePct, aspectCompass: dir };
+  if (deg < 3) return { value, sub: mt('p.slopeFlat', lang), level: 'flat', slopeDeg: deg, slopePct, aspectCompass: null };
+  if (deg < 15) return { value, sub: dir ? (mt('p.slopeGentle', lang) + ' · ' + dir) : mt('p.slopeGentle', lang), level: 'gentle', slopeDeg: deg, slopePct, aspectCompass: dir };
+  if (deg < 30) return { value, sub: dir ? (mt('p.slopeMod', lang) + ' · ' + dir) : mt('p.slopeMod', lang), level: 'moderate', slopeDeg: deg, slopePct, aspectCompass: dir };
+  return { value, sub: dir ? (mt('p.slopeSteep', lang) + ' · ' + dir) : mt('p.slopeSteep', lang), level: 'steep', slopeDeg: deg, slopePct, aspectCompass: dir };
 }
 
-export function classifyPointInfoRelief(tpi, slope = null) {
-  if (!tpi || typeof tpi !== 'object' || typeof tpi.id !== 'string') return { id: 'unknown', value: '—', sub: 'Bez DEM-a' };
+export function classifyPointInfoRelief(tpi, slope = null, lang = 'bs') {
+  if (!tpi || typeof tpi !== 'object' || typeof tpi.id !== 'string') return { id: 'unknown', value: '—', sub: mt('m.noDem', lang) };
   const deg = parseStrictFiniteNum(slope && slope.slopeDeg);
-  if (tpi.id === 'ridge') return { id: 'ridge', value: 'Greben / vrh', sub: 'Izloženo · vidik' };
-  if (tpi.id === 'valley') return { id: 'valley', value: 'Dolina / uvala', sub: 'Zaklonjeno' };
+  if (tpi.id === 'ridge') return { id: 'ridge', value: mt('p.ridgeVal', lang), sub: mt('p.ridgeSub', lang) };
+  if (tpi.id === 'valley') return { id: 'valley', value: mt('p.valleyVal', lang), sub: mt('p.valleySub', lang) };
   if (tpi.id === 'flat' || tpi.id === 'plateau' || (tpi.id === 'slope' && deg !== null && deg < 3)) {
-    return { id: 'flat', value: 'Zaravan', sub: 'Ravan teren' };
+    return { id: 'flat', value: mt('p.flatVal', lang), sub: mt('p.flatSub', lang) };
   }
-  if (tpi.id === 'slope') return { id: 'slope', value: 'Padina', sub: 'Otvorena padina' };
-  return { id: 'unknown', value: '—', sub: 'Bez DEM-a' };
+  if (tpi.id === 'slope') return { id: 'slope', value: mt('p.slopeVal', lang), sub: mt('p.slopeSub', lang) };
+  return { id: 'unknown', value: '—', sub: mt('m.noDem', lang) };
 }
 
-export function computePointInfoTempDiff(targetElevM, userElevM, hasGpsFix) {
-  if (!hasGpsFix) return { value: '—', sub: 'Čeka GPS', deltaTempC: null, state: 'no-gps' };
+export function computePointInfoTempDiff(targetElevM, userElevM, hasGpsFix, lang = 'bs') {
+  if (!hasGpsFix) return { value: '—', sub: mt('b.waitGps', lang), deltaTempC: null, state: 'no-gps' };
   const tEle = parseValidElevM(targetElevM), uEle = parseValidElevM(userElevM);
-  if (tEle === null || uEle === null) return { value: '—', sub: 'Bez visine', deltaTempC: null, state: 'no-elev' };
+  if (tEle === null || uEle === null) return { value: '—', sub: mt('p.noElev', lang), deltaTempC: null, state: 'no-elev' };
   const dt = tempDeltaC(tEle - uEle);
-  if (!Number.isFinite(dt)) return { value: '—', sub: 'Bez visine', deltaTempC: null, state: 'no-elev' };
-  if (Math.abs(dt) < 0.3) return { value: '~0 °C', sub: 'slično kao ovdje', deltaTempC: dt, state: 'same' };
-  if (dt <= -0.3) return { value: '−' + Math.abs(dt).toFixed(1) + ' °C', sub: 'od tvoje visine', deltaTempC: dt, state: 'cooler' };
-  return { value: '+' + Math.abs(dt).toFixed(1) + ' °C', sub: 'od tvoje visine', deltaTempC: dt, state: 'warmer' };
+  if (!Number.isFinite(dt)) return { value: '—', sub: mt('p.noElev', lang), deltaTempC: null, state: 'no-elev' };
+  if (Math.abs(dt) < 0.3) return { value: '~0 °C', sub: mt('p.tempSame', lang), deltaTempC: dt, state: 'same' };
+  if (dt <= -0.3) return { value: '−' + Math.abs(dt).toFixed(1) + ' °C', sub: mt('p.tempDelta', lang), deltaTempC: dt, state: 'cooler' };
+  return { value: '+' + Math.abs(dt).toFixed(1) + ' °C', sub: mt('p.tempDelta', lang), deltaTempC: dt, state: 'warmer' };
 }
 
 export function buildPointInfoSolarPresentation(solar, coords, opts = {}) {
   if (!solar || typeof solar !== 'object') return null;
+  const lang = opts.lang || 'bs';
   const tzArg = parseStrictFiniteNum(opts.tzOffsetMin);
   const nowMs = parseStrictFiniteNum(opts.nowMs) ?? parseStrictFiniteNum(solar.nowMs);
   const hasCoords = isValidPointCoords(coords);
@@ -181,10 +183,10 @@ export function buildPointInfoSolarPresentation(solar, coords, opts = {}) {
 
   const twiMs = (hasCoords && nowMs !== null) ? computeCivilTwilightEndMs(lat, lng, nowMs, { tzOffsetMin: tzArg, astroSunsetMs: astroSet }) : null;
   const twilightText = twiMs !== null ? formatTimeHm(twiMs, tzArg) : null;
-  const mrakPart = twilightText ? ('Mrak ' + twilightText) : null;
+  const mrakPart = twilightText ? mt('p.dark', lang, { time: twilightText }) : null;
   const shadowLossMin = hasTopo ? Math.max(0, Math.round(parseStrictFiniteNum(solar.shadowLossMin) || 0)) : 0;
   const metaText = hasTopo
-    ? ((shadowLossMin >= 1 ? ('Sjena terena -' + shadowLossMin + ' min') : 'Otvoren horizont') + (mrakPart ? (' · ' + mrakPart) : ''))
+    ? ((shadowLossMin >= 1 ? mt('p.shadowLoss', lang, { min: shadowLossMin }) : mt('p.openHorizon', lang)) + (mrakPart ? (' · ' + mrakPart) : ''))
     : (mrakPart || '—');
 
   let sunVisible = false, progress = null, cx = null, cy = null, inShade = false;

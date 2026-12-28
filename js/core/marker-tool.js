@@ -8,6 +8,8 @@ import {
 import {
   getLiveGpsEle, closeCompetingMarkerTools, flyToMarkerCoords, createMarkerRelocator
 } from './marker-relocate.js';
+import { createMarkerDraftOps } from './marker-draft.js';
+import { getLang } from './i18n.js';
 
 let mode = 'closed'; // 'closed' | 'inspect' | 'create' | 'edit' | 'relocate'
 let selectedId = null;
@@ -139,82 +141,31 @@ export function openMarkerEdit(id) {
   return mk ? openMarkerCreate(mk) : false;
 }
 
-export function setMarkerDraftSource(source) {
-  if (!draft || mode !== 'create') return false;
-  const m = hm();
-  if (!m) return false;
-  if (source === 'gps') {
-    if (!coreState.me || !m.isValidMarkerCoords(coreState.me.lat, coreState.me.lng)) return false;
-    draft.posSource = 'gps';
-    draft.lat = +Number(coreState.me.lat).toFixed(6);
-    draft.lon = +Number(coreState.me.lng).toFixed(6);
-    const gpsEle = getLiveGpsEle();
-    draft.ele = gpsEle;
-    draft.eleSource = gpsEle !== null ? 'gps' : null;
-    draft.nearbyCount = m.findNearbyMarkers(draft.lat, draft.lon, getMarkers()).length;
-    notifyCard();
-    refreshDraftDem(gpsEle, gpsEle !== null ? 'gps' : null);
-    return true;
-  }
-  if (source === 'point' && draft.pointPos) {
-    draft.posSource = 'point';
-    draft.lat = draft.pointPos.lat; draft.lon = draft.pointPos.lon;
-    draft.ele = draft.pointPos.ele; draft.eleSource = draft.pointPos.eleSource;
-    draft.nearbyCount = m.findNearbyMarkers(draft.lat, draft.lon, getMarkers()).length;
-    notifyCard();
-    if (draft.ele === null) refreshDraftDem(null, null);
-    return true;
-  }
-  return false;
-}
+const draftOps = createMarkerDraftOps({
+  getMode: () => mode,
+  getDraft: () => draft,
+  getHm: hm,
+  notifyCard,
+  refreshDraftDem
+});
 
-export function setMarkerDraftCategory(catId) {
-  if (!draft) return;
-  const m = hm();
-  const nextCat = m ? m.normalizeMarkerCategory(catId) : catId;
-  if (nextCat !== draft.cat && m && typeof m.filterMarkerTagsForCategory === 'function') {
-    draft.tags = m.filterMarkerTagsForCategory(draft.tags, nextCat);
-  }
-  draft.cat = nextCat;
-  if (m) draft.color = m.getMarkerCategory(draft.cat).defaultColor;
-  notifyCard();
-}
-
-export function setMarkerDraftColor(colorId) {
-  if (!draft) return;
-  const m = hm();
-  draft.color = m ? m.normalizeMarkerColor(colorId, draft.cat) : colorId;
-  notifyCard();
-}
-
-export function toggleMarkerDraftTag(tagLabel) {
-  if (!draft) return;
-  const m = hm();
-  if (m && typeof m.toggleMarkerTagInList === 'function') draft.tags = m.toggleMarkerTagInList(draft.tags, tagLabel);
-  notifyCard();
-}
-
-export function toggleMarkerDraftNote(forceOpen) {
-  if (!draft) return;
-  draft.noteOpen = typeof forceOpen === 'boolean' ? forceOpen : !draft.noteOpen;
-  notifyCard();
-}
-
-export function setMarkerDraftField(field, value) {
-  if (!draft) return;
-  if (field === 'name') draft.name = String(value == null ? '' : value);
-  else if (field === 'note') draft.note = String(value == null ? '' : value);
-}
+export const setMarkerDraftSource = draftOps.setMarkerDraftSource;
+export const setMarkerDraftCategory = draftOps.setMarkerDraftCategory;
+export const setMarkerDraftColor = draftOps.setMarkerDraftColor;
+export const toggleMarkerDraftTag = draftOps.toggleMarkerDraftTag;
+export const toggleMarkerDraftNote = draftOps.toggleMarkerDraftNote;
+export const setMarkerDraftField = draftOps.setMarkerDraftField;
 
 export async function saveMarkerDraft() {
   if (!draft) return null;
   const m = hm();
   if (!m) return null;
   const now = Date.now();
+  const lang = getLang();
   const existing = draft.id ? getMarkerById(draft.id) : null;
   const isGlove = typeof document !== 'undefined' && document.body && document.body.classList.contains('g-glove');
   const trimmedName = isGlove ? (existing ? existing.name : '') : String(draft.name || '').trim();
-  const finalName = trimmedName || m.generateMarkerAutoName(draft.cat, draft.ele, getMarkers(), existing ? existing.id : null);
+  const finalName = trimmedName || m.generateMarkerAutoName(draft.cat, draft.ele, getMarkers(), existing ? existing.id : null, lang);
 
   const norm = m.normalizeMarker({
     id: existing ? existing.id : ('mk' + now),
@@ -223,7 +174,7 @@ export async function saveMarkerDraft() {
     cat: draft.cat, color: draft.color, tags: draft.tags,
     note: String(draft.note || '').trim(),
     createdAt: existing ? existing.createdAt : now, updatedAt: now
-  }, { nowMs: now });
+  }, { nowMs: now, lang });
   if (!norm) return null;
 
   upsertMarkerRecord(norm);
@@ -294,7 +245,7 @@ export function getMarkerSnapshot() {
   const telemetry = (marker && m && typeof m.computeMarkerTelemetry === 'function')
     ? m.computeMarkerTelemetry(marker, hasGps ? coreState.me : null, gpsEle) : null;
   const autoName = (draft && m && typeof m.generateMarkerAutoName === 'function')
-    ? m.generateMarkerAutoName(draft.cat, draft.ele, list, draft.id) : '';
+    ? m.generateMarkerAutoName(draft.cat, draft.ele, list, draft.id, getLang()) : '';
   return {
     active: mode !== 'closed', mode, selectedId, marker, telemetry, hasGps, gpsEle,
     draft: draft ? { ...draft, tags: Array.isArray(draft.tags) ? draft.tags.slice() : [], autoName } : null,
