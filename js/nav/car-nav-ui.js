@@ -1,5 +1,6 @@
 // ViaPeak — Car navigation UI helpers, padding, arrow alignment, terrain snapshot & auto-zoom (Level 1)
 import { coreState } from '../core/state.js';
+import { t, getLang } from '../core/i18n.js';
 import { navState, gIsCarNavActive } from './state.js';
 
 let preCarTerrainSnap = null;
@@ -90,8 +91,8 @@ export function gSyncCarViewBtn() {
   const btn = $('tCarViewBtn'), lbl = $('tCarViewLbl');
   if (!btn) return;
   const cfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
-    ? HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode)
-    : { mode: navState.gCarNavViewMode === '2d' ? '2d' : '3d', label: navState.gCarNavViewMode === '2d' ? '2D' : '3D', title: 'Režim auto navigacije' };
+    ? HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode, getLang())
+    : { mode: navState.gCarNavViewMode === '2d' ? '2d' : '3d', label: navState.gCarNavViewMode === '2d' ? '2D' : '3D', title: t('nav.carNavMode') };
   if (btn.dataset.mode !== cfg.mode) btn.dataset.mode = cfg.mode;
   if (lbl) lbl.textContent = cfg.label;
   if (btn.getAttribute('aria-label') !== cfg.title) {

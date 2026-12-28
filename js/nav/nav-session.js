@@ -1,5 +1,6 @@
 // ViaPeak — Navigation session lifecycle (menu, direct nav, route/trail follow, stop & cleanup)
 import { coreState } from '../core/state.js';
+import { t, getLang } from '../core/i18n.js';
 import { navState, catOf, mkIc } from './state.js';
 import { unlockTick, syncNavMuteUi } from './audio.js';
 import { updScale, sunTimes } from './scale-sun-sos.js';
@@ -16,18 +17,18 @@ import { onNavFollowStart, onNavStopCleanup, syncNavHeightVar } from './nav-rz-c
 
 /* --- Vrati me do… (strelica, udaljenost, bearing uživo) --- */
 export function navOpen() { const r = refPt(), a = navState.MK.map(m => ({ m, d: dist(r, m) })).sort((x, y) => x.d - y.d);
-  sheet('<b>Vrati me do…</b>' + (navState.navT ? '<div class="row"><button class="red" onclick="navAskStop()">Prekini navigaciju prema „' + esc(navState.navT.name) + '“</button></div>' : '') +
-    '<div class="item"><span>Tačka na mapi</span><button onclick="navPick()">Odaberi</button></div>' +
-    (rec && rec.pts.length ? '<div class="item"><span>Početak snimane rute</span><button onclick="navTo(L.latLng(' + rec.pts[0].lat + ',' + rec.pts[0].lng + '),\'Početak rute\')">Idi</button></div>' : '') +
-    a.map(({ m, d }) => '<div class="item"><span><b>' + mkIc(m.cat) + esc(m.name) + '</b><br><small>' + catOf(m.cat).n + ' · ' + fmtD(d) + '</small></span><button onclick="navMark(\'' + m.id + '\')">Idi</button></div>').join('') +
-    (a.length ? '' : '<p><small>Tip: označi parking ili početak ture markerom, pa ga ovdje izaberi za povratak.</small></p>')); }
+  sheet('<div data-vp-sheet="nav-open"><b>' + esc(t('nav.returnToTitle')) + '</b>' + (navState.navT ? '<div class="row"><button class="red" onclick="navAskStop()">' + esc(t('nav.stopToName', { name: navState.navT.name })) + '</button></div>' : '') +
+    '<div class="item"><span>' + esc(t('nav.mapPoint')) + '</span><button onclick="navPick()">' + esc(t('nav.pickBtn')) + '</button></div>' +
+    (rec && rec.pts.length ? '<div class="item"><span>' + esc(t('nav.recStartItem')) + '</span><button onclick="navTo(L.latLng(' + rec.pts[0].lat + ',' + rec.pts[0].lng + '),\'' + esc(t('nav.routeStartBase')) + '\')">' + esc(t('nav.goBtn')) + '</button></div>' : '') +
+    a.map(({ m, d }) => '<div class="item"><span><b>' + mkIc(m.cat) + esc(m.name) + '</b><br><small>' + esc(catOf(m.cat).n) + ' · ' + fmtD(d) + '</small></span><button onclick="navMark(\'' + m.id + '\')">' + esc(t('nav.goBtn')) + '</button></div>').join('') +
+    (a.length ? '' : '<p><small>' + esc(t('nav.returnTip')) + '</small></p>') + '</div>'); }
 
 export const navMark = id => { const m = navState.MK.find(x => x.id === id); if (m) navTo(L.latLng(m.lat, m.lng), m.name); };
 
-export function navPick() { sheet(); locLock = false; info.innerHTML = ''; prof.style.display = 'none'; navState.pickCb = p => navTo(p, 'Tačka na mapi'); gUpdateCross(); gTickHud(); }
+export function navPick() { sheet(); locLock = false; info.innerHTML = ''; prof.style.display = 'none'; navState.pickCb = p => navTo(p, t('nav.mapPoint')); gUpdateCross(); gTickHud(); }
 
-export function navFollow(t) {
-  if (!t || !t.pts || t.pts.length < 2) return;
+export function navFollow(tObj) {
+  if (!tObj || !tObj.pts || tObj.pts.length < 2) return;
   navStop({ preserveRz: true }); sheet(); closeSearch();
   if (typeof gMenuClose === 'function') gMenuClose();
   startWatch(); unlockTick();
@@ -35,9 +36,9 @@ export function navFollow(t) {
   info.innerHTML = ''; prof.style.display = 'none';
   $('ip').style.display = 'none'; $('ip').classList.remove('open', 'vp-host', 'vp-expanded', 'route-dock', 'rad-panel'); $('ip').removeAttribute('data-vp-tool');
   gSnapMk = null; gSnapTrk = null;
-  const rt = prepRouteNav(t);
-  const pf = t.prof || 'trail';
-  navState.navT = { name: t.name || 'Ruta', rt, prof: pf, estMs: t.estMs || null, noReroute: Boolean(t.noReroute), idx: null, startT: null, startDone: null, startRemUp: null, lastSnap: null, lastMeKey: '', lastTxtT: 0, lastOffAlert: 0, offSince: 0, wasOff: false, rerouting: false, lastRerouteT: 0, lastReroutePos: null, rerouteSeq: 0, beepPreIdx: -1, beepNowIdx: -1, wokeTurnIdx: -1, wokeOff: false, lastTurn: null, returnPtrOn: false, retRot: 0, done: false };
+  const rt = prepRouteNav(tObj);
+  const pf = tObj.prof || 'trail';
+  navState.navT = { name: tObj.name || t('nav.routeTitle'), rt, prof: pf, estMs: tObj.estMs || null, noReroute: Boolean(tObj.noReroute), idx: null, startT: null, startDone: null, startRemUp: null, lastSnap: null, lastMeKey: '', lastTxtT: 0, lastOffAlert: 0, offSince: 0, wasOff: false, rerouting: false, lastRerouteT: 0, lastReroutePos: null, rerouteSeq: 0, beepPreIdx: -1, beepNowIdx: -1, wokeTurnIdx: -1, wokeOff: false, lastTurn: null, returnPtrOn: false, retRot: 0, done: false };
   const ll = rt.pts.map(p => [p.lat, p.lng]);
   navState.navTrkCasing = L.polyline(ll, { color: '#0b1116', weight: 7.8, opacity: .88, interactive: false });
   navState.navTrkSegs = L.layerGroup();
@@ -90,7 +91,7 @@ export function navFollow(t) {
     const startPt = initSnap ? initSnap.displayPos : rt.pts[0];
     const startBearing = initSnap ? initSnap.displayBearing : initHdg.headingDeg;
     const cfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
-      ? HikeMath.resolveCarNavViewModeConfig('3d') : { pitch: 62, terrainEnabled: false, startupZoom: 18.6 };
+      ? HikeMath.resolveCarNavViewModeConfig('3d', getLang()) : { pitch: 62, terrainEnabled: false, startupZoom: 18.6 };
     const initPad = gGetCarNavPadding('3d');
     if (navState.hdgRaf) { cancelAnimationFrame(navState.hdgRaf); navState.hdgRaf = 0; navState.hdgTs = 0; }
     navState.gpsMode = true;
@@ -179,7 +180,7 @@ export function navFollowRoute() {
   const turns = HikeMath.mergeSegmentTurns(navState.rSegs);
   const pf = (navState.rSegs[0] && navState.rSegs[0].prof) || navState.rtProfVal;
   const estMs = navState.routeEstMs || null;
-  const name = navState.routeDestName || 'Planirana ruta';
+  const name = navState.routeDestName || t('nav.plannedRoutePlain');
   const ref = pts[0], sun = ref ? sunTimes(new Date(), ref.lat, ref.lng) : null;
   const isDarkNow = Boolean(sun && HikeMath.isSolarDarkNow && HikeMath.isSolarDarkNow(Date.now(), sun.dawn ? sun.dawn.getTime() : NaN, sun.dusk ? sun.dusk.getTime() : NaN));
   const keepNavRz = pf !== 'car' && !isDarkNow;
@@ -226,10 +227,11 @@ export function navAskStop() {
   const rem = navState.navT.rt
     ? (navState.navT.lastSnap ? fmtD(navState.navT.lastSnap.remD) : fmtD(navState.navT.rt.totalD))
     : (me && navState.navT.ll ? fmtD(dist(me, navState.navT.ll)) : '');
-  const nm = navState.navT.name || 'Aktivna ruta';
-  sheet('<b>Izaći iz navigacije?</b><div class="kv">Želite li prekinuti navigaciju do <b>' + esc(nm) + '</b>' + (rem ? ' (preostalo <b>' + rem + '</b>)' : '') + '?</div>' +
-    '<div class="row actRow"><button class="red" onclick="navConfirmStop()">Da, izađi</button>' +
-    '<button class="gray" onclick="navCancelStop()">Nastavi</button></div>');
+  const nm = navState.navT.name || t('nav.activeRouteFallback');
+  const msg = rem ? t('nav.exitNavMsgRem', { name: nm, rem }) : t('nav.exitNavMsg', { name: nm });
+  sheet('<div data-vp-sheet="nav-stop"><b>' + esc(t('nav.exitNavTitle')) + '</b><div class="kv">' + esc(msg) + '</div>' +
+    '<div class="row actRow"><button class="red" onclick="navConfirmStop()">' + esc(t('nav.exitNavYes')) + '</button>' +
+    '<button class="gray" onclick="navCancelStop()">' + esc(t('nav.hudStopKeep')) + '</button></div></div>');
 }
 
 export function navConfirmStop() {

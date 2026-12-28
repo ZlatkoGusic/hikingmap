@@ -1,4 +1,5 @@
 // ViaPeak — Compass (WMM-2025), Route Planner, Scale, Markers, Turn-by-Turn Nav, Sunset & SOS
+import { onLangChange } from './core/i18n.js';
 import {
   navState,
   CAL_HINT,
@@ -35,6 +36,9 @@ import {
   gAlignNorth,
   updRotLabel,
   updDecl,
+  updDeclBtn,
+  updCalPill,
+  updCalMeta,
   applyHdg,
   checkGpsDrift,
   setHdg,
@@ -61,6 +65,7 @@ import {
   gDismissCalPill,
   gToggleCalPillReminder,
   gOpenCompassAlignPrompt,
+  syncCalSkyUi,
   initCompassSkyListeners
 } from './nav/compass-sky.js';
 import {
@@ -98,6 +103,7 @@ import {
   markDel,
   markDelYes,
   markList,
+  markListRefresh,
   exportMarks
 } from './nav/markers.js';
 import { bindGpsHandlers } from './core/gps.js';
@@ -261,3 +267,30 @@ initInfoObserver();
 initMarkers();
 initScaleBar();
 initNavRzCamera();
+
+onLangChange(() => {
+  updRotLabel();
+  updDeclBtn();
+  updCalPill();
+  if (navState.calOn) { updCalMeta(); syncCalSkyUi(); }
+  const infoEl = $('info');
+  if (infoEl && infoEl.querySelector('[data-vp-tool="route-to"]') && navState.rPts.length >= 2 && navState.rSegs.length) {
+    routeDraw();
+    routeInfo();
+  }
+  if (navState.navT) {
+    navState.navT.lastTxtT = 0;
+    navUpdate();
+    gSyncCarViewBtn();
+  }
+  if ($('sDD')) {
+    sosOpen();
+  } else if ($('sheet') && $('sheet').style.display === 'block') {
+    const sh = $('sheet');
+    if (sh.querySelector('[data-vp-sheet="sun"]')) sunOpen(navState.sunOff);
+    else if (sh.querySelector('[data-vp-sheet="cal-align"]')) gOpenCompassAlignPrompt();
+    else if (sh.querySelector('[data-vp-sheet="marks"]')) markListRefresh();
+    else if (sh.querySelector('[data-vp-sheet="nav-open"]')) navOpen();
+    else if (sh.querySelector('[data-vp-sheet="nav-stop"]')) navAskStop();
+  }
+});

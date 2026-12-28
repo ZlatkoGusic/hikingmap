@@ -1,5 +1,6 @@
 // ViaPeak — Tactical Field Markers Bridge, Upgraded Folder List & GPX 1.1 Export (<= 350 lines)
 import { navState, catOf } from './state.js';
+import { t } from '../core/i18n.js';
 import { routeToPoint } from './route-planner.js';
 import { markerIconSvg } from '../ui/marker-icons.js';
 
@@ -90,9 +91,9 @@ export const markEdit = id => {
 export function markDel(id, fromList = false) {
   const m = navState.MK.find(x => x.id === id);
   if (!m) return;
-  sheet('<b>Obrisati marker?</b><div class="kv">Želite li obrisati marker <b>„' + escHtml(m.name) + '“</b>?</div>' +
-    '<div class="row actRow"><button class="red" onclick="markDelYes(\'' + escHtml(id) + '\',' + (fromList ? 'true' : 'false') + ')">Da, obriši</button>' +
-    '<button class="gray" onclick="' + (fromList ? 'markList()' : 'sheet()') + '">Odustani</button></div>');
+  sheet('<b>' + escHtml(t('mark.delTitle')) + '</b><div class="kv">' + escHtml(t('mark.delMsg', { name: m.name })) + '</div>' +
+    '<div class="row actRow"><button class="red" onclick="markDelYes(\'' + escHtml(id) + '\',' + (fromList ? 'true' : 'false') + ')">' + escHtml(t('mark.delYes')) + '</button>' +
+    '<button class="gray" onclick="' + (fromList ? 'markList()' : 'sheet()') + '">' + escHtml(t('nav.cancel')) + '</button></div>');
 }
 
 export async function markDelYes(id, fromList = false) {
@@ -142,8 +143,8 @@ export function markList() {
   let chipsHtml = '';
   if (all.length > 0 && hm && Array.isArray(hm.MARKER_CATEGORIES)) {
     const allCats = hm.MARKER_CATEGORIES.concat(Array.isArray(hm.LEGACY_MARKER_CATEGORIES) ? hm.LEGACY_MARKER_CATEGORIES : []);
-    chipsHtml = '<div class="vp-ml-chips" role="group" aria-label="Filter kategorije">' +
-      '<button type="button" class="vp-ml-chip' + (listFilterCat === 'all' ? ' is-active' : '') + '" data-ml-cat="all" onclick="markListFilter(\'all\')">Sve (' + all.length + ')</button>';
+    chipsHtml = '<div class="vp-ml-chips" role="group" aria-label="' + escHtml(t('mark.filterAria')) + '">' +
+      '<button type="button" class="vp-ml-chip' + (listFilterCat === 'all' ? ' is-active' : '') + '" data-ml-cat="all" onclick="markListFilter(\'all\')">' + escHtml(t('mark.allCount', { n: all.length })) + '</button>';
     for (let i = 0; i < allCats.length; i++) {
       const c = allCats[i];
       if (!presentCats.has(c.id)) continue;
@@ -177,15 +178,15 @@ export function markList() {
   }).join('');
 
   const body = all.length
-    ? chipsHtml + '<div class="vp-ml-list">' + (rowsHtml || '<p class="sheetEmpty">Nema markera u ovoj kategoriji.</p>') + '</div>' +
-      '<div class="row actRow vp-ml-foot"><button type="button" class="gray" onclick="exportMarks()">Izvezi GPX (' + items.length + ')</button></div>'
-    : '<p class="sheetEmpty">Nema spremljenih markera.</p>';
+    ? chipsHtml + '<div class="vp-ml-list">' + (rowsHtml || '<p class="sheetEmpty">' + escHtml(t('mark.emptyCat')) + '</p>') + '</div>' +
+      '<div class="row actRow vp-ml-foot"><button type="button" class="gray" onclick="exportMarks()">' + escHtml(t('mark.exportGpxCount', { n: items.length })) + '</button></div>'
+    : '<p class="sheetEmpty">' + escHtml(t('mark.empty')) + '</p>';
 
-  sheet('<b>MARKERI (' + all.length + ')</b>' + body);
+  sheet('<div data-vp-sheet="marks"><b>' + escHtml(t('mark.listTitle', { n: all.length })) + '</b>' + body + '</div>');
 }
 
 export const markListRefresh = () => {
-  if ($('sheet') && $('sheet').style.display === 'block' && $('sheet').textContent.includes('MARKERI (')) {
+  if ($('sheet') && $('sheet').style.display === 'block' && $('sheet').querySelector('[data-vp-sheet="marks"]')) {
     markList();
   }
 };

@@ -16,6 +16,12 @@ export const PROFILE_TABS = [
   { id: 'car', label: 'Auto' }
 ];
 
+export const PROFILE_TABS_EN = [
+  { id: 'trail', label: 'Trail' },
+  { id: 'foot', label: 'Walk' },
+  { id: 'car', label: 'Drive' }
+];
+
 export const escHtml = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -48,7 +54,7 @@ export function formatRouteAltCompactMeta(al, pf) {
   return up > 0 ? distStr + ' · +' + up + 'm' : distStr;
 }
 
-export function formatRouteMetricsSummary({ distM, durMs, upM, dnM, brgText, directDistM, pf }) {
+export function formatRouteMetricsSummary({ distM, durMs, upM, dnM, brgText, directDistM, pf, lang = 'bs' }) {
   const hm = globalThis.HikeMath;
   const items = [{ cls: 'vp-rt-m vp-rt-m-dist', text: formatRouteCompactDist(distM) }];
   if (Number.isFinite(Number(durMs)) && Number(durMs) > 0 && hm && typeof hm.fmtDurationShort === 'function') {
@@ -58,7 +64,7 @@ export function formatRouteMetricsSummary({ distM, durMs, upM, dnM, brgText, dir
     items.push({ cls: 'vp-rt-m vp-rt-m-up', text: formatRouteElevDelta(upM, false) });
     if (dnM != null && Number.isFinite(Number(dnM))) items.push({ cls: 'vp-rt-m vp-rt-m-dn', text: formatRouteElevDelta(dnM, true) });
   } else if (pf === 'car' && Number.isFinite(Number(directDistM)) && Number(directDistM) > 0) {
-    items.push({ cls: 'vp-rt-m', text: 'Zračno ' + formatRouteCompactDist(directDistM) });
+    items.push({ cls: 'vp-rt-m', text: (lang === 'en' ? 'Direct ' : 'Zračno ') + formatRouteCompactDist(directDistM) });
   }
   if (brgText) items.push({ cls: 'vp-rt-m vp-rt-m-brg', text: String(brgText) });
   return items;
@@ -95,9 +101,11 @@ export function buildRouteToProfileAnalysis(pts, totalDistM = null) {
   return analysis && analysis.hasDem && analysis.samples && analysis.samples.length >= 2 ? analysis : null;
 }
 
-export function buildModeSegmentHtml(activePf) {
-  return '<div class="vp-rt-seg-group" role="radiogroup" aria-label="Način kretanja">' +
-    PROFILE_TABS.map(t => {
+export function buildModeSegmentHtml(activePf, lang = 'bs') {
+  const tabs = lang === 'en' ? PROFILE_TABS_EN : PROFILE_TABS;
+  const aria = lang === 'en' ? 'Movement mode' : 'Način kretanja';
+  return '<div class="vp-rt-seg-group" role="radiogroup" aria-label="' + aria + '">' +
+    tabs.map(t => {
       const on = t.id === activePf;
       return '<button type="button" class="vp-rt-seg' + (on ? ' is-active' : '') + '" role="radio" aria-checked="' + (on ? 'true' : 'false') + '" data-rt-act="prof" data-rt-prof="' + t.id + '" data-rt-focus="prof-' + t.id + '">' + t.label + '</button>';
     }).join('') + '</div>';
@@ -108,9 +116,9 @@ export function buildRouteToRzSnap(rSegs, rPts, pf) {
   return { kind: 'route-to', prof: pf, rSegs, rPts };
 }
 
-export function formatCarUnpavedNotice(unpavedM, unpavedHint) {
+export function formatCarUnpavedNotice(unpavedM, unpavedHint, lang = 'bs') {
   const m = Math.max(0, Math.round(Number(unpavedM) || 0));
-  if (m >= 150) return 'Makadam · ' + formatRouteCompactDist(m);
-  if (unpavedHint) return 'Prilaz može imati makadam';
+  if (m >= 150) return (lang === 'en' ? 'Unpaved · ' : 'Makadam · ') + formatRouteCompactDist(m);
+  if (unpavedHint) return lang === 'en' ? 'Approach may include unpaved road' : 'Prilaz može imati makadam';
   return '';
 }

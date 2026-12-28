@@ -10388,7 +10388,7 @@ test('Ruta do Korak A3: canonical Cobalt/Sky map & card alignment, Ruta 1/2/3 ta
   assert.match(cssSrc, /--rt-line:\s*#2563eb/i);
   assert.match(cssSrc, /--rt-acc:\s*#38bdf8/i);
   assert.match(cssSrc, /\.vp-card\[data-vp-tool="route-to"\]\s+\.vp-rp-prof-hd[\s\S]*text-transform:\s*none/);
-  assert.match(cardSrc, /pf === 'trail' \? 'Staza ' : 'Ruta '/);
+  assert.match(cardSrc, /pf === 'trail' \? t\('nav\.altTrail'/);
   assert.match(cardSrc, /class="vp-rp-prof-box"/);
   assert.match(cardSrc, /class="vp-rp-prof-empty"/);
   assert.doesNotMatch(cardSrc, /vp-rt-prof-box/);
@@ -11879,7 +11879,7 @@ test('Korak A4b-4: Map-edge #navRzBtn, Ruta A->B .vp-grab slide-sheet, WCAG toke
   assert.doesNotMatch(rtView, /#rtDeepBtn/);
   assert.match(rtCard, /class="vp-grab"/);
   assert.match(rtCard, /class="vp-head vp-rt-head"/);
-  assert.match(rtCard, /Noć · Zora/);
+  assert.match(rtCard, /t\('nav\.rzNight'/);
   assert.match(rtCss, /\.vp-rt-head\b/);
   assert.match(rtCss, /\.vp-rz-toggle-row\.is-night/);
 
@@ -12246,7 +12246,7 @@ test('Korak A6: 100% offline location picker (HikeMath.pickOfflineLocationName) 
 
   // Other Zona povratka entry points remain untouched
   assert.match(read('./js/ui/return-zone-view.js'), /Zona povratka/);
-  assert.match(read('./js/nav/route-card.js'), /Zona povratka/);
+  assert.match(read('./js/nav/route-card.js'), /t\('nav\.rzBtn'\)/);
   assert.match(read('./js/ui/route-plan-views.js'), /Zona/);
   assert.match(read('./js/nav/nav-rz-camera.js'), /navRzBtn/);
 
@@ -13514,3 +13514,155 @@ test('hike-v168 entitlements store-channel prep: source/billingChannel whitelist
 
   i18n.setLangPref('auto');
 });
+
+test('hike-v169 Zone 2 i18n dictionaries: 100% key symmetry and 0 empty strings across EN/BS nav & compass', async () => {
+  const { EN_NAV } = await import('./js/i18n/en-nav.js');
+  const { BS_NAV } = await import('./js/i18n/bs-nav.js');
+  const { EN_COMPASS } = await import('./js/i18n/en-compass.js');
+  const { BS_COMPASS } = await import('./js/i18n/bs-compass.js');
+
+  for (const [label, a, b] of [['NAV', EN_NAV, BS_NAV], ['COMPASS', EN_COMPASS, BS_COMPASS]]) {
+    const keysA = Object.keys(a).sort();
+    const keysB = Object.keys(b).sort();
+    assert.deepEqual(keysA, keysB, `${label} dictionary keys must match 100% between EN and BS`);
+    for (const k of keysA) {
+      assert.ok(typeof a[k] === 'string' && a[k].trim().length > 0, `EN_${label}[${k}] must be non-empty`);
+      assert.ok(typeof b[k] === 'string' && b[k].trim().length > 0, `BS_${label}[${k}] must be non-empty`);
+    }
+  }
+});
+
+test('hike-v169 Zone 2 turns & destination texts: en/bs labels, cached turn live re-resolve, fmtTurnDist', () => {
+  assert.equal(HikeMath.turnLabelFor('left', 0, 'en'), 'Turn left');
+  assert.equal(HikeMath.turnLabelFor('left', 0, 'bs'), 'Skreni lijevo');
+  assert.equal(HikeMath.turnLabelFor('roundabout', 2, 'en'), 'Roundabout · Exit 2');
+  assert.equal(HikeMath.turnLabelFor('roundabout', 1, 'en'), 'Roundabout · Exit 1');
+  assert.equal(HikeMath.turnLabelFor('roundabout', 3, 'en'), 'Roundabout · Exit 3');
+  assert.equal(HikeMath.turnLabelFor('roundabout', 4, 'en'), 'Roundabout · Exit 4');
+  assert.equal(HikeMath.turnLabelFor('roundabout', 2, 'bs'), 'Kružni tok · 2. izlaz');
+  assert.equal(HikeMath.fmtTurnDist(4, 'en'), 'NOW');
+  assert.equal(HikeMath.fmtTurnDist(4, 'bs'), 'SAD');
+  assert.equal(HikeMath.fmtTurnDist(4), 'SAD');
+
+  // Cached route turn with Bosnian label must live-resolve to English when lang === 'en'
+  const cachedTurns = [{ ptIdx: 1, type: 'left', label: 'Skreni lijevo', name: 'Main St', exitNo: 0 }];
+  const cumD = [0, 120, 400];
+  const ntEn = HikeMath.getNextTurn(cachedTurns, cumD, 20, 400, 'car', 'en');
+  assert.equal(ntEn.label, 'Turn left');
+  const ntBs = HikeMath.getNextTurn(cachedTurns, cumD, 20, 400, 'car', 'bs');
+  assert.equal(ntBs.label, 'Skreni lijevo');
+  const finEn = HikeMath.getNextTurn([], cumD, 200, 400, 'trail', 'en');
+  assert.equal(finEn.label, 'Destination');
+
+  const dstEn = HikeMath.buildNavDestinationTexts({
+    atEnd: true, routeName: 'Destination', lang: 'en'
+  });
+  assert.equal(dstEn.distMain, 'You arrived!');
+  assert.equal(dstEn.footText, 'Route finished');
+
+  const finTxtEn = HikeMath.buildNavDestinationTexts({
+    atEnd: false, isFinishTurn: true, hasFix: true, routeName: 'Bjelašnica', remDistText: '300 m', lang: 'en'
+  });
+  assert.equal(finTxtEn.turnDist, 'GOAL');
+  assert.equal(finTxtEn.distLbl, 'REMAINING');
+  assert.equal(finTxtEn.footText, 'Follow trail · Bjelašnica');
+
+  const dstBsDefault = HikeMath.buildNavDestinationTexts({ atEnd: true, routeName: 'Cilj' });
+  assert.equal(dstBsDefault.distMain, 'Stigao si!');
+  assert.equal(dstBsDefault.footText, 'Ruta završena');
+});
+
+test('hike-v169 Zone 2 parseTravelPlace: localized kind labels (EN vs BS default) with preserved kindCode', () => {
+  const payload = {
+    category: 'highway',
+    type: 'residential',
+    address: {
+      suburb: 'Ilidža',
+      village: 'Gornja Vogošća',
+      city: 'Sarajevo',
+      county: 'Kanton Sarajevo',
+      country: 'Bosna i Hercegovina'
+    }
+  };
+  const en = HikeMath.parseTravelPlace(payload, { lang: 'en' });
+  const bs = HikeMath.parseTravelPlace(payload);
+  assert.equal(en.levels[5].kind, 'COUNTRY');
+  assert.equal(en.levels[4].kind, 'REGION');
+  assert.equal(en.levels[3].kind, 'CITY');
+  assert.equal(en.levels[2].kind, 'VILLAGE');
+  assert.equal(en.levels[1].kind, 'AREA');
+  assert.equal(en.levels[4].kindCode, 'regija');
+  assert.equal(bs.levels[5].kind, 'DRŽAVA');
+  assert.equal(bs.levels[4].kind, 'REGIJA');
+  assert.equal(bs.levels[3].kind, 'GRAD');
+  assert.equal(bs.levels[2].kind, 'SELO');
+  assert.equal(bs.levels[1].kind, 'NASELJE');
+  assert.equal(en.levels[4].key, bs.levels[4].key);
+});
+
+test('hike-v169 Zone 2 resolveNavAlertPill: EN and BS priority pill texts', () => {
+  const fmt = (ms) => {
+    const d = new Date(ms);
+    return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+  };
+  const baseDay = Date.UTC(2026, 5, 15, 10, 0);
+  const dawn = Date.UTC(2026, 5, 15, 4, 30);
+  const sunset = Date.UTC(2026, 5, 15, 18, 30);
+  const dusk = Date.UTC(2026, 5, 15, 19, 10);
+  const nextDawn = Date.UTC(2026, 5, 16, 4, 31);
+
+  assert.equal(HikeMath.resolveNavAlertPill({ stormActive: true, stormMs: baseDay + 3600000, nowMs: baseDay, fmtHm: fmt, lang: 'en' }).text, 'Storm 11:00');
+  assert.equal(HikeMath.resolveNavAlertPill({ stormActive: true, nowMs: baseDay, fmtHm: fmt, lang: 'en' }).text, 'Storm');
+  assert.equal(HikeMath.resolveNavAlertPill({ stormActive: true, nowMs: baseDay, fmtHm: fmt }).text, 'Oluja');
+
+  assert.equal(HikeMath.resolveNavAlertPill({ nowMs: Date.UTC(2026, 5, 15, 22, 0), todayCivilDawnMs: dawn, todayCivilDuskMs: dusk, tomorrowCivilDawnMs: nextDawn, fmtHm: fmt, lang: 'en' }).text, 'Dawn 04:31');
+  assert.equal(HikeMath.resolveNavAlertPill({ nowMs: Date.UTC(2026, 5, 15, 22, 0), todayCivilDawnMs: NaN, todayCivilDuskMs: dusk, tomorrowCivilDawnMs: NaN, fmtHm: fmt, lang: 'en' }).text, 'Night');
+
+  assert.equal(HikeMath.resolveNavAlertPill({ nowMs: baseDay, todayCivilDawnMs: dawn, todayCivilDuskMs: dusk, rzActive: true, rzStatus: 'safe', rzAllSafe: true, lang: 'en' }).text, 'Route safe');
+  assert.equal(HikeMath.resolveNavAlertPill({ nowMs: baseDay, todayCivilDawnMs: dawn, todayCivilDuskMs: dusk, rzActive: true, rzStatus: 'risk', rzTurnaroundMs: baseDay, lang: 'en' }).text, 'Turn now');
+  assert.equal(HikeMath.resolveNavAlertPill({ nowMs: baseDay, todayCivilDawnMs: dawn, todayCivilDuskMs: dusk, rzActive: true, rzStatus: 'warn', rzTurnaroundMs: Date.UTC(2026, 5, 15, 14, 15), fmtHm: fmt, lang: 'en' }).text, 'Turn 14:15');
+
+  assert.equal(HikeMath.resolveNavAlertPill({ nowMs: baseDay, todayCivilDawnMs: dawn, todayCivilDuskMs: dusk, sunsetMs: sunset, etaMs: dusk + 60000, fmtHm: fmt, lang: 'en' }).text, 'Dark 19:10');
+  assert.equal(HikeMath.resolveNavAlertPill({ nowMs: baseDay, todayCivilDawnMs: dawn, todayCivilDuskMs: dusk, sunsetMs: sunset, etaMs: sunset + 60000, fmtHm: fmt, lang: 'en' }).text, 'Sunset 18:30');
+});
+
+test('hike-v169 Zone 2 SOS 24h format, sky calibration options, car view config & Node-safe route-card-format', async () => {
+  const fix = { lat: 43.8563, lng: 18.4131, acc: 8, alt: 540, t: Date.UTC(2026, 5, 15, 15, 7) };
+  const sosEn = HikeMath.formatSosText(fix, () => '34T BP 92145 58210', 'en');
+  assert.ok(sosEn.startsWith('EMERGENCY – my location\n'));
+  assert.ok(sosEn.includes('\nElevation: 540 m'));
+  assert.ok(sosEn.includes('\nTime: '));
+  assert.ok(!/\b(?:AM|PM)\b/i.test(sosEn), 'EN SOS timestamp must use 24-hour format without AM/PM');
+  assert.match(sosEn, /\nTime: \d{2}:\d{2}$/);
+
+  const sosBs = HikeMath.formatSosText(fix, () => '34T BP 92145 58210');
+  assert.ok(sosBs.startsWith('HITNO – moja pozicija\n'));
+  assert.ok(sosBs.includes('\nVisina: 540 m'));
+  assert.ok(sosBs.includes('\nVrijeme: '));
+
+  const skyDayEn = HikeMath.getSkyCalibrationOptions(43.8563, 18.4131, new Date(Date.UTC(2026, 5, 15, 10, 0)), 'en');
+  assert.ok(skyDayEn.opts.some((o) => o.k === 'sun' && o.lbl.startsWith('Sun ')));
+  assert.ok(skyDayEn.opts.some((o) => o.k === 'shadow' && o.lbl.startsWith('Shadow ')));
+  const skyNightEn = HikeMath.getSkyCalibrationOptions(43.8563, 18.4131, new Date(Date.UTC(2026, 5, 15, 22, 0)), 'en');
+  assert.ok(skyNightEn.opts.some((o) => o.k === 'polaris' && o.lbl === 'Polaris 0°'));
+  const skyNightBs = HikeMath.getSkyCalibrationOptions(43.8563, 18.4131, new Date(Date.UTC(2026, 5, 15, 22, 0)));
+  assert.ok(skyNightBs.opts.some((o) => o.k === 'polaris' && o.lbl === 'Sjevernjača 0°'));
+
+  assert.equal(HikeMath.resolveCarNavViewModeConfig('3d', 'en').title, 'Car navigation view: 3D (tap for 2D)');
+  assert.equal(HikeMath.resolveCarNavViewModeConfig('2d', 'en').title, 'Car navigation view: 2D (tap for 3D)');
+  assert.equal(HikeMath.resolveCarNavViewModeConfig('3d').title, 'Režim auto navigacije: 3D (dodirni za 2D)');
+
+  // Node-safe route-card-format.js helpers
+  const rcf = await import('./js/nav/route-card-format.js');
+  assert.equal(rcf.formatCarUnpavedNotice(1200, false, 'en'), 'Unpaved · 1.2 km');
+  assert.equal(rcf.formatCarUnpavedNotice(0, true, 'en'), 'Approach may include unpaved road');
+  assert.equal(rcf.formatCarUnpavedNotice(0, true), 'Prilaz može imati makadam');
+  assert.ok(rcf.buildModeSegmentHtml('car', 'en').includes('>Drive<'));
+  assert.ok(rcf.buildModeSegmentHtml('car', 'en').includes('aria-label="Movement mode"'));
+  assert.ok(rcf.buildModeSegmentHtml('car').includes('>Auto<'));
+  const mEn = rcf.formatRouteMetricsSummary({ distM: 4200, directDistM: 3100, pf: 'car', lang: 'en' });
+  assert.ok(mEn.some((it) => it.text === 'Direct 3.1 km'));
+  const mBs = rcf.formatRouteMetricsSummary({ distM: 4200, directDistM: 3100, pf: 'car' });
+  assert.ok(mBs.some((it) => it.text === 'Zračno 3.1 km'));
+});
+

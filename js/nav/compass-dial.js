@@ -6,6 +6,7 @@ import {
   fmtSign,
   aimNote
 } from './state.js';
+import { t } from '../core/i18n.js';
 import { unlockTick, calTick } from './audio.js';
 import { updRotLabel, updDeclBtn, applyHdg } from './compass-heading.js';
 
@@ -50,8 +51,8 @@ export function cmean(a) {
   return { m: (deg(Math.atan2(sn, cs)) + 360) % 360, sd: deg(Math.sqrt(-2 * Math.log(Math.max(Math.hypot(sn, cs) / n, 1e-6)))) };
 }
 
-export function rawAim() { // sirovi smjer telefona = prosjek posljednje ~1 s (ili zadnje očitanje ako je telefon miran)
-  const t = Date.now(), b = navState.rawBuf.filter(x => t - x[0] < 1000);
+export function rawAim() {
+  const t0 = Date.now(), b = navState.rawBuf.filter(x => t0 - x[0] < 1000);
   if (b.length < 3) { navState.aimSd = null; return navState.rawHdg; }
   const r = cmean(b.map(x => x[1])); navState.aimSd = r.sd; return r.m;
 }
@@ -66,42 +67,42 @@ export function toggleDecl() {
     syncCalDial(); updRotLabel();
   }
   updDeclBtn(); applyHdg();
-  $('calHint').textContent = (navState.declOn ? 'Deklinacija uključena (' + fmtSign(navState.declDeg) + ' ovdje).' : 'Deklinacija isključena (sirov smjer telefona).') + (navState.calDone ? ' Postojeće poravnanje je sačuvano.' : '');
+  $('calHint').textContent = (navState.declOn ? t('comp.declOnMsg', { val: fmtSign(navState.declDeg) }) : t('comp.declOffMsg')) + (navState.calDone ? t('comp.declKept') : '');
 }
 
 export function calAlignTo(p) {
-  if (!me) { $('calHint').textContent = 'Za poravnanje po objektu treba GPS pozicija – izađi na otvoreno.'; return; }
-  if (!navState.gotOri || navState.gpsMode || Date.now() - navState.lastOri > 10000) { $('calHint').textContent = 'Kompas telefona još ne šalje podatke – uključi kompas ili pomjeri telefon u osmicu (∞).'; return; }
+  if (!me) { $('calHint').textContent = t('comp.calNoGpsObj'); return; }
+  if (!navState.gotOri || navState.gpsMode || Date.now() - navState.lastOri > 10000) { $('calHint').textContent = t('comp.calNoOri'); return; }
   const d = dist(me, p), tb = bearing(me, p), exp = deg(Math.atan((navState.meAcc || 10) / d));
-  if (d < 150) { $('calHint').textContent = 'Objekat je preblizu (' + fmtD(d) + '). Izaberi nešto dalje od 500 m.'; return; }
+  if (d < 150) { $('calHint').textContent = t('comp.calObjTooClose', { dist: fmtD(d) }); return; }
   map.panTo(me, { animate: false }); navState.calTarget = tb;
   if (navState.calLine) map.removeLayer(navState.calLine);
   navState.calLine = L.polyline([me, p], { color: '#6b8f4e', weight: 2.5, dashArray: '5 5', opacity: .9 }).addTo(map);
-  const aim = rawAim(); if (navState.aimSd != null && navState.aimSd > 12) { $('calHint').textContent = 'Telefon se pomjera (±' + Math.round(navState.aimSd) + '°) – umiri ruku na 1 sekundu pa dodirni ponovo.'; return; }
+  const aim = rawAim(); if (navState.aimSd != null && navState.aimSd > 12) { $('calHint').textContent = t('comp.calMoving', { sd: Math.round(navState.aimSd) }); return; }
   const off = HikeMath.computeCompassCalibrationOffset({ targetAzDeg: tb, rawHeadingDeg: aim, declDeg: navState.declDeg, declOn: navState.declOn });
   setHdgOff(off, true, false, true);
-  $('calHint').textContent = '✓ Poravnano prema mjestu (' + fmtD(d) + ', ' + brg(tb) + '). Očekivana greška ≈ ±' + exp.toFixed(1) + '°' + aimNote() + '. Pritisni „Gotovo“.';
+  $('calHint').textContent = t('comp.calAlignedObj', { dist: fmtD(d), brg: brg(tb), err: exp.toFixed(1), note: aimNote() });
   const f = L.circleMarker(p, { radius: 13, color: '#6b8f4e', weight: 2.5, fill: false }).addTo(map);
   setTimeout(() => map.removeLayer(f), 1400);
 }
 
 export function calWalk() {
-  if (!me) { $('calHint').textContent = 'Za poravnanje po hodanju treba GPS pozicija – izađi na otvoreno.'; return; }
+  if (!me) { $('calHint').textContent = t('comp.calWalkNoGps'); return; }
   navState.walk = { g: [], r: [], t0: Date.now() };
-  $('calHint').textContent = 'Hodaj ravno naprijed (brže od ~5 km/h), telefon vodoravno s vrhom prema naprijed… (0/8)';
+  $('calHint').textContent = t('comp.calWalkStart');
 }
 
 export function walkSample(c) {
-  if (Date.now() - navState.walk.t0 > 60000) { navState.walk = null; $('calHint').textContent = 'Poravnanje po hodanju je isteklo. Pokušaj na ravnom dijelu puta.'; return; }
+  if (Date.now() - navState.walk.t0 > 60000) { navState.walk = null; $('calHint').textContent = t('comp.calWalkTimeout'); return; }
   if (c.heading == null || isNaN(c.heading) || c.speed == null || c.speed < 1.2 || (c.accuracy != null && c.accuracy > 25) || Date.now() - navState.lastOri > 5000) return;
   navState.walk.g.push(c.heading); navState.walk.r.push(rawAim()); if (navState.walk.g.length > 8) { navState.walk.g.shift(); navState.walk.r.shift(); }
-  if (navState.walk.g.length < 8) { $('calHint').textContent = 'Hodaj ravno naprijed… (' + navState.walk.g.length + '/8)'; return; }
+  if (navState.walk.g.length < 8) { $('calHint').textContent = t('comp.calWalkProg', { n: navState.walk.g.length }); return; }
   const G = cmean(navState.walk.g), Rw = cmean(navState.walk.r);
-  if (G.sd > 8 || Rw.sd > 8) { $('calHint').textContent = 'Hodaj ravnije i drži telefon mirno… (rasipanje ±' + Math.round(Math.max(G.sd, Rw.sd)) + '°)'; return; }
+  if (G.sd > 8 || Rw.sd > 8) { $('calHint').textContent = t('comp.calWalkUnsteady', { sd: Math.round(Math.max(G.sd, Rw.sd)) }); return; }
   navState.calTarget = null;
   const off = HikeMath.computeCompassCalibrationOffset({ targetAzDeg: G.m, rawHeadingDeg: Rw.m, declDeg: navState.declDeg, declOn: navState.declOn });
   setHdgOff(off, true, false, true); navState.walk = null;
-  $('calHint').textContent = '✓ Poravnano po hodanju (smjer ' + brg(G.m) + ', ±' + G.sd.toFixed(1) + '°). Pritisni „Gotovo“.';
+  $('calHint').textContent = t('comp.calWalkDone', { brg: brg(G.m), sd: G.sd.toFixed(1) });
 }
 
 export function initCalDialListeners() {

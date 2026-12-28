@@ -16,6 +16,13 @@ const RANK_META = {
   2: { kind: 'SELO', kindCode: 'selo' },
   1: { kind: 'NASELJE', kindCode: 'naselje' }
 };
+const RANK_META_EN = {
+  5: { kind: 'COUNTRY', kindCode: 'drzava' },
+  4: { kind: 'REGION', kindCode: 'regija' },
+  3: { kind: 'CITY', kindCode: 'grad' },
+  2: { kind: 'VILLAGE', kindCode: 'selo' },
+  1: { kind: 'AREA', kindCode: 'naselje' }
+};
 const MAX_RECENT = 8;
 const KEY_COOLDOWN_MS = 600000;
 const SUBURB_COOLDOWN_MS = 60000;
@@ -76,8 +83,8 @@ export function classifyTravelRoad(osmCategory, osmType, speedMps) {
   return 'local';
 }
 
-function buildLevelEntry(rank, primary, higherNames) {
-  const meta = RANK_META[rank];
+function buildLevelEntry(rank, primary, higherNames, lang = 'bs') {
+  const meta = (lang === 'en' ? RANK_META_EN : RANK_META)[rank];
   if (!meta || !primary) return null;
   const subParts = [];
   for (let i = 0; i < higherNames.length; i++) {
@@ -136,13 +143,14 @@ export function parseTravelPlace(raw, opts = null) {
     if (region && city && sameName(region, city)) region = '';
   }
 
+  const lang = o.lang === 'en' ? 'en' : 'bs';
   const levels = {};
   const rawByRank = {
-    5: buildLevelEntry(5, country, []),
-    4: buildLevelEntry(4, region, [country]),
-    3: buildLevelEntry(3, city, [region, country]),
-    2: buildLevelEntry(2, village, [city, region]),
-    1: buildLevelEntry(1, suburb, [city, region])
+    5: buildLevelEntry(5, country, [], lang),
+    4: buildLevelEntry(4, region, [country], lang),
+    3: buildLevelEntry(3, city, [region, country], lang),
+    2: buildLevelEntry(2, village, [city, region], lang),
+    1: buildLevelEntry(1, suburb, [city, region], lang)
   };
   let best = null;
   for (let r = 5; r >= minAllowedRank; r--) {

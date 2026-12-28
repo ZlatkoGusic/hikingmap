@@ -1,5 +1,6 @@
 // ViaPeak — Navigation HUD update loop and asynchronous off-trail rerouting (Level 3)
 import { navState } from './state.js';
+import { t, getLang } from '../core/i18n.js';
 import { calTick, playTurnBeep } from './audio.js';
 import { sunTimes, hm } from './scale-sun-sos.js';
 import { routeSegAlts } from './route-api.js';
@@ -36,7 +37,7 @@ export async function navTryReroute(curNav, pos, snap) {
   const myCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   rerouteCtrl = myCtrl;
   $('nav').classList.add('rerouting');
-  $('navN').textContent = tgt.mode === 'rejoin' ? '↻ Preračunavam rutu nazad na stazu…' : '↻ Preračunavam novu rutu…';
+  $('navN').textContent = tgt.mode === 'rejoin' ? t('nav.rerouteRejoin') : t('nav.rerouteNew');
   try {
     const spd = typeof lastGpsSpeedMps !== 'undefined' ? lastGpsSpeedMps : null;
     const curHdg = curNav.prof === 'car' ? HikeMath.selectCarRerouteHeading({ courseDeg: meCourse, courseAgeMs: Date.now() - meCourseAt, speedMps: spd, accuracyM: navState.meAcc }) : null;
@@ -92,7 +93,7 @@ export async function navTryReroute(curNav, pos, snap) {
 export function navUpdate() {
   if (!navState.navT) return;
   if (navState.navT.rt) {
-    const rt = navState.navT.rt, pf = navState.navT.prof || 'trail', pi = HikeMath.getRouteProfile(pf);
+    const rt = navState.navT.rt, pf = navState.navT.prof || 'trail', lang = getLang();
     const estTotalMs = pf === 'car' && navState.navT.estMs ? navState.navT.estMs : HikeMath.calcRouteEtaMs({ distanceM: rt.totalD, ascentM: rt.remUp[0] || 0, profile: pf });
     if (!me) {
       renderRouteWaitingHud(rt, pf, estTotalMs);
@@ -141,7 +142,7 @@ export function navUpdate() {
     navState.navT.lastTxtT = nowMs;
     $('navProg').firstChild.style.width = pct + '%';
     const atEnd = s.remD < 30 && pct >= 85;
-    const nt = HikeMath.getNextTurn(rt.turns, rt.cumD, s.doneD, rt.totalD, pf);
+    const nt = HikeMath.getNextTurn(rt.turns, rt.cumD, s.doneD, rt.totalD, pf, lang);
     navState.navT.lastTurn = nt;
     const retTgt = (pf !== 'car' && HikeMath.pickTrailReturnTarget(me, s)) || s.pt;
     const retPtr = HikeMath.getTrailReturnPointer({
@@ -168,8 +169,9 @@ export function navUpdate() {
       routeName: navState.navT.name,
       turnLabel: nt && nt.idx >= 0 ? nt.label : '',
       turnName: nt && nt.idx >= 0 ? nt.name : '',
-      turnDistText: nt ? HikeMath.fmtTurnDist(nt.distM) : '',
-      remDistText: fmtD(s.remD)
+      turnDistText: nt ? HikeMath.fmtTurnDist(nt.distM, lang) : '',
+      remDistText: fmtD(s.remD),
+      lang
     });
     $('navD').textContent = destTxt.distMain;
     if ($('navDLbl')) $('navDLbl').textContent = destTxt.distLbl;
@@ -187,16 +189,16 @@ export function navUpdate() {
     }
     const now = new Date(), eta = new Date(now.getTime() + ms), sun = sunTimes(now, me.lat, me.lng);
     $('navB').innerHTML = formatNavDurationHtml(ms, atEnd, pf);
-    if ($('navBLbl')) $('navBLbl').textContent = atEnd ? 'STATUS' : 'VOŽNJE';
+    if ($('navBLbl')) $('navBLbl').textContent = atEnd ? t('nav.lblStatus') : t('nav.lblDrive');
     if ($('navEta')) $('navEta').innerHTML = atEnd ? '' : renderTrailEtaHtml(eta, sun, true, me);
     if (pf === 'car') {
-      if ($('navCarLbl')) $('navCarLbl').textContent = 'DOLAZAK';
+      if ($('navCarLbl')) $('navCarLbl').textContent = t('nav.lblEta');
       if ($('navCarTime')) {
         $('navCarTime').textContent = atEnd ? hm(now) : hm(eta);
         $('navCarTime').classList.remove('is-wait');
       }
       if ($('navCarWarn')) {
-        const carAlert = !atEnd ? getNavAlertPillModel({ etaDate: eta, sunObj: sun, hasFix: true, refPt: me, profile: 'car' }) : null;
+        const carAlert = !atEnd ? getNavAlertPillModel({ etaDate: eta, sunObj: sun, hasFix: true, refPt: me, profile: 'car', lang }) : null;
         $('navCarWarn').textContent = carAlert && carAlert.text ? carAlert.text : '';
       }
     }
@@ -206,10 +208,10 @@ export function navUpdate() {
     if (pf === 'car') {
       const elevParts = [];
       if (curEl != null) elevParts.push(curEl + ' m');
-      elevParts.push('Auto');
+      elevParts.push(t('nav.modeCar'));
       $('navE').textContent = elevParts.join(' · ');
     } else {
-      $('navE').innerHTML = curEl != null ? '<b class="curAlt">' + curEl + ' m</b>' : (rt.hasAlt ? '' : 'Visine…');
+      $('navE').innerHTML = curEl != null ? '<b class="curAlt">' + curEl + ' m</b>' : (rt.hasAlt ? '' : esc(t('nav.elevLoading')));
     }
     if ($('navPct')) $('navPct').textContent = pct + '%';
     const weakOffSuppress = accNow != null && accNow > 150 && s.d <= accNow * 1.3;
@@ -260,10 +262,10 @@ export function navUpdate() {
       }
       if (navState.navT.rerouting) {
         $('nav').classList.add('rerouting');
-        $('navN').textContent = '↻ Preračunavam novu rutu…';
+        $('navN').textContent = t('nav.rerouteNew');
       } else {
         $('nav').classList.remove('rerouting');
-        $('navN').innerHTML = '<span class="navFootIco">' + NAV_ICO.warn + '<span>VAN RUTE · ' + esc(fmtD(s.d)) + ' · Pravac ' + esc(brg(bearing(me, retTgt))) + '</span></span>';
+        $('navN').innerHTML = '<span class="navFootIco">' + NAV_ICO.warn + '<span>' + esc(t('nav.hudOffRouteFull', { dist: fmtD(s.d), brg: brg(bearing(me, retTgt)) })) + '</span></span>';
       }
       if (nowMs - (navState.navT.lastOffAlert || 0) > 25000) {
         navState.navT.lastOffAlert = nowMs;
@@ -274,7 +276,7 @@ export function navUpdate() {
       if (atEnd) {
         $('navN').textContent = destTxt.footText;
       } else if (retPtr.active) {
-        $('navN').textContent = '↩ Vrati se na stazu · ' + fmtD(s.d) + ' · ' + brg(retPtr.bearingDeg);
+        $('navN').textContent = t('nav.returnToTrail', { dist: fmtD(s.d), brg: brg(retPtr.bearingDeg) });
       } else if (nt.idx >= 0 && !isFin) {
         $('navN').textContent = destTxt.footText;
         if (nt.urgency === 'imminent' && navState.navT.beepNowIdx < nt.idx) {

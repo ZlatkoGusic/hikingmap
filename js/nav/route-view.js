@@ -1,5 +1,6 @@
 // ViaPeak — Route lifecycle, card handlers, save/GPX export & info observer (Level 2)
 import { coreState } from '../core/state.js';
+import { t, getAppLocaleTag } from '../core/i18n.js';
 import { navState } from './state.js';
 import { enrichRouteSegmentOfflineDem, applyActiveAltToSeg, getRouteSurfaceMeta } from './route-cache.js';
 import { setRouteCardHandlers, buildRouteToProfileAnalysis, buildRouteToRzSnap, updateRouteCardRzUi, renderRouteToCard, clearRouteToCardDom } from './route-card.js';
@@ -101,7 +102,7 @@ export function initInfoObserver() {
       if (getRouteDarkInfo(navState.rPts[0]).isDarkNow) { api.stopOverlayOnly('route'); return; }
       const cur = api.getOverlaySummary();
       if (cur && cur.active && cur.source === 'route') api.stopOverlayOnly('route');
-      else { const snap = buildRouteToRzSnap(navState.rSegs, navState.rPts, pf); if (snap) api.setOverlayOnly(true, { source: 'route', routeSnap: snap, baseName: 'Početak rute' }); }
+      else { const snap = buildRouteToRzSnap(navState.rSegs, navState.rPts, pf); if (snap) api.setOverlayOnly(true, { source: 'route', routeSnap: snap, baseName: t('nav.routeStartBase') }); }
       updateRouteCardRzUi(api.getOverlaySummary());
       lastRzFocus = isReturnZoneFocusActive();
       routeDraw();
@@ -161,8 +162,8 @@ export function routePickAlt(idx, fromMap = false, focusKey = null) {
 export function routePtDelAsk(idx) {
   if (!navState.rPts[idx]) return;
   const lbl = String.fromCharCode(65 + (idx % 26));
-  sheet('<b>Obrisati tačku ' + lbl + '?</b><div class="kv">Želite li obrisati tačku <b>' + lbl + '</b> (' + fmtLL(navState.rPts[idx]) + ') iz planirane rute?</div>' +
-    '<div class="row"><button class="red" onclick="routePtDelYes(' + idx + ')">Da, obriši</button><button class="gray" onclick="sheet();gUpdateCross();gTickHud()">Ne, odustani</button></div>');
+  sheet('<b>' + esc(t('nav.ptDelTitleLbl', { lbl })) + '</b><div class="kv">' + esc(t('nav.ptDelMsgLbl', { lbl, coords: fmtLL(navState.rPts[idx]) })) + '</div>' +
+    '<div class="row"><button class="red" onclick="routePtDelYes(' + idx + ')">' + esc(t('nav.ptDelConfirm')) + '</button><button class="gray" onclick="sheet();gUpdateCross();gTickHud()">' + esc(t('nav.ptDelCancel')) + '</button></div>');
 }
 
 const hasFiniteAlt = (pts) => pts.length >= 2 && pts.every(p => p && p.alt != null && p.alt !== '' && Number.isFinite(Number(p.alt)));
@@ -180,7 +181,7 @@ export async function routeInfo(preserveFocusKey = null) {
   const alts = navState.rSegs.length === 1 && lastSeg && lastSeg.alts && lastSeg.alts.length > 1 ? lastSeg.alts : null;
   const totalDurSec = navState.rSegs.every(s => s.durSec != null) ? navState.rSegs.reduce((acc, s) => acc + s.durSec, 0) : null;
   const hasDirect = navState.rSegs.some(s => s.direct), lastPtLbl = String.fromCharCode(65 + ((navState.rPts.length - 1) % 26));
-  const title = navState.routeDestName ? (navState.rPts.length > 2 ? 'A→' + lastPtLbl + ' · ' + navState.routeDestName : navState.routeDestName) : 'Ruta A → ' + lastPtLbl;
+  const title = navState.routeDestName ? (navState.rPts.length > 2 ? 'A→' + lastPtLbl + ' · ' + navState.routeDestName : navState.routeDestName) : t('nav.routeAB', { lbl: lastPtLbl });
   ensureRzSub();
   const api = rzApi();
   const darkInfo = getRouteDarkInfo(a);
@@ -239,24 +240,27 @@ export async function routeInfo(preserveFocusKey = null) {
 }
 
 export async function routeSave(focusKey = 'save') {
-  const pf = (navState.rSegs[0] && navState.rSegs[0].prof) || navState.rtProfVal, pi = HikeMath.getRouteProfile(pf);
-  const nm = navState.routeDestName ? pi.short + ' → ' + navState.routeDestName : pi.short + ' ' + new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const t = { id: 'trk' + Date.now(), name: nm, pts: navState.rSegs.flatMap(s => s.pts), turns: HikeMath.mergeSegmentTurns(navState.rSegs), date: Date.now(), prof: pf, estMs: navState.routeEstMs || null };
-  await dbSet('tracks', t.id, t); trackCache[t.id] = t;
-  navState.routeStatusMsg = 'Spremljeno u Rute'; navState.routeStatusOk = true;
+  const pf = (navState.rSegs[0] && navState.rSegs[0].prof) || navState.rtProfVal;
+  const modeLbl = pf === 'car' ? t('nav.modeCar') : (pf === 'foot' ? t('nav.modeFoot') : t('nav.modeTrail'));
+  const now = new Date();
+  const nm = navState.routeDestName ? modeLbl + ' → ' + navState.routeDestName : modeLbl + ' ' + now.toLocaleDateString(getAppLocaleTag()) + ' ' + hm(now);
+  const trkObj = { id: 'trk' + Date.now(), name: nm, pts: navState.rSegs.flatMap(s => s.pts), turns: HikeMath.mergeSegmentTurns(navState.rSegs), date: Date.now(), prof: pf, estMs: navState.routeEstMs || null };
+  await dbSet('tracks', trkObj.id, trkObj); trackCache[trkObj.id] = trkObj;
+  navState.routeStatusMsg = t('nav.savedToRoutes'); navState.routeStatusOk = true;
   routeInfo(focusKey);
 }
 
 export function routeExportGpx(focusKey = 'gpx') {
   if (!navState.rSegs.length) return;
   const pf = (navState.rSegs[0] && navState.rSegs[0].prof) || navState.rtProfVal, pi = HikeMath.getRouteProfile(pf);
-  const nm = navState.routeDestName ? pi.short + ' - ' + navState.routeDestName : 'Planirana ruta (' + pi.short + ')';
+  const modeLbl = pf === 'car' ? t('nav.modeCar') : (pf === 'foot' ? t('nav.modeFoot') : t('nav.modeTrail'));
+  const nm = navState.routeDestName ? modeLbl + ' - ' + navState.routeDestName : t('nav.plannedRoute', { mode: modeLbl });
   const xml = HikeMath.buildRouteGpxXml(nm, navState.rSegs.flatMap(s => s.pts), pi.label);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([xml], { type: 'application/gpx+xml' }));
-  a.download = (nm.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'planirana-ruta') + '.gpx';
+  a.download = (nm.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'planned-route') + '.gpx';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  navState.routeStatusMsg = 'GPX izvezen'; navState.routeStatusOk = true;
+  navState.routeStatusMsg = t('nav.exportedGpx'); navState.routeStatusOk = true;
   routeInfo(focusKey);
 }

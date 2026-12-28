@@ -39,17 +39,19 @@ export function resolveNextCivilDawnMs(nowMs, todayCivilDawnMs, todayCivilDuskMs
 export function resolveNavAlertPill(input = {}) {
   const nowMs = Number(input.nowMs);
   const profile = input.profile || 'trail';
+  const en = input.lang === 'en';
   const fmt = typeof input.fmtHm === 'function' ? input.fmtHm : defaultFmtHm;
 
   // Priority 1: Storm from cached weather (overrides all modes including car and night)
   if (input.stormActive) {
     const sm = Number(input.stormMs);
     const hasFuture = Number.isFinite(sm) && (!Number.isFinite(nowMs) || sm > nowMs + 60000);
+    const lbl = en ? 'Storm' : 'Oluja';
     return {
       kind: 'storm',
       tone: 'danger',
       icon: 'bolt',
-      text: hasFuture ? ('Oluja ' + fmt(sm)) : 'Oluja'
+      text: hasFuture ? (lbl + ' ' + fmt(sm)) : lbl
     };
   }
 
@@ -68,7 +70,7 @@ export function resolveNavAlertPill(input = {}) {
       kind: 'dawn',
       tone: 'dawn',
       icon: 'sunrise',
-      text: Number.isFinite(targetDawn) ? ('Zora ' + fmt(targetDawn)) : 'Noć'
+      text: Number.isFinite(targetDawn) ? ((en ? 'Dawn ' : 'Zora ') + fmt(targetDawn)) : (en ? 'Night' : 'Noć')
     };
   }
 
@@ -76,10 +78,10 @@ export function resolveNavAlertPill(input = {}) {
   if (input.rzActive) {
     const st = String(input.rzStatus || 'safe');
     if (st === 'loading') {
-      return { kind: 'rz', tone: 'info', icon: 'clock', text: 'Zona…' };
+      return { kind: 'rz', tone: 'info', icon: 'clock', text: en ? 'Zone…' : 'Zona…' };
     }
     if (input.rzAllSafe && st === 'safe') {
-      return { kind: 'rz', tone: 'safe', icon: 'check', text: 'Ruta sigurna' };
+      return { kind: 'rz', tone: 'safe', icon: 'check', text: en ? 'Route safe' : 'Ruta sigurna' };
     }
     const turnMs = Number(input.rzTurnaroundMs);
     const decMin = Number(input.rzDecisionMin);
@@ -87,7 +89,7 @@ export function resolveNavAlertPill(input = {}) {
     const urgent = st === 'risk' || st === 'danger' || (Number.isFinite(decMin) && decMin <= 0) || (Number.isFinite(budMin) && budMin <= 0);
     const tone = urgent ? 'danger' : (st === 'warn' || st === 'twilight' ? 'warn' : 'safe');
     if (urgent && (!Number.isFinite(turnMs) || !Number.isFinite(nowMs) || turnMs <= nowMs + 60000)) {
-      return { kind: 'rz', tone: 'danger', icon: 'turn', text: 'Okret odmah' };
+      return { kind: 'rz', tone: 'danger', icon: 'turn', text: en ? 'Turn now' : 'Okret odmah' };
     }
     if (Number.isFinite(turnMs)) {
       const soon = Number.isFinite(nowMs) && turnMs <= nowMs + 60000;
@@ -95,14 +97,14 @@ export function resolveNavAlertPill(input = {}) {
         kind: 'rz',
         tone: soon ? 'danger' : tone,
         icon: 'turn',
-        text: soon ? 'Okret odmah' : ('Okret ' + fmt(turnMs))
+        text: soon ? (en ? 'Turn now' : 'Okret odmah') : ((en ? 'Turn ' : 'Okret ') + fmt(turnMs))
       };
     }
     const fallbackTxt = String(input.rzPillText || '').replace(/\s*›\s*$/, '').trim();
     if (fallbackTxt) {
       return { kind: 'rz', tone, icon: 'turn', text: fallbackTxt };
     }
-    return { kind: 'rz', tone: 'safe', icon: 'check', text: 'Ruta sigurna' };
+    return { kind: 'rz', tone: 'safe', icon: 'check', text: en ? 'Route safe' : 'Ruta sigurna' };
   }
 
   // Priority 3: Daytime + Return Zone OFF — warn only when ETA pushes past dusk/sunset
@@ -111,10 +113,10 @@ export function resolveNavAlertPill(input = {}) {
   const sunsetMs = Number(input.sunsetMs);
   if (!hasFix || !Number.isFinite(etaMs)) return null;
   if (Number.isFinite(duskMs) && etaMs >= duskMs) {
-    return { kind: 'dusk', tone: 'danger', icon: 'warn', text: 'Mrak ' + fmt(duskMs) };
+    return { kind: 'dusk', tone: 'danger', icon: 'warn', text: (en ? 'Dark ' : 'Mrak ') + fmt(duskMs) };
   }
   if (Number.isFinite(sunsetMs) && etaMs >= sunsetMs) {
-    return { kind: 'dusk', tone: 'warn', icon: 'warn', text: 'Zalazak ' + fmt(sunsetMs) };
+    return { kind: 'dusk', tone: 'warn', icon: 'warn', text: (en ? 'Sunset ' : 'Zalazak ') + fmt(sunsetMs) };
   }
   return null;
 }

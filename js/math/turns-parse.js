@@ -1,10 +1,13 @@
 // ViaPeak — Turn instruction parsers (BRouter, Valhalla), labels & lane normalization
-import { TURN_LABELS } from './constants.js';
+import { TURN_LABELS, TURN_LABELS_EN } from './constants.js';
 import { snapRoundaboutAngle, calcRoundaboutExitAngle } from './roundabout.js';
 
-export function turnLabelFor(type, exitNo) {
-  if (type === 'roundabout' && exitNo > 0) return 'Kružni tok · ' + exitNo + '. izlaz';
-  return TURN_LABELS[type] || 'Nastavi';
+export function turnLabelFor(type, exitNo, lang = 'bs') {
+  const en = lang === 'en';
+  if (type === 'roundabout' && exitNo > 0) {
+    return en ? ('Roundabout · Exit ' + exitNo) : ('Kružni tok · ' + exitNo + '. izlaz');
+  }
+  return (en ? TURN_LABELS_EN[type] : TURN_LABELS[type]) || (en ? 'Continue' : 'Nastavi');
 }
 
 /**

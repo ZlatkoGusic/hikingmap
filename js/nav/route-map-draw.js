@@ -1,5 +1,6 @@
 // ViaPeak — Route Map Drawing, Focus Mode (Return Zone), Scrub Marker & Dynamic Fit (Level 1)
 import { coreState } from '../core/state.js';
+import { t } from '../core/i18n.js';
 import { navState } from './state.js';
 
 let routeScrubLayer = null;
@@ -160,7 +161,7 @@ export function routeDraw() {
       });
     } else if (s.direct) {
       const m = L.latLng((s.pts[0].lat + s.pts[s.pts.length - 1].lat) / 2, (s.pts[0].lng + s.pts[s.pts.length - 1].lng) / 2);
-      if (m) label([m.lat, m.lng], 'Zračno · ' + fmtD(s.d));
+      if (m) label([m.lat, m.lng], t('nav.directMapLbl', { dist: fmtD(s.d) }));
     }
   });
   navState.rPts.forEach((p, i) => {

@@ -1,11 +1,19 @@
 // ViaPeak — Core TravelPlace: Car-only global Place-Entry engine with MVT+DEM hillside filter & Left/Right/Center banner (Level 1)
 import { coreState, $, dist } from './state.js';
 import { queryElevationOfflineFirst } from './dem-query.js';
+import { t, getLang, getAppAcceptLanguage, onLangChange } from './i18n.js';
 
 const TRAVEL_PLACE_KEY = 'hike_travel_place_v1';
 const MVT_PLACE_LAYERS = [
   'at-place-village', 'at-place-hamlet', 'at-place-town-all', 'at-place-town-major', 'at-place-city'
 ];
+const KIND_I18N_KEY = {
+  drzava: 'nav.placeKind.country',
+  regija: 'nav.placeKind.region',
+  grad: 'nav.placeKind.city',
+  selo: 'nav.placeKind.village',
+  naselje: 'nav.placeKind.suburb'
+};
 
 let gTpLastPos = null;
 let gTpLastPollMs = 0;
@@ -14,6 +22,7 @@ let gTpTimer = null;
 let gTpReqSeq = 0;
 let gTpAbortCtrl = null;
 let gTpLastSuburbPos = null;
+let gTpLastShown = null;
 let gTpState = { initialized: false, levels: {}, pendingKey: '', recent: [], lastSuburbMs: 0 };
 
 function isTravelPlaceEnabled() {
@@ -66,6 +75,7 @@ function fetchWithSignal(url, ms, parentSignal) {
 
 export function gHideTravelPlace() {
   if (gTpTimer) { clearTimeout(gTpTimer); gTpTimer = null; }
+  gTpLastShown = null;
   const el = $('gPlaceSign');
   if (!el) return;
   el.classList.remove('on', 'run');
@@ -115,21 +125,30 @@ export function gShowTravelPlace(place, side = 'center') {
   if (!el || !place || !place.primary) return;
   if (gTpTimer) { clearTimeout(gTpTimer); gTpTimer = null; }
   const safeSide = (side === 'left' || side === 'right') ? side : 'center';
-  const kindTxt = place.kind || 'MJESTO';
+  const kindKey = KIND_I18N_KEY[place.kindCode];
+  const kindTxt = kindKey ? t(kindKey) : (place.kind || t('nav.placeKind.suburb'));
+  const prefix = t('nav.enteringPrefix');
   const hdrTxt = safeSide === 'left'
-    ? ('↖ ULAZITE U · ' + kindTxt)
-    : (safeSide === 'right' ? ('ULAZITE U · ' + kindTxt + ' ↗') : ('ULAZITE U · ' + kindTxt));
+    ? ('↖ ' + prefix + ' · ' + kindTxt)
+    : (safeSide === 'right' ? (prefix + ' · ' + kindTxt + ' ↗') : (prefix + ' · ' + kindTxt));
   $('gPlaceKind').textContent = hdrTxt;
   $('gPlaceMain').textContent = place.primary;
   const subEl = $('gPlaceSub');
   subEl.textContent = place.secondary || '';
   subEl.style.display = place.secondary ? '' : 'none';
   el.className = 'k-' + (place.kindCode || 'naselje') + ' ps-' + safeSide;
+  gTpLastShown = { place, side: safeSide };
   gPositionPlaceSign();
   void el.offsetWidth;
   el.classList.add('on', 'run');
   gTpTimer = setTimeout(() => { gHideTravelPlace(); }, 10000);
 }
+
+onLangChange(() => {
+  if (gTpLastShown && $('gPlaceSign') && $('gPlaceSign').classList.contains('on')) {
+    gShowTravelPlace(gTpLastShown.place, gTpLastShown.side);
+  }
+});
 
 export async function travelPlaceTick(pos) {
   if (!pos || !pos.coords) return;
@@ -178,13 +197,15 @@ export async function travelPlaceTick(pos) {
   try {
     let parsed = null;
     let nominatimOk = false;
+    const curLang = getLang();
     try {
-      const nomUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}&zoom=17&addressdetails=1&accept-language=bs,hr,en`;
+      const accLang = encodeURIComponent(getAppAcceptLanguage());
+      const nomUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}&zoom=17&addressdetails=1&accept-language=${accLang}`;
       const r = await fetchWithSignal(nomUrl, 5500, ctrl.signal);
       if (r && r.ok) {
         nominatimOk = true;
         const j = await r.json();
-        parsed = HikeMath.parseTravelPlace(j, { source: 'nominatim', speedMps: spdMps });
+        parsed = HikeMath.parseTravelPlace(j, { source: 'nominatim', speedMps: spdMps, lang: curLang });
       }
     } catch (e) {}
 
@@ -195,7 +216,7 @@ export async function travelPlaceTick(pos) {
         if (r2 && r2.ok) {
           const j2 = await r2.json();
           const feat = j2 && Array.isArray(j2.features) ? j2.features[0] : null;
-          if (feat) parsed = HikeMath.parseTravelPlace(feat, { source: 'photon', speedMps: spdMps });
+          if (feat) parsed = HikeMath.parseTravelPlace(feat, { source: 'photon', speedMps: spdMps, lang: curLang });
         }
       } catch (e) {}
     }

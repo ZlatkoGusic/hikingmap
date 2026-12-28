@@ -10,6 +10,10 @@ import { EN_SHELL } from '../i18n/en-shell.js';
 import { BS_SHELL } from '../i18n/bs-shell.js';
 import { EN_ACCOUNT } from '../i18n/en-account.js';
 import { BS_ACCOUNT } from '../i18n/bs-account.js';
+import { EN_NAV } from '../i18n/en-nav.js';
+import { BS_NAV } from '../i18n/bs-nav.js';
+import { EN_COMPASS } from '../i18n/en-compass.js';
+import { BS_COMPASS } from '../i18n/bs-compass.js';
 
 export const LANG_STORAGE_KEY = 'hike_lang_v1';
 
@@ -26,8 +30,12 @@ export function registerI18nBundle(lang, dict) {
 
 registerI18nBundle('en', EN_SHELL);
 registerI18nBundle('en', EN_ACCOUNT);
+registerI18nBundle('en', EN_NAV);
+registerI18nBundle('en', EN_COMPASS);
 registerI18nBundle('bs', BS_SHELL);
 registerI18nBundle('bs', BS_ACCOUNT);
+registerI18nBundle('bs', BS_NAV);
+registerI18nBundle('bs', BS_COMPASS);
 
 function readSystemLanguages() {
   if (typeof navigator === 'undefined') return [];

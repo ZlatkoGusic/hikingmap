@@ -4,9 +4,9 @@ import { turnLabelFor } from './turns-parse.js';
 /**
  * Formats distance to next turn concisely for the Turn-by-Turn badge.
  */
-export function fmtTurnDist(distM) {
+export function fmtTurnDist(distM, lang = 'bs') {
   const d = Math.max(0, Number(distM) || 0);
-  if (d < 8) return 'SAD';
+  if (d < 8) return lang === 'en' ? 'NOW' : 'SAD';
   if (d < 100) return Math.max(5, Math.round(d / 5) * 5) + ' m';
   if (d < 1000) return Math.round(d / 10) * 10 + ' m';
   return (d / 1000).toFixed(1) + ' km';
@@ -16,7 +16,7 @@ export function fmtTurnDist(distM) {
  * Resolves the next upcoming turn along a route given cumulative distances `cumD`
  * and current progress `doneD`, with profile-aware alert thresholds.
  */
-export function getNextTurn(turns, cumD, doneD, totalD, profile) {
+export function getNextTurn(turns, cumD, doneD, totalD, profile, lang = 'bs') {
   const curD = Math.max(0, Number(doneD) || 0);
   const totD = Math.max(0, Number(totalD) || 0);
   const isCar = profile === 'car';
@@ -36,7 +36,7 @@ export function getNextTurn(turns, cumD, doneD, totalD, profile) {
           idx: i,
           ptIdx: t.ptIdx,
           type: t.type,
-          label: t.label || turnLabelFor(t.type, t.exitNo),
+          label: t.type ? turnLabelFor(t.type, t.exitNo, lang) : (t.label || turnLabelFor(t.type, t.exitNo, lang)),
           name: t.name || '',
           exitNo: t.exitNo || 0,
           distM,
@@ -61,7 +61,7 @@ export function getNextTurn(turns, cumD, doneD, totalD, profile) {
     idx: -1,
     ptIdx: cumD && cumD.length ? cumD.length - 1 : 0,
     type: 'finish',
-    label: 'Cilj',
+    label: turnLabelFor('finish', 0, lang),
     name: '',
     exitNo: 0,
     distM: remD,
@@ -195,36 +195,42 @@ export function buildNavDestinationTexts(opts = {}) {
     turnLabel = '',
     turnName = '',
     turnDistText = '',
-    remDistText = ''
+    remDistText = '',
+    lang = 'bs'
   } = opts;
+  const en = lang === 'en';
   const cleanRoute = String(routeName || '').trim();
   const cleanTurnLabel = String(turnLabel || '').trim();
   const cleanTurnName = String(turnName || '').trim();
-  const isGenericCilj = cleanRoute.toLowerCase() === 'cilj';
+  const lowRoute = cleanRoute.toLowerCase();
+  const isGenericCilj = lowRoute === 'cilj' || lowRoute === 'destination' || lowRoute === 'goal';
+  const followTxt = en ? 'Follow trail' : 'Prati stazu';
 
   if (atEnd) {
     return {
       turnDist: '✓',
-      distMain: 'Stigao si!',
+      distMain: en ? 'You arrived!' : 'Stigao si!',
       distLbl: '',
       etaSub: '',
-      footText: cleanRoute && !isGenericCilj ? cleanRoute : 'Ruta završena'
+      footText: cleanRoute && !isGenericCilj ? cleanRoute : (en ? 'Route finished' : 'Ruta završena')
     };
   }
 
-  const turnDist = isFinishTurn ? 'CILJ' : turnDistText;
-  const distLbl = !hasFix ? 'UKUPNO' : (isFinishTurn ? 'PREOSTALO' : 'DO CILJA');
+  const turnDist = isFinishTurn ? (en ? 'GOAL' : 'CILJ') : turnDistText;
+  const distLbl = !hasFix
+    ? (en ? 'TOTAL' : 'UKUPNO')
+    : (isFinishTurn ? (en ? 'REMAINING' : 'PREOSTALO') : (en ? 'TO GOAL' : 'DO CILJA'));
   let footText;
   if (isFinishTurn) {
-    footText = cleanRoute && !isGenericCilj ? 'Prati stazu · ' + cleanRoute : 'Prati stazu';
+    footText = cleanRoute && !isGenericCilj ? followTxt + ' · ' + cleanRoute : followTxt;
   } else if (cleanTurnLabel) {
     const suffix = cleanTurnName || cleanRoute;
     const dupSuffix = suffix && suffix.toLowerCase() === cleanTurnLabel.toLowerCase();
     footText = (!hasFix && turnDistText)
-      ? cleanTurnLabel + ' za ' + turnDistText + (cleanTurnName ? ' · ' + cleanTurnName : '')
+      ? cleanTurnLabel + (en ? ' in ' : ' za ') + turnDistText + (cleanTurnName ? ' · ' + cleanTurnName : '')
       : cleanTurnLabel + (suffix && !dupSuffix ? ' · ' + suffix : '');
   } else {
-    footText = cleanRoute ? 'Prati stazu · ' + cleanRoute : 'Prati stazu';
+    footText = cleanRoute ? followTxt + ' · ' + cleanRoute : followTxt;
   }
 
   return {

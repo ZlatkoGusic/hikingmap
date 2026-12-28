@@ -1,5 +1,6 @@
 // ViaPeak — Active Navigation Layout Observer (--vp-nav-h), Return Zone Toggle & Pedestrian Course-Up (Level 2)
 import { coreState, $, rad, setRotOrig, markAutoZoom } from '../core/state.js';
+import { t, getLang } from '../core/i18n.js';
 import { navState } from './state.js';
 import { updRotLabel, gSyncSmartLocBtn, applyHdg, setHdg } from './compass-heading.js';
 import { updScale, sunTimes, hm } from './scale-sun-sos.js';
@@ -92,7 +93,7 @@ export function getNavAlertPillModel(opts = {}) {
     rzTurnaroundMs: ta && Number.isFinite(ta.turnAtMs) ? ta.turnAtMs : NaN,
     rzDecisionMin: dec && Number.isFinite(dec.decisionMin) ? dec.decisionMin : NaN,
     rzBudgetMin: cut && Number.isFinite(cut.budgetMin) ? cut.budgetMin : NaN,
-    rzPillText: sum && sum.pillText ? sum.pillText : '', fmtHm: (ms) => hm(new Date(ms))
+    rzPillText: sum && sum.pillText ? sum.pillText : '', fmtHm: (ms) => hm(new Date(ms)), lang: opts.lang || getLang()
   });
 }
 
@@ -204,7 +205,7 @@ export function toggleNavReturnZone() {
     api.stopOverlayOnly('nav');
     if (typeof api.isOverlayActive === 'function' && api.isOverlayActive()) api.stopOverlayOnly();
   } else if (typeof api.setOverlayOnly === 'function') {
-    api.setOverlayOnly(true, { source: 'nav', routeSnap: { kind: 'nav', pts: navState.navT.rt.pts, prof: navState.navT.prof }, baseName: 'Početak rute' });
+    api.setOverlayOnly(true, { source: 'nav', routeSnap: { kind: 'nav', pts: navState.navT.rt.pts, prof: navState.navT.prof }, baseName: t('nav.routeStartBase') });
   }
   syncNavRzUi(api.getOverlaySummary ? api.getOverlaySummary() : null);
   if (typeof globalThis.gBeep === 'function') globalThis.gBeep(true);

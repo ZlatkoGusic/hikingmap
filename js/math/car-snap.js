@@ -84,7 +84,8 @@ export function computeInitialCarNavHeading(opts) {
  * Resolves Car Navigation 2D / 3D camera & terrain settings.
  * Both modes maintain Heading-Up and lower-quarter positioning; 3D (pitch 62°) is default.
  */
-export function resolveCarNavViewModeConfig(mode) {
+export function resolveCarNavViewModeConfig(mode, lang = 'bs') {
+  const en = lang === 'en';
   if (mode === '2d') {
     return {
       mode: '2d',
@@ -95,7 +96,7 @@ export function resolveCarNavViewModeConfig(mode) {
       terrainEnabled: false,
       headingUp: true,
       label: '2D',
-      title: 'Režim auto navigacije: 2D (dodirni za 3D)'
+      title: en ? 'Car navigation view: 2D (tap for 3D)' : 'Režim auto navigacije: 2D (dodirni za 3D)'
     };
   }
   return {
@@ -107,7 +108,7 @@ export function resolveCarNavViewModeConfig(mode) {
     terrainEnabled: false,
     headingUp: true,
     label: '3D',
-    title: 'Režim auto navigacije: 3D (dodirni za 2D)'
+    title: en ? 'Car navigation view: 3D (tap for 2D)' : 'Režim auto navigacije: 3D (dodirni za 2D)'
   };
 }
 

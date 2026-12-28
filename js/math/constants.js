@@ -21,6 +21,21 @@ export const TURN_LABELS = {
   finish: 'Cilj'
 };
 
+export const TURN_LABELS_EN = {
+  straight: 'Straight',
+  'slight-left': 'Slight left',
+  left: 'Turn left',
+  'sharp-left': 'Sharp left',
+  'slight-right': 'Slight right',
+  right: 'Turn right',
+  'sharp-right': 'Sharp right',
+  'keep-left': 'Keep left',
+  'keep-right': 'Keep right',
+  uturn: 'U-turn',
+  roundabout: 'Roundabout',
+  finish: 'Destination'
+};
+
 /**
  * Logical quick-search categories for hybrid hiking + car GPS navigation.
  * Ordered in 4 semantic groups (Planina/Priroda -> Auto/Putovanje -> Zdravlje -> Moje tačke)

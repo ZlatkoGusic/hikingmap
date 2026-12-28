@@ -1,23 +1,25 @@
 // ViaPeak — Compass calibration, celestial alignment, GPS watchdog, trail return & SOS
 import { normAngle180, normAngle360, shortestAngleDelta } from './geo.js';
+import { getLocaleTag } from './i18n-math.js';
 
 /**
  * Safely formats an SOS text payload; returns null if fix is missing/invalid.
  */
-export function formatSosText(fix, utmFn) {
+export function formatSosText(fix, utmFn, lang = 'bs') {
   if (!fix || typeof fix.lat !== 'number' || typeof fix.lng !== 'number' || isNaN(fix.lat) || isNaN(fix.lng)) {
     return null;
   }
+  const en = lang === 'en';
   const utmStr = typeof utmFn === 'function' ? utmFn(fix.lat, fix.lng) : '';
-  const tStr = fix.t ? new Date(fix.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  const tStr = fix.t ? new Date(fix.t).toLocaleTimeString(getLocaleTag(lang), { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   return (
-    'HITNO – moja pozicija\n' +
+    (en ? 'EMERGENCY – my location\n' : 'HITNO – moja pozicija\n') +
     fix.lat.toFixed(5) + ', ' + fix.lng.toFixed(5) +
     (fix.acc ? ' (±' + Math.round(fix.acc) + ' m)' : '') +
     (utmStr ? '\nUTM ' + utmStr : '') +
-    (fix.alt != null ? '\nVisina: ' + Math.round(fix.alt) + ' m' : '') +
+    (fix.alt != null ? (en ? '\nElevation: ' : '\nVisina: ') + Math.round(fix.alt) + ' m' : '') +
     '\nhttps://maps.google.com/?q=' + fix.lat.toFixed(5) + ',' + fix.lng.toFixed(5) +
-    (tStr ? '\nVrijeme: ' + tStr : '')
+    (tStr ? (en ? '\nTime: ' : '\nVrijeme: ') + tStr : '')
   );
 }
 
@@ -128,23 +130,24 @@ export function calcPolarisPosition(lat, lng, dt) {
   return { az, alt };
 }
 
-export function getSkyCalibrationOptions(lat, lng, dt) {
+export function getSkyCalibrationOptions(lat, lng, dt, lang = 'bs') {
+  const en = lang === 'en';
   const now = dt instanceof Date ? dt : new Date(dt || Date.now());
   const s = calcSunPosition(lat, lng, now);
   const m = calcMoonPosition(lat, lng, now);
   const opts = [];
   if (s.alt >= -1) {
-    if (s.alt <= 68) opts.push({ k: 'sun', az: s.az, alt: s.alt, lbl: 'Sunce ' + Math.round(s.az) + '°' });
+    if (s.alt <= 68) opts.push({ k: 'sun', az: s.az, alt: s.alt, lbl: (en ? 'Sun ' : 'Sunce ') + Math.round(s.az) + '°' });
     if (s.alt >= 5 && s.alt <= 78) {
       const shAz = normAngle360(s.az + 180);
-      opts.push({ k: 'shadow', az: shAz, alt: s.alt, lbl: 'Sjena ' + Math.round(shAz) + '°' });
+      opts.push({ k: 'shadow', az: shAz, alt: s.alt, lbl: (en ? 'Shadow ' : 'Sjena ') + Math.round(shAz) + '°' });
     }
-    if (m.alt >= 5 && m.alt <= 68) opts.push({ k: 'moon', az: m.az, alt: m.alt, lbl: 'Mjesec ' + Math.round(m.az) + '°' });
+    if (m.alt >= 5 && m.alt <= 68) opts.push({ k: 'moon', az: m.az, alt: m.alt, lbl: (en ? 'Moon ' : 'Mjesec ') + Math.round(m.az) + '°' });
   } else {
-    if (m.alt >= 0 && m.alt <= 68) opts.push({ k: 'moon', az: m.az, alt: m.alt, lbl: 'Mjesec ' + Math.round(m.az) + '°' });
+    if (m.alt >= 0 && m.alt <= 68) opts.push({ k: 'moon', az: m.az, alt: m.alt, lbl: (en ? 'Moon ' : 'Mjesec ') + Math.round(m.az) + '°' });
     if (lat >= 5) {
       const p = calcPolarisPosition(lat, lng, now);
-      opts.push({ k: 'polaris', az: p.az, alt: p.alt, lbl: 'Sjevernjača 0°' });
+      opts.push({ k: 'polaris', az: p.az, alt: p.alt, lbl: en ? 'Polaris 0°' : 'Sjevernjača 0°' });
     }
   }
   return { opts, isDay: s.alt >= -1, sun: s, moon: m };

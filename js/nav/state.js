@@ -1,4 +1,5 @@
-// ViaPeak — Shared Navigation State, Constants & Level 0 Pure Helpers (No internal imports)
+// ViaPeak — Shared Navigation State, Constants & Level 0 Pure Helpers
+import { t } from '../core/i18n.js';
 
 export const CAL_HINT = 'Strelice ◄► poravnavaju kompas po 1°, OK sprema, NAZAD izlazi.';
 export const DIAL_STEP = 8;
@@ -142,7 +143,7 @@ export function wmmDecl(lat, lng, date) {
 export const norm180 = a => ((((a + 180) % 360) + 360) % 360) - 180;
 export const fmtSign = n => (n > 0 ? '+' : '') + Math.round(n) + '°';
 export const declTerm = () => (navState.declOn ? navState.declDeg : 0);
-export const aimNote = () => (navState.aimSd == null ? '' : ' · stabilnost ±' + navState.aimSd.toFixed(1) + '°' + (navState.aimSd > 4 ? ' (drži telefon mirnije)' : ''));
+export const aimNote = () => (navState.aimSd == null ? '' : t('comp.aimStability', { sd: navState.aimSd.toFixed(1) }) + (navState.aimSd > 4 ? t('comp.aimSteady') : ''));
 
 export function calErr() {
   if (navState.calTarget != null) return ((navState.hdg - navState.calTarget + 540) % 360) - 180;
