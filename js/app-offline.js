@@ -16,25 +16,28 @@ import {
   offMenuSubtitle
 } from './offline/storage.js';
 import {
+  offBindHubActionHandlers,
+  offSwitchToAlpTopo,
+  offShowTopoRegion,
+  offDeleteTopoRegionAsk,
+  offDeleteTopoRegionYes,
+  offDeleteAlpCountryAsk,
+  offDeleteAlpCountryYes
+} from './offline/hub-actions.js';
+import {
   offCheckWorldUpdates,
   offHubHighlight,
   offHubActivate,
   offSyncTabButtons,
   offHubClose,
   offOpenCountryRegions,
-  offSwitchToAlpTopo,
-  offShowTopoRegion,
-  offDeleteTopoRegionAsk,
-  offDeleteTopoRegionYes,
-  offDeleteAlpCountryAsk,
-  offDeleteAlpCountryYes,
   offHubRender,
   offHubSearch
 } from './offline/hub-ui.js';
+import { offAskAlpDownload } from './offline/dl-dialog.js';
 import {
   offPauseCountryDl,
   offCancelCountryDl,
-  offAskAlpDownload,
   offDownloadAlpCountry,
   offResumeAlpFrame
 } from './offline/downloads.js';
@@ -43,13 +46,16 @@ import {
   offFrameSetPreset,
   offFrameKey,
   offStartFrame,
-  offCloseFrame
+  offCloseFrame,
+  offFrameSync,
+  offFrameRenderActRow
 } from './offline/frame-ui.js';
 import {
   offFramePause,
   offFrameCancelDl,
   offGo
 } from './offline/frame-dl.js';
+import { t, onLangChange } from './core/i18n.js';
 
 function offOpenActiveDownload() {
   if (offState.frameBusy) {
@@ -113,13 +119,32 @@ function offHubSetTab(tab) {
   offHubRender();
 }
 
+offBindHubActionHandlers({
+  onHubRender: offHubRender,
+  onHubClose: offHubClose
+});
 offBindFrameHandlers({
   onReopenHub: () => offOpen()
 });
 
+onLangChange(() => {
+  offSyncBgPill();
+  if (offState.hubOn) offHubRender();
+  if (offState.frameOn) {
+    if ($('gOffFrameSub')) {
+      $('gOffFrameSub').textContent = (typeof gTouchMode === 'undefined' || gTouchMode)
+        ? t('off.frameSubTouch')
+        : t('off.frameSubGlove');
+    }
+    offFrameSync();
+    offFrameRenderActRow();
+  }
+});
+
 function offClearAsk() {
-  sheet('<b>Obrisati sve offline Alpska Topo mape?</b><div class="kv">Obrisat će se sve preuzete države, regije i okviri (markeri i rute ostaju sačuvani).</div>' +
-    '<div class="row"><button class="red" onclick="offClearYes()">Da, obriši sve</button><button class="gray" onclick="sheet()">Ne, nazad</button></div>');
+  sheet('<b>' + esc(t('off.clearAllTitle')) + '</b><div class="kv">' + esc(t('off.clearAllDesc')) + '</div>' +
+    '<div class="row"><button class="red" onclick="offClearYes()">' + esc(t('off.clearAllYes')) + '</button>' +
+    '<button class="gray" onclick="sheet()">' + esc(t('off.clearAllNo')) + '</button></div>');
 }
 async function offClearYes() {
   offSaveAlpCountriesMeta({});
@@ -134,7 +159,7 @@ async function offClearYes() {
   try { await idb('tiles', 'readwrite', o => o.clear()); } catch (e) {}
   offClearAlpMemoryCaches();
   sheet();
-  if ($('gOffFrameProg')) $('gOffFrameProg').innerHTML = '<span style="color:#86efac">✓ Sve offline mape obrisane.</span>';
+  if ($('gOffFrameProg')) $('gOffFrameProg').innerHTML = '<span style="color:#86efac">' + esc(t('off.clearAllDone')) + '</span>';
   if (offState.hubOn) offHubRender();
 }
 

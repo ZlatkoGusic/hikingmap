@@ -1,4 +1,5 @@
 // ViaPeak — 2.5D Terrain Horizon shared state, constants & Nivo 0 helpers
+import { t } from '../core/i18n.js';
 export const G_HORIZ_FOV = 56;
 export const G_HORIZ_DEFAULT_ZOOM = 2.4;
 export const G_HORIZ_DEFAULT_FOV = Math.round((G_HORIZ_FOV / G_HORIZ_DEFAULT_ZOOM) * 100) / 100;
@@ -98,7 +99,7 @@ export function gHorizSyncMapToggleUi() {
   const btn = $('hzMapToggle');
   if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   const lbl = $('hzMapToggleLbl');
-  if (lbl) lbl.textContent = open ? 'Panorama ▼' : 'Karta ▲';
+  if (lbl) lbl.textContent = open ? t('hz.togglePano') : t('hz.toggleMap');
 }
 
 export function gHorizSyncObsEle(ele) {

@@ -11,6 +11,7 @@ import {
   norm,
   kindLabel
 } from './text.js';
+import { t } from '../core/i18n.js';
 
 export const OPS = [
   'https://overpass-api.de/api/interpreter',
@@ -49,7 +50,7 @@ export async function loadPlaces() {
 export async function opost(q) {
   let err = '', net = true;
   for (const u of OPS) {
-    const c = new AbortController(), t = setTimeout(() => c.abort(), 45000);
+    const c = new AbortController(), tmr = setTimeout(() => c.abort(), 45000);
     try {
       const r = await fetch(u, {
         method: 'POST',
@@ -65,13 +66,13 @@ export async function opost(q) {
         continue;
       }
       if (Array.isArray(j.elements)) return j;
-      err = 'neispravan odgovor';
+      err = t('idx.errBadResp');
       net = false;
     } catch (e) {
-      if (e.name === 'AbortError') { err = 'istekao limit'; net = false; }
-      else err = err || 'mreža/CORS';
+      if (e.name === 'AbortError') { err = t('idx.errTimeout'); net = false; }
+      else err = err || t('idx.errNet');
     } finally {
-      clearTimeout(t);
+      clearTimeout(tmr);
     }
   }
   searchState.idxErr = err;
@@ -157,7 +158,7 @@ export async function indexBounds(b, prog) {
     searchState.idxSt.d++;
     if (prog) prog(searchState.idxSt.d, searchState.idxSt.t, searchState.idxSt.f);
     if (consec >= 3) {
-      searchState.idxErr = 'prekinuto nakon 3 uzastopne greške (' + searchState.idxErr + ')';
+      searchState.idxErr = t('idx.errConsec', { err: searchState.idxErr });
       break;
     }
     await sleep(bad ? 4000 : 700);
@@ -168,10 +169,10 @@ export async function indexBounds(b, prog) {
 }
 
 export const idxText = () => searchState.idxSt.run
-  ? 'Spremanje u toku: polje ' + searchState.idxSt.d + '/' + searchState.idxSt.t + (searchState.idxSt.f ? ' · neuspjelo ' + searchState.idxSt.f : '') + (searchState.idxErr ? ' · greška: ' + searchState.idxErr : '')
+  ? t('idx.runStatus', { d: searchState.idxSt.d, t: searchState.idxSt.t, fail: searchState.idxSt.f ? t('idx.failPart', { n: searchState.idxSt.f }) : '', err: searchState.idxErr ? t('idx.errPart', { err: searchState.idxErr }) : '' })
   : searchState.idxSt.t
-    ? 'Zadnje spremanje: ' + (searchState.idxSt.d - searchState.idxSt.f) + '/' + searchState.idxSt.t + ' polja' + (searchState.idxSt.f ? ' · neuspjelo ' + searchState.idxSt.f : '') + (searchState.idxErr ? ' (' + searchState.idxErr + ')' : '')
-    : !me ? 'Pozadinsko spremanje čeka GPS lokaciju.' : !navigator.onLine ? 'Nema interneta.' : 'Nije pokrenuto.';
+    ? t('idx.lastStatus', { ok: searchState.idxSt.d - searchState.idxSt.f, t: searchState.idxSt.t, fail: searchState.idxSt.f ? t('idx.failPart', { n: searchState.idxSt.f }) : '', err: searchState.idxErr ? ' (' + searchState.idxErr + ')' : '' })
+    : !me ? t('idx.waitGps') : !navigator.onLine ? t('idx.offline') : t('idx.notStarted');
 
 export const boundsAround = (c, R) => globalThis.L.latLngBounds(
   [c.lat - R / 111320, c.lng - R / (111320 * Math.cos(rad(c.lat)))],
@@ -214,22 +215,23 @@ export function namesCycleRad() {
 export async function namesOpen() {
   await loadPlaces();
   const ref = refPt();
-  sheet('<b>Imena za pretragu (offline)</b><p style="margin:6px 0">Spremljeno: <b id="nC">' + nf(searchState.PL.length) + '</b> objekata (' + searchState.CELLS.size + ' polja). Vrhovi, domovi, izvori, vodopadi, jezera, sela… Pretraga i SOS rade bez interneta.</p><div id="nS"><small>' + idxText() + '</small></div>' +
-    '<div class="optList"><button class="optBtn" onclick="namesCycleRad()"><span>Radijus (' + (ref === me ? 'tvoja lokacija' : 'centar mape') + ')</span><b id="nRadVal">' + NAME_RADS[searchState.nameRadIdx] + ' km ↻</b></button></div>' +
-    '<div class="row"><button onclick="namesGo()">⬇ Spremi imena</button><button class="gray" onclick="idxCancel=true">Prekini</button><button class="red" onclick="namesClearAsk()">Obriši</button><button class="gray" onclick="opTest()">Provjeri servere</button></div><div id="nP"></div>');
+  const refLbl = ref === me ? t('srch.refMyLoc') : t('srch.refMapCenter');
+  sheet('<b>' + esc(t('idx.title')) + '</b><p style="margin:6px 0">' + t('idx.summary', { n: nf(searchState.PL.length), cells: searchState.CELLS.size }) + '</p><div id="nS"><small>' + esc(idxText()) + '</small></div>' +
+    '<div class="optList"><button class="optBtn" onclick="namesCycleRad()"><span>' + esc(t('idx.radiusLbl', { ref: refLbl })) + '</span><b id="nRadVal">' + NAME_RADS[searchState.nameRadIdx] + ' km ↻</b></button></div>' +
+    '<div class="row"><button onclick="namesGo()">' + esc(t('idx.btnSave')) + '</button><button class="gray" onclick="idxCancel=true">' + esc(t('idx.btnStop')) + '</button><button class="red" onclick="namesClearAsk()">' + esc(t('idx.btnClear')) + '</button><button class="gray" onclick="opTest()">' + esc(t('idx.btnTest')) + '</button></div><div id="nP"></div>');
   const iv = setInterval(() => {
     const e = $('nS');
     if (!e) return clearInterval(iv);
-    e.innerHTML = '<small>' + idxText() + '</small>';
+    e.innerHTML = '<small>' + esc(idxText()) + '</small>';
     $('nC').textContent = nf(searchState.PL.length);
   }, 1000);
 }
 
 export async function opTest() {
   const rows = [], q = '[out:json][timeout:10];node(43.85,18.35,43.86,18.37)["place"];out 1;';
-  if ($('nP')) $('nP').textContent = 'Provjeravam servere…';
+  if ($('nP')) $('nP').textContent = t('idx.testing');
   for (const u of OPS) {
-    const c = new AbortController(), t = setTimeout(() => c.abort(), 12000), t0 = performance.now(), h = new URL(u).host;
+    const c = new AbortController(), tmr = setTimeout(() => c.abort(), 12000), t0 = performance.now(), h = new URL(u).host;
     try {
       const r = await fetch(u, {
         method: 'POST',
@@ -237,11 +239,11 @@ export async function opTest() {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         signal: c.signal
       });
-      rows.push(h + ': ' + (r.ok ? '✅ radi' : '⚠️ HTTP ' + r.status) + ' · ' + Math.round(performance.now() - t0) + ' ms');
+      rows.push(h + ': ' + (r.ok ? t('idx.srvOk') : '⚠️ HTTP ' + r.status) + ' · ' + Math.round(performance.now() - t0) + ' ms');
     } catch (err) {
-      rows.push(h + ': ❌ ' + (err.name === 'AbortError' ? 'istek vremena' : 'blokirano / nema mreže'));
+      rows.push(h + ': ❌ ' + (err.name === 'AbortError' ? t('idx.srvTimeout') : t('idx.srvBlocked')));
     } finally {
-      clearTimeout(t);
+      clearTimeout(tmr);
     }
   }
   if ($('nP')) $('nP').innerHTML = rows.join('<br>');
@@ -249,18 +251,18 @@ export async function opTest() {
 
 export async function namesGo() {
   const ref = refPt(), p = $('nP');
-  if (searchState.idxBusy) { p.textContent = 'Već traje (u pozadini)…'; return; }
-  const r = await indexBounds(boundsAround(ref, NAME_RADS[searchState.nameRadIdx] * 1000), (d, t, f) => {
+  if (searchState.idxBusy) { p.textContent = t('idx.busyBg'); return; }
+  const r = await indexBounds(boundsAround(ref, NAME_RADS[searchState.nameRadIdx] * 1000), (d, tot, f) => {
     const e = $('nP');
-    if (e) e.textContent = 'Polje ' + d + '/' + t + (f ? ' (neuspjelo: ' + f + ')' : '') + ' · objekata: ' + nf(searchState.PL.length);
+    if (e) e.textContent = t('idx.progCell', { d, t: tot, fail: f ? t('idx.progFail', { n: f }) : '', n: nf(searchState.PL.length) });
   });
   const e = $('nP');
-  if (e && r) e.innerHTML = searchState.idxCancel ? 'Prekinuto.' : r.total ? '<b>Gotovo</b> – ' + nf(searchState.PL.length) + ' objekata' + (r.fail ? ', ' + r.fail + ' polja neuspjelo (pokušaj ponovo)' : '') + '.' : 'Ovo područje je već spremljeno.';
+  if (e && r) e.innerHTML = searchState.idxCancel ? esc(t('idx.stopped')) : r.total ? t('idx.done', { n: nf(searchState.PL.length), fail: r.fail ? t('idx.doneFail', { n: r.fail }) : '' }) : esc(t('idx.alreadySaved'));
 }
 
 export function namesClearAsk() {
-  sheet('<b>Obrisati spremljena imena?</b><div class="kv">Svi lokalno spremljeni vrhovi, domovi i mjesta (' + nf(searchState.PL ? searchState.PL.length : 0) + ') bit će uklonjeni.</div>' +
-    '<div class="row"><button class="red" onclick="namesClearYes()">Da, obriši</button><button class="gray" onclick="namesOpen()">Ne, nazad</button></div>');
+  sheet('<b>' + esc(t('idx.clearTitle')) + '</b><div class="kv">' + esc(t('idx.clearDesc', { n: nf(searchState.PL ? searchState.PL.length : 0) })) + '</div>' +
+    '<div class="row"><button class="red" onclick="namesClearYes()">' + esc(t('idx.clearYes')) + '</button><button class="gray" onclick="namesOpen()">' + esc(t('idx.clearNo')) + '</button></div>');
 }
 
 export async function namesClearYes() {
@@ -271,7 +273,7 @@ export async function namesClearYes() {
   searchState.CELLS = new Set();
   await namesOpen();
   const e = $('nP');
-  if (e) e.textContent = '✓ Sva imena obrisana.';
+  if (e) e.textContent = t('idx.clearDone');
 }
 
 export async function autoIndex(n = 0) {

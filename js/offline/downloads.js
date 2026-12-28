@@ -4,7 +4,6 @@ import {
   offState,
   offAbortCtrls,
   offCallWakeLock,
-  offFormatProgStatsHtml,
   offSyncBgPill,
   offClearAlpMemoryCaches
 } from './state.js';
@@ -12,84 +11,25 @@ import {
   offLoadAlpCountriesMeta,
   offSaveAlpCountriesMeta,
   offLoadTopoRegions,
-  offSaveTopoRegions,
-  offFormatMb
+  offSaveTopoRegions
 } from './storage.js';
-import {
-  offRunAlpTopoPipeline
-} from './pipeline.js';
-import {
-  offHubRender
-} from './hub-ui.js';
+import { offRunAlpTopoPipeline } from './pipeline.js';
+import { offHubRender } from './hub-ui.js';
+import { offApplyHubDlProgress } from './dl-dialog.js';
+import { t, getLang } from '../core/i18n.js';
 
 export function offPauseCountryDl() {
   offState.dlMode = 'pause';
   offState.dlCancel = true;
   offAbortCtrls(offState.dlCtrls);
-  if (offState.activeDl && $('ohDlMsg')) $('ohDlMsg').textContent = 'Pauziram preuzimanje…';
+  if (offState.activeDl && $('ohDlMsg')) $('ohDlMsg').textContent = t('off.pausing');
 }
 
 export function offCancelCountryDl() {
   offState.dlMode = 'cancel';
   offState.dlCancel = true;
   offAbortCtrls(offState.dlCtrls);
-  if (offState.activeDl && $('ohDlMsg')) $('ohDlMsg').textContent = 'Otkazujem preuzimanje…';
-}
-
-export function offAskAlpDownload(id, forceUpdate = false, presetId = 'balanced') {
-  if (offState.activeDl || offState.frameBusy) return;
-  const hm = globalThis.HikeMath;
-  const item = hm.findAlpTopoItem(id);
-  if (!item) return;
-  const activePreset = (presetId === 'full' || presetId === 'balanced') ? presetId : 'balanced';
-  const fastPlan = hm.planAlpTopoCountryDownload(item, { preset: 'balanced' });
-  const detPlan = hm.planAlpTopoCountryDownload(item, { preset: 'full' });
-  const plan = activePreset === 'full' ? detPlan : fastPlan;
-  if (!plan) return;
-
-  const opts = [
-    {
-      id: 'balanced',
-      title: 'Brzo: Vektor Z13 + DEM Z12',
-      hint: '4× manje pločica, idealno za brzo skidanje na terenu',
-      plan: fastPlan
-    },
-    {
-      id: 'full',
-      title: 'Detaljno: Vektor Z14 + DEM Z12',
-      hint: 'Maksimalni detalji sa oštrim overzoomom do Z18',
-      plan: detPlan
-    }
-  ];
-
-  const presetCards = opts.map(o => {
-    const isSel = o.id === activePreset;
-    return '<button type="button" class="ohPresetOpt' + (isSel ? ' on' : '') + '" onclick="offAskAlpDownload(\'' + item.id + '\',' + (forceUpdate ? 'true' : 'false') + ',\'' + o.id + '\')">' +
-      '<div class="ohPresetHead"><span class="ohPresetTitle">' + esc(o.title) + '</span><span class="ohPresetSize">≈ ' + offFormatMb(o.plan.estMb) + ' MB</span></div>' +
-      '<div class="ohPresetHint">' + esc(o.hint) + ' · ' + nf(o.plan.totalTiles) + ' pločica</div>' +
-    '</button>';
-  }).join('');
-
-  const parentCountry = item.parentId ? hm.WORLD_OFFLINE_CATALOG.find(x => x.id === item.parentId) : null;
-  const heading = parentCountry ? (parentCountry.name + ' · ' + item.name) : item.name;
-  const descLine = item.desc ? ('<div style="margin-bottom:5px;opacity:.85">' + esc(item.desc) + '</div>') : '';
-
-  sheet(
-    '<b>Alpska Topo · ' + esc(heading) + '</b>' +
-    '<div class="kv">' + descLine +
-      'Odaberi kvalitet (fontovi, simboli i reljef su uključeni):' +
-    '</div>' +
-    '<div class="ohPresetList">' + presetCards + '</div>' +
-    '<div class="kv" style="margin-top:6px">' +
-      '• Vektor: <b>Z' + plan.vecMinZ + '–Z' + plan.vecMaxZ + '</b> (' + nf(plan.vecTilesCount) + ' pločica, ≈ ' + offFormatMb(plan.vecMb) + ' MB)<br>' +
-      '• DEM reljef: <b>Z' + plan.demMinZ + '–Z' + plan.demMaxZ + '</b> (' + nf(plan.demTilesCount) + ' pločica, ≈ ' + offFormatMb(plan.demMb) + ' MB, Terrarium ' + plan.demTileSize + 'px)<br>' +
-      '• Nastavlja u pozadini ako zatvoriš meni · ekran ostaje budan tokom skidanja' +
-    '</div>' +
-    '<div class="row" style="margin-top:8px">' +
-      '<button onclick="sheet();offDownloadAlpCountry(\'' + item.id + '\',' + (forceUpdate ? 'true' : 'false') + ',\'' + esc(plan.preset) + '\')">' + gIco('download', 'xs') + ' Preuzmi (~' + offFormatMb(plan.estMb) + ' MB)</button>' +
-      '<button class="gray" onclick="sheet()">Odustani</button>' +
-    '</div>'
-  );
+  if (offState.activeDl && $('ohDlMsg')) $('ohDlMsg').textContent = t('off.cancelling');
 }
 
 export async function offDownloadAlpCountry(id, forceUpdate = false, presetId = 'balanced') {
@@ -97,6 +37,7 @@ export async function offDownloadAlpCountry(id, forceUpdate = false, presetId = 
   const hm = globalThis.HikeMath;
   const item = hm.findAlpTopoItem(id);
   if (!item) return;
+  const locItem = hm.localizeOfflineRegion ? hm.localizeOfflineRegion(item, getLang()) : item;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   const plan0 = hm.planAlpTopoCountryDownload(item, { preset: presetId });
@@ -107,7 +48,7 @@ export async function offDownloadAlpCountry(id, forceUpdate = false, presetId = 
   offState.activeDl = {
     kind: 'alptopo',
     id: item.id,
-    name: item.name,
+    name: locItem.name,
     preset: plan0.preset,
     done: 0,
     fail: 0,
@@ -118,7 +59,7 @@ export async function offDownloadAlpCountry(id, forceUpdate = false, presetId = 
     tilesPerSec: 0,
     etaText: '',
     total: plan0.totalTiles,
-    msg: 'Fontovi i stil za ' + item.name + '…'
+    msg: t('off.fontsFor', { name: locItem.name })
   };
   offCallWakeLock();
   offSyncBgPill();
@@ -133,31 +74,7 @@ export async function offDownloadAlpCountry(id, forceUpdate = false, presetId = 
       forceUpdate,
       ctrlSet: offState.dlCtrls,
       isCancelled: () => offState.dlCancel,
-      onProgress: (st) => {
-        if (!offState.activeDl) return;
-        offState.activeDl.done = st.done;
-        offState.activeDl.fail = st.fail;
-        offState.activeDl.total = st.total;
-        offState.activeDl.cachedSkipped = st.cachedSkipped;
-        offState.activeDl.retries429 = st.retries429;
-        offState.activeDl.throttled = st.throttled;
-        offState.activeDl.concurrency = st.concurrency;
-        offState.activeDl.tilesPerSec = st.tilesPerSec;
-        offState.activeDl.etaText = st.etaText;
-        offState.activeDl.msg = st.phase + ' · ' + nf(st.done) + '/' + nf(st.total);
-        offSyncBgPill();
-        if (offState.hubOn) {
-          const pct = st.total ? Math.min(100, Math.round((st.done / st.total) * 100)) : 100;
-          const msgEl = $('ohDlMsg'), fillEl = $('ohDlFill'), statsEl = $('ohDlStats');
-          if (msgEl && fillEl) {
-            msgEl.textContent = offState.activeDl.msg + ' (' + pct + '%)';
-            fillEl.style.width = pct + '%';
-            if (statsEl) statsEl.innerHTML = offFormatProgStatsHtml(offState.activeDl);
-          } else {
-            offHubRender();
-          }
-        }
-      }
+      onProgress: (st) => offApplyHubDlProgress(st, offHubRender)
     });
   } finally {
     offAbortCtrls(offState.dlCtrls);
@@ -231,7 +148,7 @@ export async function offResumeAlpFrame(regId) {
     tilesPerSec: 0,
     etaText: '',
     total: plan0.totalTiles,
-    msg: 'Nastavljam ' + reg.name + '…'
+    msg: t('off.resumingName', { name: reg.name })
   };
   offCallWakeLock();
   offSyncBgPill();
@@ -246,31 +163,7 @@ export async function offResumeAlpFrame(regId) {
       forceUpdate: false,
       ctrlSet: offState.dlCtrls,
       isCancelled: () => offState.dlCancel,
-      onProgress: (st) => {
-        if (!offState.activeDl) return;
-        offState.activeDl.done = st.done;
-        offState.activeDl.fail = st.fail;
-        offState.activeDl.total = st.total;
-        offState.activeDl.cachedSkipped = st.cachedSkipped;
-        offState.activeDl.retries429 = st.retries429;
-        offState.activeDl.throttled = st.throttled;
-        offState.activeDl.concurrency = st.concurrency;
-        offState.activeDl.tilesPerSec = st.tilesPerSec;
-        offState.activeDl.etaText = st.etaText;
-        offState.activeDl.msg = st.phase + ' · ' + nf(st.done) + '/' + nf(st.total);
-        offSyncBgPill();
-        if (offState.hubOn) {
-          const pct = st.total ? Math.min(100, Math.round((st.done / st.total) * 100)) : 100;
-          const msgEl = $('ohDlMsg'), fillEl = $('ohDlFill'), statsEl = $('ohDlStats');
-          if (msgEl && fillEl) {
-            msgEl.textContent = offState.activeDl.msg + ' (' + pct + '%)';
-            fillEl.style.width = pct + '%';
-            if (statsEl) statsEl.innerHTML = offFormatProgStatsHtml(offState.activeDl);
-          } else {
-            offHubRender();
-          }
-        }
-      }
+      onProgress: (st) => offApplyHubDlProgress(st, offHubRender)
     });
   } finally {
     offAbortCtrls(offState.dlCtrls);

@@ -7,8 +7,10 @@ import {
   offCallWakeLock,
   offFormatProgStatsHtml,
   offSyncBgPill,
-  offClearAlpMemoryCaches
+  offClearAlpMemoryCaches,
+  offTranslatePipelinePhase
 } from './state.js';
+import { t } from '../core/i18n.js';
 import {
   offLoadTopoRegions,
   offSaveTopoRegions,
@@ -34,7 +36,7 @@ export function offFramePause() {
   offState.cancel = true;
   offAbortCtrls(offState.frameCtrls);
   const msgEl = $('ofdProgMsg');
-  if (msgEl) msgEl.textContent = 'Pauziram preuzimanje…';
+  if (msgEl) msgEl.textContent = t('off.pausing');
 }
 
 export function offFrameCancelDl() {
@@ -44,7 +46,7 @@ export function offFrameCancelDl() {
   offState.cancel = true;
   offAbortCtrls(offState.frameCtrls);
   const msgEl = $('ofdProgMsg');
-  if (msgEl) msgEl.textContent = 'Otkazujem preuzimanje…';
+  if (msgEl) msgEl.textContent = t('off.cancelling');
 }
 
 export async function offGo() {
@@ -54,17 +56,17 @@ export async function offGo() {
   }
   if (offState.activeDl) {
     const prog = $('gOffFrameProg');
-    if (prog) prog.innerHTML = '<span style="color:#fcd34d">Drugo preuzimanje je već aktivno.</span>';
+    if (prog) prog.innerHTML = '<span style="color:#fcd34d">' + esc(t('off.frameBusyOther')) + '</span>';
     return;
   }
   offFrameSync();
   const snap = offGetFrameBounds();
   const bbox = [snap.south, snap.west, snap.north, snap.east];
-  const plan0 = globalThis.HikeMath.planAlpTopoCountryDownload({ id: 'frame', name: 'Okvir', bbox }, { preset: offState.framePreset });
+  const plan0 = globalThis.HikeMath.planAlpTopoCountryDownload({ id: 'frame', name: t('off.frameLabel'), bbox }, { preset: offState.framePreset });
   const prog = $('gOffFrameProg');
   if (!plan0) return;
   if (plan0.totalTiles > G_OFF_FRAME_MAX_TILES) {
-    if (prog) prog.innerHTML = '<span style="color:#fca5a5">Previše pločica (' + nf(plan0.totalTiles) + ' > ' + nf(G_OFF_FRAME_MAX_TILES) + '). Uvećaj kartu (+) ili odaberi Z13/Z12.</span>';
+    if (prog) prog.innerHTML = '<span style="color:#fca5a5">' + esc(t('off.frameTooManyErr', { total: nf(plan0.totalTiles), max: nf(G_OFF_FRAME_MAX_TILES) })) + '</span>';
     if (typeof gBeep === 'function') gBeep(false);
     return;
   }
@@ -90,7 +92,7 @@ export async function offGo() {
     concurrency: G_OFF_VEC_CONC,
     tilesPerSec: 0,
     etaText: '',
-    msg: 'Pripremam Alpsku Topo (' + nf(plan0.totalTiles) + ' pločica)…'
+    msg: t('off.framePrep', { tiles: nf(plan0.totalTiles) })
   };
   offCallWakeLock();
   offSyncBgPill();
@@ -113,7 +115,7 @@ export async function offGo() {
       isCancelled: () => offState.frameCancel,
       onProgress: (st) => {
         const pct = st.total ? Math.min(100, Math.round((st.done / st.total) * 100)) : 100;
-        const msgTxt = st.phase + ' · ' + nf(st.done) + '/' + nf(st.total) + ' (' + pct + '%)';
+        const msgTxt = offTranslatePipelinePhase(st.phase) + ' · ' + nf(st.done) + '/' + nf(st.total) + ' (' + pct + '%)';
         if (offState.frameState) {
           offState.frameState.done = st.done;
           offState.frameState.total = st.total;
@@ -170,14 +172,14 @@ export async function offGo() {
 
     if (prog) {
       if (completed && missingCount === 0) {
-        prog.innerHTML = '<b>✓ Gotovo</b> – ' + nf(total) + ' Alpska Topo pločica spremljeno (≈ ' + offFormatMb(res.plan.estMb) + ' MB).';
+        prog.innerHTML = t('off.frameDoneOk', { tiles: nf(total), mb: offFormatMb(res.plan.estMb) });
       } else if (completed && missingCount > 0) {
-        prog.innerHTML = '<span style="color:#fcd34d">⚠ Sačuvano, ali fali ' + nf(missingCount) + ' pločica nakon 3 pokušaja — otvori "Mape" i klikni <b>Dopuni nedostajuće</b>.</span>';
+        prog.innerHTML = '<span style="color:#fcd34d">' + t('off.frameDoneMissing', { n: nf(missingCount) }) + '</span>';
       } else if (offState.frameCancel && offState.frameMode === 'pause' && res.done >= 1) {
         const pct = total ? Math.min(99, Math.round((res.done / total) * 100)) : 0;
-        prog.innerHTML = '<span style="color:#fcd34d">⏸ Pauzirano (' + pct + '%) — možeš nastaviti iz liste mapa.</span>';
+        prog.innerHTML = '<span style="color:#fcd34d">' + esc(t('off.framePausedMsg', { pct })) + '</span>';
       } else {
-        prog.innerHTML = '<span style="color:#fca5a5">Otkazano.</span>';
+        prog.innerHTML = '<span style="color:#fca5a5">' + esc(t('off.frameCancelled')) + '</span>';
       }
     }
   } finally {

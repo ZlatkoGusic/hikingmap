@@ -201,35 +201,26 @@ export function layoutHorizonLabels(targets, viewAzDeg, fovDeg, width, height, p
  * (type, elevation, relative climb, air distance, bearing, elevation angle,
  * average grade, depth band label, rough Naismith hiking effort, and GPS coordinates).
  */
-export function formatHorizonTargetDetails(target, obs) {
+export function formatHorizonTargetDetails(target, obs, lang = 'bs') {
   if (!target) return null;
+  const isEn = lang === 'en';
   const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
   const normAz = normAngle360(target.azDeg);
   const dirTxt = dirs[Math.round(normAz / 22.5) % 16];
-  const typeMap = {
-    mountain: 'Planina',
-    ridge: 'Greben',
-    peak: 'Vrh',
-    volcano: 'Vulkan',
-    hill: 'Brdo',
-    viewpoint: 'Vidikovac',
-    saddle: 'Prevoj'
-  };
+  const typeMap = isEn
+    ? { mountain: 'Mountain', ridge: 'Ridge', peak: 'Peak', volcano: 'Volcano', hill: 'Hill', viewpoint: 'Viewpoint', saddle: 'Pass' }
+    : { mountain: 'Planina', ridge: 'Greben', peak: 'Vrh', volcano: 'Vulkan', hill: 'Brdo', viewpoint: 'Vidikovac', saddle: 'Prevoj' };
   const subKey = target.subKind || target.kind || 'peak';
-  const typeLabel = typeMap[subKey] || 'Vrh';
+  const typeLabel = typeMap[subKey] || (isEn ? 'Peak' : 'Vrh');
   const distM = Math.max(1, Math.round(Number(target.distM) || 0));
   const distTxt = distM >= 1000 ? (distM / 1000).toFixed(1) + ' km' : distM + ' m';
   const eleM = Math.round(Number(target.eleM) || 0);
   const obsEle = obs && Number.isFinite(Number(obs.ele)) ? Number(obs.ele) : (eleM - (Number(target.relElevM) || 0));
   const relElevM = Number.isFinite(Number(target.relElevM)) ? Math.round(Number(target.relElevM)) : Math.round(eleM - obsEle);
   const gradePct = Math.round((relElevM / distM) * 1000) / 10;
-  const depthLabels = [
-    'Prvi plan · 0–3 km',
-    'Blizu · 3–8 km',
-    'Srednje · 8–16 km',
-    'Daleko · 16–30 km',
-    'Horizont · 30+ km'
-  ];
+  const depthLabels = isEn
+    ? ['Foreground · 0–3 km', 'Near · 3–8 km', 'Mid-range · 8–16 km', 'Far · 16–30 km', 'Horizon · 30+ km']
+    : ['Prvi plan · 0–3 km', 'Blizu · 3–8 km', 'Srednje · 8–16 km', 'Daleko · 16–30 km', 'Horizont · 30+ km'];
   const bIdx = Math.max(0, Math.min(4, Number(target.depthBand) || 0));
   const depthLabel = depthLabels[bIdx];
 

@@ -1,6 +1,7 @@
 // ViaPeak — 2.5D Horizon peak/mountain list & detail drawer UI + target actions (Nivo 3)
 import { hz, gHorizSyncCompBtn } from './state.js';
 import { gHorizDraw } from './render.js';
+import { t, getLang } from '../core/i18n.js';
 
 let _onGloveRenderFocus = null;
 let _onCloseHorizon = null;
@@ -59,58 +60,59 @@ export function gHorizRenderDrawer() {
   if (!dr || !hz.drawerMode) return;
   const hm = globalThis.HikeMath;
   if ($('hzListBtn')) $('hzListBtn').classList.toggle('on', hz.drawerMode === 'list');
+  const lang = getLang();
   if (hz.drawerMode === 'detail' && hz.detailTgt) {
-    const t = hz.detailTgt;
-    const det = hm.formatHorizonTargetDetails(t, hz.obs);
+    const tgt = hz.detailTgt;
+    const det = hm.formatHorizonTargetDetails(tgt, hz.obs, lang);
     const subMtn = hz.mode === 'peaks'
-      ? (t.mountain ? 'Planina / masiv: ' + esc(t.mountain) : '')
-      : (t.peakName && t.peakName !== t.name ? 'Najviši vrh: ' + esc(t.peakName) : '');
+      ? (tgt.mountain ? esc(t('hz.detMountain', { name: tgt.mountain })) : '')
+      : (tgt.peakName && tgt.peakName !== tgt.name ? esc(t('hz.detHighestPeak', { name: tgt.peakName })) : '');
     const angTxt = (det.elevAngleDeg < 0 ? '−' : '+') + Math.abs(det.elevAngleDeg).toFixed(1) + '°';
     const grdTxt = (det.gradePct < 0 ? '−' : '+') + Math.abs(det.gradePct) + '%';
     dr.innerHTML =
       '<div class="hzDrHd">' +
-        '<b><span class="hzBadge">' + esc(det.typeLabel) + '</span>' + esc(t.name) + '</b>' +
+        '<b><span class="hzBadge">' + esc(det.typeLabel) + '</span>' + esc(tgt.name) + '</b>' +
       '</div>' +
       '<div class="hzDrBody">' +
         (subMtn ? '<div class="hzInfoSub">' + subMtn + '</div>' : '') +
         '<div class="hzInfoGrid">' +
-          '<div class="hzInfoBox"><span>Nadmorska visina</span><b>' + det.eleM + ' m (' + det.relElevTxt + ')</b></div>' +
-          '<div class="hzInfoBox"><span>Udaljenost (zračno)</span><b>' + esc(det.distTxt) + '</b></div>' +
-          '<div class="hzInfoBox"><span>Azimut / Pravac</span><b>' + det.azDeg + '° ' + esc(det.dirTxt) + '</b></div>' +
-          '<div class="hzInfoBox"><span>Ugao / Nagib</span><b>' + angTxt + ' · ' + grdTxt + '</b></div>' +
-          '<div class="hzInfoBox"><span>Sloj dubine</span><b>' + esc(det.depthLabel) + '</b></div>' +
-          '<div class="hzInfoBox"><span>Okvirno pješke</span><b>' + (det.estHikeTxt ? esc(det.estHikeTxt) : 'Daleki horizont') + '</b></div>' +
+          '<div class="hzInfoBox"><span>' + esc(t('hz.lblElevation')) + '</span><b>' + det.eleM + ' m (' + det.relElevTxt + ')</b></div>' +
+          '<div class="hzInfoBox"><span>' + esc(t('hz.lblDistance')) + '</span><b>' + esc(det.distTxt) + '</b></div>' +
+          '<div class="hzInfoBox"><span>' + esc(t('hz.lblBearing')) + '</span><b>' + det.azDeg + '° ' + esc(det.dirTxt) + '</b></div>' +
+          '<div class="hzInfoBox"><span>' + esc(t('hz.lblAngleGrade')) + '</span><b>' + angTxt + ' · ' + grdTxt + '</b></div>' +
+          '<div class="hzInfoBox"><span>' + esc(t('hz.lblDepth')) + '</span><b>' + esc(det.depthLabel) + '</b></div>' +
+          '<div class="hzInfoBox"><span>' + esc(t('hz.lblHikeEst')) + '</span><b>' + (det.estHikeTxt ? esc(det.estHikeTxt) : esc(t('hz.farHorizon'))) + '</b></div>' +
         '</div>' +
         '<div class="hzInfoSub">GPS: ' + esc(det.coordsTxt) + '</div>' +
         '<div class="hzInfoActs">' +
-          '<button type="button" onclick="gHorizAct(\'route\', gHorizDetailTgt)">' + gIco('route', 'xs') + ' Ruta do vrha</button>' +
-          '<button type="button" class="sec" onclick="gHorizAct(\'nav\', gHorizDetailTgt)">' + gIco('nav', 'xs') + ' Vodi pravcem</button>' +
-          '<button type="button" class="sec" onclick="gHorizAct(\'wx\', gHorizDetailTgt)">' + gIco('cloudSun', 'xs') + ' Vrijeme gore</button>' +
-          '<button type="button" class="sec" onclick="gHorizAct(\'mark\', gHorizDetailTgt)">' + gIco('pin', 'xs') + ' Spremi marker</button>' +
+          '<button type="button" onclick="gHorizAct(\'route\', gHorizDetailTgt)">' + gIco('route', 'xs') + ' ' + esc(t('hz.btnRoutePeak')) + '</button>' +
+          '<button type="button" class="sec" onclick="gHorizAct(\'nav\', gHorizDetailTgt)">' + gIco('nav', 'xs') + ' ' + esc(t('hz.btnGuideDir')) + '</button>' +
+          '<button type="button" class="sec" onclick="gHorizAct(\'wx\', gHorizDetailTgt)">' + gIco('cloudSun', 'xs') + ' ' + esc(t('hz.btnWeatherUp')) + '</button>' +
+          '<button type="button" class="sec" onclick="gHorizAct(\'mark\', gHorizDetailTgt)">' + gIco('pin', 'xs') + ' ' + esc(t('hz.btnSaveMark')) + '</button>' +
         '</div>' +
       '</div>';
   } else {
     const vl = hm.buildHorizonVisibleList(hz.targets, hz.az, hz.fov);
     if (hz.listTab === 'view' && vl.inViewCount === 0 && vl.totalCount > 0) hz.listTab = 'all';
     const items = hz.listTab === 'all' ? vl.allVisible : vl.inView;
-    const rowsHtml = items.length ? items.map((t, idx) => {
-      const det = hm.formatHorizonTargetDetails(t, hz.obs);
-      const parent = hz.mode === 'peaks' && t.mountain ? ' · ' + esc(t.mountain) : (hz.mode === 'mountains' && t.peakName && t.peakName !== t.name ? ' · vrh ' + esc(t.peakName) : '');
-      return '<button type="button" class="hzListRow' + (t.inView ? ' in-view' : '') + '" onclick="gHorizPickFromList(' + idx + ',\'' + hz.listTab + '\')">' +
+    const rowsHtml = items.length ? items.map((tgt, idx) => {
+      const det = hm.formatHorizonTargetDetails(tgt, hz.obs, lang);
+      const parent = hz.mode === 'peaks' && tgt.mountain ? ' · ' + esc(tgt.mountain) : (hz.mode === 'mountains' && tgt.peakName && tgt.peakName !== tgt.name ? esc(t('hz.listPeakSuffix', { name: tgt.peakName })) : '');
+      return '<button type="button" class="hzListRow' + (tgt.inView ? ' in-view' : '') + '" onclick="gHorizPickFromList(' + idx + ',\'' + hz.listTab + '\')">' +
         '<div class="hzListRowMain">' +
-          '<b><span class="hzBadge">' + esc(det.typeLabel) + '</span>' + esc(t.name) + '</b>' +
+          '<b><span class="hzBadge">' + esc(det.typeLabel) + '</span>' + esc(tgt.name) + '</b>' +
           '<small>' + det.eleM + ' m (' + det.relElevTxt + ')' + parent + '</small>' +
         '</div>' +
         '<div class="hzListRowR">' + esc(det.distTxt) + '<span>' + det.azDeg + '° ' + esc(det.dirTxt) + '</span></div>' +
       '</button>';
-    }).join('') : '<div class="hzInfoSub hzDrEmpty">Nema vidljivih ' + (hz.mode === 'mountains' ? 'planina' : 'vrhova') + ' u ovom prikazu.</div>';
+    }).join('') : '<div class="hzInfoSub hzDrEmpty">' + esc(t(hz.mode === 'mountains' ? 'hz.listEmptyMtns' : 'hz.listEmptyPeaks')) + '</div>';
 
     dr.innerHTML =
       '<div class="hzDrHd">' +
-        '<b>Vidljivi ' + (hz.mode === 'mountains' ? 'masivi' : 'vrhovi i brda') + '</b>' +
+        '<b>' + esc(t(hz.mode === 'mountains' ? 'hz.listTitleMtns' : 'hz.listTitlePeaks')) + '</b>' +
         '<div class="hzDrTabs">' +
-          '<button type="button" class="hzDrTab' + (hz.listTab === 'view' ? ' on' : '') + '" onclick="gHorizSetListTab(\'view\')">U kadru (' + vl.inViewCount + ')</button>' +
-          '<button type="button" class="hzDrTab' + (hz.listTab === 'all' ? ' on' : '') + '" onclick="gHorizSetListTab(\'all\')">Svih 360° (' + vl.totalCount + ')</button>' +
+          '<button type="button" class="hzDrTab' + (hz.listTab === 'view' ? ' on' : '') + '" onclick="gHorizSetListTab(\'view\')">' + esc(t('hz.tabInView', { n: vl.inViewCount })) + '</button>' +
+          '<button type="button" class="hzDrTab' + (hz.listTab === 'all' ? ' on' : '') + '" onclick="gHorizSetListTab(\'all\')">' + esc(t('hz.tabAll360', { n: vl.totalCount })) + '</button>' +
         '</div>' +
       '</div>' +
       '<div class="hzDrBody">' + rowsHtml + '</div>';

@@ -1,5 +1,6 @@
 // ViaPeak — Global offline map catalog, presets, country regions & search
 import { haversineApproxM } from './geo.js';
+import { getOfflineRegionEnName } from './offline-catalog-i18n.js';
 
 /**
  * Global offline country & region catalog organized by continent (Bosnian display names).
@@ -263,7 +264,8 @@ export function searchAlpTopoCatalog(query) {
   const out = [];
   for (let i = 0; i < WORLD_OFFLINE_CATALOG.length; i++) {
     const c = WORLD_OFFLINE_CATALOG[i];
-    if (c.name.toLowerCase().includes(q) || c.id.toLowerCase() === q) {
+    const en = getOfflineRegionEnName(c.id).toLowerCase();
+    if (c.name.toLowerCase().includes(q) || (en && en.includes(q)) || c.id.toLowerCase() === q) {
       out.push(c);
     }
   }
@@ -272,8 +274,10 @@ export function searchAlpTopoCatalog(query) {
     const regs = WORLD_COUNTRY_REGIONS[keys[i]];
     for (let j = 0; j < regs.length; j++) {
       const r = regs[j];
+      const en = getOfflineRegionEnName(r.id).toLowerCase();
       if (
         r.name.toLowerCase().includes(q) ||
+        (en && en.includes(q)) ||
         (r.desc && r.desc.toLowerCase().includes(q)) ||
         r.id.toLowerCase() === q
       ) {

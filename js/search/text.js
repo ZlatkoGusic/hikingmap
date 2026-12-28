@@ -1,4 +1,5 @@
 // ViaPeak — Search Transliteration, Normalization, Categories & Query Parsing (Nivo 0)
+import { getLang } from '../core/i18n.js';
 
 export const CYR = {};
 'АБВГДЂЕЖЗИЈКЛЉМНЊОПРСТЋУФХЦЧЏШ'.split('').forEach((c, i) => {
@@ -38,26 +39,27 @@ export const MED = [['amenity', 'hospital|clinic']];
 export const SHOP = [['shop', 'supermarket|convenience|general']];
 
 export const CAT = {
-  dom: H, domovi: H, planinarski: H, koliba: H, skloniste: H, bivak: H, hut: H,
-  vrh: [['natural', 'peak']], vrhovi: [['natural', 'peak']],
-  jezero: [['natural', 'water']], jezera: [['natural', 'water']],
-  izvor: SPR, izvori: SPR, vrelo: SPR, cesma: SPR, voda: SPR,
-  vodopad: WF, vodopadi: WF, slap: WF,
-  pecina: CV, pecine: CV, spilja: CV,
-  vidikovac: [['tourism', 'viewpoint']], vidikovci: [['tourism', 'viewpoint']],
-  kamp: [['tourism', 'camp_site']], kampovi: [['tourism', 'camp_site']],
+  dom: H, domovi: H, planinarski: H, koliba: H, skloniste: H, bivak: H, hut: H, huts: H, shelter: H,
+  vrh: [['natural', 'peak']], vrhovi: [['natural', 'peak']], peak: [['natural', 'peak']], peaks: [['natural', 'peak']],
+  jezero: [['natural', 'water']], jezera: [['natural', 'water']], lake: [['natural', 'water']], lakes: [['natural', 'water']],
+  izvor: SPR, izvori: SPR, vrelo: SPR, cesma: SPR, voda: SPR, spring: SPR, springs: SPR, water: SPR,
+  vodopad: WF, vodopadi: WF, slap: WF, waterfall: WF, waterfalls: WF,
+  pecina: CV, pecine: CV, spilja: CV, cave: CV, caves: CV,
+  vidikovac: [['tourism', 'viewpoint']], vidikovci: [['tourism', 'viewpoint']], viewpoint: [['tourism', 'viewpoint']], viewpoints: [['tourism', 'viewpoint']],
+  kamp: [['tourism', 'camp_site']], kampovi: [['tourism', 'camp_site']], camp: [['tourism', 'camp_site']], camps: [['tourism', 'camp_site']], camping: [['tourism', 'camp_site']],
   parking: [['amenity', 'parking']], parkiraliste: [['amenity', 'parking']], garaza: [['amenity', 'parking']],
-  restoran: FOOD, restorani: FOOD, kafic: FOOD, kafana: FOOD, hrana: FOOD, kafa: FOOD,
-  hotel: BED, apartman: BED, smjestaj: BED, prenociste: BED,
-  benzinska: [['amenity', 'fuel']], benzinske: [['amenity', 'fuel']], pumpa: [['amenity', 'fuel']], gorivo: [['amenity', 'fuel']],
-  apoteka: [['amenity', 'pharmacy']], apoteke: [['amenity', 'pharmacy']],
-  bolnica: MED, bolnice: MED, ambulanta: MED, klinika: MED, hitna: MED,
-  market: SHOP, marketi: SHOP, prodavnica: SHOP, trgovina: SHOP,
-  bankomat: [['amenity', 'atm']]
+  restoran: FOOD, restorani: FOOD, kafic: FOOD, kafana: FOOD, hrana: FOOD, kafa: FOOD, restaurant: FOOD, restaurants: FOOD, food: FOOD, cafe: FOOD,
+  hotel: BED, apartman: BED, smjestaj: BED, prenociste: BED, lodging: BED, stay: BED, hostel: BED,
+  benzinska: [['amenity', 'fuel']], benzinske: [['amenity', 'fuel']], pumpa: [['amenity', 'fuel']], gorivo: [['amenity', 'fuel']], fuel: [['amenity', 'fuel']], gas: [['amenity', 'fuel']], petrol: [['amenity', 'fuel']],
+  apoteka: [['amenity', 'pharmacy']], apoteke: [['amenity', 'pharmacy']], pharmacy: [['amenity', 'pharmacy']],
+  bolnica: MED, bolnice: MED, ambulanta: MED, klinika: MED, hitna: MED, hospital: MED, clinic: MED,
+  market: SHOP, marketi: SHOP, prodavnica: SHOP, trgovina: SHOP, supermarket: SHOP, shop: SHOP,
+  bankomat: [['amenity', 'atm']], atm: [['amenity', 'atm']]
 };
 
 export const FILL = new Set([
-  'planina', 'planinski', 'masiv', 'mount', 'mt', 'na', 'u', 'i', 'kod', 'blizu', 'oko', 'grad', 'selo'
+  'planina', 'planinski', 'masiv', 'mount', 'mt', 'na', 'u', 'i', 'kod', 'blizu', 'oko', 'grad', 'selo',
+  'near', 'in', 'at', 'by', 'of', 'the'
 ]);
 
 export const KIND = {
@@ -83,14 +85,37 @@ export const KIND = {
   building: 'Objekt', house: 'Kuća', place_of_worship: 'Bogomolja', school: 'Škola'
 };
 
+export const KIND_EN = {
+  peak: 'Peak', alpine_hut: 'Mountain hut', wilderness_hut: 'Cabin', shelter: 'Shelter',
+  spring: 'Spring', drinking_water: 'Drinking water', water: 'Lake', lake: 'Lake',
+  reservoir: 'Reservoir', pond: 'Pond', waterfall: 'Waterfall', cave_entrance: 'Cave',
+  viewpoint: 'Viewpoint', camp_site: 'Camp', hotel: 'Hotel', guest_house: 'Guesthouse',
+  hostel: 'Hostel', motel: 'Motel', chalet: 'Chalet', apartment: 'Apartment',
+  restaurant: 'Restaurant', cafe: 'Cafe', bar: 'Bar', pub: 'Pub', fast_food: 'Fast food',
+  parking: 'Parking', parking_space: 'Parking', fuel: 'Fuel',
+  saddle: 'Pass', ridge: 'Ridge', mountain_range: 'Mountain', massif: 'Massif',
+  valley: 'Valley', city: 'City', town: 'Town', village: 'Village', hamlet: 'Hamlet',
+  locality: 'Locality', suburb: 'Suburb', neighbourhood: 'Neighborhood', quarter: 'Quarter',
+  region: 'Region', protected_area: 'Protected area', nature_reserve: 'Nature reserve',
+  national_park: 'National park', mountain_pass: 'Mountain pass', pharmacy: 'Pharmacy',
+  hospital: 'Hospital', clinic: 'Clinic', atm: 'ATM', bank: 'Bank',
+  supermarket: 'Supermarket', convenience: 'Shop', general: 'Shop', bakery: 'Bakery',
+  bus_stop: 'Bus stop', bus_station: 'Bus station', train_station: 'Train station',
+  residential: 'Street', tertiary: 'Road', secondary: 'Road', primary: 'Highway',
+  trunk: 'Highway', unclassified: 'Road', service: 'Access road', living_street: 'Street',
+  pedestrian: 'Walkway', road: 'Road', footway: 'Trail', path: 'Trail', track: 'Track',
+  stream: 'Stream', river: 'River', forest: 'Forest', wood: 'Forest', meadow: 'Meadow',
+  building: 'Building', house: 'House', place_of_worship: 'Place of worship', school: 'School'
+};
+
 export const RAW_KIND_SKIP = new Set([
   'yes', 'no', 'true', 'false', 'administrative', 'boundary', 'multipolygon'
 ]);
 
-export const kindLabel = v => {
+export const kindLabel = (v, lang = getLang()) => {
   const k = String(v || '').toLowerCase();
   if (!k || RAW_KIND_SKIP.has(k)) return '';
-  return KIND[k] || '';
+  return (lang === 'en' ? KIND_EN[k] : KIND[k]) || KIND[k] || '';
 };
 
 export function parseQ(q) {

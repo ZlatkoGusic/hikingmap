@@ -9,6 +9,7 @@ import {
   offAutoAlpFrameName,
   offFormatMb
 } from './storage.js';
+import { t } from '../core/i18n.js';
 
 let frameHandlers = {};
 let cachedFrameBox = null;
@@ -72,15 +73,15 @@ export function offFrameRenderActRow() {
   if (!row) return;
   if (offState.frameBusy) {
     row.innerHTML =
-      '<button class="ohBtn upd" style="flex:1" id="ofdPauseBtn" onclick="offFramePause()">' + gIco('pause', 'xs') + ' Pauziraj</button>' +
-      '<button class="ohBtn red" style="flex:1" id="ofdCancelBtn" onclick="offFrameCancelDl()">' + gIco('x', 'xs') + ' Otkaži</button>';
+      '<button class="ohBtn upd" style="flex:1" id="ofdPauseBtn" onclick="offFramePause()">' + gIco('pause', 'xs') + ' ' + esc(t('off.btnPause')) + '</button>' +
+      '<button class="ohBtn red" style="flex:1" id="ofdCancelBtn" onclick="offFrameCancelDl()">' + gIco('x', 'xs') + ' ' + esc(t('off.btnCancel')) + '</button>';
   } else {
     const f = offState.offB ? { south: offState.offB.getSouth(), west: offState.offB.getWest(), north: offState.offB.getNorth(), east: offState.offB.getEast() } : null;
-    const plan = f ? globalThis.HikeMath.planAlpTopoCountryDownload({ id: 'frame', name: 'Okvir', bbox: [f.south, f.west, f.north, f.east] }, { preset: offState.framePreset }) : null;
+    const plan = f ? globalThis.HikeMath.planAlpTopoCountryDownload({ id: 'frame', name: t('off.frameLabel'), bbox: [f.south, f.west, f.north, f.east] }, { preset: offState.framePreset }) : null;
     const mbLbl = plan ? (' (~' + offFormatMb(plan.estMb) + ' MB)') : '';
     row.innerHTML =
-      '<button class="ohBtn" style="flex:1" id="ofdGoBtn" onclick="offGo()">' + gIco('download', 'xs') + ' Preuzmi Alpsku' + mbLbl + '</button>' +
-      '<button class="ohBtn sec" id="ofdBackBtn" onclick="offCloseFrame(true)">← Mape</button>';
+      '<button class="ohBtn" style="flex:1" id="ofdGoBtn" onclick="offGo()">' + gIco('download', 'xs') + ' ' + esc(t('off.frameDlBtn', { mb: mbLbl })) + '</button>' +
+      '<button class="ohBtn sec" id="ofdBackBtn" onclick="offCloseFrame(true)">' + esc(t('off.frameBackBtn')) + '</button>';
   }
 }
 
@@ -88,7 +89,7 @@ function updateFrameTagAndState() {
   const f = offGetFrameBounds();
   offState.offB = f.bounds;
   offState.offZ = Math.round(map.getZoom());
-  const tagText = 'ALPSKA TOPO · ' + f.widthKm.toFixed(1) + ' × ' + f.heightKm.toFixed(1) + ' km';
+  const tagText = t('off.brandUpper') + ' · ' + f.widthKm.toFixed(1) + ' × ' + f.heightKm.toFixed(1) + ' km';
   if (tagText !== lastFrameTagText) {
     lastFrameTagText = tagText;
     const tagEl = $('gOffFrameTag');
@@ -113,7 +114,7 @@ export function offFrameSync() {
   if (!offState.frameOn) return;
   const f = updateFrameTagAndState();
   if ($('ofdNameIn') && !$('ofdNameIn').value.trim()) {
-    $('ofdNameIn').placeholder = 'Naziv (auto: ' + offAutoAlpFrameName([f.south, f.west, f.north, f.east], offState.framePreset) + ')';
+    $('ofdNameIn').placeholder = t('off.frameNamePh', { name: offAutoAlpFrameName([f.south, f.west, f.north, f.east], offState.framePreset) });
   }
   offEst();
   if (!offState.frameBusy) offFrameRenderActRow();
@@ -198,8 +199,8 @@ export function offStartFrame() {
   if (map.touchZoom && !map.touchZoom.enabled()) map.touchZoom.enable();
   if ($('gOffFrameSub')) {
     $('gOffFrameSub').textContent = (typeof gTouchMode === 'undefined' || gTouchMode)
-      ? 'Pomjeri i zumiraj kartu — preuzima Vektor + DEM + fontove'
-      : '▲▼◄► pomjeri · +/− zum · OK preuzmi · NAZAD nazad';
+      ? t('off.frameSubTouch')
+      : t('off.frameSubGlove');
   }
   offInvalidateFrameRects();
   lastFrameTagText = '';
@@ -212,7 +213,7 @@ export function offStartFrame() {
     const st = offState.frameState;
     if ($('gOffFrameProg')) {
       $('gOffFrameProg').innerHTML =
-        '<div id="ofdProgMsg">' + esc(st.msg || 'Preuzimanje…') + '</div>' +
+        '<div id="ofdProgMsg">' + esc(st.msg || t('off.badgeDl')) + '</div>' +
         '<div class="ohProgStats" id="ofdProgStats">' + offFormatProgStatsHtml(st) + '</div>' +
         '<div class="ohBar"><i id="ofdProgFill" style="width:' + (st.pct || 0) + '%"></i></div>';
     }
@@ -269,14 +270,13 @@ export function offCloseFrame(reopenHub = false) {
 export function offEst() {
   if (!offState.offB) return;
   const bbox = [offState.offB.getSouth(), offState.offB.getWest(), offState.offB.getNorth(), offState.offB.getEast()];
-  const plan = globalThis.HikeMath.planAlpTopoCountryDownload({ id: 'frame', name: 'Okvir', bbox }, { preset: offState.framePreset });
+  const plan = globalThis.HikeMath.planAlpTopoCountryDownload({ id: 'frame', name: t('off.frameLabel'), bbox }, { preset: offState.framePreset });
   if (!plan) return;
   const el = $('gOffFrameEst');
   if (el) {
     const warn = plan.totalTiles > G_OFF_FRAME_MAX_TILES
-      ? (' <span class="warn">– previše (max ' + nf(G_OFF_FRAME_MAX_TILES) + '), zumiraj (+) ili smanji kvalitet</span>')
+      ? (' <span class="warn">' + esc(t('off.frameEstTooMany', { max: nf(G_OFF_FRAME_MAX_TILES) })) + '</span>')
       : '';
-    el.innerHTML = 'Pločica: <b>' + nf(plan.totalTiles) + '</b> · ≈ <b>' + offFormatMb(plan.estMb) + ' MB</b> ' +
-      '<span style="opacity:.78">(Vektor Z' + plan.vecMaxZ + ' + DEM Z' + plan.demMaxZ + ')</span>' + warn;
+    el.innerHTML = t('off.frameEstLine', { tiles: nf(plan.totalTiles), mb: offFormatMb(plan.estMb), vec: plan.vecMaxZ, dem: plan.demMaxZ, warn });
   }
 }

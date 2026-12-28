@@ -27,6 +27,16 @@ import {
   renderSearchRow,
   renderQuickSuggest
 } from './results-ui.js';
+import { t, getLang } from '../core/i18n.js';
+
+function quickDisplayTerm(term) {
+  const lang = getLang();
+  if (lang !== 'en') return term;
+  const hm = globalThis.HikeMath;
+  const list = hm && hm.getSearchQuickCats ? hm.getSearchQuickCats('en') : null;
+  const hit = list && list.find(x => x.term === term);
+  return hit ? hit.label.toLowerCase() : term;
+}
 
 export function gQuickSearch(term) {
   const tog = globalThis.HikeMath.resolveQuickCatToggle(gActiveQuickCat, term);
@@ -46,17 +56,20 @@ export function gQuickSearch(term) {
   if (term === '__marks__') {
     abortSearchRequests();
     const ref = refPt();
+    const hm = globalThis.HikeMath;
+    const lang = getLang();
     const nearMk = MK.map(m => {
       const mc = parseSearchCoord(m);
       if (!mc) return null;
-      return { name: m.name, sub: '📍 Marker · ' + catOf(m.cat).n, ll: globalThis.L.latLng(mc.lat, mc.lng), d: dist(ref, mc) };
+      const catLbl = hm && hm.getMarkerCategoryLabel ? hm.getMarkerCategoryLabel(m.cat, lang) : catOf(m.cat).n;
+      return { name: m.name, sub: t('srch.markerPrefix') + catLbl, ll: globalThis.L.latLng(mc.lat, mc.lng), d: dist(ref, mc) };
     }).filter(Boolean).sort((a, b) => a.d - b.d);
     searchState.sr = nearMk;
     $('q').value = '';
     syncSearchClearBtn();
     $('sr').innerHTML = nearMk.length
-      ? '<small>Spremljeni markeri (' + nearMk.length + ')</small>' + nearMk.map((r, i) => renderSearchRow(r, i, ref, null)).join('')
-      : '<small>Nema spremljenih markera.</small>';
+      ? '<small>' + esc(t('srch.savedMarkers', { n: nearMk.length })) + '</small>' + nearMk.map((r, i) => renderSearchRow(r, i, ref, null)).join('')
+      : '<small>' + esc(t('srch.noSavedMarkers')) + '</small>';
     if (!gTouchMode) {
       gSearchPrevZone = 'cats';
       gSearchZone = nearMk.length ? 'sr' : 'cats';
@@ -68,9 +81,10 @@ export function gQuickSearch(term) {
     }
     return;
   }
-  $('q').value = term;
+  const dispTerm = quickDisplayTerm(term);
+  $('q').value = dispTerm;
   syncSearchClearBtn();
-  runSearch(term, true);
+  runSearch(dispTerm, true);
   if (gTouchMode) {
     try { $('q').blur(); } catch (e) {}
     gSearchRenderFocus();
@@ -94,14 +108,15 @@ export function runSearch(q, enter) {
     if (pc) {
       const ll = globalThis.L.latLng(pc.lat, pc.lng);
       const dM = dist(ref, ll);
-      searchState.sr = [{ ll, name: 'Koordinate ' + parsedCoord.formatted, sub: fmtD(dM) + ' · ' + brg(bearing(ref, ll)), dist: dM }];
-      out.innerHTML = '<small>Koordinate (radi i offline)</small>' +
-        '<div class="item" data-lat="' + pc.lat + '" data-lng="' + pc.lng + '" data-name="" data-sub="" onclick="gPickSearchRow(this,0)"><span><b>Idi na ' + esc(parsedCoord.formatted) + '</b><br><small>Direktan skok na tačku</small></span><span class="srMeta"><b>' + fmtD(dM) + '</b><small class="srBrg">' + brg(bearing(ref, ll)) + '</small></span></div>';
+      searchState.sr = [{ ll, name: t('srch.coordsName', { fmt: parsedCoord.formatted }), sub: fmtD(dM) + ' · ' + brg(bearing(ref, ll)), dist: dM }];
+      out.innerHTML = '<small>' + esc(t('srch.coordsHdr')) + '</small>' +
+        '<div class="item" data-lat="' + pc.lat + '" data-lng="' + pc.lng + '" data-name="" data-sub="" onclick="gPickSearchRow(this,0)"><span><b>' + esc(t('srch.coordsGoTo', { fmt: parsedCoord.formatted })) + '</b><br><small>' + esc(t('srch.coordsJump')) + '</small></span><span class="srMeta"><b>' + fmtD(dM) + '</b><small class="srBrg">' + brg(bearing(ref, ll)) + '</small></span></div>';
       if (enter) goTo(ll);
       return;
     }
   }
-  const { toks, cats } = parseQ(q), rk = ref.lat.toFixed(2) + ',' + ref.lng.toFixed(2);
+  const langTag = getLang();
+  const { toks, cats } = parseQ(q), rk = langTag + '|' + ref.lat.toFixed(2) + ',' + ref.lng.toFixed(2);
   const local = instantOfflineMatches(toks, cats, ref), covered = searchState.CELLS.has(ckey(ref.lat, ref.lng));
   const pureCat = cats.length > 0 && toks.length === 0;
   const isCombo = globalThis.HikeMath.shouldRunComboAnchorSearch(cats, toks);
@@ -116,19 +131,17 @@ export function runSearch(q, enter) {
       run(cached('n|' + norm(q) + rk, () => nominatim(q, ref)));
     }
     const hdrTxt = anchorInfo
-      ? 'Najbliže kod „' + esc(anchorInfo.name) + '“'
+      ? t('srch.hdrNearAnchor', { name: anchorInfo.name })
       : (pureCat
-        ? 'Najbliže od ' + (ref === me ? 'tvoje lokacije' : 'centra mape') + (plan && plan.targetRadiusM ? ' (do ' + Math.round(plan.targetRadiusM / 1000) + ' km)' : '')
-        : 'Najbolji rezultati (' + (ref === me ? 'blizu tebe' : 'centar mape') + ')');
+        ? t('srch.hdrNearPure', { ref: ref === me ? t('srch.refMyLoc') : t('srch.refMapCenter'), rad: plan && plan.targetRadiusM ? t('srch.withinKm', { km: Math.round(plan.targetRadiusM / 1000) }) : '' })
+        : t('srch.hdrBest', { ref: ref === me ? t('srch.refNearYou') : t('srch.refMapCenter') }));
     out.innerHTML =
-      (res.length ? '<small>' + hdrTxt + '</small>' : pend ? '<small>⏳ tražim…</small>' : '') +
+      (res.length ? '<small>' + esc(hdrTxt) + '</small>' : pend ? '<small>' + esc(t('srch.searching')) + '</small>' : '') +
       (res.length ? res.map((r, i) => renderSearchRow(r, i, ref, anchorInfo)).join('')
         : pend ? '' : (total > 0 && errs >= total)
-          ? (navigator.onLine
-            ? 'Servisi pretrage trenutno ne odgovaraju. Pokušaj ponovo ili unesi koordinate.'
-            : 'Pretraga imena traži internet. Koordinate (lat,lng ili DMS) i spremljeni markeri rade i offline.')
-          : 'Nema rezultata. Probaj kraće ime ili drugu kategoriju.') +
-      (pend && res.length ? '<small>⏳ još tražim dodatne rezultate…</small>' : '');
+          ? esc(navigator.onLine ? t('srch.errOnline') : t('srch.errOffline'))
+          : esc(t('srch.noResults'))) +
+      (pend && res.length ? '<small>' + esc(t('srch.searchingMore')) + '</small>' : '');
     if (!gTouchMode) {
       gKbdRender();
       if (gSearchZone === 'sr' && res.length) {
@@ -186,10 +199,10 @@ export function runSearch(q, enter) {
       if (g) {
         const shortName = g.name.split('(')[0].trim().slice(0, 14);
         anchorInfo = { name: g.name, shortName, ll: g.ll, farFromUser: dist(ref, g.ll) > 8000 };
-        const ark = g.ll.lat.toFixed(2) + ',' + g.ll.lng.toFixed(2);
+        const ark = langTag + '|' + g.ll.lat.toFixed(2) + ',' + g.ll.lng.toFixed(2);
         const tagResult = x => {
           const copy = { ...x, anchorDistM: dist(g.ll, x.ll) };
-          if (!/kod /i.test(copy.sub || '')) copy.sub = (copy.sub ? copy.sub + ' · ' : '') + 'kod ' + g.name;
+          if (!/(kod |near )/i.test(copy.sub || '')) copy.sub = (copy.sub ? copy.sub + ' · ' : '') + t('srch.nearAnchorTag', { name: g.name });
           return copy;
         };
         const jobs = [];
@@ -262,7 +275,7 @@ export function initSearchInputListeners() {
   qEl.addEventListener('input', () => {
     syncSearchClearBtn();
     const val = qEl.value.trim();
-    if (gActiveQuickCat && norm(val) !== norm(gActiveQuickCat)) {
+    if (gActiveQuickCat && norm(val) !== norm(gActiveQuickCat) && norm(val) !== norm(quickDisplayTerm(gActiveQuickCat))) {
       gActiveQuickCat = '';
       gSearchRenderFocus();
     }

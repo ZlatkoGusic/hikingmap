@@ -1,21 +1,22 @@
 // ViaPeak — Tracks, GPX Import/Export, Rename & JSON Backup/Restore (Nivo 1)
 import { searchState } from './state.js';
+import { t, getAppLocaleTag } from '../core/i18n.js';
 
 let trackInputListenersBound = false;
 
-export function showTrack(t, fit = true) {
-  searchState.curTrack = t;
-  if (!t.pts.length) return;
-  const ll = t.pts.map(p => [p.lat, p.lng]);
+export function showTrack(track, fit = true) {
+  searchState.curTrack = track;
+  if (!track.pts.length) return;
+  const ll = track.pts.map(p => [p.lat, p.lng]);
   globalThis.L.polyline(ll, { color: '#141618', weight: 7, opacity: .75 }).addTo(trk);
-  const l = globalThis.L.polyline(ll, { color: t.color || '#ff2e93', weight: 4.5, opacity: .98 }).addTo(trk);
+  const l = globalThis.L.polyline(ll, { color: track.color || '#ff2e93', weight: 4.5, opacity: .98 }).addTo(trk);
   dot(ll[0], '#2e7d32', trk);
   dot(ll[ll.length - 1], '#d93025', trk);
-  (t.wpts || []).forEach(w => dot([w.lat, w.lng], '#1a73e8', trk).bindTooltip('<span class="cr">' + esc(w.name) + '</span>', { direction: 'center', className: 'lbl' }));
-  const s = stats(t.pts), a = t.pts[0], b = t.pts[t.pts.length - 1];
-  info.innerHTML = '<b class="big">' + esc(t.name) + '</b><br>Dužina: <b>' + fmtD(s.d) + '</b>' + (s.ms ? ' · Vrijeme: ' + fmtT(s.ms) : '') +
-    (s.el.length ? '<br>Uspon +' + Math.round(s.up) + ' m · Spust −' + Math.round(s.dn) + ' m<br>Min/Max: ' + Math.round(Math.min(...s.el)) + ' / ' + Math.round(Math.max(...s.el)) + ' m' : '') +
-    '<br>Start→kraj: ' + brg(bearing(a, b)) + ' · ' + fmtD(dist(a, b)) + (t.pts.length > 1 ? '<br><button onclick="navFollow(curTrack)">▶ Prati rutu</button>' : '');
+  (track.wpts || []).forEach(w => dot([w.lat, w.lng], '#1a73e8', trk).bindTooltip('<span class="cr">' + esc(w.name) + '</span>', { direction: 'center', className: 'lbl' }));
+  const s = stats(track.pts), a = track.pts[0], b = track.pts[track.pts.length - 1];
+  info.innerHTML = '<b class="big">' + esc(track.name) + '</b><br>' + esc(t('trk.len')) + ' <b>' + fmtD(s.d) + '</b>' + (s.ms ? esc(t('trk.time', { t: fmtT(s.ms) })) : '') +
+    (s.el.length ? '<br>' + esc(t('trk.climb', { up: Math.round(s.up), dn: Math.round(s.dn) })) + '<br>' + esc(t('trk.minMax', { min: Math.round(Math.min(...s.el)), max: Math.round(Math.max(...s.el)) })) : '') +
+    '<br>' + esc(t('trk.startEnd', { brg: brg(bearing(a, b)), dist: fmtD(dist(a, b)) })) + (track.pts.length > 1 ? '<br><button onclick="navFollow(curTrack)">' + esc(t('trk.followBtn')) + '</button>' : '');
   if (s.el.length > 1) drawProfile(s.el, s.d); else prof.style.display = 'none';
   if (fit) map.fitBounds(l.getBounds(), { padding: [30, 30] });
 }
@@ -41,12 +42,13 @@ export function exportGpx(id) {
 }
 
 export async function tracksOpen() {
-  const all = (await idb('tracks', 'readonly', o => o.getAll()).catch(() => [])).filter(t => t && t.id);
-  all.forEach(t => searchState.trackCache[t.id] = t);
-  sheet('<b>SPREMLJENE RUTE (' + all.length + ')</b>' + (all.length ? all.sort((a, b) => b.date - a.date).map(t =>
-    '<div class="trkRow"><div class="trkTop"><b>' + esc(t.name) + '</b><small>' + fmtD(stats(t.pts).d) + ' · ' + new Date(t.date).toLocaleDateString() + '</small></div>' +
-    '<div class="trkAct"><button onclick="trkFollow(\'' + t.id + '\')">▶ Prati</button><button class="gray" onclick="trkShow(\'' + t.id + '\')">Mapa</button><button class="gray" onclick="trkRenameOpen(\'' + t.id + '\')">Naziv</button><button class="gray" onclick="exportGpx(\'' + t.id + '\')">GPX</button><button class="red" onclick="trkDelAsk(\'' + t.id + '\',true)" aria-label="Obriši rutu ' + esc(t.name) + '">Obriši</button></div></div>'
-  ).join('') : '<p class="sheetEmpty">Nema spremljenih ruta. Snimi rutu ili uvezi GPX.</p>'));
+  const all = (await idb('tracks', 'readonly', o => o.getAll()).catch(() => [])).filter(tr => tr && tr.id);
+  all.forEach(tr => searchState.trackCache[tr.id] = tr);
+  const loc = getAppLocaleTag();
+  sheet('<b>' + esc(t('trk.listTitle', { n: all.length })) + '</b>' + (all.length ? all.sort((a, b) => b.date - a.date).map(tr =>
+    '<div class="trkRow"><div class="trkTop"><b>' + esc(tr.name) + '</b><small>' + fmtD(stats(tr.pts).d) + ' · ' + new Date(tr.date).toLocaleDateString(loc) + '</small></div>' +
+    '<div class="trkAct"><button onclick="trkFollow(\'' + tr.id + '\')">' + esc(t('trk.btnFollow')) + '</button><button class="gray" onclick="trkShow(\'' + tr.id + '\')">' + esc(t('trk.btnMap')) + '</button><button class="gray" onclick="trkRenameOpen(\'' + tr.id + '\')">' + esc(t('trk.btnRename')) + '</button><button class="gray" onclick="exportGpx(\'' + tr.id + '\')">GPX</button><button class="red" onclick="trkDelAsk(\'' + tr.id + '\',true)" aria-label="' + esc(t('trk.delAria', { name: tr.name })) + '">' + esc(t('trk.btnDelete')) + '</button></div></div>'
+  ).join('') : '<p class="sheetEmpty">' + esc(t('trk.empty')) + '</p>'));
 }
 
 export const trkShow = id => {
@@ -63,46 +65,46 @@ export const trkFollow = id => {
 };
 
 export function trkRenameOpen(id) {
-  const t = searchState.trackCache[id] || (searchState.curTrack && searchState.curTrack.id === id ? searchState.curTrack : null);
-  if (!t) return;
+  const tr = searchState.trackCache[id] || (searchState.curTrack && searchState.curTrack.id === id ? searchState.curTrack : null);
+  if (!tr) return;
   searchState.renTrkId = id;
   searchState.renKbdOn = !gTouchMode;
   searchState.renKr = 0;
   searchState.renKc = 0;
-  sheet('<b>Preimenuj rutu</b><div class="row"><input id="renN" ' + (gTouchMode ? '' : 'readonly inputmode="none"') + ' placeholder="Novi naziv rute" value="' + esc(t.name) + '" style="flex:1;min-width:0;font:700 13.5px system-ui,sans-serif"></div>' +
-    '<div id="gRenKbd" aria-label="Tastatura za naziv rute"></div>' +
-    '<div class="row actRow"><button onclick="trkRenameSave()">Spremi</button><button class="gray" onclick="gRenKbdToggle(true)">Tastatura</button><button class="gray" onclick="tracksOpen()">Odustani</button></div>' +
-    '<div class="sheetHint">▲▼◄► Slovo · OK Unesi · NAZAD Dugmad</div>');
+  sheet('<b>' + esc(t('trk.renameTitle')) + '</b><div class="row"><input id="renN" ' + (gTouchMode ? '' : 'readonly inputmode="none"') + ' placeholder="' + esc(t('trk.renamePh')) + '" value="' + esc(tr.name) + '" style="flex:1;min-width:0;font:700 13.5px system-ui,sans-serif"></div>' +
+    '<div id="gRenKbd" aria-label="' + esc(t('trk.renameKbdAria')) + '"></div>' +
+    '<div class="row actRow"><button onclick="trkRenameSave()">' + esc(t('trk.btnSave')) + '</button><button class="gray" onclick="gRenKbdToggle(true)">' + esc(t('trk.btnKbd')) + '</button><button class="gray" onclick="tracksOpen()">' + esc(t('trk.btnCancel')) + '</button></div>' +
+    '<div class="sheetHint">' + esc(t('trk.renameHint')) + '</div>');
   setTimeout(() => { if (typeof gRenKbdRender === 'function') gRenKbdRender(); }, 25);
 }
 
 export async function trkRenameSave() {
-  const t = searchState.trackCache[searchState.renTrkId] || (searchState.curTrack && searchState.curTrack.id === searchState.renTrkId ? searchState.curTrack : null);
+  const tr = searchState.trackCache[searchState.renTrkId] || (searchState.curTrack && searchState.curTrack.id === searchState.renTrkId ? searchState.curTrack : null);
   const v = ($('renN') && $('renN').value || '').trim();
-  if (!t || !v) return;
-  t.name = v;
-  await dbSet('tracks', t.id, t);
-  searchState.trackCache[t.id] = t;
-  if (searchState.curTrack && searchState.curTrack.id === t.id) searchState.curTrack.name = v;
+  if (!tr || !v) return;
+  tr.name = v;
+  await dbSet('tracks', tr.id, tr);
+  searchState.trackCache[tr.id] = tr;
+  if (searchState.curTrack && searchState.curTrack.id === tr.id) searchState.curTrack.name = v;
   searchState.renKbdOn = false;
   searchState.renTrkId = null;
   tracksOpen();
 }
 
 export async function backupOpen() {
-  const trks = (await idb('tracks', 'readonly', o => o.getAll()).catch(() => [])).filter(t => t && t.id);
-  sheet('<b>Backup i vraćanje podataka</b><div class="kv">Markeri: <b>' + MK.length + '</b> · Rute: <b>' + trks.length + '</b><small>Izvezi sve u jedan .json fajl kako nikad ne bi izgubio ture ako promijeniš telefon ili obrišeš cache.</small></div>' +
-    '<div class="row actRow"><button onclick="backupExport()">Izvezi (.json)</button><button class="gray" onclick="$(\'bkIn\').click()">Uvezi backup</button></div><div id="bkMsg"></div>');
+  const trks = (await idb('tracks', 'readonly', o => o.getAll()).catch(() => [])).filter(tr => tr && tr.id);
+  sheet('<b>' + esc(t('trk.backupTitle')) + '</b><div class="kv">' + t('trk.backupCounts', { mk: MK.length, trks: trks.length }) + '</div>' +
+    '<div class="row actRow"><button onclick="backupExport()">' + esc(t('trk.btnExport')) + '</button><button class="gray" onclick="$(\'bkIn\').click()">' + esc(t('trk.btnImport')) + '</button></div><div id="bkMsg"></div>');
 }
 
 export async function backupExport() {
-  const trks = (await idb('tracks', 'readonly', o => o.getAll()).catch(() => [])).filter(t => t && t.id);
+  const trks = (await idb('tracks', 'readonly', o => o.getAll()).catch(() => [])).filter(tr => tr && tr.id);
   const payload = { app: 'ViaPeak', version: 1, exportedAt: new Date().toISOString(), marks: MK, tracks: trks };
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
   a.download = 'viapeak-backup-' + new Date().toISOString().slice(0, 10) + '.json';
   a.click();
-  if ($('bkMsg')) $('bkMsg').innerHTML = '<span class="okc">✓ Backup preuzet (' + MK.length + ' markera, ' + trks.length + ' ruta).</span>';
+  if ($('bkMsg')) $('bkMsg').innerHTML = '<span class="okc">' + esc(t('trk.backupExported', { mk: MK.length, trks: trks.length })) + '</span>';
 }
 
 export function initTrackInputListeners() {
@@ -113,13 +115,13 @@ export function initTrackInputListeners() {
     gpxIn.onchange = async e => {
       for (const f of e.target.files) {
         try {
-          const t = parseGpx(await f.text(), f.name.replace(/\.\w+$/, ''));
-          if (!t.pts.length && !t.wpts.length) { info.textContent = 'GPX „' + f.name + '“ nema tačaka.'; continue; }
-          t.id = 'trk' + Date.now() + Math.random().toString(36).slice(2, 5);
-          await dbSet('tracks', t.id, t);
-          showTrack(t);
+          const tr = parseGpx(await f.text(), f.name.replace(/\.\w+$/, ''));
+          if (!tr.pts.length && !tr.wpts.length) { info.textContent = t('trk.gpxEmpty', { name: f.name }); continue; }
+          tr.id = 'trk' + Date.now() + Math.random().toString(36).slice(2, 5);
+          await dbSet('tracks', tr.id, tr);
+          showTrack(tr);
         } catch (err) {
-          info.textContent = 'Greška pri čitanju GPX-a.';
+          info.textContent = t('trk.gpxErr');
         }
       }
       e.target.value = '';
@@ -149,18 +151,18 @@ export function initTrackInputListeners() {
           if (addedMk) { await saveMarks(); drawMarks(); }
         }
         if (Array.isArray(data.tracks)) {
-          for (const t of data.tracks) {
-            if (t && t.id && Array.isArray(t.pts)) {
-              await dbSet('tracks', t.id, t);
-              searchState.trackCache[t.id] = t;
+          for (const tr of data.tracks) {
+            if (tr && tr.id && Array.isArray(tr.pts)) {
+              await dbSet('tracks', tr.id, tr);
+              searchState.trackCache[tr.id] = tr;
               addedTrk++;
             }
           }
         }
-        if ($('bkMsg')) $('bkMsg').innerHTML = '<span class="okc">✓ Uvezeno: ' + addedMk + ' novih markera i ' + addedTrk + ' ruta.</span>';
-        else info.textContent = '✓ Backup uvezen (' + addedMk + ' markera, ' + addedTrk + ' ruta).';
+        if ($('bkMsg')) $('bkMsg').innerHTML = '<span class="okc">' + esc(t('trk.backupImported', { mk: addedMk, trks: addedTrk })) + '</span>';
+        else info.textContent = t('trk.backupImportedInfo', { mk: addedMk, trks: addedTrk });
       } catch (err) {
-        if ($('bkMsg')) $('bkMsg').innerHTML = '<span class="warn">Neispravan backup fajl.</span>';
+        if ($('bkMsg')) $('bkMsg').innerHTML = '<span class="warn">' + esc(t('trk.backupInvalid')) + '</span>';
       }
     };
   }

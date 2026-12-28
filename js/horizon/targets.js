@@ -1,5 +1,6 @@
 // ViaPeak — 2.5D Horizon target cache, local markers/offline targets & OSM/Wikidata/Wiki fetchers (Nivo 1)
 import { gFetchOpenFreeMapPeaks } from './mvt-peaks.js';
+import { getLang } from '../core/i18n.js';
 
 export const G_OSM_CACHE_KEY = 'hike_horiz_osm_v1';
 
@@ -51,7 +52,7 @@ function isExcludedMlPeak(props) {
 
 function extractMlPeakName(props) {
   if (!props || typeof props !== 'object') return '';
-  const keys = ['name:bs', 'name:hr', 'name:sr-Latn', 'name', 'name:en', 'name:latin', 'name_int'];
+  const keys = getLang() === 'en' ? ['name:en', 'name:latin', 'name_int', 'name', 'name:bs', 'name:hr', 'name:sr-Latn'] : ['name:bs', 'name:hr', 'name:sr-Latn', 'name', 'name:en', 'name:latin', 'name_int'];
   for (let i = 0; i < keys.length; i++) {
     const raw = props[keys[i]];
     if (typeof raw !== 'string') continue;
@@ -157,7 +158,7 @@ function gParseOverpassHorizElements(j) {
     const e = els[i], t = e && e.tags ? e.tags : null;
     const pt = e && (e.center || (e.lat != null ? e : null));
     if (!t || !pt || pt.lat == null || pt.lon == null) continue;
-    const rawNm = t.name || t['name:en'] || '';
+    const rawNm = getLang() === 'en' ? (t['name:en'] || t.name || '') : (t.name || t['name:en'] || '');
     const isLatinish = rawNm && !/[^\u0000-\u024F\u0400-\u04FF\u1E00-\u1EFF\s\d\-.,'’"()\/]/.test(rawNm);
     const nm = tr(isLatinish ? rawNm : (t['name:en'] || t['name:bs'] || t['name:hr'] || t['int_name'] || rawNm));
     if (!nm) continue;
@@ -197,7 +198,7 @@ async function gFetchWikidataGlobalPeaks(obsLat, obsLng) {
       obsLng.toFixed(4) + ' ' + obsLat.toFixed(4) + ')"^^geo:wktLiteral . bd:serviceParam wikibase:radius "45" . }' +
       ' ?item wdt:P31 wd:Q8502 .' +
       ' OPTIONAL { ?item wdt:P2044 ?elev . }' +
-      ' SERVICE wikibase:label { bd:serviceParam wikibase:language "bs,hr,sr,en,fr,de,it,es,auto". }' +
+      ' SERVICE wikibase:label { bd:serviceParam wikibase:language "' + (getLang() === 'en' ? 'en,de,fr,it,es,bs,hr,sr,auto' : 'bs,hr,sr,en,de,fr,it,es,auto') + '". }' +
       '} LIMIT 260';
     const u = 'https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(sparql);
     const r = await fj(u, { headers: { 'Accept': 'application/sparql-results+json' } }, 10500);

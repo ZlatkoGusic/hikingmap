@@ -26,12 +26,12 @@ export function loadRecentPlaces() {
 export function saveRecentPlace(ll, name, sub) {
   if (!ll || !name) return;
   const cleanName = String(name).trim();
-  if (!cleanName || /^koordinate\b/i.test(cleanName)) return;
+  if (!cleanName || /^(koordinate|coordinates)\b/i.test(cleanName)) return;
   const c = parseSearchCoord(ll);
   if (!c) return;
   const lat = c.lat, lng = c.lng;
   const nn = norm(cleanName);
-  const cleanSub = String(sub || '').replace(/^↺\s*Nedavno\s*·\s*/i, '').trim();
+  const cleanSub = String(sub || '').replace(/^↺\s*(Nedavno|Recent)\s*·\s*/i, '').trim();
   const list = loadRecentPlaces().filter(x => !(norm(x.name) === nn && Math.abs(x.lat - lat) < 0.002 && Math.abs(x.lng - lng) < 0.002));
   list.unshift({ name: cleanName, sub: cleanSub, lat, lng, t: Date.now() });
   try { localStorage.setItem(RECENT_PLACES_KEY, JSON.stringify(list.slice(0, 6))); } catch (e) {}

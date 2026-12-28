@@ -2,10 +2,15 @@
 import { REC_COLS, searchState } from './state.js';
 import { showTrack } from './tracks.js';
 import { syncWakeLock, gOledToggle } from './power.js';
+import { t, getAppLocaleTag } from '../core/i18n.js';
 
 let recordingRecoveryStarted = false;
 
-export const recColor = () => REC_COLS[searchState.recColIdx] || REC_COLS[0];
+export const recColor = () => {
+  const idx = (searchState.recColIdx >= 0 && searchState.recColIdx < REC_COLS.length) ? searchState.recColIdx : 0;
+  const base = REC_COLS[idx] || REC_COLS[0];
+  return { ...base, name: t('rec.col' + idx) };
+};
 
 export const recElapsed = () => globalThis.HikeMath.calcRecElapsedMs(searchState.rec);
 
@@ -85,15 +90,19 @@ export async function recStop() {
   if (typeof gReturnMenu !== 'undefined') gReturnMenu = null;
   sheet();
   if (r.pts.length < 2) {
-    info.textContent = 'Premalo tačaka – ruta nije spremljena.';
+    info.textContent = t('rec.tooFew');
     if (typeof gTickHud === 'function') gTickHud();
     return;
   }
-  const defNm = 'Tura ' + new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const t = { id: 'trk' + Date.now(), name: defNm, pts: r.pts, date: Date.now(), color: recColor().hex, durMs: globalThis.HikeMath.calcRecElapsedMs(r) };
-  await dbSet('tracks', t.id, t);
-  searchState.trackCache[t.id] = t;
-  showTrack(t);
+  const now = new Date(), loc = getAppLocaleTag();
+  const defNm = t('rec.defaultName', {
+    date: now.toLocaleDateString(loc),
+    time: now.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hour12: false })
+  });
+  const tr = { id: 'trk' + Date.now(), name: defNm, pts: r.pts, date: Date.now(), color: recColor().hex, durMs: globalThis.HikeMath.calcRecElapsedMs(r) };
+  await dbSet('tracks', tr.id, tr);
+  searchState.trackCache[tr.id] = tr;
+  showTrack(tr);
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();
 }
@@ -107,7 +116,7 @@ export function recDiscard() {
   syncWakeLock();
   if (typeof gReturnMenu !== 'undefined') gReturnMenu = null;
   sheet();
-  info.textContent = 'Snimanje odbačeno.';
+  info.textContent = t('rec.discarded');
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();
 }
@@ -116,21 +125,24 @@ export function recAskStop() {
   if (!searchState.rec) return;
   const s = stats(searchState.rec.pts), dur = fmtT(recElapsed());
   const few = searchState.rec.pts.length < 2;
-  sheet('<b>Zaustaviti snimanje rute?</b><div class="kv">Dužina: <b>' + fmtD(s.d) + '</b> · Aktivno vrijeme: <b>' + dur + '</b><br><small>Tačaka: ' + searchState.rec.pts.length + (few ? ' (premalo za spremanje)' : '') + '</small></div>' +
+  sheet('<b>' + esc(t('rec.askStopTitle')) + '</b><div class="kv">' +
+    t('rec.askStopStats', { dist: fmtD(s.d), dur, pts: searchState.rec.pts.length, few: few ? esc(t('rec.fewNote')) : '' }) + '</div>' +
     '<div class="row">' +
-    (few ? '<button class="red" onclick="recDiscard()">Zaustavi snimanje</button>' : '<button onclick="recStop()">■ Spremi i zaustavi</button><button class="red" onclick="recDiscard()">Odbaci</button>') +
-    '<button class="gray" onclick="recCancelAsk()">Nastavi snimanje</button></div>');
+    (few
+      ? '<button class="red" onclick="recDiscard()">' + esc(t('rec.btnStopOnly')) + '</button>'
+      : '<button onclick="recStop()">' + esc(t('rec.btnSaveStop')) + '</button><button class="red" onclick="recDiscard()">' + esc(t('rec.btnDiscard')) + '</button>') +
+    '<button class="gray" onclick="recCancelAsk()">' + esc(t('rec.btnContinue')) + '</button></div>');
 }
 
 export function recAskDiscard() {
   if (!searchState.rec) return;
-  sheet('<b>Odbaciti snimanje?</b><div class="kv">Snimljena ruta neće biti spremljena.</div>' +
-    '<div class="row"><button class="red" onclick="recDiscard()">Da, odbaci</button><button class="gray" onclick="recCancelAsk()">Ne, nastavi</button></div>');
+  sheet('<b>' + esc(t('rec.askDiscardTitle')) + '</b><div class="kv">' + esc(t('rec.askDiscardDesc')) + '</div>' +
+    '<div class="row"><button class="red" onclick="recDiscard()">' + esc(t('rec.btnYesDiscard')) + '</button><button class="gray" onclick="recCancelAsk()">' + esc(t('rec.btnNoContinue')) + '</button></div>');
 }
 
 export function recAskStart() {
-  sheet('<b>Započeti snimanje rute?</b><div class="kv">Želite li započeti snimanje nove GPS rute?<small>Savjet: ne gasi ekran na power tipku — ekran se sam zatamni (Auto-OLED 45 s) ili drži NAZAD / klikni 🌙.</small></div>' +
-    '<div class="row"><button onclick="recConfirmStart()">Da, započni</button><button class="gray" onclick="recCancelAsk()">Ne, odustani</button></div>');
+  sheet('<b>' + esc(t('rec.askStartTitle')) + '</b><div class="kv">' + t('rec.askStartDesc') + '</div>' +
+    '<div class="row"><button onclick="recConfirmStart()">' + esc(t('rec.btnYesStart')) + '</button><button class="gray" onclick="recCancelAsk()">' + esc(t('rec.btnNoCancel')) + '</button></div>');
 }
 
 export function recConfirmStart() {
@@ -159,8 +171,8 @@ export function recCancelAsk() {
 export function recAskRecover(c) {
   searchState.recPendingRecover = c;
   const s = stats(c.pts);
-  sheet('<b>Nađeno prekinuto snimanje</b><div class="kv">Sačuvano: <b>' + fmtD(s.d) + '</b> (' + c.pts.length + ' tačaka). Želite li nastaviti snimanje?</div>' +
-    '<div class="row"><button onclick="recDoRecover(true)">Nastavi snimanje</button><button class="red" onclick="recDoRecover(false)">Odbaci</button></div>');
+  sheet('<b>' + esc(t('rec.recoverTitle')) + '</b><div class="kv">' + t('rec.recoverDesc', { dist: fmtD(s.d), pts: c.pts.length }) + '</div>' +
+    '<div class="row"><button onclick="recDoRecover(true)">' + esc(t('rec.btnContinue')) + '</button><button class="red" onclick="recDoRecover(false)">' + esc(t('rec.btnDiscard')) + '</button></div>');
 }
 
 export function recDoRecover(yes) {

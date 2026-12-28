@@ -3,6 +3,7 @@ import { hz, gHorizDirTxt, gGetHorizonSamplingSpec } from './state.js';
 import { gSampleDemElev } from './dem.js';
 import { gHorizSyncMap } from './map-sync.js';
 import { gHzRoundRect, gHorizDrawTerrain } from './render-terrain.js';
+import { t, getLang } from '../core/i18n.js';
 
 let _onRenderDrawer = null;
 
@@ -33,28 +34,28 @@ export function gHorizUpdateFoot() {
   const nmEl = $('hzTgtName'), subEl = $('hzTgtSub');
   const bR = $('hzActRoute'), bN = $('hzActNav'), bI = $('hzActInfo');
   if (!nmEl || !subEl) return;
-  const t = hz.locked;
+  const tgt = hz.locked;
   const reachKm = (hz.lastReachM / 1000).toFixed(1);
-  if (!t) {
+  if (!tgt) {
     if (!hz.profile) {
-      nmEl.textContent = 'Učitavam reljef i vrhove…';
+      nmEl.textContent = t('hz.footLoading');
     } else if (hz.placed.length === 0 && hz.extraDots.length === 0) {
-      nmEl.textContent = hz.mode === 'mountains' ? 'Nema planina' : 'Nema vrhova';
+      nmEl.textContent = t(hz.mode === 'mountains' ? 'hz.footNoMtns' : 'hz.footNoPeaks');
     } else {
-      nmEl.textContent = hz.mode === 'mountains' ? 'Usmjeri ka planini' : 'Usmjeri ka vrhu';
+      nmEl.textContent = t(hz.mode === 'mountains' ? 'hz.footAimMtn' : 'hz.footAimPeak');
     }
-    subEl.textContent = 'Azimut ' + Math.round(((hz.az % 360) + 360) % 360) + '° ' + gHorizDirTxt(hz.az) + ' · Pogled do ' + reachKm + ' km · Klizi za 360°';
+    subEl.textContent = t('hz.footSubIdle', { az: Math.round(((hz.az % 360) + 360) % 360), dir: gHorizDirTxt(hz.az), km: reachKm });
     if (bR) bR.disabled = true;
     if (bN) bN.disabled = true;
     if (bI) bI.disabled = true;
     return;
   }
   const hm = globalThis.HikeMath;
-  const det = hm.formatHorizonTargetDetails(t, hz.obs);
+  const det = hm.formatHorizonTargetDetails(tgt, hz.obs, getLang());
   const extra = hz.mode === 'peaks'
-    ? (t.mountain ? '<small>(' + esc(t.mountain) + ')</small>' : '')
-    : (t.peakName && t.peakName !== t.name ? '<small>vrh ' + esc(t.peakName) + '</small>' : '');
-  nmEl.innerHTML = esc(t.name) + extra;
+    ? (tgt.mountain ? '<small>(' + esc(tgt.mountain) + ')</small>' : '')
+    : (tgt.peakName && tgt.peakName !== tgt.name ? '<small>' + esc(t('hz.footPeakPrefix', { name: tgt.peakName })) + '</small>' : '');
+  nmEl.innerHTML = esc(tgt.name) + extra;
   const sign = det.relElevM >= 0 ? '+' : '−';
   subEl.textContent = det.typeLabel + ' · ' + det.eleM + ' m (' + sign + Math.abs(det.relElevM) + ' m) · ' + det.distTxt + ' · ' + det.azDeg + '° ' + det.dirTxt;
   if (bR) bR.disabled = false;

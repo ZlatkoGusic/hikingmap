@@ -1,5 +1,6 @@
 // ViaPeak — Screen Wake Lock, Background Power Warning & OLED Power-Saving (Nivo 1)
 import { searchState } from './state.js';
+import { t } from '../core/i18n.js';
 
 let powerLifecycleBound = false;
 
@@ -66,17 +67,17 @@ export function showPowerLockWarning() {
   if (searchState.oledOn) gOledToggle(false);
   if (typeof gMenuClose === 'function') gMenuClose();
   const what = isRec && isNav
-    ? 'snimanje rute i zvučno navođenje'
-    : isRec ? 'GPS snimanje rute (dosadašnji dio je sačuvan)' : 'GPS praćenje rute i zvuk skretanja';
+    ? t('pwr.whatBoth')
+    : isRec ? t('pwr.whatRec') : t('pwr.whatNav');
   const tip = (typeof gTouchMode !== 'undefined' && gTouchMode)
-    ? 'Za nošenje u džepu bez prekida koristi <b>🌙 OLED</b> dugme umjesto power tipke.'
-    : 'Za nošenje u džepu bez prekida <b>drži NAZAD (OLED)</b> umjesto power tipke.';
+    ? t('pwr.tipTouch')
+    : t('pwr.tipGlove');
   sheet(
-    '<b>⚠ Upozorenje: ekran je ugašen</b>' +
-    '<div class="pwWarnBox">Gašenjem ekrana na power tipku sistem pauzira ' + what + '.<small>' + tip + '</small></div>' +
+    '<b>' + esc(t('pwr.warnTitle')) + '</b>' +
+    '<div class="pwWarnBox">' + t('pwr.warnDesc', { what: esc(what), tip }) + '</div>' +
     '<div class="row">' +
-    '<button onclick="sheet();gOledToggle(true,true)">🌙 Uključi OLED</button>' +
-    '<button class="gray" onclick="sheet();if(typeof gUpdateCross===\'function\')gUpdateCross();if(typeof gTickHud===\'function\')gTickHud()">U redu, nastavi</button>' +
+    '<button onclick="sheet();gOledToggle(true,true)">' + esc(t('pwr.btnOled')) + '</button>' +
+    '<button class="gray" onclick="sheet();if(typeof gUpdateCross===\'function\')gUpdateCross();if(typeof gTickHud===\'function\')gTickHud()">' + esc(t('pwr.btnOk')) + '</button>' +
     '</div>'
   );
 }

@@ -66,6 +66,7 @@ import {
   recDoRecover,
   initRecordingRecovery
 } from './search/recording.js';
+import { onLangChange } from './core/i18n.js';
 
 /* ---------- Public Window Contract (ESM Bridge) ---------- */
 Object.defineProperty(window, 'curTrack', {
@@ -190,5 +191,15 @@ initSearchInputListeners();
 initTrackInputListeners();
 initPowerLifecycle();
 initRecordingRecovery();
+
+onLangChange(() => {
+  const sb = $('sb');
+  if (sb && sb.style.display && sb.style.display !== 'none') {
+    const qVal = ($('q') && $('q').value || '').trim();
+    if (qVal.length >= 2) runSearch(qVal, false);
+    else renderQuickSuggest();
+    if (typeof gSearchRenderFocus === 'function') gSearchRenderFocus();
+  }
+});
 
 

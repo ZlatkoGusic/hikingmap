@@ -59,6 +59,7 @@ import {
   gHorizCancelMapResize,
   bindHorizonGestures
 } from './horizon/controls.js';
+import { t, onLangChange } from './core/i18n.js';
 
 async function gOpenHorizon(customPt = null, customLabel = '') {
   if (typeof gMenuClose === 'function') gMenuClose();
@@ -70,7 +71,7 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
   const pt = customPt || (me ? me : map.getCenter());
   const isMe = !customPt && !!me;
   const initEle = isMe && meAlt != null && isFinite(meAlt) ? Math.round(meAlt) : null;
-  hz.obs = { lat: pt.lat, lng: pt.lng, ele: initEle, label: customLabel || (isMe ? 'Moja lokacija' : fmtLL(pt)) };
+  hz.obs = { lat: pt.lat, lng: pt.lng, ele: initEle, label: customLabel || (isMe ? t('hz.myLoc') : fmtLL(pt)) };
   hz.on = true;
   const hm = globalThis.HikeMath;
   const initZ = hm.calcHorizonZoomFov(G_HORIZ_FOV, G_HORIZ_DEFAULT_ZOOM);
@@ -109,7 +110,7 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
   gHorizSyncCompBtn();
   gHorizSetMode(hz.mode);
   gHorizSyncObsEle(initEle);
-  if ($('hzLoad')) { $('hzLoad').textContent = 'Učitavam 2.5D reljef…'; $('hzLoad').classList.add('on'); }
+  if ($('hzLoad')) { $('hzLoad').textContent = t('hz.loadingRelief'); $('hzLoad').classList.add('on'); }
   gUpdateCross(); gTickHud();
   if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
   setTimeout(() => { map.invalidateSize(); gHorizFrameMap(); gHorizDraw(true); }, 40);
@@ -142,7 +143,7 @@ async function gOpenHorizon(customPt = null, customLabel = '') {
     if (seq !== hz.reqSeq || !hz.on) return;
     hz.demDone = true;
     rebuildProfile(true);
-    if ($('hzLoad')) $('hzLoad').textContent = 'Dopunjavam dalji horizont (80 km)…';
+    if ($('hzLoad')) $('hzLoad').textContent = t('hz.loadingFar');
   }).then(ok => {
     if (seq !== hz.reqSeq || !hz.on) return;
     hz.demDone = true;
@@ -202,6 +203,12 @@ gHorizBindDrawerHandlers({
 });
 gHorizBindControlsHandlers({ onCloseHorizon: gCloseHorizon });
 bindHorizonGestures();
+onLangChange(() => {
+  if (!hz.on) return;
+  gHorizSyncMapToggleUi();
+  gHorizDraw(false);
+  if (hz.drawerMode) gHorizRenderDrawer();
+});
 
 /* ---------- Public Window Contract (ESM Bridge) ---------- */
 window.G_DEM_CACHE_NAME = G_DEM_CACHE_NAME;

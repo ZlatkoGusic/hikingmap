@@ -29,6 +29,7 @@ import * as mvtDecoder from './js/math/mvt-decoder.js';
 import * as mvtDetail from './js/math/mvt-detail.js';
 import * as roadLabels from './js/math/road-labels.js';
 import * as offlineCatalog from './js/math/offline-catalog.js';
+import * as offlineCatalogI18n from './js/math/offline-catalog-i18n.js';
 import * as offlineTiles from './js/math/offline-tiles.js';
 import * as offlineCache from './js/math/offline-cache.js';
 import * as tileFetch from './js/math/tile-fetch.js';
@@ -93,7 +94,7 @@ const api = {
   ...weather, ...weatherSearch, ...searchParse, ...searchRank, ...travelPlaceMath,
   ...routeCore, ...routeRouting, ...routeRank, ...routeHybrid, ...routeGeometry, ...routeElevation, ...roundabout, ...turnsParse, ...turnsOsrm, ...turnsFallback, ...turnsNav,
   ...carSnap, ...carMotion, ...carZoom, ...mvtPeaks, ...mvtDecoder, ...mvtDetail, ...roadLabels,
-  ...offlineCatalog, ...offlineTiles, ...offlineCache, ...tileFetch, ...tileRecovery,
+  ...offlineCatalog, ...offlineCatalogI18n, ...offlineTiles, ...offlineCache, ...tileFetch, ...tileRecovery,
   ...horizonCatalog, ...horizonProfile, ...horizonLos, ...horizonRenderMath, ...horizonTargets, ...horizonLayout,
   ...alptopoReliefPalette, ...alptopoRelief, ...alptopoContours, ...alptopoClassify, ...alptopoLabels,
   ...alptopoStylePalette, ...alptopoRangesWorld, ...alptopoRangesEurope, ...alptopoRangesGlobal, ...alptopoStyleRanges, ...alptopoStyleWater,
@@ -135,6 +136,7 @@ export * from './js/math/mvt-decoder.js';
 export * from './js/math/mvt-detail.js';
 export * from './js/math/road-labels.js';
 export * from './js/math/offline-catalog.js';
+export * from './js/math/offline-catalog-i18n.js';
 export * from './js/math/offline-tiles.js';
 export * from './js/math/offline-cache.js';
 export * from './js/math/tile-fetch.js';

@@ -18,6 +18,12 @@ import { EN_TOOLS } from '../i18n/en-tools.js';
 import { BS_TOOLS } from '../i18n/bs-tools.js';
 import { EN_PLAN } from '../i18n/en-plan.js';
 import { BS_PLAN } from '../i18n/bs-plan.js';
+import { EN_OFFLINE } from '../i18n/en-offline.js';
+import { BS_OFFLINE } from '../i18n/bs-offline.js';
+import { EN_SEARCH } from '../i18n/en-search.js';
+import { BS_SEARCH } from '../i18n/bs-search.js';
+import { EN_HORIZON } from '../i18n/en-horizon.js';
+import { BS_HORIZON } from '../i18n/bs-horizon.js';
 
 export const LANG_STORAGE_KEY = 'hike_lang_v1';
 
@@ -38,12 +44,18 @@ registerI18nBundle('en', EN_NAV);
 registerI18nBundle('en', EN_COMPASS);
 registerI18nBundle('en', EN_TOOLS);
 registerI18nBundle('en', EN_PLAN);
+registerI18nBundle('en', EN_OFFLINE);
+registerI18nBundle('en', EN_SEARCH);
+registerI18nBundle('en', EN_HORIZON);
 registerI18nBundle('bs', BS_SHELL);
 registerI18nBundle('bs', BS_ACCOUNT);
 registerI18nBundle('bs', BS_NAV);
 registerI18nBundle('bs', BS_COMPASS);
 registerI18nBundle('bs', BS_TOOLS);
 registerI18nBundle('bs', BS_PLAN);
+registerI18nBundle('bs', BS_OFFLINE);
+registerI18nBundle('bs', BS_SEARCH);
+registerI18nBundle('bs', BS_HORIZON);
 
 function readSystemLanguages() {
   if (typeof navigator === 'undefined') return [];

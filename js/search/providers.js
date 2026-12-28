@@ -10,6 +10,7 @@ import {
   cleanLbl,
   kindLabel
 } from './text.js';
+import { t, getLang, getAppAcceptLanguage } from '../core/i18n.js';
 
 export const OVERPASS_LIVE_MIRRORS = [
   'https://overpass.private.coffee/api/interpreter',
@@ -18,7 +19,8 @@ export const OVERPASS_LIVE_MIRRORS = [
 ];
 
 export async function photon(q, c) {
-  const j = await (await fj('https://photon.komoot.io/api/?limit=15&lat=' + c.lat + '&lon=' + c.lng + '&q=' + encodeURIComponent(q), {}, 5000)).json();
+  const phLang = getLang() === 'en' ? 'en' : 'default';
+  const j = await (await fj('https://photon.komoot.io/api/?limit=15&lang=' + phLang + '&lat=' + c.lat + '&lon=' + c.lng + '&q=' + encodeURIComponent(q), {}, 5000)).json();
   return (j.features || []).map(f => {
     const p = f.properties || {}, g = f.geometry && f.geometry.coordinates;
     const coord = parseGeoJsonCoord(g);
@@ -58,25 +60,25 @@ export function buildOverpassBody(toks, cats, c, R, opts = {}) {
 
 export function mapOverpassElements(elements) {
   return (elements || []).filter(e => e && (e.lat != null || e.center)).map(e => {
-    const t = e.tags || {}, p = e.center || e;
+    const tg = e.tags || {}, p = e.center || e;
     const coord = parseSearchCoord({ lat: p.lat, lon: p.lon });
     if (!coord) return null;
-    const rawKind = t.water || t.tourism || t.natural || t.amenity || t.place || t.waterway || t.shop || '';
+    const rawKind = tg.water || tg.tourism || tg.natural || tg.amenity || tg.place || tg.waterway || tg.shop || '';
     const ll = globalThis.L.latLng(coord.lat, coord.lng);
-    const kindLbl = kindLabel(rawKind) || kindLabel(t.amenity) || kindLabel(t.natural) || kindLabel(t.tourism) || kindLabel(t.shop) || kindLabel(t.waterway) || 'Objekt';
-    const street = tr(t['addr:street'] || t.operator || t.brand || '');
-    const hasOwnName = !!(t.name || t.brand);
-    const eleNum = t.ele && !isNaN(parseFloat(t.ele)) ? Math.round(parseFloat(t.ele)) : null;
-    let nm = tr(t.name || t.brand || '');
-    if (!nm) nm = (rawKind === 'peak' && eleNum != null) ? ('Kota ' + eleNum + ' m') : (street ? kindLbl + ' · ' + street : kindLbl);
+    const kindLbl = kindLabel(rawKind) || kindLabel(tg.amenity) || kindLabel(tg.natural) || kindLabel(tg.tourism) || kindLabel(tg.shop) || kindLabel(tg.waterway) || t('srch.objFallback');
+    const street = tr(tg['addr:street'] || tg.operator || tg.brand || '');
+    const hasOwnName = !!(tg.name || tg.brand);
+    const eleNum = tg.ele && !isNaN(parseFloat(tg.ele)) ? Math.round(parseFloat(tg.ele)) : null;
+    let nm = tr(tg.name || tg.brand || '');
+    if (!nm) nm = (rawKind === 'peak' && eleNum != null) ? t('srch.spotElev', { ele: eleNum }) : (street ? kindLbl + ' · ' + street : kindLbl);
     const subParts = [kindLbl];
     if (eleNum != null) subParts.push(eleNum + ' m');
-    if (t.amenity === 'parking') {
-      if (t.parking === 'underground' || t.parking === 'multi-storey') subParts.push('Garaža');
-      if (t.fee === 'no') subParts.push('Besplatno');
-      else if (t.fee === 'yes') subParts.push('Naplata');
-      if (t.capacity && /^\d+$/.test(t.capacity)) subParts.push(t.capacity + ' mjesta');
-    } else if (t.opening_hours === '24/7' && /^(fuel|pharmacy|hospital|clinic)$/.test(t.amenity || '')) {
+    if (tg.amenity === 'parking') {
+      if (tg.parking === 'underground' || tg.parking === 'multi-storey') subParts.push(t('srch.garage'));
+      if (tg.fee === 'no') subParts.push(t('srch.free'));
+      else if (tg.fee === 'yes') subParts.push(t('srch.paid'));
+      if (tg.capacity && /^\d+$/.test(tg.capacity)) subParts.push(t('srch.spots', { n: tg.capacity }));
+    } else if (tg.opening_hours === '24/7' && /^(fuel|pharmacy|hospital|clinic)$/.test(tg.amenity || '')) {
       subParts.push('24/7');
     }
     return { name: nm, sub: subParts.filter(Boolean).join(' · '), kind: rawKind, ll, generic: !hasOwnName && !street };
@@ -171,7 +173,7 @@ export async function overpass(toks, cats, c, R = null, onPartial = null) {
 export async function nominatim(q, c, opts = {}) {
   const d = opts.boxDeg || 1.5;
   const expandDeg = opts.expandBoxDeg || null;
-  const base = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=20&accept-language=bs,hr,sr-Latn,en&q=' + encodeURIComponent(q);
+  const base = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=20&accept-language=' + encodeURIComponent(getAppAcceptLanguage()) + '&q=' + encodeURIComponent(q);
   const fetchBox = box => fj(base + '&viewbox=' + [c.lng - box, c.lat + box, c.lng + box, c.lat - box].join(',') + '&bounded=1', {}, 6500).then(r => { if (!r.ok) throw 0; return r.json(); });
   let a = await fetchBox(d);
   if (a.length < 8) {
@@ -187,7 +189,7 @@ export async function nominatim(q, c, opts = {}) {
     const kindLbl = kindLabel(rawKind);
     const ownName = tr(r.name || '');
     const streetOrFirst = parts[0] || '';
-    let nm = ownName || streetOrFirst || kindLbl || 'Bez naziva';
+    let nm = ownName || streetOrFirst || kindLbl || t('srch.unnamed');
     if (opts.isParking && !ownName && streetOrFirst) nm = 'Parking · ' + streetOrFirst;
     const subBits = [];
     if (kindLbl && norm(nm).indexOf(norm(kindLbl)) < 0) subBits.push(kindLbl);
@@ -206,7 +208,7 @@ export function finalize(list, toks, ref, opts = {}) {
     if (!coord) continue;
     const safeLL = globalThis.L.latLng(coord.lat, coord.lng);
     const nn = norm(r.name);
-    const isGeneric = !!r.generic || /^(parkiraliste|izvor|skloniste|jezero|cesma \/ pitka voda)$/.test(nn);
+    const isGeneric = !!r.generic || /^(parkiraliste|parking|izvor|spring|skloniste|shelter|jezero|lake|cesma \/ pitka voda|drinking water)$/.test(nn);
     const distM = dist(ref, safeLL);
     prepared.push({
       ...r,

@@ -10,6 +10,7 @@ import {
 } from './state.js';
 import { gUpdateCross } from './hud-bar.js';
 import { gMenuClose } from './hud.js';
+import { t } from '../core/i18n.js';
 
 let _init = false;
 
@@ -113,9 +114,9 @@ export function gSearchRenderFocus() {
   gKbdRender();
   const hint = $('gSbHint');
   if (hint && !uiState.gTouchMode) {
-    if (uiState.gSearchZone === 'kbd') hint.innerHTML = '<span>Upiši mjesto · OK Slovo</span><span>▼ Kategorije</span>';
-    else if (uiState.gSearchZone === 'cats') hint.innerHTML = '<span>D-pad Kategorija · OK Traži</span><span>▲ Tast. · ▼ Rez.</span>';
-    else hint.innerHTML = '<span>▲▼ Izaberi · OK Idi</span><span>NAZAD Nazad</span>';
+    if (uiState.gSearchZone === 'kbd') hint.innerHTML = '<span>' + esc(t('srch.hintKbd')) + '</span>';
+    else if (uiState.gSearchZone === 'cats') hint.innerHTML = '<span>' + esc(t('srch.hintCats')) + '</span>';
+    else hint.innerHTML = '<span>' + esc(t('srch.hintRes')) + '</span>';
   }
   if (!uiState.gTouchMode && uiState.gSearchZone === 'sr') {
     gSheetHighlight(0);

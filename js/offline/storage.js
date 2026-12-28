@@ -8,6 +8,7 @@ import {
   offState,
   offDemCanonKey
 } from './state.js';
+import { t, getLang } from '../core/i18n.js';
 
 export function offLoadAlpCountriesMeta() {
   try { return JSON.parse(localStorage.getItem(G_OFF_ALP_COUNTRIES_KEY) || '{}') || {}; } catch (e) { return {}; }
@@ -48,12 +49,15 @@ export function offAutoAlpFrameName(boundsArr, presetId) {
       if (d < bestD) { bestD = d; bestNm = pk.mtn || pk.name; }
     }
   }
+  const lang = getLang();
   if (!bestNm && hm && hm.detectCountryAtPoint) {
-    const ct = hm.detectCountryAtPoint(lat, lng);
+    const rawCt = hm.detectCountryAtPoint(lat, lng);
+    const ct = rawCt && hm.localizeOfflineRegion ? hm.localizeOfflineRegion(rawCt, lang) : rawCt;
     if (ct) bestNm = ct.name;
   }
   const base = bestNm || (lat.toFixed(2) + ', ' + lng.toFixed(2));
-  const presetObj = hm.ALPTOPO_OFFLINE_PRESETS.find(p => p.id === presetId) || hm.ALPTOPO_OFFLINE_PRESETS[0];
+  const rawPreset = hm.ALPTOPO_OFFLINE_PRESETS.find(p => p.id === presetId) || hm.ALPTOPO_OFFLINE_PRESETS[0];
+  const presetObj = hm.localizeOfflinePreset ? hm.localizeOfflinePreset(rawPreset, lang) : rawPreset;
   return base + ' · ' + (presetObj.shortLabel || ('Z' + presetObj.vecMaxZ + ' + DEM Z' + presetObj.demMaxZ));
 }
 
@@ -75,7 +79,8 @@ export function offDetectCurrentCountry() {
 
 export function offPresetShortLabel(presetId) {
   const hm = globalThis.HikeMath;
-  const p = hm.ALPTOPO_OFFLINE_PRESETS.find(x => x.id === presetId) || hm.ALPTOPO_OFFLINE_PRESETS[0];
+  const raw = hm.ALPTOPO_OFFLINE_PRESETS.find(x => x.id === presetId) || hm.ALPTOPO_OFFLINE_PRESETS[0];
+  const p = hm.localizeOfflinePreset ? hm.localizeOfflinePreset(raw, getLang()) : raw;
   return p.shortLabel || ('Z' + p.vecMaxZ + ' + DEM Z' + p.demMaxZ);
 }
 
@@ -85,23 +90,26 @@ export function offFormatMb(val) {
 }
 
 export function offMenuSubtitle() {
+  const hm = globalThis.HikeMath;
+  const lang = getLang();
   const savedAlp = offLoadAlpCountriesMeta();
   const alpList = Object.values(savedAlp).filter(x => x && x.id);
   const frames = offLoadTopoRegions();
-  const cur = offDetectCurrentCountry();
+  const rawCur = offDetectCurrentCountry();
+  const cur = rawCur && hm.localizeOfflineRegion ? hm.localizeOfflineRegion(rawCur, lang) : rawCur;
   if (alpList.length || frames.length) {
     const hasUpd = offState.latestVer && alpList.some(x => !x.partial && x.version && x.version !== offState.latestVer);
-    if (hasUpd) return '✓ Alpska Topo · 🔄 Ažuriranje';
+    if (hasUpd) return t('off.subUpdate');
     const parts = [];
-    if (alpList.length) parts.push(alpList.length + (alpList.length === 1 ? ' mapa' : ' mape'));
-    if (frames.length) parts.push(frames.length + (frames.length === 1 ? ' okvir' : ' okvira'));
+    if (alpList.length) parts.push(t(alpList.length === 1 ? 'off.subOneMap' : 'off.subManyMaps', { n: alpList.length }));
+    if (frames.length) parts.push(t(frames.length === 1 ? 'off.subOneFrame' : 'off.subManyFrames', { n: frames.length }));
     if (cur && savedAlp[cur.id] && !savedAlp[cur.id].partial) {
-      return '✓ ' + cur.name + ' · Alpska Topo';
+      return t('off.subCurSaved', { name: cur.name });
     }
-    return '✓ ' + parts.join(' · ') + ' · Alpska';
+    return t('off.subSavedParts', { parts: parts.join(' · ') });
   }
-  if (cur) return 'Alpska Topo · ' + cur.name;
-  return 'Alpska Topo · Države, regije i okvir';
+  if (cur) return t('off.subCur', { name: cur.name });
+  return t('off.subDefault');
 }
 
 export function offCollectKeepTileSets(skipAlpId, skipFrameId) {

@@ -13900,4 +13900,108 @@ test('hike-v170 Zone 3a Marker presets immutability, Marker model, UI controls, 
   assert.ok(wsResBs.length === 1 && wsResBs[0].sub.includes('Bosna i Hercegovina'));
 });
 
+test('hike-v171 Zone 3b dictionaries have 100% EN/BS key symmetry and non-empty values', async () => {
+  const { EN_OFFLINE } = await import('./js/i18n/en-offline.js');
+  const { BS_OFFLINE } = await import('./js/i18n/bs-offline.js');
+  const { EN_SEARCH } = await import('./js/i18n/en-search.js');
+  const { BS_SEARCH } = await import('./js/i18n/bs-search.js');
+  const { EN_HORIZON } = await import('./js/i18n/en-horizon.js');
+  const { BS_HORIZON } = await import('./js/i18n/bs-horizon.js');
+
+  for (const [label, a, b] of [
+    ['UI_OFFLINE', EN_OFFLINE, BS_OFFLINE],
+    ['UI_SEARCH', EN_SEARCH, BS_SEARCH],
+    ['UI_HORIZON', EN_HORIZON, BS_HORIZON]
+  ]) {
+    const keysA = Object.keys(a).sort();
+    const keysB = Object.keys(b).sort();
+    assert.deepEqual(keysA, keysB, `${label} dictionary keys must match 100% between EN and BS`);
+    for (const k of keysA) {
+      assert.ok(typeof a[k] === 'string' && a[k].trim().length > 0, `EN_${label}[${k}] must be non-empty`);
+      assert.ok(typeof b[k] === 'string' && b[k].trim().length > 0, `BS_${label}[${k}] must be non-empty`);
+    }
+  }
+});
+
+test('hike-v171 Zone 3b offline-catalog-i18n covers 100% of continents, countries, regions & presets without mutating canonical IDs', () => {
+  // 100% coverage of all 6 continents
+  assert.equal(HikeMath.WORLD_OFFLINE_CONTINENTS.length, 6);
+  for (const c of HikeMath.WORLD_OFFLINE_CONTINENTS) {
+    assert.ok(HikeMath.OFFLINE_CONTINENTS_EN[c.id], `Missing EN continent for ${c.id}`);
+    assert.equal(HikeMath.localizeOfflineContinent(c, 'en').name, HikeMath.OFFLINE_CONTINENTS_EN[c.id]);
+    assert.equal(HikeMath.localizeOfflineContinent(c, 'bs').name, c.name);
+  }
+
+  // 100% coverage of all WORLD_OFFLINE_CATALOG countries
+  for (const c of HikeMath.WORLD_OFFLINE_CATALOG) {
+    assert.ok(HikeMath.OFFLINE_REGIONS_EN[c.id], `Missing EN country name for ${c.id} (${c.name})`);
+    const locEn = HikeMath.localizeOfflineRegion(c, 'en');
+    assert.equal(locEn.id, c.id);
+    assert.equal(locEn.name, HikeMath.OFFLINE_REGIONS_EN[c.id]);
+    assert.equal(HikeMath.localizeOfflineRegion(c, 'bs').name, c.name);
+  }
+
+  // 100% coverage of all WORLD_COUNTRY_REGIONS sub-regions
+  for (const [parentId, regs] of Object.entries(HikeMath.WORLD_COUNTRY_REGIONS)) {
+    for (const r of regs) {
+      assert.ok(HikeMath.OFFLINE_REGIONS_EN[r.id], `Missing EN sub-region name for ${parentId}/${r.id} (${r.name})`);
+      const locEn = HikeMath.localizeOfflineRegion(r, 'en');
+      assert.equal(locEn.id, r.id);
+      assert.equal(locEn.name, HikeMath.OFFLINE_REGIONS_EN[r.id]);
+    }
+  }
+
+  // 100% coverage of all ALPTOPO_OFFLINE_PRESETS
+  for (const p of HikeMath.ALPTOPO_OFFLINE_PRESETS) {
+    assert.ok(HikeMath.OFFLINE_PRESETS_EN[p.id], `Missing EN preset for ${p.id}`);
+    const pEn = HikeMath.localizeOfflinePreset(p, 'en');
+    assert.equal(pEn.id, p.id);
+    assert.equal(pEn.title, HikeMath.OFFLINE_PRESETS_EN[p.id].title);
+    assert.equal(pEn.label, HikeMath.OFFLINE_PRESETS_EN[p.id].label);
+  }
+
+  // Bilingual catalog search matches EN and BS names identically
+  assert.ok(HikeMath.searchAlpTopoCatalog('Germany').some(r => r.id === 'DE'));
+  assert.ok(HikeMath.searchAlpTopoCatalog('Njemačka').some(r => r.id === 'DE'));
+  assert.ok(HikeMath.searchAlpTopoCatalog('Croatia').some(r => r.id === 'HR'));
+  assert.ok(HikeMath.searchAlpTopoCatalog('Central Bosnia').some(r => r.id === 'BA-CEN'));
+  assert.ok(HikeMath.searchAlpTopoCatalog('Bosnia and Herzegovina').some(r => r.id === 'BA'));
+});
+
+test('hike-v171 Zone 3b pure math i18n: offline-location, SEARCH_QUICK_CATS & formatHorizonTargetDetails (EN vs BS default)', () => {
+  // offline-location EN vs BS default
+  assert.equal(HikeMath.pickOfflineLocationName([], { lang: 'en' }), 'Map point');
+  assert.equal(HikeMath.pickOfflineLocationName([]), 'Tačka na karti');
+  assert.equal(HikeMath.extractLocalizedPlaceName({ 'name:bs': 'Beč', 'name:en': 'Vienna', name: 'Wien' }, '', 'en'), 'Vienna');
+  assert.equal(HikeMath.extractLocalizedPlaceName({ 'name:bs': 'Beč', 'name:en': 'Vienna', name: 'Wien' }, '', 'bs'), 'Beč');
+
+  // SEARCH_QUICK_CATS canonical BS unchanged + EN labels available
+  assert.equal(HikeMath.SEARCH_QUICK_CATS[0].label, 'Vrhovi');
+  const qcEn = HikeMath.getSearchQuickCats('en');
+  const qcBs = HikeMath.getSearchQuickCats('bs');
+  assert.equal(qcEn.length, HikeMath.SEARCH_QUICK_CATS.length);
+  assert.equal(qcEn[0].label, 'Peaks');
+  assert.equal(qcEn[0].term, HikeMath.SEARCH_QUICK_CATS[0].term);
+  assert.equal(qcBs[0].label, 'Vrhovi');
+
+  // Horizon target details EN vs BS default
+  const obs = { lat: 43.8563, lng: 18.4131, ele: 550 };
+  const peakTgt = { name: 'Trebević', lat: 43.8217, lng: 18.4631, eleM: 1627, distM: 5500, azDeg: 135, elevAngleDeg: 11.0, kind: 'peak', subKind: 'peak', depthBand: 1 };
+  const detEn = HikeMath.formatHorizonTargetDetails(peakTgt, obs, 'en');
+  assert.equal(detEn.typeLabel, 'Peak');
+  assert.equal(detEn.depthLabel, 'Near · 3–8 km');
+  assert.ok(detEn.estHikeTxt && detEn.estHikeTxt.includes('h'));
+  const detBs = HikeMath.formatHorizonTargetDetails(peakTgt, obs);
+  assert.equal(detBs.typeLabel, 'Vrh');
+  assert.equal(detBs.depthLabel, 'Blizu · 3–8 km');
+
+  const farMtn = { name: 'Bjelašnica', lat: 43.7042, lng: 18.2569, eleM: 2067, distM: 42000, azDeg: 210, elevAngleDeg: 2.0, kind: 'mountain', subKind: 'mountain', depthBand: 4 };
+  const farEn = HikeMath.formatHorizonTargetDetails(farMtn, obs, 'en');
+  assert.equal(farEn.typeLabel, 'Mountain');
+  assert.equal(farEn.depthLabel, 'Horizon · 30+ km');
+  assert.equal(farEn.estHikeMin, null);
+  assert.equal(farEn.estHikeTxt, '');
+});
+
+
 

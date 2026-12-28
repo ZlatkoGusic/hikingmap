@@ -59,6 +59,28 @@ export const SEARCH_QUICK_CATS = Object.freeze([
   { term: '__marks__', icon: '📍', label: 'Markeri', grp: 'mine' }
 ]);
 
+export const SEARCH_QUICK_CATS_EN = Object.freeze([
+  { term: 'vrh', icon: '🏔', label: 'Peaks', grp: 'hike' },
+  { term: 'planinarski dom', icon: '🏠', label: 'Huts', grp: 'hike' },
+  { term: 'izvor', icon: '💧', label: 'Springs', grp: 'hike' },
+  { term: 'jezero', icon: '🏞', label: 'Lakes', grp: 'hike' },
+  { term: 'vodopad', icon: '💦', label: 'Waterfalls', grp: 'hike' },
+  { term: 'vidikovac', icon: '👁', label: 'Viewpoints', grp: 'hike' },
+  { term: 'kamp', icon: '⛺', label: 'Camps', grp: 'hike' },
+  { term: 'parking', icon: '🅿', label: 'Parking', grp: 'road' },
+  { term: 'benzinska', icon: '⛽', label: 'Fuel', grp: 'road' },
+  { term: 'restoran', icon: '🍽', label: 'Food', grp: 'road' },
+  { term: 'smjestaj', icon: '🛏', label: 'Lodging', grp: 'road' },
+  { term: 'market', icon: '🛒', label: 'Market', grp: 'road' },
+  { term: 'apoteka', icon: '💊', label: 'Pharmacy', grp: 'help' },
+  { term: 'bolnica', icon: '🏥', label: 'Hospital', grp: 'help' },
+  { term: '__marks__', icon: '📍', label: 'Markers', grp: 'mine' }
+]);
+
+export function getSearchQuickCats(lang = 'bs') {
+  return lang === 'en' ? SEARCH_QUICK_CATS_EN : SEARCH_QUICK_CATS;
+}
+
 export const CAR_AUTO_ZOOM_PAUSE_MS = 9000;
 export const CAR_SNAP_IN_M = 18;
 export const CAR_SNAP_OUT_M = 40;

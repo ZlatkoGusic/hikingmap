@@ -1,4 +1,5 @@
 // ViaPeak — Offline Maps Shared State, Constants & Level-0 Helpers (Nivo 0)
+import { t } from '../core/i18n.js';
 
 export const G_OFF_ALP_COUNTRIES_KEY = 'hike_off_alptopo_v1';
 export const G_OFF_TOPO_REGIONS_KEY = 'hike_off_topo_regions_v1';
@@ -103,20 +104,33 @@ export function offCallWakeLock() {
   }
 }
 
+export function offTranslatePipelinePhase(phase) {
+  const s = String(phase || '');
+  if (s === 'Fontovi i stil') return t('off.phaseFonts');
+  if (s === 'Gotovo') return t('off.phaseDone');
+  if (s.startsWith('Vektor ')) return t('off.phaseVector', { range: s.slice(7) });
+  if (s.startsWith('DEM reljef ')) return t('off.phaseDem', { range: s.slice(11) });
+  let m = s.match(/^Provjera i dopuna \(([^)]+)\)$/);
+  if (m) return t('off.phaseRepair', { pair: m[1] });
+  m = s.match(/^Završeno · fali (\d+)$/);
+  if (m) return t('off.phaseDoneMissing', { n: m[1] });
+  return s;
+}
+
 export function offFormatProgStatsHtml(st) {
   if (!st) return '';
   const parts = [];
-  if (st.tilesPerSec > 0) parts.push('<span>' + st.tilesPerSec + ' pločica/s</span>');
+  if (st.tilesPerSec > 0) parts.push('<span>' + esc(t('off.tilesPerSec', { n: st.tilesPerSec })) + '</span>');
   if (st.etaText) parts.push('<span>' + esc(st.etaText) + '</span>');
   if (st.cachedSkipped > 0 && st.done < st.total) {
-    parts.push('<span>keš: ' + nf(st.cachedSkipped) + '</span>');
+    parts.push('<span>' + esc(t('off.cacheSkipped', { n: nf(st.cachedSkipped) })) + '</span>');
   }
   if (st.throttled) {
     const cTxt = st.concurrency ? (' ×' + st.concurrency) : '';
-    parts.push('<span class="thr">429 pauza' + cTxt + '</span>');
+    parts.push('<span class="thr">' + esc(t('off.throttle429', { c: cTxt })) + '</span>');
   }
   if (!parts.length && st.cachedSkipped > 0) {
-    parts.push('<span>Iz lokalnog keša (' + nf(st.cachedSkipped) + ')</span>');
+    parts.push('<span>' + esc(t('off.fromCache', { n: nf(st.cachedSkipped) })) + '</span>');
   }
   return parts.join('');
 }
@@ -126,7 +140,7 @@ export function offGetActiveDownloadSummary() {
     const pct = offState.activeDl.total ? Math.min(100, Math.round((offState.activeDl.done / offState.activeDl.total) * 100)) : 0;
     return {
       source: 'hub',
-      name: offState.activeDl.name || 'Alpska Topo',
+      name: offState.activeDl.name || t('off.brand'),
       pct,
       etaText: offState.activeDl.etaText || '',
       tilesPerSec: offState.activeDl.tilesPerSec || 0,
@@ -136,7 +150,7 @@ export function offGetActiveDownloadSummary() {
   if (offState.frameBusy && offState.frameState) {
     return {
       source: 'frame',
-      name: offState.frameState.name || 'Alpska Topo',
+      name: offState.frameState.name || t('off.brand'),
       pct: offState.frameState.pct || 0,
       etaText: offState.frameState.etaText || '',
       tilesPerSec: offState.frameState.tilesPerSec || 0,
@@ -158,7 +172,7 @@ export function offSyncBgPill() {
     const fillEl = $('gOffBgFill');
     if (txtEl) {
       const etaSuffix = st.etaText ? (' · ' + st.etaText) : '';
-      txtEl.textContent = 'Alpska Topo · ' + st.pct + '%' + etaSuffix;
+      txtEl.textContent = t('off.brand') + ' · ' + st.pct + '%' + etaSuffix;
     }
     if (fillEl) fillEl.style.width = st.pct + '%';
   }

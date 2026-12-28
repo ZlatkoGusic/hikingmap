@@ -2,8 +2,10 @@
 import { haversineApproxM } from './geo.js';
 
 export const OFFLINE_LOCATION_FALLBACK = 'Tačka na karti';
+export const OFFLINE_LOCATION_FALLBACK_EN = 'Map point';
 
 const NAME_KEYS = ['name:bs', 'name:hr', 'name:sr-Latn', 'name:latin', 'name'];
+const NAME_KEYS_EN = ['name:en', 'name:latin', 'int_name', 'name'];
 
 const POI_KINDS = new Set([
   'peak', 'mountain_peak', 'volcano', 'mountain_pass', 'pass', 'saddle',
@@ -44,10 +46,11 @@ function cleanText(raw) {
   return String(raw).replace(/\s+/g, ' ').trim();
 }
 
-export function extractLocalizedPlaceName(props, fallbackName = '') {
+export function extractLocalizedPlaceName(props, fallbackName = '', lang = 'bs') {
+  const keys = lang === 'en' ? NAME_KEYS_EN : NAME_KEYS;
   if (props && typeof props === 'object') {
-    for (let i = 0; i < NAME_KEYS.length; i++) {
-      const val = cleanText(props[NAME_KEYS[i]]);
+    for (let i = 0; i < keys.length; i++) {
+      const val = cleanText(props[keys[i]]);
       if (val && !isJunkLocationName(val)) return val;
     }
   }
@@ -164,7 +167,9 @@ function resolveTier2Penalty(c, kind) {
 }
 
 export function pickOfflineLocationName(candidates, ctx = null) {
-  if (!Array.isArray(candidates) || !candidates.length) return OFFLINE_LOCATION_FALLBACK;
+  const lang = ctx && ctx.lang === 'en' ? 'en' : 'bs';
+  const fallback = lang === 'en' ? OFFLINE_LOCATION_FALLBACK_EN : OFFLINE_LOCATION_FALLBACK;
+  if (!Array.isArray(candidates) || !candidates.length) return fallback;
 
   const hasTap = Boolean(ctx && ctx.tapLat !== null && ctx.tapLat !== undefined && ctx.tapLng !== null && ctx.tapLng !== undefined &&
     Number.isFinite(Number(ctx.tapLat)) && Number.isFinite(Number(ctx.tapLng)));
@@ -192,7 +197,7 @@ export function pickOfflineLocationName(candidates, ctx = null) {
       if (gt === 'polygon' || gt === 'multipolygon' || gt === 'linestring' || gt === 'multilinestring' || lt === 'fill') continue;
     }
 
-    const name = extractLocalizedPlaceName(c.props, c.name);
+    const name = extractLocalizedPlaceName(c.props, c.name, lang);
     if (!name) continue;
 
     const hasDistPx = c.distPx !== null && c.distPx !== undefined && c.distPx !== '' && Number.isFinite(Number(c.distPx));
@@ -238,6 +243,6 @@ export function pickOfflineLocationName(candidates, ctx = null) {
 
   if (bestT1) return bestT1.name;
   if (bestT2) return bestT2.name;
-  return OFFLINE_LOCATION_FALLBACK;
+  return fallback;
 }
 
