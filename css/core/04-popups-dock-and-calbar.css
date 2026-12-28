@@ -36,6 +36,9 @@
     border-color: var(--ui-btn-sec-bdr) !important; color: var(--ui-btn-sec-ink) !important;
   }
   #gScreen #ip.rad-panel::before {
+    content: 'RADIUS';
+  }
+  html[lang="bs"] #gScreen #ip.rad-panel::before {
     content: 'RADIJUS';
   }
   #gScreen #ip .radStats {

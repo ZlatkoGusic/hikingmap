@@ -3,35 +3,13 @@ import {
   ENTITLEMENT_LIMITS,
   ENTITLEMENT_FEATURES,
   normalizeEntitlementState,
-  evaluateEntitlement
+  evaluateEntitlement,
+  detectBillingChannel
 } from '../math/entitlements-math.js';
+import { t } from './i18n.js';
 
 export const BILLING_ENABLED = false;
 export const ENTITLEMENTS_STORAGE_KEY = 'hike_entitlements_v1';
-
-const PLAN_CATALOG = Object.freeze({
-  freeForever: Object.freeze([
-    'Alpska Topo 2D i Street karta',
-    'GPS praćenje, kompas i kalibracija',
-    'Hitno SOS (koordinate i SMS) i Zalazak sunca',
-    'Lokalno snimanje traga i osnovna ruta A→B',
-    'Info tačke, Mjeri, Azimut i Radius',
-    'GPX uvoz i lokalni JSON backup'
-  ]),
-  freeAccount: Object.freeze([
-    'Cloud Sync profila, SOS kontakta i postavki',
-    `Do ${ENTITLEMENT_LIMITS.freeAccountMarkers} markera i ${ENTITLEMENT_LIMITS.freeAccountTracks} staze između PC-a i telefona`,
-    `${ENTITLEMENT_LIMITS.freeAccountOfflineRegions} besplatna offline regija`
-  ]),
-  proFeatures: Object.freeze([
-    'Neograničene offline mape i DEM paketi',
-    '3D reljef terena i Satelitski sloj',
-    'Panoramski horizont i vrhovi',
-    'Zona povratka i 3-modelna prognoza (ICON · ECMWF · ALADIN)',
-    'Auto 3D navigacija, trake i obavijesti o mjestima',
-    'Neograničen Cloud Sync i kolekcije'
-  ])
-});
 
 function readStoredEntitlementRaw() {
   try {
@@ -47,10 +25,14 @@ function readStoredEntitlementRaw() {
 
 export function getEntitlementSnapshot(nowMs = Date.now()) {
   const norm = normalizeEntitlementState(readStoredEntitlementRaw(), nowMs);
+  const referrer = typeof document !== 'undefined' && typeof document.referrer === 'string' ? document.referrer : '';
+  const detectedChannel = detectBillingChannel({ referrer });
+  const billingChannel = detectedChannel !== 'web' ? detectedChannel : norm.billingChannel;
   return {
     billingEnabled: BILLING_ENABLED,
     earlyAccess: !BILLING_ENABLED,
-    ...norm
+    ...norm,
+    billingChannel
   };
 }
 
@@ -77,9 +59,30 @@ export function guardFeatureAccess(featureId, onDenied, opts = {}) {
 
 export function getPlanCatalog() {
   return {
-    freeForever: [...PLAN_CATALOG.freeForever],
-    freeAccount: [...PLAN_CATALOG.freeAccount],
-    proFeatures: [...PLAN_CATALOG.proFeatures],
+    freeForever: [
+      t('plan.free1'),
+      t('plan.free2'),
+      t('plan.free3'),
+      t('plan.free4'),
+      t('plan.free5'),
+      t('plan.free6')
+    ],
+    freeAccount: [
+      t('plan.acc1'),
+      t('plan.acc2', {
+        markers: ENTITLEMENT_LIMITS.freeAccountMarkers,
+        tracks: ENTITLEMENT_LIMITS.freeAccountTracks
+      }),
+      t('plan.acc3', { regions: ENTITLEMENT_LIMITS.freeAccountOfflineRegions })
+    ],
+    proFeatures: [
+      t('plan.pro1'),
+      t('plan.pro2'),
+      t('plan.pro3'),
+      t('plan.pro4'),
+      t('plan.pro5'),
+      t('plan.pro6')
+    ],
     limits: { ...ENTITLEMENT_LIMITS },
     features: ENTITLEMENT_FEATURES
   };

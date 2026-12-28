@@ -1,5 +1,6 @@
 // ViaPeak — Menu Rendering, Navigation, Theme & Status Tap
 import { coreState } from '../core/state.js';
+import { t, onLangChange } from '../core/i18n.js';
 import { uiState, gBeep, gAimActive, gCrossLatLng, gClearMenuPin } from './state.js';
 import { gUpdateCross } from './hud-bar.js';
 import { gMenuClose, gTickHud } from './hud.js';
@@ -14,6 +15,25 @@ let _onCloseAccountSheet = null;
 export function bindMenuCoreHandlers({ onToggleTouchAccount, onCloseAccountSheet } = {}) {
   _onToggleTouchAccount = typeof onToggleTouchAccount === 'function' ? onToggleTouchAccount : null;
   _onCloseAccountSheet = typeof onCloseAccountSheet === 'function' ? onCloseAccountSheet : null;
+}
+
+function prepMenuOpen(stashPlannedRoute = false) {
+  if (uiState.gAccountOpen && _onCloseAccountSheet) _onCloseAccountSheet(false);
+  gClearMenuPin();
+  uiState.gRotHintUntil = 0; uiState.gSosHintUntil = 0;
+  uiState.gObjPick = false;
+  sheet(); closeSearch();
+  if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
+  if (stashPlannedRoute) {
+    const rpSnap = typeof gGetPlannedRouteSnapshot === 'function' ? gGetPlannedRouteSnapshot() : null;
+    if (rpSnap && rpSnap.active && rpSnap.waypoints && rpSnap.waypoints.length >= 2 && coreState.returnZoneApi) {
+      coreState.returnZoneApi.stashRouteSnap(rpSnap);
+    }
+  }
+  if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
+  if (coreState.returnZoneApi && coreState.returnZoneApi.isCardOpen()) coreState.returnZoneApi.close();
+  info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
+  if (calOn) calToggle(false);
 }
 
 export function initTheme() {
@@ -66,21 +86,11 @@ export function gOpenFolderMenu() {
     gMenuClose();
     return;
   }
-  if (uiState.gAccountOpen && _onCloseAccountSheet) _onCloseAccountSheet(false);
-  gClearMenuPin();
-  uiState.gRotHintUntil = 0; uiState.gSosHintUntil = 0;
-  uiState.gStack = [{ id: 'folder', title: 'MOJA FASCIKLA', prevIdx: 0, root: true }];
-  uiState.gIdx = 0; uiState.gObjPick = false;
-  sheet(); closeSearch();
-  if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
-  if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
-  if (coreState.returnZoneApi && coreState.returnZoneApi.isCardOpen()) coreState.returnZoneApi.close();
-  info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
-  if (calOn) calToggle(false);
+  prepMenuOpen(false);
+  uiState.gStack = [{ id: 'folder', titleKey: 'menu.titleFolder', title: t('menu.titleFolder'), prevIdx: 0, root: true }];
+  uiState.gIdx = 0;
   el.classList.add('on');
-  gMenuRender();
-  gUpdateCross();
-  gTickHud();
+  gMenuRender(); gUpdateCross(); gTickHud();
 }
 
 export function gOpenLayersMenu() {
@@ -90,58 +100,32 @@ export function gOpenLayersMenu() {
     gMenuClose();
     return;
   }
-  if (uiState.gAccountOpen && _onCloseAccountSheet) _onCloseAccountSheet(false);
-  gClearMenuPin();
-  uiState.gRotHintUntil = 0; uiState.gSosHintUntil = 0;
-  uiState.gStack = [{ id: 'layers', title: 'SLOJEVI KARTE', prevIdx: 0, root: true }];
-  uiState.gIdx = uiState.gLayIdx; uiState.gObjPick = false;
-  sheet(); closeSearch();
-  if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
-  if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
-  if (coreState.returnZoneApi && coreState.returnZoneApi.isCardOpen()) coreState.returnZoneApi.close();
-  info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
-  if (calOn) calToggle(false);
+  prepMenuOpen(false);
+  uiState.gStack = [{ id: 'layers', titleKey: 'menu.titleLayers', title: t('menu.titleLayers'), prevIdx: 0, root: true }];
+  uiState.gIdx = uiState.gLayIdx;
   el.classList.add('on');
-  gMenuRender();
-  gUpdateCross();
-  gTickHud();
+  gMenuRender(); gUpdateCross(); gTickHud();
 }
 
 export function gOpenCrossMenu(frozenPt = null) {
   const freshDown = !frozenPt && uiState.gLastOkDownPt && (Date.now() - uiState.gLastOkDownPt.t < 800) ? uiState.gLastOkDownPt.pt : null;
   uiState.gLastOkDownPt = null;
   const locked = HikeMath.resolveFrozenMenuPoint(frozenPt || freshDown, gCrossLatLng()) || gCrossLatLng();
-  if (uiState.gAccountOpen && _onCloseAccountSheet) _onCloseAccountSheet(false);
-  gClearMenuPin();
-  uiState.gRotHintUntil = 0; uiState.gSosHintUntil = 0;
+  prepMenuOpen(true);
   uiState.gMenuCrossPt = L.latLng(locked.lat, locked.lng);
   uiState.gMenuPinMk = L.circleMarker(uiState.gMenuCrossPt, {
     radius: 8, color: '#ffffff', weight: 2.5, fillColor: '#f0622b', fillOpacity: 0.95, interactive: false
   }).addTo(map);
-  uiState.gStack = [{ id: 'cross', title: 'ALATI · TAČKA', prevIdx: 0, pt: uiState.gMenuCrossPt, root: true }];
-  uiState.gIdx = 0; uiState.gObjPick = false;
-  sheet(); closeSearch();
-  if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
-  const rpSnap = typeof gGetPlannedRouteSnapshot === 'function' ? gGetPlannedRouteSnapshot() : null;
-  if (rpSnap && rpSnap.active && rpSnap.waypoints && rpSnap.waypoints.length >= 2 && coreState.returnZoneApi) {
-    coreState.returnZoneApi.stashRouteSnap(rpSnap);
-  }
-  if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
-  if (coreState.returnZoneApi && coreState.returnZoneApi.isCardOpen()) coreState.returnZoneApi.close();
-  info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
-  if (calOn) calToggle(false);
+  uiState.gStack = [{ id: 'cross', titleKey: 'menu.titleCross', title: t('menu.titleCross'), prevIdx: 0, pt: uiState.gMenuCrossPt, root: true }];
+  uiState.gIdx = 0;
   $('gMenu').classList.add('on', 'cross-menu');
-  gMenuRender();
-  gUpdateCross();
-  gTickHud();
+  gMenuRender(); gUpdateCross(); gTickHud();
 }
 
 export function gToggleCrossMenu() {
   const el = $('gMenu');
   if (el && el.classList.contains('on') && uiState.gStack.length && uiState.gStack[uiState.gStack.length - 1].id === 'cross') {
-    gBeep(false);
-    gMenuClose();
-    return;
+    gBeep(false); gMenuClose(); return;
   }
   gBeep(true);
   gOpenCrossMenu();
@@ -149,7 +133,8 @@ export function gToggleCrossMenu() {
 
 export function gOpenCalRootMenu() {
   if (uiState.gAccountOpen && _onCloseAccountSheet) _onCloseAccountSheet(false);
-  gClearMenuPin(); uiState.gStack = [{ id: 'cal', title: 'Kompas i kalibracija', prevIdx: 0, root: true }];
+  gClearMenuPin();
+  uiState.gStack = [{ id: 'cal', titleKey: 'menu.titleCal', title: t('menu.titleCal'), prevIdx: 0, root: true }];
   uiState.gIdx = 0; uiState.gObjPick = false; sheet(); closeSearch();
   $('gMenu').classList.add('on'); gMenuRender(true); gUpdateCross(); gTickHud();
 }
@@ -196,8 +181,8 @@ export function gMenuRender(resetScroll = false) {
   if ($('gMenuBackBtn')) $('gMenuBackBtn').classList.toggle('hide', HikeMath.resolveMenuBackAction(uiState.gStack) !== 'pop');
   if ($('gMenuFt')) {
     $('gMenuFt').innerHTML = uiState.gTouchMode
-      ? '<span>Dodirni stavku · Crveno dugme nazad</span><span>✕ Zatvori</span>'
-      : '<span>▲▼ Izbor · OK Potvrdi</span><span>NAZAD Izlaz</span>';
+      ? '<span>' + t('shell.menuFootTouch') + '</span><span>' + t('shell.menuFootClose') + '</span>'
+      : '<span>' + t('shell.menuFootGlove') + '</span><span>' + t('shell.menuFootGloveExit') + '</span>';
   }
   list.classList.remove('is-sliding');
   uiState.gSlideHoverIdx = -1;
@@ -217,10 +202,7 @@ export function gMenuRender(resetScroll = false) {
       const arrHtml = it.sub ? '<span class="mArr">' + gIco('chevron', 'sm') + '</span>' : '';
       const isSel = !uiState.gTouchMode && i === uiState.gIdx;
       return '<div class="gItem' + (it.cls ? ' ' + it.cls : '') + (isSel ? ' sel' : '') + '" data-i="' + i + '" data-idx="' + i + '" onclick="gMenuTap(' + i + ')">' +
-        icoHtml +
-        '<div class="gItemTxt"><span>' + it.t + '</span><small>' + (it.s || '') + '</small></div>' +
-        arrHtml +
-      '</div>';
+        icoHtml + '<div class="gItemTxt"><span>' + it.t + '</span><small>' + (it.s || '') + '</small></div>' + arrHtml + '</div>';
     }).join('');
   }
   if (changedMenu) {
@@ -256,17 +238,11 @@ export function gMenuToggle(force) {
       mkDraft.cat = $('mkC').value || mkDraft.cat;
       uiState.gMarkMode = true; uiState.gMarkDraftPaused = true;
     }
-    gClearMenuPin();
-    uiState.gRotHintUntil = 0; uiState.gSosHintUntil = 0;
+    prepMenuOpen(false);
     const curPt = gCrossLatLng();
     uiState.gMenuCrossPt = L.latLng(curPt.lat, curPt.lng);
-    uiState.gStack = []; uiState.gIdx = 0; uiState.gObjPick = false;
-    sheet(); closeSearch();
-    if (typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
-    if (typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
-    if (coreState.returnZoneApi && coreState.returnZoneApi.isCardOpen()) coreState.returnZoneApi.close();
-    token++; info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
-    if (calOn) calToggle(false);
+    uiState.gStack = []; uiState.gIdx = 0;
+    token++;
     el.classList.add('on'); gMenuRender(true);
   } else { el.classList.remove('on'); el.classList.remove('cross-menu'); uiState.gStack = []; uiState.gLastMenuKey = ''; gClearMenuPin(); }
   gUpdateCross();
@@ -275,15 +251,20 @@ export function gMenuToggle(force) {
 
 export function gMenuActivate() {
   const it = gCurMenu().items[uiState.gIdx]; if (!it) return;
-  if (it.sub) { uiState.gStack.push({ id: it.sub, title: it.sub === 'theme' ? 'TEMA IZGLEDA' : it.t, prevIdx: uiState.gIdx }); uiState.gIdx = 0; gMenuRender(true); }
-  else if (it.fn) it.fn();
+  if (it.sub) {
+    const titleKey = it.sub === 'theme' ? 'menu.titleTheme' : (it.titleKey || '');
+    uiState.gStack.push({ id: it.sub, titleKey, title: titleKey ? t(titleKey) : it.t, prevIdx: uiState.gIdx });
+    uiState.gIdx = 0; gMenuRender(true);
+  } else if (it.fn) it.fn();
 }
 
 export function gStatusTap() {
-  if (!oriOn && typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission && $('gStatTag') && $('gStatTag').textContent === 'KOMPAS') {
+  const tagEl = $('gStatTag');
+  const tagKey = tagEl && tagEl.dataset ? tagEl.dataset.tagKey : '';
+  if (!oriOn && typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission && tagKey === 'compass') {
     gBeep(true); compassListen(); gTickHud(); return;
   }
-  if (typeof gRadProt !== 'undefined' && gRadProt && $('gStatTag') && $('gStatTag').textContent === 'RADIJUS') {
+  if (typeof gRadProt !== 'undefined' && gRadProt && tagKey === 'radius') {
     gBeep(true); renderRadiusInfoCard(); gUpdateCross(); gTickHud(); return;
   }
   if (uiState.gSnapRtIdx !== null && rPts[uiState.gSnapRtIdx]) {
@@ -301,3 +282,7 @@ export function gStatusTap() {
   }
   gMenuToggle(true);
 }
+
+onLangChange(() => {
+  if (typeof $ === 'function' && $('gMenu') && $('gMenu').classList.contains('on')) gMenuRender(false);
+});

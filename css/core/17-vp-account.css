@@ -171,6 +171,8 @@ body.g-glove #vpAccountSheet { display: none !important; }
 .vp-acc-segs-3 .vp-acc-seg, .vp-acc-segs-4 .vp-acc-seg { min-width: 0; padding: 0 4px; }
 .vp-acc-seg.on { background: #1d7548; color: #ffffff; }
 body[data-theme="night"] .vp-acc-seg.on, body.g-night .vp-acc-seg.on { background: #267d50; color: #ffffff; }
+.vp-acc-lbl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.vp-acc-lbl-sub { font-size: 11.5px; font-weight: 600; color: var(--vp-ink-2); white-space: nowrap; }
 
 /* Toggle Switch */
 .vp-acc-switch {

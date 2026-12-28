@@ -21,6 +21,7 @@ import {
   toggleAutoZoom
 } from './core/state.js';
 import { gIco } from './core/icons.js';
+import { initI18n } from './core/i18n.js';
 import { initCoreDb, idb, dbGet, dbSet, dbDel } from './core/idb.js';
 import { gVecDecodedCache, gMvtTrackPut, gMvtTrackDelete, gMvtMatchCached } from './core/mvt-cache.js';
 import { initCoreMap, dot, label, sheet } from './core/map-init.js';
@@ -64,6 +65,7 @@ import {
 } from './core/tools.js';
 
 initCorePersistedState();
+initI18n();
 
 // Live window.* state contract (24 externally mutable properties — zero TDZ)
 for (const key of [

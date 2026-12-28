@@ -1,5 +1,6 @@
 // ViaPeak — Base Map Layer Catalog, Switching & Hiking Trail Highlight Toggle
 import { coreState } from '../core/state.js';
+import { t, onLangChange } from '../core/i18n.js';
 import { uiState, gLayers } from './state.js';
 
 const HIKING_TRAILS_HL_KEY = 'hike_hiking_trails_hl';
@@ -61,11 +62,20 @@ export function initUiLayers() {
   }
   gLayers.length = 0;
   gLayers.push(
-    { id: 'alptopo', name: 'Alpska Topo', desc: 'Reljef, izohipse, planinarske staze i vrhovi', layer: alptopo },
-    { id: 'vec', name: 'Vektor (Offline)', desc: 'Lagana vektorska karta za offline rad', layer: vec },
-    { id: 'street', name: 'Street', desc: 'OpenStreetMap putevi i naselja', layer: street },
-    { id: 'sat', name: 'Satelit', desc: 'Esri satelitski snimak terena', layer: sat }
+    { id: 'alptopo', name: '', desc: '', layer: alptopo },
+    { id: 'vec', name: '', desc: '', layer: vec },
+    { id: 'street', name: '', desc: '', layer: street },
+    { id: 'sat', name: '', desc: '', layer: sat }
   );
+  const syncLayerLabels = () => {
+    for (let i = 0; i < gLayers.length; i++) {
+      const lay = gLayers[i];
+      lay.name = t('layer.' + lay.id + '.name');
+      lay.desc = t('layer.' + lay.id + '.desc');
+    }
+  };
+  syncLayerLabels();
+  onLangChange(syncLayerLabels);
   try {
     const savedLayId = localStorage.getItem('hike_lay_id');
     const savedLegacyIdx = localStorage.getItem('hike_lay_idx');

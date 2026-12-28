@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="bs">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="theme-color" content="#f7fafc">
 <meta name="color-scheme" content="light dark">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="description" content="Offline planinarska i GPS navigaciona karta sa 2.5D horizontom, GPX rutama, vremenskom prognozom i offline mapama cijelog svijeta.">
+<meta name="description" content="Offline hiking & GPS navigation topo map with 2.5D panoramic horizon, GPX routes, mountain weather forecast, and worldwide offline maps.">
 <meta property="og:title" content="ViaPeak">
-<meta property="og:description" content="Offline planinarska i GPS navigaciona karta sa 2.5D horizontom, GPX rutama i offline mapama cijelog svijeta.">
+<meta property="og:description" content="Offline hiking & GPS navigation topo map with 2.5D panoramic horizon, GPX routes, and worldwide offline maps.">
 <meta name="application-name" content="ViaPeak">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -34,22 +34,22 @@
 <div id="gTop">
   <span class="altL"><span id="gAlt">▲ — m</span></span>
   <span class="mid"><span id="gHdgTop">—°</span></span>
-  <span class="gpsR"><span id="gGpsTxt">GPS</span><span class="sig" id="gSig" title="Jačina GPS signala"><i style="height:4px"></i><i style="height:7px"></i><i style="height:10px"></i><i style="height:13px"></i></span></span>
+  <span class="gpsR"><span id="gGpsTxt">GPS</span><span class="sig" id="gSig" title="GPS signal strength" data-i18n-title="shell.gpsSigTitle"><i style="height:4px"></i><i style="height:7px"></i><i style="height:10px"></i><i style="height:13px"></i></span></span>
 </div>
 <div id="gScreen">
 <div id="map"></div>
-<div id="gScaleBar" aria-label="Razmjer karte"><span id="gScaleTxt">5 km</span><div class="scLine" id="gScaleLine"></div></div>
-<button id="gOffBgPill" type="button" onclick="offOpenActiveDownload()" aria-label="Aktivno preuzimanje Alpske Topo"><span class="bgDot" aria-hidden="true"></span><span id="gOffBgTxt">Alpska Topo · 0%</span><span class="bgBar" aria-hidden="true"><i id="gOffBgFill"></i></span></button>
-<div id="gPlaceSign" role="status" aria-live="polite" onclick="gHideTravelPlace()" title="Dodirni za zatvaranje">
-  <div class="psHd"><span id="gPlaceKind">ULAZITE U · NASELJE</span></div>
+<div id="gScaleBar" aria-label="Map scale" data-i18n-aria="shell.scaleBarAria"><span id="gScaleTxt">5 km</span><div class="scLine" id="gScaleLine"></div></div>
+<button id="gOffBgPill" type="button" onclick="offOpenActiveDownload()" aria-label="Active Alpine Topo download" data-i18n-aria="shell.offBgAria"><span class="bgDot" aria-hidden="true"></span><span id="gOffBgTxt">Alpine Topo · 0%</span><span class="bgBar" aria-hidden="true"><i id="gOffBgFill"></i></span></button>
+<div id="gPlaceSign" role="status" aria-live="polite" onclick="gHideTravelPlace()" title="Tap to dismiss" data-i18n-title="shell.placeCloseTitle">
+  <div class="psHd"><span id="gPlaceKind" data-i18n="shell.placeKindDefault">ENTERING · PLACE</span></div>
   <div class="psMain" id="gPlaceMain"></div>
   <div class="psSub" id="gPlaceSub"></div>
   <div class="psBar"><i id="gPlaceProg"></i></div>
 </div>
-<button id="tLayersBtn" type="button" onclick="gOpenLayersMenu()" aria-label="Slojevi karte" title="Slojevi karte"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/></svg></button>
-<button id="tCarViewBtn" type="button" data-mode="3d" onclick="gToggleCarNavViewMode()" aria-label="Režim auto navigacije: 3D (dodirni za 2D)" title="Režim auto navigacije: 3D (dodirni za 2D)"><span id="tCarViewLbl">3D</span></button>
-<button class="navRzFab hide" id="navRzBtn" type="button" tabindex="0" data-vp-act="nav-rz-toggle" aria-pressed="false" aria-label="Zona povratka na karti" title="Zona povratka"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18h18"/><path d="M5 18 10 10.5 14 15 16.5 12 20 18"/><path d="M15.5 6.5a3 3 0 1 0-4.2 2.7"/><path d="M6.5 7.5H11a3 3 0 0 1 0 6H9.5"/><polyline points="8.5 5 6 7.5 8.5 10"/></svg></button>
-<div id="tZoomStack" aria-label="Pretraga, fascikla i zum"><button id="tSearchBtn" onclick="gOpenSearch()" aria-label="Traži mjesto" title="Traži mjesto"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></button><button id="tFolderBtn" onclick="gOpenFolderMenu()" aria-label="Moja fascikla: Offline mape, Markeri i Rute" title="Moja fascikla"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4.2a2 2 0 0 1 1.5.7L12 7h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg></button><span class="tSideSep" aria-hidden="true"></span><button id="tZinBtn" onclick="gKey('zin')" aria-label="Uvećaj kartu" title="Uvećaj kartu"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button id="tZoutBtn" onclick="gKey('zout')" aria-label="Umanji kartu" title="Umanji kartu"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button></div>
+<button id="tLayersBtn" type="button" onclick="gOpenLayersMenu()" aria-label="Map layers (L)" title="Map layers (L)" data-i18n-aria="shell.layersTitle" data-i18n-title="shell.layersTitle"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/></svg></button>
+<button id="tCarViewBtn" type="button" data-mode="3d" onclick="gToggleCarNavViewMode()" aria-label="Car navigation view: 3D (tap for 2D)" title="Car navigation view: 3D (tap for 2D)" data-i18n-aria="shell.carViewAria" data-i18n-title="shell.carViewAria"><span id="tCarViewLbl">3D</span></button>
+<button class="navRzFab hide" id="navRzBtn" type="button" tabindex="0" data-vp-act="nav-rz-toggle" aria-pressed="false" aria-label="Return Zone on map" title="Return Zone" data-i18n-aria="shell.rzFabAria" data-i18n-title="shell.rzFabTitle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18h18"/><path d="M5 18 10 10.5 14 15 16.5 12 20 18"/><path d="M15.5 6.5a3 3 0 1 0-4.2 2.7"/><path d="M6.5 7.5H11a3 3 0 0 1 0 6H9.5"/><polyline points="8.5 5 6 7.5 8.5 10"/></svg></button>
+<div id="tZoomStack" aria-label="Search, folder &amp; zoom" data-i18n-aria="shell.zoomStackAria"><button id="tSearchBtn" onclick="gOpenSearch()" aria-label="Search (/) " title="Search (/)" data-i18n-aria="shell.searchTitle" data-i18n-title="shell.searchTitle"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></button><button id="tFolderBtn" onclick="gOpenFolderMenu()" aria-label="My Folder: Offline maps, Pins &amp; Routes" title="My Folder" data-i18n-aria="shell.folderBtnAria" data-i18n-title="shell.folderBtnTitle"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4.2a2 2 0 0 1 1.5.7L12 7h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg></button><span class="tSideSep" aria-hidden="true"></span><button id="tZinBtn" onclick="gKey('zin')" aria-label="Zoom in" title="Zoom in" data-i18n-aria="shell.zoomInTitle" data-i18n-title="shell.zoomInTitle"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button id="tZoutBtn" onclick="gKey('zout')" aria-label="Zoom out" title="Zoom out" data-i18n-aria="shell.zoomOutTitle" data-i18n-title="shell.zoomOutTitle"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button></div>
 <div id="gCross" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
   <g class="xh-lock-ring">
     <circle class="xh-ring-halo" cx="15" cy="15" r="5.5" fill="none" stroke-width="5.6"/>
@@ -73,16 +73,16 @@
   <circle cx="50" cy="50" r="1.1" fill="#2f4a3a" stroke="#fff" stroke-width="0.65"/>
 </svg></div>
 <div class="card" id="calBar">
-  <div class="hd"><span id="calBadge"><span class="dot"></span><span id="calVal">Okreni kartu da se poklopi</span></span></div>
-  <div id="calHint">Strelice ◄► poravnavaju kompas po 1°, OK sprema, NAZAD izlazi.</div>
-  <div id="calSkyOpts" class="calSkyOpts" role="tablist" aria-label="Izbor nebeskog tijela"></div>
-  <div id="calSkyAct" class="calSkyAct"><button id="calAlignSkyBtn" type="button" onclick="calAlignSky()">☀ Poravnaj prema Suncu</button></div>
-  <div id="calDialWrap"><div id="calWheel" aria-label="Skala za poravnanje po stepenima"><div id="calTrack"><div id="calInner"></div></div></div></div>
-  <div class="gCalTouch"><button onclick="setHdgOff(hdgOff-5,true)">−5°</button><button onclick="setHdgOff(hdgOff-1,true)">−1°</button><button onclick="setHdgOff(hdgOff+1,true)">+1°</button><button onclick="setHdgOff(hdgOff+5,true)">+5°</button><button onclick="calReset()">0°</button><button class="ok" onclick="calToggle(false);gUpdateCross();gTickHud()">✓ Gotovo</button></div>
-  <div id="gCalKeys"><span>◄ ► Pomjeri 1°</span><span>OK Poravnaj · NAZAD</span></div>
+  <div class="hd"><span id="calBadge"><span class="dot"></span><span id="calVal" data-i18n="shell.calVal">Rotate map to align</span></span></div>
+  <div id="calHint" data-i18n="shell.calHint">Arrows ◄► align compass by 1°, OK saves, BACK exits.</div>
+  <div id="calSkyOpts" class="calSkyOpts" role="tablist" aria-label="Celestial body"></div>
+  <div id="calSkyAct" class="calSkyAct"><button id="calAlignSkyBtn" type="button" onclick="calAlignSky()">☀ Align to Sun</button></div>
+  <div id="calDialWrap"><div id="calWheel" aria-label="Degree alignment dial"><div id="calTrack"><div id="calInner"></div></div></div></div>
+  <div class="gCalTouch"><button onclick="setHdgOff(hdgOff-5,true)">−5°</button><button onclick="setHdgOff(hdgOff-1,true)">−1°</button><button onclick="setHdgOff(hdgOff+1,true)">+1°</button><button onclick="setHdgOff(hdgOff+5,true)">+5°</button><button onclick="calReset()">0°</button><button class="ok" onclick="calToggle(false);gUpdateCross();gTickHud()" data-i18n="shell.calDone">✓ Done</button></div>
+  <div id="gCalKeys"><span data-i18n="shell.calKeysL">◄ ► Adjust 1°</span><span data-i18n="shell.calKeysR">OK Align · BACK</span></div>
 </div>
-<div class="card" id="sb"><div class="row"><div class="qWrap" id="qWrap"><input id="q" type="search" placeholder="Mjesto, vrh, benzinska ili lat,lng" enterkeyhint="search" autocomplete="off" autocapitalize="off"><button id="qClr" type="button" onclick="gClearSearchInput()" aria-label="Obriši unos"><svg class="uiIco" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div></div><div id="gKbd" aria-label="Tastatura"></div><div id="gQuickCats" aria-label="Brzi prijedlozi"><button data-term="vrh" data-grp="hike" onclick="gQuickSearch('vrh')"><svg class="uiIco" viewBox="0 0 24 24"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg>Vrhovi</button><button data-term="planinarski dom" data-grp="hike" onclick="gQuickSearch('planinarski dom')"><svg class="uiIco" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>Pl. dom</button><button data-term="izvor" data-grp="hike" onclick="gQuickSearch('izvor')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M12 2.7 6.3 9.4a7.5 7.5 0 1 0 11.4 0L12 2.7Z"/></svg>Izvori</button><button data-term="jezero" data-grp="hike" onclick="gQuickSearch('jezero')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M2 12c2-2 4-2 6 0s4 2 6 0 4-2 6 0M2 17c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg>Jezera</button><button data-term="vodopad" data-grp="hike" onclick="gQuickSearch('vodopad')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M6 4v12M12 4v14M18 4v11M3 20c3-1.5 6 1.5 9 0s6 1.5 9 0"/></svg>Vodopadi</button><button data-term="vidikovac" data-grp="hike" onclick="gQuickSearch('vidikovac')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>Vidikovci</button><button data-term="kamp" data-grp="hike" onclick="gQuickSearch('kamp')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M3.5 21 12 4l8.5 17H3.5Z"/><path d="M9.5 21 12 15l2.5 6"/></svg>Kampovi</button><button data-term="parking" data-grp="road" onclick="gQuickSearch('parking')"><svg class="uiIco" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/></svg>Parking</button><button data-term="benzinska" data-grp="road" onclick="gQuickSearch('benzinska')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M2 21h15M15 11h2a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2v-9l-3-3"/><path d="M7 7h5v4H7Z"/></svg>Benzinska</button><button data-term="restoran" data-grp="road" onclick="gQuickSearch('restoran')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M4 3v7a3 3 0 0 0 6 0V3M7 3v18M17 3v18M17 3a4 4 0 0 1 4 4v5h-4"/></svg>Restorani</button><button data-term="smjestaj" data-grp="road" onclick="gQuickSearch('smjestaj')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M2 18V7M2 14h20v4M22 18v-5a3 3 0 0 0-3-3h-7v4"/><circle cx="7" cy="10" r="2"/></svg>Smještaj</button><button data-term="market" data-grp="road" onclick="gQuickSearch('market')"><svg class="uiIco" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 12h11.2l2.4-8H6"/></svg>Market</button><button data-term="apoteka" data-grp="help" onclick="gQuickSearch('apoteka')"><svg class="uiIco" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>Apoteka</button><button data-term="bolnica" data-grp="help" onclick="gQuickSearch('bolnica')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16"/><path d="M2 21h20M12 7v6M9 10h6M10 21v-4h4v4"/></svg>Bolnica</button><button data-term="__marks__" data-grp="mine" onclick="gQuickSearch('__marks__')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg>Markeri</button></div><div id="gSbHint" aria-hidden="true"></div><div id="sr"></div></div>
-<div class="card" id="calPill" role="button" tabindex="0" onclick="gOpenCompassAlignPrompt()" title="Status poravnanja kompasa"><span class="dot"></span><span id="calPillT">Nije poravnato</span></div>
+<div class="card" id="sb"><div class="row"><div class="qWrap" id="qWrap"><input id="q" type="search" placeholder="Search: peak, city, hut, river, fuel..." data-i18n-placeholder="shell.searchPlaceholder" enterkeyhint="search" autocomplete="off" autocapitalize="off"><button id="qClr" type="button" onclick="gClearSearchInput()" aria-label="Clear" data-i18n-aria="shell.clearBtnAria"><svg class="uiIco" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div></div><div id="gKbd" aria-label="Keyboard"></div><div id="gQuickCats" aria-label="Quick categories"><button data-term="vrh" data-grp="hike" onclick="gQuickSearch('vrh')"><svg class="uiIco" viewBox="0 0 24 24"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg><span data-i18n="shell.catPeak">Peaks</span></button><button data-term="planinarski dom" data-grp="hike" onclick="gQuickSearch('planinarski dom')"><svg class="uiIco" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span data-i18n="shell.catHut">Huts</span></button><button data-term="izvor" data-grp="hike" onclick="gQuickSearch('izvor')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M12 2.7 6.3 9.4a7.5 7.5 0 1 0 11.4 0L12 2.7Z"/></svg><span data-i18n="shell.catWater">Springs</span></button><button data-term="jezero" data-grp="hike" onclick="gQuickSearch('jezero')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M2 12c2-2 4-2 6 0s4 2 6 0 4-2 6 0M2 17c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg><span data-i18n="shell.catLake">Lakes</span></button><button data-term="vodopad" data-grp="hike" onclick="gQuickSearch('vodopad')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M6 4v12M12 4v14M18 4v11M3 20c3-1.5 6 1.5 9 0s6 1.5 9 0"/></svg><span data-i18n="shell.catWaterfall">Waterfalls</span></button><button data-term="vidikovac" data-grp="hike" onclick="gQuickSearch('vidikovac')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span data-i18n="shell.catView">Views</span></button><button data-term="kamp" data-grp="hike" onclick="gQuickSearch('kamp')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M3.5 21 12 4l8.5 17H3.5Z"/><path d="M9.5 21 12 15l2.5 6"/></svg><span data-i18n="shell.catCamp">Camps</span></button><button data-term="parking" data-grp="road" onclick="gQuickSearch('parking')"><svg class="uiIco" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/></svg><span data-i18n="shell.catParking">Parking</span></button><button data-term="benzinska" data-grp="road" onclick="gQuickSearch('benzinska')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M2 21h15M15 11h2a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2v-9l-3-3"/><path d="M7 7h5v4H7Z"/></svg><span data-i18n="shell.catFuel">Fuel</span></button><button data-term="restoran" data-grp="road" onclick="gQuickSearch('restoran')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M4 3v7a3 3 0 0 0 6 0V3M7 3v18M17 3v18M17 3a4 4 0 0 1 4 4v5h-4"/></svg><span data-i18n="shell.catFood">Food</span></button><button data-term="smjestaj" data-grp="road" onclick="gQuickSearch('smjestaj')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M2 18V7M2 14h20v4M22 18v-5a3 3 0 0 0-3-3h-7v4"/><circle cx="7" cy="10" r="2"/></svg><span data-i18n="shell.catLodging">Stay</span></button><button data-term="market" data-grp="road" onclick="gQuickSearch('market')"><svg class="uiIco" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 12h11.2l2.4-8H6"/></svg><span data-i18n="shell.catShop">Market</span></button><button data-term="apoteka" data-grp="help" onclick="gQuickSearch('apoteka')"><svg class="uiIco" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span data-i18n="shell.catPharmacy">Pharmacy</span></button><button data-term="bolnica" data-grp="help" onclick="gQuickSearch('bolnica')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16"/><path d="M2 21h20M12 7v6M9 10h6M10 21v-4h4v4"/></svg><span data-i18n="shell.catHospital">Hospital</span></button><button data-term="__marks__" data-grp="mine" onclick="gQuickSearch('__marks__')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg><span data-i18n="shell.catMarkers">Pins</span></button></div><div id="gSbHint" aria-hidden="true"></div><div id="sr"></div></div>
+<div class="card" id="calPill" role="button" tabindex="0" onclick="gOpenCompassAlignPrompt()" title="Compass alignment status" data-i18n-title="shell.calPillTitle"><span class="dot"></span><span id="calPillT" data-i18n="shell.calPillDefault">Not aligned</span></div>
 <div class="card" id="sheet"></div>
 <div class="card" id="ip"><div id="info"></div><canvas id="prof"></canvas></div>
 <div class="card" id="nav">
@@ -95,152 +95,152 @@
     <div class="navMain">
       <div class="navTop">
         <div class="navPri">
-          <div class="navDistBox"><div class="big" id="navD">–</div><div class="navLbl" id="navDLbl">DO CILJA</div></div>
-          <div class="navEtaBox"><div class="etaVal" id="navB">–</div><div class="navLbl navDurLbl" id="navBLbl">VOŽNJE</div><div class="etaSub" id="navEta"></div></div>
+          <div class="navDistBox"><div class="big" id="navD">–</div><div class="navLbl" id="navDLbl" data-i18n="shell.navToGoal">TO GOAL</div></div>
+          <div class="navEtaBox"><div class="etaVal" id="navB">–</div><div class="navLbl navDurLbl" id="navBLbl" data-i18n="shell.navDrive">DRIVE</div><div class="etaSub" id="navEta"></div></div>
         </div>
       </div>
       <div class="navMid">
-        <div class="navCarEta" id="navCarEta" aria-label="Vrijeme dolaska">
-          <span class="ceLbl" id="navCarLbl">DOLAZAK</span>
+        <div class="navCarEta" id="navCarEta" aria-label="Arrival time">
+          <span class="ceLbl" id="navCarLbl" data-i18n="shell.navArrival">ARRIVAL</span>
           <span class="ceRow"><b class="ceTime" id="navCarTime">–</b><span class="ceWarn" id="navCarWarn"></span></span>
         </div>
         <span class="navSlope hide" id="navSlope"></span>
         <span class="navElev" id="navE"></span>
         <span class="navPct" id="navPct"></span>
-        <button class="navMute hide" id="navMuteBtn" onclick="toggleNavSound()" aria-label="Zvuk pri skretanju" title="Zvuk pri skretanju"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.5a9 9 0 0 1 0 13"/></svg></button>
-        <button class="navMute oledBtn hide" id="navOledBtn" onclick="gOledToggle(true,true)" aria-label="OLED štednja ekrana" title="OLED štednja ekrana"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2A5.8 5.8 0 1 0 13.8 11a4.7 4.7 0 0 1-3-8.8Z" fill="currentColor"/></svg></button>
+        <button class="navMute hide" id="navMuteBtn" onclick="toggleNavSound()" aria-label="Turn sound alerts" title="Turn sound alerts" data-i18n-aria="shell.navMuteAria" data-i18n-title="shell.navMuteAria"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.5a9 9 0 0 1 0 13"/></svg></button>
+        <button class="navMute oledBtn hide" id="navOledBtn" onclick="gOledToggle(true,true)" aria-label="OLED power save" title="OLED power save" data-i18n-aria="shell.navOledAria" data-i18n-title="shell.navOledAria"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2A5.8 5.8 0 1 0 13.8 11a4.7 4.7 0 0 1-3-8.8Z" fill="currentColor"/></svg></button>
       </div>
       <div class="navFoot" id="navN"></div>
     </div>
   </div>
-  <div id="navLanes" class="navLanes hide" aria-label="Preporučene trake"></div>
+  <div id="navLanes" class="navLanes hide" aria-label="Recommended lanes" data-i18n-aria="shell.navLanesAria"></div>
   <div id="navProg"><i></i></div>
 </div>
-<div id="gStatus" onclick="gStatusTap()"><span class="tag" id="gStatTag">SPREMNO</span><span id="gStatTxt">Pritisni MENU ili OK</span><button id="gStatOled" class="stOled" onclick="event.stopPropagation();gOledToggle(true,true)" aria-label="OLED štednja ekrana"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2A5.8 5.8 0 1 0 13.8 11a4.7 4.7 0 0 1-3-8.8Z" fill="currentColor"/></svg>OLED</button><button id="gStatExit" class="stExit" onclick="event.stopPropagation();gKey('back')" aria-label="Izađi iz alata">✕ Izađi</button></div>
-<div id="gTouchBar" aria-label="Dodirne kontrole">
+<div id="gStatus" onclick="gStatusTap()"><span class="tag" id="gStatTag" data-i18n="shell.statReady">READY</span><span id="gStatTxt" data-i18n="shell.statHint">Press MENU or OK</span><button id="gStatOled" class="stOled" onclick="event.stopPropagation();gOledToggle(true,true)" aria-label="OLED power save" data-i18n-aria="shell.navOledAria"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2A5.8 5.8 0 1 0 13.8 11a4.7 4.7 0 0 1-3-8.8Z" fill="currentColor"/></svg><span>OLED</span></button><button id="gStatExit" class="stExit" onclick="event.stopPropagation();gKey('back')" aria-label="Exit tool" data-i18n-aria="shell.statExitAria" data-i18n="shell.statExit">✕ Exit</button></div>
+<div id="gTouchBar" aria-label="Touch controls" data-i18n-aria="shell.touchBarAria">
   <div class="tbGrp">
-    <button class="tFab ico" id="tLocBtn" type="button" data-state="free-north" onclick="gLocCycle()" aria-label="Moja lokacija (centriraj na GPS)" title="Moja lokacija"><svg viewBox="0 0 24 24" class="tLocSvg" aria-hidden="true"><g class="icoFreeRot"><circle cx="12" cy="12" r="9.4" fill="none" stroke="currentColor" stroke-width="1.8" opacity=".45"/><g id="tLocNeedleFree"><polygon points="12,3.2 15.2,12 8.8,12" fill="#dc2626"/><polygon points="12,20.8 15.2,12 8.8,12" fill="currentColor" opacity=".45"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></g></g><g class="icoFreeNorth"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></g><g class="icoFollowNorth"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></g><g class="icoFollowHeading"><circle cx="12" cy="12" r="9.4" fill="none" stroke="#ffffff" stroke-width="1.9" opacity=".88"/><g id="tLocNeedleFollow"><polygon points="12,3.2 15.3,12 8.7,12" fill="#ef4444" stroke="#ffffff" stroke-width="0.95" stroke-linejoin="round"/><polygon points="12,20.8 15.3,12 8.7,12" fill="#ffffff" stroke="#ffffff" stroke-width="0.95" stroke-linejoin="round"/><circle cx="12" cy="12" r="1.5" fill="#15803d" stroke="#ffffff" stroke-width="0.8"/></g></g></svg></button>
+    <button class="tFab ico" id="tLocBtn" type="button" data-state="free-north" onclick="gLocCycle()" aria-label="My location (center on GPS)" title="My location" data-i18n-aria="shell.locBtnAria" data-i18n-title="shell.locBtnTitle"><svg viewBox="0 0 24 24" class="tLocSvg" aria-hidden="true"><g class="icoFreeRot"><circle cx="12" cy="12" r="9.4" fill="none" stroke="currentColor" stroke-width="1.8" opacity=".45"/><g id="tLocNeedleFree"><polygon points="12,3.2 15.2,12 8.8,12" fill="#dc2626"/><polygon points="12,20.8 15.2,12 8.8,12" fill="currentColor" opacity=".45"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></g></g><g class="icoFreeNorth"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></g><g class="icoFollowNorth"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></g><g class="icoFollowHeading"><circle cx="12" cy="12" r="9.4" fill="none" stroke="#ffffff" stroke-width="1.9" opacity=".88"/><g id="tLocNeedleFollow"><polygon points="12,3.2 15.3,12 8.7,12" fill="#ef4444" stroke="#ffffff" stroke-width="0.95" stroke-linejoin="round"/><polygon points="12,20.8 15.3,12 8.7,12" fill="#ffffff" stroke="#ffffff" stroke-width="0.95" stroke-linejoin="round"/><circle cx="12" cy="12" r="1.5" fill="#15803d" stroke="#ffffff" stroke-width="0.8"/></g></g></svg></button>
   </div>
   <div class="tbGrp">
-    <button class="tFab backBtn" id="tBackBtn" data-state="hidden" onclick="gKey('back')" aria-label="Nazad / Zatvori" title="Nazad / Zatvori"><svg class="uiIco actBack" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 14 5 9.5 9.5 5"/><path d="M5.5 9.5h9a4.5 4.5 0 0 1 0 9h-5"/></svg></button>
-    <button class="tFab okBtn" id="tOkBtn" data-kind="ruler" data-action="menu" onclick="gTouchToolTap()" aria-label="Alati za tačku pod krstićem" title="Alati za tačku pod krstićem"><svg class="uiIco toolRuler" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.3 8.7 15.3 2.7a1 1 0 0 0-1.4 0L2.7 13.9a1 1 0 0 0 0 1.4l6 6a1 1 0 0 0 1.4 0L21.3 10.1a1 1 0 0 0 0-1.4Z"/><path d="m7.5 10.5 2 2M10.5 7.5l2 2M13.5 4.5l2 2M4.5 13.5l2 2"/></svg><svg class="uiIco toolPlus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><svg class="uiIco toolCheck" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.8 12.6l4.7 4.7L19.4 7.2"/></svg></button>
-    <button class="tFab ico" id="tMenuBtn" onclick="gMenuToggle()" aria-label="Akaunt i podešavanja" title="Akaunt i podešavanja"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.6"/><path d="M5 19.6a7 7 0 0 1 14 0"/></svg></button>
+    <button class="tFab backBtn" id="tBackBtn" data-state="hidden" onclick="gKey('back')" aria-label="Back / Close" title="Back / Close" data-i18n-aria="shell.navBackAria" data-i18n-title="shell.navBackTitle"><svg class="uiIco actBack" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 14 5 9.5 9.5 5"/><path d="M5.5 9.5h9a4.5 4.5 0 0 1 0 9h-5"/></svg></button>
+    <button class="tFab okBtn" id="tOkBtn" data-kind="ruler" data-action="menu" onclick="gTouchToolTap()" aria-label="Tools for crosshair point" title="Tools for crosshair point" data-i18n-aria="shell.pointBtnAria" data-i18n-title="shell.pointBtnTitle"><svg class="uiIco toolRuler" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.3 8.7 15.3 2.7a1 1 0 0 0-1.4 0L2.7 13.9a1 1 0 0 0 0 1.4l6 6a1 1 0 0 0 1.4 0L21.3 10.1a1 1 0 0 0 0-1.4Z"/><path d="m7.5 10.5 2 2M10.5 7.5l2 2M13.5 4.5l2 2M4.5 13.5l2 2"/></svg><svg class="uiIco toolPlus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><svg class="uiIco toolCheck" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.8 12.6l4.7 4.7L19.4 7.2"/></svg></button>
+    <button class="tFab ico" id="tMenuBtn" onclick="gMenuToggle()" aria-label="Account and settings" title="Account &amp; settings" data-i18n-aria="shell.menuBtnAria" data-i18n-title="shell.menuBtnTitle"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.6"/><path d="M5 19.6a7 7 0 0 1 14 0"/></svg></button>
   </div>
 </div>
-<div id="gHoriz" role="region" aria-label="Panoramski horizont" data-hz-map="0">
+<div id="gHoriz" role="region" aria-label="Panoramic horizon" data-i18n-aria="shell.hzBannerAria" data-hz-map="0">
   <div class="hzHd">
-    <button id="hzCloseBtn" class="hzBtn hzCloseBtn" type="button" onclick="gCloseHorizon()" aria-label="Zatvori horizont" title="Zatvori horizont"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg></button>
+    <button id="hzCloseBtn" class="hzBtn hzCloseBtn" type="button" onclick="gCloseHorizon()" aria-label="Close horizon" title="Close horizon" data-i18n-aria="shell.hzCloseTitle" data-i18n-title="shell.hzCloseTitle"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg></button>
     <div class="hzTitle">
-      <b>HORIZONT</b>
+      <b data-i18n="shell.hzTitle">HORIZON</b>
       <span id="hzObsTxt">— m</span>
     </div>
-    <div class="hzSwitch" role="tablist" aria-label="Prikaz vrhova ili planina">
-      <button id="hzModePeaks" class="hzSwBtn on" type="button" role="tab" aria-selected="true" onclick="gHorizSetMode('peaks')">Vrhovi</button>
-      <button id="hzModeMtn" class="hzSwBtn" type="button" role="tab" aria-selected="false" onclick="gHorizSetMode('mountains')">Planine</button>
+    <div class="hzSwitch" role="tablist" aria-label="Peaks or mountains view">
+      <button id="hzModePeaks" class="hzSwBtn on" type="button" role="tab" aria-selected="true" onclick="gHorizSetMode('peaks')" data-i18n="shell.hzModePeaks">Peaks</button>
+      <button id="hzModeMtn" class="hzSwBtn" type="button" role="tab" aria-selected="false" onclick="gHorizSetMode('mountains')" data-i18n="shell.hzModeMtn">Mountains</button>
     </div>
-    <button id="hzListBtn" class="hzBtn hzListBtn" type="button" onclick="gHorizToggleList()" aria-label="Svi vidljivi vrhovi i planine" title="Svi vidljivi vrhovi i planine"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span id="hzVisCnt">0</span></button>
-    <button id="hzCompBtn" class="hzBtn comp-on" type="button" onclick="gHorizToggleCompass()" aria-label="Kompas / Ručno" title="Prati kompas / Ručno okretanje"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/></svg></button>
+    <button id="hzListBtn" class="hzBtn hzListBtn" type="button" onclick="gHorizToggleList()" aria-label="All visible peaks and mountains" title="All visible peaks and mountains"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span id="hzVisCnt">0</span></button>
+    <button id="hzCompBtn" class="hzBtn comp-on" type="button" onclick="gHorizToggleCompass()" aria-label="Compass / Manual" title="Follow compass / Manual drag"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/></svg></button>
   </div>
   <div class="hzStage" id="hzStage">
     <canvas id="gHorizCvs"></canvas>
-    <div class="hzLoad" id="hzLoad">Učitavam reljef…</div>
-    <div class="hzZoomPill" id="hzZoomPill" role="group" aria-label="Optički zum panorame">
-      <button id="hzZoomOut" class="hzZBtn" type="button" onclick="gHorizStepZoom(-1)" aria-label="Umanji panoramu">−</button>
-      <button id="hzZoomReset" class="hzZVal" type="button" onclick="gHorizStepZoom(0)" aria-label="Vrati prirodni zum 2.4×" title="Vrati prirodni zum 2.4×">2.4×</button>
-      <button id="hzZoomIn" class="hzZBtn" type="button" onclick="gHorizStepZoom(1)" aria-label="Uvećaj panoramu">+</button>
+    <div class="hzLoad" id="hzLoad" data-i18n="shell.hzLoad">Loading relief…</div>
+    <div class="hzZoomPill" id="hzZoomPill" role="group" aria-label="Panorama zoom">
+      <button id="hzZoomOut" class="hzZBtn" type="button" onclick="gHorizStepZoom(-1)" aria-label="Zoom out panorama">−</button>
+      <button id="hzZoomReset" class="hzZVal" type="button" onclick="gHorizStepZoom(0)" aria-label="Reset natural zoom 2.4×" title="Reset natural zoom 2.4×">2.4×</button>
+      <button id="hzZoomIn" class="hzZBtn" type="button" onclick="gHorizStepZoom(1)" aria-label="Zoom in panorama">+</button>
     </div>
   </div>
   <div class="hzFoot" id="hzFoot">
-    <button id="hzMapToggle" class="hzMapToggle" type="button" onclick="gHorizToggleMap()" aria-expanded="false" aria-label="Otvori ili sakrij donju kartu"><span class="hzGrabBar" aria-hidden="true"></span><span id="hzMapToggleLbl" class="hzMapToggleLbl">Karta ▲</span></button>
+    <button id="hzMapToggle" class="hzMapToggle" type="button" onclick="gHorizToggleMap()" aria-expanded="false" aria-label="Toggle lower map"><span class="hzGrabBar" aria-hidden="true"></span><span id="hzMapToggleLbl" class="hzMapToggleLbl" data-i18n="shell.hzMapBtn">Map ▲</span></button>
     <div class="hzFootTop">
-      <div class="hzTgtName" id="hzTgtName" onclick="gHorizOpenDetail()" title="Dodirni za sve informacije">Tražim vrhove…</div>
+      <div class="hzTgtName" id="hzTgtName" onclick="gHorizOpenDetail()" title="Tap for details" data-i18n="shell.hzTgtName">Finding peaks…</div>
       <div class="hzActs">
-        <button class="hzAct" id="hzActRoute" type="button" onclick="gHorizAct('route')" disabled><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>Ruta</button>
-        <button class="hzAct sec" id="hzActNav" type="button" onclick="gHorizAct('nav')" disabled><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>Vodi</button>
-        <button class="hzAct sec" id="hzActInfo" type="button" onclick="gHorizOpenDetail()" disabled aria-label="Sve informacije"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 16v-4M12 8h.01"/></svg></button>
+        <button class="hzAct" id="hzActRoute" type="button" onclick="gHorizAct('route')" disabled><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg><span data-i18n="shell.hzRouteBtn">Route</span></button>
+        <button class="hzAct sec" id="hzActNav" type="button" onclick="gHorizAct('nav')" disabled><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg><span data-i18n="shell.hzNavBtn">Guide</span></button>
+        <button class="hzAct sec" id="hzActInfo" type="button" onclick="gHorizOpenDetail()" disabled aria-label="Full details" data-i18n-aria="shell.hzInfoAria"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 16v-4M12 8h.01"/></svg></button>
       </div>
     </div>
-    <div class="hzTgtSub" id="hzTgtSub" onclick="gHorizOpenDetail()">Okreni telefon ili klizi prstom po horizontu</div>
+    <div class="hzTgtSub" id="hzTgtSub" onclick="gHorizOpenDetail()" data-i18n="shell.hzTgtSub">Turn phone or drag across horizon</div>
   </div>
   <div id="hzDrawer" class="hzDrawer" aria-hidden="true"></div>
 </div>
-<div id="hzMapZoom" aria-label="Zum donje karte">
-  <button type="button" onclick="gHorizMapZoom(1)" aria-label="Uvećaj donju kartu"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-  <button type="button" onclick="gHorizMapZoom(-1)" aria-label="Umanji donju kartu"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-  <button id="hzMapFitBtn" class="hzFitBtn fit-on" type="button" onclick="gHorizMapZoom(0)" aria-label="Prilagodi kartu dokle seže pogled" title="Prilagodi kartu dokle seže pogled"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22"/></svg></button>
+<div id="hzMapZoom" aria-label="Lower map zoom">
+  <button type="button" onclick="gHorizMapZoom(1)" aria-label="Zoom in lower map"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button type="button" onclick="gHorizMapZoom(-1)" aria-label="Zoom out lower map"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+  <button id="hzMapFitBtn" class="hzFitBtn fit-on" type="button" onclick="gHorizMapZoom(0)" aria-label="Fit map to view range" title="Fit map to view range"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22"/></svg></button>
 </div>
-<div id="gOffHub" role="dialog" aria-label="Offline mape — Alpska Topo">
+<div id="gOffHub" role="dialog" aria-label="Offline maps — Alpine Topo" data-i18n-aria="shell.offHubAria">
   <div class="ohHd">
-    <div class="ohTitle"><span class="ohHdRow"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/><path d="M4.2 15.1c2.6-2 4.6-2 7.2 0 2.7 2 4.7 2 7.4 0"/></svg>OFFLINE MAPE</span><small id="ohHeadSub">Alpska Topo · Vektor Z14 + DEM Z12 + Fontovi</small></div>
+    <div class="ohTitle"><span class="ohHdRow"><svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/><path d="M4.2 15.1c2.6-2 4.6-2 7.2 0 2.7 2 4.7 2 7.4 0"/></svg><span data-i18n="shell.offHubTitle">OFFLINE MAPS</span></span><small id="ohHeadSub" data-i18n="shell.offHeadSub">Alpine Topo · Vector Z14 + DEM Z12 + Fonts</small></div>
   </div>
   <div class="ohTabs" role="tablist">
-    <button id="ohTabAlp" class="ohTab on" role="tab" aria-selected="true" onclick="offHubSetTab('alptopo')"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/><path d="M4.2 15.1c2.6-2 4.6-2 7.2 0 2.7 2 4.7 2 7.4 0"/></svg>Države i regije</button>
-    <button id="ohTabFrame" class="ohTab" role="tab" aria-selected="false" onclick="offStartFrame()"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v4M18 2v4M2 6h4M18 6h4M6 18v4M18 18v4M2 18h4M18 18h4"/><rect x="6" y="6" width="12" height="12" rx="1"/></svg>Topo okvir</button>
+    <button id="ohTabAlp" class="ohTab on" role="tab" aria-selected="true" onclick="offHubSetTab('alptopo')"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/><path d="M4.2 15.1c2.6-2 4.6-2 7.2 0 2.7 2 4.7 2 7.4 0"/></svg><span data-i18n="shell.offTabAlp">Countries &amp; regions</span></button>
+    <button id="ohTabFrame" class="ohTab" role="tab" aria-selected="false" onclick="offStartFrame()"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v4M18 2v4M2 6h4M18 6h4M6 18v4M18 18v4M2 18h4M18 18h4"/><rect x="6" y="6" width="12" height="12" rx="1"/></svg><span data-i18n="shell.offTabFrame">Topo frame</span></button>
   </div>
   <div class="ohBody" id="ohBody"></div>
 </div>
-<div id="gOffFrame" aria-label="Alpska Topo okvir za preuzimanje">
+<div id="gOffFrame" aria-label="Alpine Topo download frame">
   <div id="gOffFrameTop">
     <div>
-      <b><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg>Alpska Topo okvir</b>
-      <span id="gOffFrameSub">Pomjeri i zumiraj kartu na željeno područje</span>
+      <b><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg><span data-i18n="shell.offFrameTop">Alpine Topo frame</span></b>
+      <span id="gOffFrameSub" data-i18n="shell.offFrameSub">Drag and zoom map to the desired area</span>
     </div>
   </div>
-  <div id="gOffFrameBox"><span id="gOffFrameTag">OKVIR ZA PREUZIMANJE</span></div>
+  <div id="gOffFrameBox"><span id="gOffFrameTag" data-i18n="shell.offFrameTag">DOWNLOAD FRAME</span></div>
   <div id="gOffFrameDock">
-    <input id="ofdNameIn" class="ofdNameIn" type="text" placeholder="Naziv područja (opciono)" autocomplete="off">
-    <div class="ofdRow ofdPresets" id="ofdPresets" role="radiogroup" aria-label="Kvalitet Alpske Topo">
-      <button type="button" class="ofdChip" data-preset="balanced" aria-checked="false" onclick="offFrameSetPreset('balanced')">Brzo · Z13 + DEM Z12</button>
-      <button type="button" class="ofdChip on" data-preset="full" aria-checked="true" onclick="offFrameSetPreset('full')">Detaljno · Z14 + DEM Z12</button>
+    <input id="ofdNameIn" class="ofdNameIn" type="text" placeholder="Area name (optional)" data-i18n-placeholder="shell.offFrameNamePh" autocomplete="off">
+    <div class="ofdRow ofdPresets" id="ofdPresets" role="radiogroup" aria-label="Alpine Topo quality">
+      <button type="button" class="ofdChip" data-preset="balanced" aria-checked="false" onclick="offFrameSetPreset('balanced')" data-i18n="shell.offPresetFast">Fast · Z13 + DEM Z12</button>
+      <button type="button" class="ofdChip on" data-preset="full" aria-checked="true" onclick="offFrameSetPreset('full')" data-i18n="shell.offPresetFull">Detailed · Z14 + DEM Z12</button>
     </div>
     <div class="ofdRow ofdZoomRow">
-      <div id="gOffFrameEst" style="flex:1;min-width:0">Uokviri područje…</div>
-      <button class="ofdZoom" onclick="map.zoomIn(1)" aria-label="Uvećaj"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-      <button class="ofdZoom" onclick="map.zoomOut(1)" aria-label="Umanji"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+      <div id="gOffFrameEst" style="flex:1;min-width:0" data-i18n="shell.offFrameEst">Frame an area…</div>
+      <button class="ofdZoom" onclick="map.zoomIn(1)" aria-label="Zoom in" data-i18n-aria="shell.zoomInTitle"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="ofdZoom" onclick="map.zoomOut(1)" aria-label="Zoom out" data-i18n-aria="shell.zoomOutTitle"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
     </div>
     <div id="gOffFrameProg"></div>
     <div class="ofdRow" id="ofdActRow">
-      <button class="ohBtn" style="flex:1" id="ofdGoBtn" onclick="offGo()"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Preuzmi uokvireno</button>
-      <button class="ohBtn sec" id="ofdBackBtn" onclick="offCloseFrame(true)">← Mape</button>
+      <button class="ohBtn" style="flex:1" id="ofdGoBtn" onclick="offGo()"><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span data-i18n="shell.offFrameDl">Download framed area</span></button>
+      <button class="ohBtn sec" id="ofdBackBtn" onclick="offCloseFrame(true)" data-i18n="shell.offFrameBack">← Maps</button>
     </div>
   </div>
 </div>
-<div id="gMenu" aria-label="Terenski meni">
-  <div id="gMenuHd"><div class="gMenuHdTxt"><span id="gMenuTitle">MENI</span><div id="gMenuSub"></div></div><div class="gMenuHdEnd"><span id="gMenuPos">1/7</span></div></div>
+<div id="gMenu" aria-label="Field menu" data-i18n-aria="shell.menuAria">
+  <div id="gMenuHd"><div class="gMenuHdTxt"><span id="gMenuTitle" data-i18n="shell.menuHeader">MENU</span><div id="gMenuSub"></div></div><div class="gMenuHdEnd"><span id="gMenuPos">1/7</span></div></div>
   <div id="gMenuList"></div>
-  <div id="gMenuFt"><span>▲▼ Izbor · OK Potvrdi</span><span>NAZAD Izlaz</span></div>
+  <div id="gMenuFt"><span data-i18n="shell.menuFootGlove">▲▼ Select · OK Confirm</span><span data-i18n="shell.menuFootGloveExit">BACK Exit</span></div>
 </div>
-<section id="vpAccountSheet" class="vp-card" hidden aria-label="Akaunt i podešavanja"></section>
+<section id="vpAccountSheet" class="vp-card" hidden aria-label="Account and settings" data-i18n-aria="shell.menuBtnAria"></section>
 </div>
-<div id="gDeck" aria-label="Kontrole uređaja" hidden>
+<div id="gDeck" aria-label="Device controls" data-i18n-aria="shell.deckNavAria" hidden>
 <script>if(document.body.classList.contains('g-glove')){document.getElementById('gDeck').hidden=false;}</script>
   <div class="gSide">
-    <div class="gWell"><button class="gBtn gMenuBtn" id="gMenuBtn" data-k="menu" aria-label="MENU (drži za Sjever ili Smjer)"><span class="gBtnLbl">MENU</span><span class="gBtnDiv" aria-hidden="true"></span><span class="gSubRot" id="gMenuRot"><svg viewBox="0 0 16 16" aria-hidden="true"><g class="icoN"><path d="M8 1L11.5 8H4.5Z" fill="#ff5447"/><path d="M8 15L11.5 8H4.5Z" fill="#9aa49f"/></g><g class="icoH"><path d="M8 1.2L13.4 14.2L8 11.2L2.6 14.2Z" fill="#9ad67f"/></g></svg><span id="gMenuRotT">SJEVER</span></span></button></div>
+    <div class="gWell"><button class="gBtn gMenuBtn" id="gMenuBtn" data-k="menu" aria-label="MENU (hold for North or Heading)"><span class="gBtnLbl">MENU</span><span class="gBtnDiv" aria-hidden="true"></span><span class="gSubRot" id="gMenuRot"><svg viewBox="0 0 16 16" aria-hidden="true"><g class="icoN"><path d="M8 1L11.5 8H4.5Z" fill="#ff5447"/><path d="M8 15L11.5 8H4.5Z" fill="#9aa49f"/></g><g class="icoH"><path d="M8 1.2L13.4 14.2L8 11.2L2.6 14.2Z" fill="#9ad67f"/></g></svg><span id="gMenuRotT" data-i18n="shell.deckNorth">NORTH</span></span></button></div>
     <div class="gNotch" aria-hidden="true"></div>
-    <div class="gWell"><button class="gBtn gMenuBtn gBackBtn" id="gBackBtn" data-k="back" aria-label="Nazad (drži za OLED štednju)"><svg class="gBackIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 14L5 9.5L9.5 5"/><path d="M5.5 9.5h9a4.5 4.5 0 0 1 0 9h-5"/></svg><span class="gBtnDiv" aria-hidden="true"></span><span class="gSubOled"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2A5.8 5.8 0 1 0 13.8 11a4.7 4.7 0 0 1-3-8.8Z" fill="currentColor"/></svg><span>OLED</span></span></button></div>
+    <div class="gWell"><button class="gBtn gMenuBtn gBackBtn" id="gBackBtn" data-k="back" aria-label="Back (hold for OLED saver)"><svg class="gBackIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 14L5 9.5L9.5 5"/><path d="M5.5 9.5h9a4.5 4.5 0 0 1 0 9h-5"/></svg><span class="gBtnDiv" aria-hidden="true"></span><span class="gSubOled"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2A5.8 5.8 0 1 0 13.8 11a4.7 4.7 0 0 1-3-8.8Z" fill="currentColor"/></svg><span>OLED</span></span></button></div>
   </div>
   <div class="gPad">
-    <button class="gDir u" data-k="up" data-rep="1" aria-label="Gore"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
-    <button class="gDir l" data-k="left" data-rep="1" aria-label="Lijevo"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
-    <div class="gPadCore"><button class="gOk" data-k="ok" aria-label="Potvrdi (drži za moju lokaciju)">OK</button></div>
-    <button class="gDir r" data-k="right" data-rep="1" aria-label="Desno"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-    <button class="gDir d" data-k="down" data-rep="1" aria-label="Dolje"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button class="gDir u" data-k="up" data-rep="1" aria-label="Up"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+    <button class="gDir l" data-k="left" data-rep="1" aria-label="Left"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <div class="gPadCore"><button class="gOk" data-k="ok" aria-label="Confirm (hold for my location)">OK</button></div>
+    <button class="gDir r" data-k="right" data-rep="1" aria-label="Right"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button class="gDir d" data-k="down" data-rep="1" aria-label="Down"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
   </div>
   <div class="gRightPod">
     <div class="gZoom">
-      <button data-k="zin" data-rep="1" aria-label="Uvećaj"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button data-k="zin" data-rep="1" aria-label="Zoom in" data-i18n-aria="shell.zoomInTitle"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
       <div class="zDiv" aria-hidden="true"></div>
-      <button data-k="zout" data-rep="1" aria-label="Umanji"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+      <button data-k="zout" data-rep="1" aria-label="Zoom out" data-i18n-aria="shell.zoomOutTitle"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
     </div>
-    <button class="gSos" data-k="sos" aria-label="Hitno SOS (drži 1 sekundu)">SOS</button>
+    <button class="gSos" data-k="sos" aria-label="Emergency SOS (hold 1 second)">SOS</button>
   </div>
 </div>
-<div id="gOled" role="dialog" aria-label="OLED štednja ekrana">
+<div id="gOled" role="dialog" aria-label="OLED power save" data-i18n-aria="shell.oledAria">
   <div class="olClk" id="gOledClk">--:--</div>
   <div class="olIco" id="gOledIco"></div>
-  <div class="olRec" id="gOledTag">● SNIMANJE AKTIVNO</div>
+  <div class="olRec" id="gOledTag">● RECORDING ACTIVE</div>
   <div class="olStat" id="gOledStat">0 m · 0:00:00</div>
-  <div class="olHint">Dodirni ekran dvaput za buđenje (zaštita od džepa)</div>
+  <div class="olHint" data-i18n="shell.oledWakeHint">Double-tap screen to wake (pocket guard)</div>
 </div>
 <input type="file" id="gpxIn" accept=".gpx,.xml,application/gpx+xml,text/xml" multiple hidden>
 <input type="file" id="bkIn" accept=".json,application/json" hidden>

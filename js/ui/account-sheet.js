@@ -21,6 +21,7 @@ import {
   renderAccountPrivacyView
 } from './account-views.js';
 import { renderAccountPlanView } from './account-plan-view.js';
+import { setLangPref, onLangChange } from '../core/i18n.js';
 
 let _view = 'main';
 let _tracksCount = 0;
@@ -150,6 +151,7 @@ function handleAction(btn) {
   if (act === 'open-privacy') { _view = 'privacy'; _resetDone = false; clearTimers(); renderAccountSheet(false); return; }
   if (act === 'open-plan') { _view = 'plan'; clearTimers(); renderAccountSheet(false); return; }
   if (act === 'back-main') { _view = 'main'; _resetDone = false; clearTimers(); renderAccountSheet(false); return; }
+  if (act === 'set-lang') { setLangPref(btn.dataset.lang || 'auto'); renderAccountSheet(true); return; }
   if (act === 'quick-rec') { closeAccountSheet(true); if (typeof rec !== 'undefined' && rec) recAskStop(); else recAskStart(); return; }
   if (act === 'quick-sun') { closeAccountSheet(true); sunOpen(0); return; }
   if (act === 'quick-sos') { closeAccountSheet(true); sosOpen(); return; }
@@ -265,3 +267,7 @@ function bindEventsOnce() {
     renderAccountSheet(false);
   });
 }
+
+onLangChange(() => {
+  if (uiState.gAccountOpen) renderAccountSheet(true);
+});

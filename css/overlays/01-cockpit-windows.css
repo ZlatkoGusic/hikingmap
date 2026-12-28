@@ -72,9 +72,12 @@
   }
   #gScreen #ip #info { max-height: none !important; overflow-y: visible !important; }
   #gScreen #ip::before {
-    content: 'PORUKA · INFO'; display: block; margin-bottom: 5px; padding-bottom: 4px;
+    content: 'MESSAGE · INFO'; display: block; margin-bottom: 5px; padding-bottom: 4px;
     border-bottom: 1px solid #2f3437; color: #b8c2bd;
     font: 700 9.5px/1 ui-monospace, Menlo, monospace; letter-spacing: .12em;
+  }
+  html[lang="bs"] #gScreen #ip::before {
+    content: 'PORUKA · INFO';
   }
   #gScreen #ip button { margin-top: 6px; padding: 6px 8px; font-size: 11px; border-radius: 2px !important; }
   #gScreen #ip .big { color: #9ad67f; font-weight: 700; }

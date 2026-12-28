@@ -1,6 +1,7 @@
-// ViaPeak — Pure HTML Renderer for Account "Plan i alati" Sub-View (Level 1)
+// ViaPeak — Pure HTML Renderer for Account "Plan & Tools" Sub-View (Level 1)
 import { escHtml } from './account-profile.js';
 import { getEntitlementSnapshot, getPlanCatalog } from '../core/entitlements.js';
+import { t } from '../core/i18n.js';
 
 const SVG_BACK = '<svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>';
 
@@ -20,17 +21,16 @@ function renderPlanBlock(cls, title, badge, items) {
 export function renderAccountPlanView() {
   const snap = getEntitlementSnapshot();
   const cat = getPlanCatalog();
+  const back = escHtml(t('acc.back'));
   const heroTitle = snap.earlyAccess
-    ? 'Rani pristup (Besplatno)'
-    : (snap.plan === 'founding' ? 'ViaPeak Founding PRO' : (snap.plan === 'pro' ? 'ViaPeak PRO' : 'ViaPeak Besplatno'));
-  const heroSub = snap.earlyAccess
-    ? 'Trenutno su svi alati u ViaPeaku potpuno otključani bez naloga i bez naplate. Svi markeri, rute i offline mape koje spremiš ostaju zauvijek tvoji.'
-    : 'Svi tvoji postojeći markeri, rute i offline mape uvijek ostaju dostupni za pregled i JSON/GPX izvoz.';
+    ? t('plan.heroEarly')
+    : (snap.plan === 'founding' ? t('plan.heroFounding') : (snap.plan === 'pro' ? t('plan.heroPro') : t('plan.heroFree')));
+  const heroSub = snap.earlyAccess ? t('plan.heroSubEarly') : t('plan.heroSubPaid');
 
   return (
     '<div class="vp-acc-subhd">' +
-      '<button type="button" class="vp-acc-back" data-acc-act="back-main" aria-label="Nazad">' + SVG_BACK + '<span>Nazad</span></button>' +
-      '<b>Plan i alati</b>' +
+      '<button type="button" class="vp-acc-back" data-acc-act="back-main" aria-label="' + back + '">' + SVG_BACK + '<span>' + back + '</span></button>' +
+      '<b>' + escHtml(t('plan.title')) + '</b>' +
     '</div>' +
     '<div class="vp-acc-body">' +
       '<div class="vp-acc-plan-hero">' +
@@ -40,9 +40,9 @@ export function renderAccountPlanView() {
         '</div>' +
         '<p>' + escHtml(heroSub) + '</p>' +
       '</div>' +
-      renderPlanBlock('is-free', 'Besplatno zauvijek', 'Uključeno', cat.freeForever) +
-      renderPlanBlock('is-account', 'Besplatan nalog · uskoro', 'Bez naplate', cat.freeAccount) +
-      renderPlanBlock('is-pro', 'ViaPeak PRO · uskoro', snap.earlyAccess ? 'Otključano' : 'PRO', cat.proFeatures) +
+      renderPlanBlock('is-free', t('plan.secFree'), t('plan.badgeIncluded'), cat.freeForever) +
+      renderPlanBlock('is-account', t('plan.secAccount'), t('plan.badgeNoCharge'), cat.freeAccount) +
+      renderPlanBlock('is-pro', t('plan.secPro'), snap.earlyAccess ? t('plan.badgeUnlocked') : t('plan.badgePro'), cat.proFeatures) +
     '</div>'
   );
 }

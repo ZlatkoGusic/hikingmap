@@ -25,6 +25,8 @@ export const ENTITLEMENT_FEATURES = Object.freeze({
 });
 
 const VALID_PLANS = new Set(['free', 'pro', 'founding']);
+const VALID_SOURCES = new Set(['none', 'polar', 'google_play', 'apple', 'manual']);
+const VALID_CHANNELS = new Set(['web', 'play', 'appstore']);
 const B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const B64_LUT = (() => {
   const lut = new Int16Array(128).fill(-1);
@@ -97,6 +99,8 @@ export function normalizeEntitlementState(raw, nowMs = Date.now()) {
   const safeNow = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
   const obj = raw && typeof raw === 'object' ? raw : {};
   const rawPlan = typeof obj.plan === 'string' && VALID_PLANS.has(obj.plan) ? obj.plan : 'free';
+  const source = typeof obj.source === 'string' && VALID_SOURCES.has(obj.source) ? obj.source : 'none';
+  const billingChannel = typeof obj.billingChannel === 'string' && VALID_CHANNELS.has(obj.billingChannel) ? obj.billingChannel : 'web';
   const signedIn = Boolean(obj.signedIn);
   const updatedAt = typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) && obj.updatedAt > 0
     ? obj.updatedAt : null;
@@ -123,7 +127,14 @@ export function normalizeEntitlementState(raw, nowMs = Date.now()) {
     expired = !ok;
   }
 
-  return { plan, rawPlan, signedIn, expiresAt, updatedAt, tokenValid, expired };
+  return { plan, rawPlan, source, billingChannel, signedIn, expiresAt, updatedAt, tokenValid, expired };
+}
+
+export function detectBillingChannel({ isAndroidTwa = false, isIosNative = false, referrer = '' } = {}) {
+  if (isAndroidTwa === true) return 'play';
+  if (typeof referrer === 'string' && referrer.trim().toLowerCase().startsWith('android-app://')) return 'play';
+  if (isIosNative === true) return 'appstore';
+  return 'web';
 }
 
 export function evaluateEntitlement(featureId, state, opts = {}) {

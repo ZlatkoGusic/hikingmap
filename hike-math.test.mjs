@@ -13427,4 +13427,90 @@ test('hike-v167 runtime entitlements module defaults to BILLING_ENABLED = false 
   assert.ok(cat.freeForever.length >= 5 && cat.freeAccount.length === 3 && cat.proFeatures.length >= 5);
 });
 
+test('hike-v168 i18n-math: normalizeLangPref, resolveAppLang (EN default + Auto BS/HR/SR), template interpolation & locale helpers', () => {
+  assert.deepEqual([...HikeMath.SUPPORTED_LANGS], ['en', 'bs']);
+  assert.deepEqual([...HikeMath.LANG_PREFS], ['auto', 'en', 'bs']);
 
+  assert.equal(HikeMath.normalizeLangPref('en'), 'en');
+  assert.equal(HikeMath.normalizeLangPref('BS'), 'bs');
+  assert.equal(HikeMath.normalizeLangPref('auto'), 'auto');
+  assert.equal(HikeMath.normalizeLangPref('hr'), 'auto');
+  assert.equal(HikeMath.normalizeLangPref(null), 'auto');
+  assert.equal(HikeMath.normalizeLangPref(undefined), 'auto');
+
+  // All language resolution scenarios (EN default, BS/HR/SR/SH/CNR -> bs)
+  assert.equal(HikeMath.resolveAppLang('en', ['bs-BA']), 'en');
+  assert.equal(HikeMath.resolveAppLang('bs', ['en-US']), 'bs');
+  assert.equal(HikeMath.resolveAppLang('auto', ['bs-BA']), 'bs');
+  assert.equal(HikeMath.resolveAppLang('auto', ['hr-HR']), 'bs');
+  assert.equal(HikeMath.resolveAppLang('auto', ['sr-Latn-RS']), 'bs');
+  assert.equal(HikeMath.resolveAppLang('auto', ['cnr-ME']), 'bs');
+  assert.equal(HikeMath.resolveAppLang('auto', ['en-US']), 'en');
+  assert.equal(HikeMath.resolveAppLang('auto', ['de-DE', 'bs-BA']), 'bs');
+  assert.equal(HikeMath.resolveAppLang('auto', ['de-DE', 'en-GB']), 'en');
+  assert.equal(HikeMath.resolveAppLang('auto', ['de-DE', 'fr-FR']), 'en');
+  assert.equal(HikeMath.resolveAppLang('auto', []), 'en');
+  assert.equal(HikeMath.resolveAppLang('auto', null), 'en');
+  assert.equal(HikeMath.resolveAppLang('auto', undefined), 'en');
+
+  // Template formatting & locale headers
+  assert.equal(HikeMath.formatI18nTemplate('Hello {name}, {n} pins', { name: 'ViaPeak', n: 15 }), 'Hello ViaPeak, 15 pins');
+  assert.equal(HikeMath.formatI18nTemplate('Clean {missing}!', {}), 'Clean !');
+  assert.equal(HikeMath.getAcceptLanguageHeader('en'), 'en,en-US;q=0.9');
+  assert.equal(HikeMath.getAcceptLanguageHeader('bs'), 'bs,hr,sr-Latn,en;q=0.7');
+  assert.equal(HikeMath.getLocaleTag('en'), 'en-US');
+  assert.equal(HikeMath.getLocaleTag('bs'), 'bs-BA');
+});
+
+test('hike-v168 i18n dictionaries: 100% key symmetry and 0 empty strings across EN/BS shell and account catalogs', async () => {
+  const { EN_SHELL } = await import('./js/i18n/en-shell.js');
+  const { BS_SHELL } = await import('./js/i18n/bs-shell.js');
+  const { EN_ACCOUNT } = await import('./js/i18n/en-account.js');
+  const { BS_ACCOUNT } = await import('./js/i18n/bs-account.js');
+
+  for (const [label, a, b] of [['SHELL', EN_SHELL, BS_SHELL], ['ACCOUNT', EN_ACCOUNT, BS_ACCOUNT]]) {
+    const keysA = Object.keys(a).sort();
+    const keysB = Object.keys(b).sort();
+    assert.deepEqual(keysA, keysB, `${label} dictionary keys must match 100% between EN and BS`);
+    for (const k of keysA) {
+      assert.ok(typeof a[k] === 'string' && a[k].trim().length > 0, `EN_${label}[${k}] must be non-empty`);
+      assert.ok(typeof b[k] === 'string' && b[k].trim().length > 0, `BS_${label}[${k}] must be non-empty`);
+    }
+  }
+});
+
+test('hike-v168 entitlements store-channel prep: source/billingChannel whitelists and detectBillingChannel', async () => {
+  const NOW = 1_750_000_000_000;
+  assert.equal(HikeMath.normalizeEntitlementState({ plan: 'pro', signedIn: true, source: 'google_play', billingChannel: 'play' }, NOW).source, 'google_play');
+  assert.equal(HikeMath.normalizeEntitlementState({ plan: 'pro', signedIn: true, source: 'google_play', billingChannel: 'play' }, NOW).billingChannel, 'play');
+  assert.equal(HikeMath.normalizeEntitlementState({ plan: 'pro', signedIn: true, source: 'apple', billingChannel: 'appstore' }, NOW).source, 'apple');
+  assert.equal(HikeMath.normalizeEntitlementState({ plan: 'pro', signedIn: true, source: 'apple', billingChannel: 'appstore' }, NOW).billingChannel, 'appstore');
+  assert.equal(HikeMath.normalizeEntitlementState({ plan: 'pro', signedIn: true, source: 'polar', billingChannel: 'web' }, NOW).source, 'polar');
+  assert.equal(HikeMath.normalizeEntitlementState({ plan: 'pro', signedIn: true, source: 'hacked', billingChannel: 'unknown' }, NOW).source, 'none');
+  assert.equal(HikeMath.normalizeEntitlementState({ plan: 'pro', signedIn: true, source: 'hacked', billingChannel: 'unknown' }, NOW).billingChannel, 'web');
+
+  assert.equal(HikeMath.detectBillingChannel({ referrer: 'android-app://com.viapeak.app' }), 'play');
+  assert.equal(HikeMath.detectBillingChannel({ isAndroidTwa: true }), 'play');
+  assert.equal(HikeMath.detectBillingChannel({ isIosNative: true }), 'appstore');
+  assert.equal(HikeMath.detectBillingChannel({ isAndroidTwa: false, isIosNative: false, referrer: '' }), 'web');
+  assert.equal(HikeMath.detectBillingChannel({}), 'web');
+
+  // Runtime i18n + dynamic localized getPlanCatalog()
+  const i18n = await import('./js/core/i18n.js');
+  const ent = await import('./js/core/entitlements.js');
+  assert.equal(i18n.LANG_STORAGE_KEY, 'hike_lang_v1');
+  i18n.setLangPref('en');
+  assert.equal(i18n.getLang(), 'en');
+  assert.equal(i18n.t('acc.planPillEarly'), 'Early Access · All tools unlocked');
+  const enCat = ent.getPlanCatalog();
+  assert.ok(enCat.freeForever[0].includes('Alpine Topo'));
+  assert.equal(ent.getEntitlementSnapshot().billingChannel, 'web');
+
+  i18n.setLangPref('bs');
+  assert.equal(i18n.getLang(), 'bs');
+  assert.equal(i18n.t('acc.planPillEarly'), 'Rani pristup · Svi alati otključani');
+  const bsCat = ent.getPlanCatalog();
+  assert.ok(bsCat.freeForever[0].includes('Alpska Topo'));
+
+  i18n.setLangPref('auto');
+});

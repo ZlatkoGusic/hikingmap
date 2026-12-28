@@ -83,6 +83,7 @@ import * as offlineLocation from './js/math/offline-location.js';
 import * as pngDecode from './js/math/png-decode.js';
 import * as mapPerf from './js/math/map-perf.js';
 import * as entitlementsMath from './js/math/entitlements-math.js';
+import * as i18nMath from './js/math/i18n-math.js';
 
 const api = {
   ...constants, ...geo, ...compass, ...protractor,
@@ -96,7 +97,7 @@ const api = {
   ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport,
   ...demTerrain, ...solarHorizon, ...bearingCalc, ...measureCalc, ...radiusCalc, ...markerPresets, ...markerModel, ...markerGpx,
   ...routePlanModel, ...routePlanCalc, ...routePlanGpx, ...pointInfoPresent, ...bearingPresent, ...routeProfileGeom, ...radiusPresent, ...radiusSample, ...measurePresent,
-  ...returnZoneModel, ...returnZoneIso, ...returnZoneGrid, ...returnZoneContour, ...returnZonePresent, ...navAlertAndDedupe, ...offlineLocation, ...pngDecode, ...mapPerf, ...entitlementsMath
+  ...returnZoneModel, ...returnZoneIso, ...returnZoneGrid, ...returnZoneContour, ...returnZonePresent, ...navAlertAndDedupe, ...offlineLocation, ...pngDecode, ...mapPerf, ...entitlementsMath, ...i18nMath
 };
 
 if (typeof globalThis !== 'undefined') {
@@ -185,6 +186,7 @@ export * from './js/math/offline-location.js';
 export * from './js/math/png-decode.js';
 export * from './js/math/map-perf.js';
 export * from './js/math/entitlements-math.js';
+export * from './js/math/i18n-math.js';
 
 export const HikeMath = api;
 export default api;

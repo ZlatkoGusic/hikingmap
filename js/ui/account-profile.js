@@ -3,6 +3,7 @@ import { coreState } from '../core/state.js';
 import { idb } from '../core/idb.js';
 import { loadReturnZonePrefs } from '../core/return-zone-route-sync.js';
 import { getEntitlementSnapshot } from '../core/entitlements.js';
+import { t, setLangPref, getLangPref, getLang } from '../core/i18n.js';
 
 export const PROFILE_STORAGE_KEY = 'hike_user_profile_v1';
 export const TRAVEL_PLACE_KEY = 'hike_travel_place_v1';
@@ -151,6 +152,7 @@ export function resetProfileAndSettings({ onApplyTheme, uiState } = {}) {
     localStorage.setItem('hike_rtProf', 'trail');
     localStorage.setItem(TRAVEL_PLACE_KEY, '1');
   } catch (e) {}
+  setLangPref('auto');
   if (typeof onApplyTheme === 'function') onApplyTheme('day', true);
   if (uiState) uiState.gDispMode = 0;
   if (typeof document !== 'undefined' && document.body) document.body.classList.remove('g-sun');
@@ -183,7 +185,7 @@ export function collectAccountMainState(tracksCount, clearArmed, uiState) {
   if (hasRec) {
     const dTxt = typeof fmtD === 'function' && typeof stats === 'function' ? fmtD(stats(rec.pts).d) : '0 m';
     const tTxt = typeof fmtT === 'function' && typeof recElapsed === 'function' ? fmtT(recElapsed()) : '00:00';
-    const col = typeof recColor === 'function' ? recColor() : { hex: '#e11d48', name: 'Crvena' };
+    const col = typeof recColor === 'function' ? recColor() : { hex: '#e11d48', name: 'Red' };
     recInfo = { paused: !!rec.paused, meta: dTxt + ' · ' + tTxt, hex: col.hex, colName: col.name };
   }
   const actTool = typeof HikeMath !== 'undefined' && typeof HikeMath.getActiveToolLabel === 'function'
@@ -196,8 +198,8 @@ export function collectAccountMainState(tracksCount, clearArmed, uiState) {
       })
     : '';
   const hasNav = typeof navT !== 'undefined' && !!navT;
-  const offSub = typeof offMenuSubtitle === 'function' ? offMenuSubtitle() : 'Alpska Topo';
-  const compassSub = (typeof mapRot !== 'undefined' && mapRot ? 'Po smjeru' : 'Po sjeveru') +
+  const offSub = typeof offMenuSubtitle === 'function' ? offMenuSubtitle() : t('layer.alptopo.name');
+  const compassSub = (typeof mapRot !== 'undefined' && mapRot ? t('acc.compassHeading') : t('acc.compassNorth')) +
     (typeof hdgOff !== 'undefined' && hdgOff && typeof fmtSign === 'function' ? ' · ' + fmtSign(hdgOff) : '');
   return {
     profile: getUserProfile(),
@@ -205,10 +207,12 @@ export function collectAccountMainState(tracksCount, clearArmed, uiState) {
     markersCount: statsSync.markers,
     offlineCount: statsSync.offline,
     recInfo,
-    navTitle: hasNav ? (navT.name || 'Aktivna ruta') : '',
-    toolLabel: uiState.gMarkMode ? 'Dodavanje markera' : (actTool || ''),
+    navTitle: hasNav ? (navT.name || t('acc.navActiveFallback')) : '',
+    toolLabel: uiState.gMarkMode ? t('acc.toolAddingPin') : (actTool || ''),
     offSub,
     compassSub,
+    langPref: getLangPref(),
+    lang: getLang(),
     rtProf: typeof rtProfVal !== 'undefined' ? rtProfVal : 'trail',
     paceMode: getWalkPaceMode(),
     autoZoom: typeof gAutoZoom !== 'undefined' ? !!gAutoZoom : true,

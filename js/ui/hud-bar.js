@@ -1,5 +1,6 @@
 // ViaPeak — Touch Action Bar, Crosshair HUD & Sheet/Info MutationObservers
 import { coreState } from '../core/state.js';
+import { t, onLangChange } from '../core/i18n.js';
 import {
   uiState,
   gAimActive,
@@ -41,14 +42,15 @@ export function gSyncTouchBar() {
         hasNav: !!navT,
         hasDrawings
       })
-    : { kind: menuOpen ? 'back' : 'hidden', label: 'Nazad / Zatvori' };
+    : { kind: menuOpen ? 'back' : 'hidden', label: t('hud.barBackClose') };
   const backKind = horizOpenNow ? 'hidden' : actSt.kind;
+  const backLbl = backKind === 'back' ? t('hud.barBack') : (backKind === 'close' ? t('hud.barClose') : t('hud.barBackClose'));
   const backBtn = $('tBackBtn');
   if (backBtn) {
     if (backBtn.dataset.state !== backKind) backBtn.dataset.state = backKind;
-    if (actSt.label && backBtn.getAttribute('aria-label') !== actSt.label) {
-      backBtn.setAttribute('aria-label', actSt.label);
-      backBtn.title = actSt.label;
+    if (backBtn.getAttribute('aria-label') !== backLbl) {
+      backBtn.setAttribute('aria-label', backLbl);
+      backBtn.title = backLbl;
     }
   }
   if (tb) tb.classList.toggle('has-back', backKind !== 'hidden');
@@ -72,12 +74,13 @@ export function gSyncTouchBar() {
           isMarkMode: uiState.gMarkMode,
           snapped
         })
-      : { kind: 'ruler', action: 'menu', label: 'Alati za tačku pod krstićem' };
+      : { kind: 'ruler', action: 'menu', label: t('hud.barToolCross') };
+    const toolLbl = toolSt.kind === 'plus' ? t('hud.barAddPt') : (toolSt.kind === 'check' ? t('hud.barConfirm') : t('hud.barToolCross'));
     if (okBtn.dataset.kind !== toolSt.kind) okBtn.dataset.kind = toolSt.kind;
     if (okBtn.dataset.action !== toolSt.action) okBtn.dataset.action = toolSt.action;
-    if (okBtn.getAttribute('aria-label') !== toolSt.label) {
-      okBtn.setAttribute('aria-label', toolSt.label);
-      okBtn.title = toolSt.label;
+    if (okBtn.getAttribute('aria-label') !== toolLbl) {
+      okBtn.setAttribute('aria-label', toolLbl);
+      okBtn.title = toolLbl;
     }
     okBtn.classList.toggle('active', toolSt.action === 'menu' && ((menuOpen && curMenuId === 'cross') || uiState.gNavRulerMode));
   }
@@ -254,6 +257,7 @@ export function initSheetObservers() {
   const ipElRoot = $('ip');
   syncVpCardBodyClasses();
   attachVpSwipe(ipElRoot);
+  onLangChange(() => { gSyncTouchBar(); });
   new MutationObserver(() => {
     uiState.gSheetIdx = $('mkC') ? 1 : 0;
     setTimeout(() => {

@@ -1,5 +1,6 @@
 // ViaPeak — Dirty-checked HUD Top Bar, OLED Overlay & Status Strip DOM writers (Level 1)
 // Prevents redundant DOM mutations and querySelectorAll scans during 90 Hz map pan/zoom frames.
+import { t } from '../core/i18n.js';
 
 let _lastClk = null;
 let _lastAlt = null;
@@ -74,17 +75,19 @@ export function syncOledOverlay(clk) {
     icoKey = nt ? (nt.type + ':' + (nt.exitNo || 0) + ':' + (nt.exitAngleDeg || 0)) : 'finish';
     showIco = true;
     if (icoKey !== _lastOledIcoKey) icoHtml = nt ? turnSvg(nt.type, nt.exitNo, nt.exitAngleDeg) : turnSvg('finish', 0);
-    oTag = off ? '⚠ VAN STAZE · ' + Math.round(navT.lastSnap.d) + ' m' : '🧭 NAVIGACIJA AKTIVNA';
-    oStat = nt && nt.idx >= 0 ? nt.label + ' · ' + HikeMath.fmtTurnDist(nt.distM) + ' · Cilj ' + remTxt : 'Do cilja ' + remTxt;
+    oTag = off ? t('hud.oledOffTrail', { dist: Math.round(navT.lastSnap.d) }) : t('hud.oledNavActive');
+    oStat = nt && nt.idx >= 0
+      ? nt.label + ' · ' + HikeMath.fmtTurnDist(nt.distM) + ' · ' + t('hud.oledGoalShort', { dist: remTxt })
+      : t('hud.oledToGoal', { dist: remTxt });
   } else if (navT && navT.ll) {
     icoKey = 'finish';
     showIco = true;
     if (icoKey !== _lastOledIcoKey) icoHtml = turnSvg('finish', 0);
-    oTag = '🎯 NAVIGACIJA DO TAČKE';
-    oStat = (me ? fmtD(dist(me, navT.ll)) + ' · ' : '') + (navT.name || 'Cilj');
+    oTag = t('hud.oledNavPoint');
+    oStat = (me ? fmtD(dist(me, navT.ll)) + ' · ' : '') + (navT.name || t('hud.oledGoalFallback'));
   } else {
-    oTag = rec ? (rec.paused ? '⏸ SNIMANJE PAUZIRANO' : '● SNIMANJE AKTIVNO') : 'OLED ŠTEDNJA';
-    oStat = rec ? fmtD(stats(rec.pts).d) + ' · ' + fmtT(recElapsed()) : (meAlt != null ? 'Visina ' + Math.round(meAlt) + ' m' : '—');
+    oTag = rec ? (rec.paused ? t('hud.oledRecPaused') : t('hud.oledRecActive')) : t('hud.oledSaver');
+    oStat = rec ? fmtD(stats(rec.pts).d) + ' · ' + fmtT(recElapsed()) : (meAlt != null ? t('hud.oledAlt', { alt: Math.round(meAlt) }) : '—');
   }
   if (oIco && icoKey !== _lastOledIcoKey) {
     _lastOledIcoKey = icoKey;
@@ -101,7 +104,7 @@ export function syncOledOverlay(clk) {
   }
 }
 
-export function syncHudStatusStrip(st, tag, txt, { visible, hasOled, recClass, tagText, bodyText }) {
+export function syncHudStatusStrip(st, tag, txt, { visible, hasOled, recClass, tagText, tagKey, bodyText }) {
   if (!st) return;
   if (hasOled !== _lastStOled) {
     _lastStOled = hasOled;
@@ -118,9 +121,13 @@ export function syncHudStatusStrip(st, tag, txt, { visible, hasOled, recClass, t
     _lastStRec = isRec;
     st.classList.toggle('rec', isRec);
   }
-  if (tag && tagText !== _lastStTag) {
-    _lastStTag = tagText;
-    tag.textContent = tagText;
+  if (tag) {
+    const nextKey = tagKey || '';
+    if (tag.dataset.tagKey !== nextKey) tag.dataset.tagKey = nextKey;
+    if (tagText !== _lastStTag) {
+      _lastStTag = tagText;
+      tag.textContent = tagText;
+    }
   }
   if (txt && bodyText !== _lastStTxt) {
     _lastStTxt = bodyText;

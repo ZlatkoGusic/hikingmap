@@ -1,5 +1,6 @@
 // ViaPeak — Shared UI State, Constants & Level 0 Helpers
 import { coreState } from '../core/state.js';
+import { t, onLangChange } from '../core/i18n.js';
 
 export const gRadRows = [
   ['1', '2', '3'],
@@ -41,7 +42,18 @@ export const gKbdRows = [
 ];
 export const gKbdCols = gKbdRows[0].length;
 
-export const gDispNames = ['Standard', 'Sunce (kontrast)'];
+export const gDispNames = ['Standard', 'Sunlight (contrast)'];
+
+export function syncWxDays() {
+  const full = t('wx.daysFull').split(',');
+  const short = t('wx.daysShort').split(',');
+  if (full.length === 7) WX_DAYS_FULL.splice(0, WX_DAYS_FULL.length, ...full);
+  if (short.length === 7) WX_DAYS_SHORT.splice(0, WX_DAYS_SHORT.length, ...short);
+  gDispNames.splice(0, gDispNames.length, t('disp.standard'), t('disp.sun'));
+  if (WX_MODELS_UI[0]) WX_MODELS_UI[0].label = t('wx.modelAvg');
+}
+syncWxDays();
+onLangChange(syncWxDays);
 
 // Populated in-place at runtime (no top-level references to defer layer globals)
 export const gLayers = [];
