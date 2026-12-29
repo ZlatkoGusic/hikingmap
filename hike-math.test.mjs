@@ -1251,11 +1251,13 @@ test('extractRouteCorridorLabel and rankRouteAlternatives prefer fast highway/ma
   assert.equal(urbRanked[0].d, 450);
 });
 
-test('classifyTravelRoad and parseTravelPlace enforce global road tiers, block hillside villages on highways, and dedupe subtitles', () => {
+test('classifyTravelRoad and parseTravelPlace enforce global road tiers, trunk != motorway, block hillside villages on highways, and dedupe subtitles', () => {
   assert.equal(HikeMath.classifyTravelRoad('highway', 'trunk_link', 14), 'highway');
   assert.equal(HikeMath.classifyTravelRoad('highway', 'motorway', 20), 'highway');
-  assert.equal(HikeMath.classifyTravelRoad('place', 'village', 30.6), 'highway'); // 110 km/h
-  assert.equal(HikeMath.classifyTravelRoad('place', 'village', 25.0), 'highway'); // 90 km/h
+  assert.equal(HikeMath.classifyTravelRoad('highway', 'trunk', 22.2), 'major'); // 80 km/h stays major
+  assert.equal(HikeMath.classifyTravelRoad('highway', 'trunk', 27.8), 'major'); // 100 km/h stays major
+  assert.equal(HikeMath.classifyTravelRoad('place', 'village', 31.6), 'highway'); // >=113.4 km/h
+  assert.equal(HikeMath.classifyTravelRoad('place', 'village', 25.0), 'major'); // 90 km/h
   assert.equal(HikeMath.classifyTravelRoad('highway', 'primary', 14), 'major');
   assert.equal(HikeMath.classifyTravelRoad('highway', 'residential', 19.5), 'major'); // 70 km/h
   assert.equal(HikeMath.classifyTravelRoad('highway', 'residential', 11.1), 'local'); // 40 km/h
@@ -1303,7 +1305,7 @@ test('classifyTravelRoad and parseTravelPlace enforce global road tiers, block h
   assert.equal(naselje.kind, 'NASELJE');
   assert.equal(naselje.secondary, 'Zenica · Zeničko-dobojski kanton');
 
-  // Micro-places (hamlet/quarter/neighbourhood) never become primary
+  // Village beats hamlet/quarter & admin-prefixed town stays subtitle-only
   const micro = HikeMath.parseTravelPlace({
     category: 'highway',
     type: 'unclassified',
@@ -1317,9 +1319,10 @@ test('classifyTravelRoad and parseTravelPlace enforce global road tiers, block h
   }, { source: 'nominatim', speedMps: 10 });
   assert.equal(micro.primary, 'Umoljani');
   assert.equal(micro.kind, 'SELO');
+  assert.equal(micro.levels[3], undefined);
   assert.equal(micro.secondary, 'Općina Trnovo · Kanton Sarajevo');
 
-  // Photon fallback: minAllowedRank === 3 (never emits villages/suburbs)
+  // Photon fallback: maps district/locality & respects road speed tier
   const photon = HikeMath.parseTravelPlace({
     properties: {
       district: 'Kolotin',
@@ -1328,18 +1331,18 @@ test('classifyTravelRoad and parseTravelPlace enforce global road tiers, block h
       country: 'Bosna i Hercegovina'
     }
   }, { source: 'photon', speedMps: 15 });
-  assert.equal(photon.minAllowedRank, 3);
-  assert.equal(photon.levels[1], undefined);
-  assert.equal(photon.levels[2], undefined);
-  assert.equal(photon.primary, 'Vitez');
-  assert.equal(photon.kind, 'GRAD');
-  assert.equal(photon.secondary, 'Srednjobosanski kanton · Bosna i Hercegovina');
+  assert.equal(photon.minAllowedRank, 1);
+  assert.equal(photon.primary, 'Kolotin');
+  assert.equal(photon.kind, 'NASELJE');
+  assert.equal(photon.levels[3].primary, 'Vitez');
+  assert.equal(photon.levels[3].kind, 'GRAD');
+  assert.equal(photon.levels[3].secondary, 'Srednjobosanski kanton · Bosna i Hercegovina');
 });
 
-test('shouldPollTravelPlace and evaluateTravelPlaceChange enforce Car-only gating, silent start, 2-poll village confirm & anti-ping-pong', () => {
+test('shouldPollTravelPlace and evaluateTravelPlaceChange enforce Car-only tier polling, 1-poll villages, poor-GPS confirm & 120s/1500m cooldown', () => {
   const base = {
     enabled: true, online: true, inFlight: false, navActive: true, navProfile: 'car',
-    onRoute: true, accuracyM: 12, speedMps: 14, initialized: true, lastPollMs: 5000, nowMs: 25000, movedM: 420
+    onRoute: true, accuracyM: 12, speedMps: 14, roadTier: 'major', initialized: true, lastPollMs: 5000, nowMs: 13000, movedM: 200
   };
   assert.equal(HikeMath.shouldPollTravelPlace({ ...base, enabled: false }), false);
   assert.equal(HikeMath.shouldPollTravelPlace({ ...base, online: false }), false);
@@ -1351,9 +1354,13 @@ test('shouldPollTravelPlace and evaluateTravelPlaceChange enforce Car-only gatin
   assert.equal(HikeMath.shouldPollTravelPlace({ ...base, accuracyM: 50 }), false);
   assert.equal(HikeMath.shouldPollTravelPlace({ ...base, speedMps: 2.0 }), false);
   assert.equal(HikeMath.shouldPollTravelPlace({ ...base, initialized: false, movedM: 0, lastPollMs: 0 }), true);
-  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, lastPollMs: 18000, nowMs: 25000, movedM: 500 }), false); // <12s
-  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, movedM: 250 }), false); // <350m
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, lastPollMs: 8000, nowMs: 13000, movedM: 250 }), false); // <7s on major
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, movedM: 150 }), false); // <180m on major
   assert.equal(HikeMath.shouldPollTravelPlace(base), true);
+  // Highway tier requires 10s & 350m
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, roadTier: 'highway', lastPollMs: 5000, nowMs: 13000, movedM: 400 }), false); // <10s
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, roadTier: 'highway', lastPollMs: 5000, nowMs: 16000, movedM: 300 }), false); // <350m
+  assert.equal(HikeMath.shouldPollTravelPlace({ ...base, roadTier: 'highway', lastPollMs: 5000, nowMs: 16000, movedM: 360 }), true);
 
   const mkParsed = (addr, type = 'primary') => HikeMath.parseTravelPlace({
     category: 'highway', type, address: addr
@@ -1367,9 +1374,10 @@ test('shouldPollTravelPlace and evaluateTravelPlaceChange enforce Car-only gatin
   assert.equal(r1.reason, 'init');
   assert.equal(s0.initialized, false);
   assert.equal(r1.state.initialized, true);
+  assert.equal(r1.state.levels[3], undefined); // Rule 2: rural village poll did not poison levels[3]
 
-  // Higher-rank priority: city + village both change -> shows city immediately and syncs village silently
-  const pCity = mkParsed({ village: 'Selo X', city: 'Kakanj', state_district: 'ZDK', country: 'BiH' });
+  // Urban city arrival (with suburb) shows CITY immediately
+  const pCity = mkParsed({ suburb: 'Centar', city: 'Kakanj', state_district: 'ZDK', country: 'BiH' });
   const r2 = HikeMath.evaluateTravelPlaceChange(r1.state, pCity, 30000);
   assert.equal(r2.show, true);
   assert.equal(r2.place.rank, 3);
@@ -1377,61 +1385,76 @@ test('shouldPollTravelPlace and evaluateTravelPlaceChange enforce Car-only gatin
   const r2Same = HikeMath.evaluateTravelPlaceChange(r2.state, pCity, 50000);
   assert.equal(r2Same.show, false);
 
-  // 2-poll confirmation for rank <= 2 (village)
+  // Good GPS (acc <= 35m): village shows immediately on 1st poll
   const pVilB = mkParsed({ village: 'Selo B', city: 'Kakanj', state_district: 'ZDK', country: 'BiH' });
-  const r3a = HikeMath.evaluateTravelPlaceChange(r2.state, pVilB, 70000);
-  assert.equal(r3a.show, false);
-  assert.equal(r3a.reason, 'pending');
-  const r3b = HikeMath.evaluateTravelPlaceChange(r3a.state, pVilB, 90000);
-  assert.equal(r3b.show, true);
-  assert.equal(r3b.place.primary, 'Selo B');
+  const r3 = HikeMath.evaluateTravelPlaceChange(r2.state, pVilB, 70000, Infinity, { accM: 12 });
+  assert.equal(r3.show, true);
+  assert.equal(r3.place.primary, 'Selo B');
 
-  // Anti-ping-pong A -> B -> A within 10 min suppressed, allowed after 10 min
+  // Poor GPS (acc > 35m): village still requires 2-poll confirmation
   const pVilC = mkParsed({ village: 'Selo C', city: 'Kakanj', state_district: 'ZDK', country: 'BiH' });
-  let st = HikeMath.evaluateTravelPlaceChange(r3b.state, pVilC, 110000).state;
-  const rC = HikeMath.evaluateTravelPlaceChange(st, pVilC, 130000);
-  assert.equal(rC.show, true);
-  const rBackEarly = HikeMath.evaluateTravelPlaceChange(rC.state, pVilB, 200000);
+  const rC1 = HikeMath.evaluateTravelPlaceChange(r3.state, pVilC, 90000, Infinity, { accM: 42 });
+  assert.equal(rC1.show, false);
+  assert.equal(rC1.reason, 'pending');
+  const rC2 = HikeMath.evaluateTravelPlaceChange(rC1.state, pVilC, 100000, Infinity, { accM: 42 });
+  assert.equal(rC2.show, true);
+  assert.equal(rC2.place.primary, 'Selo C');
+
+  // Anti-ping-pong A -> B -> A within 120s suppressed, allowed after 120s
+  const rBackEarly = HikeMath.evaluateTravelPlaceChange(rC2.state, pVilB, 140000, Infinity, { accM: 12 });
   assert.equal(rBackEarly.show, false);
   assert.equal(rBackEarly.reason, 'cooldown');
-  const rBackLate1 = HikeMath.evaluateTravelPlaceChange(rC.state, pVilB, 750000);
-  assert.equal(rBackLate1.reason, 'pending');
-  const rBackLate2 = HikeMath.evaluateTravelPlaceChange(rBackLate1.state, pVilB, 770000);
-  assert.equal(rBackLate2.show, true);
+  const rBackLate = HikeMath.evaluateTravelPlaceChange(rC2.state, pVilB, 200000, Infinity, { accM: 12 });
+  assert.equal(rBackLate.show, true);
+  assert.equal(rBackLate.place.primary, 'Selo B');
 
   // Suburb anti-spam (60s + 1000m)
   const pSub1 = mkParsed({ suburb: 'Blatuša', city: 'Zenica', state_district: 'ZDK', country: 'BiH' }, 'residential');
   const pSub2 = mkParsed({ suburb: 'Crkvice', city: 'Zenica', state_district: 'ZDK', country: 'BiH' }, 'residential');
-  let ss = HikeMath.evaluateTravelPlaceChange(r1.state, pSub1, 100000, Infinity).state;
-  const rs1 = HikeMath.evaluateTravelPlaceChange(ss, pSub1, 120000, Infinity);
+  const rZen = HikeMath.evaluateTravelPlaceChange(r1.state, pSub1, 100000, Infinity); // enters Zenica CITY + syncs Blatuša
+  assert.equal(rZen.show, true);
+  assert.equal(rZen.place.rank, 3);
+  const pSub3 = mkParsed({ suburb: 'Mokušnice', city: 'Zenica', state_district: 'ZDK', country: 'BiH' }, 'residential');
+  const rs1 = HikeMath.evaluateTravelPlaceChange(rZen.state, pSub3, 120000, Infinity, { accM: 10 });
   assert.equal(rs1.show, true);
   assert.equal(rs1.place.rank, 1);
-  assert.equal(rs1.place.primary, 'Blatuša');
-  let ss2 = HikeMath.evaluateTravelPlaceChange(rs1.state, pSub2, 140000, 500).state;
-  const rs2Blocked = HikeMath.evaluateTravelPlaceChange(ss2, pSub2, 150000, 500);
+  assert.equal(rs1.place.primary, 'Mokušnice');
+  const rs2Blocked = HikeMath.evaluateTravelPlaceChange(rs1.state, pSub2, 140000, 500, { accM: 10 });
   assert.equal(rs2Blocked.show, false);
   assert.equal(rs2Blocked.reason, 'suburb-throttle');
-  let ss3 = HikeMath.evaluateTravelPlaceChange(rs1.state, pSub2, 200000, 1200).state;
-  const rs2Ok = HikeMath.evaluateTravelPlaceChange(ss3, pSub2, 220000, 1200);
+  const rs2Ok = HikeMath.evaluateTravelPlaceChange(rs1.state, pSub2, 200000, 1200, { accM: 10 });
   assert.equal(rs2Ok.show, true);
   assert.equal(rs2Ok.place.primary, 'Crkvice');
 });
 
-test('computePlaceSideAndFilter rejects hillside/distant villages and resolves Left/Right/Center side accurately', () => {
+test('computePlaceSideAndFilter widens non-highway hillside tolerance (1200m / 160m) and resolves Left/Right/Center side accurately', () => {
   const carPos = { lat: 44.2000, lng: 17.9000 };
-  // |Δh| = 95m > 70m -> rejected for village
+  // Non-highway (major/local): |Δh| = 95m <= 160m and dist ~650m <= 1200m PASS
+  const valleyPass = HikeMath.computePlaceSideAndFilter({
+    carPos, courseDeg: 0, placePos: { lat: 44.2015, lng: 17.8980 }, carElevM: 320, placeElevM: 415, rank: 2, roadTier: 'major'
+  });
+  assert.equal(valleyPass.reject, false);
+
+  // Non-highway hilltop |Δh| = 185m > 160m -> rejected
   const elevRej = HikeMath.computePlaceSideAndFilter({
-    carPos, courseDeg: 0, placePos: { lat: 44.2015, lng: 17.8980 }, carElevM: 320, placeElevM: 415, rank: 2
+    carPos, courseDeg: 0, placePos: { lat: 44.2015, lng: 17.8980 }, carElevM: 320, placeElevM: 505, rank: 2, roadTier: 'major'
   });
   assert.equal(elevRej.reject, true);
   assert.equal(elevRej.reason, 'elev');
 
-  // Distance ~650m > 550m -> rejected for village
+  // Non-highway distant village ~1350m > 1200m -> rejected
   const distRej = HikeMath.computePlaceSideAndFilter({
-    carPos, courseDeg: 0, placePos: { lat: 44.2000, lng: 17.9082 }, carElevM: 320, placeElevM: 335, rank: 2
+    carPos, courseDeg: 0, placePos: { lat: 44.2000, lng: 17.9170 }, carElevM: 320, placeElevM: 335, rank: 2, roadTier: 'major'
   });
   assert.equal(distRej.reject, true);
   assert.equal(distRej.reason, 'dist');
+
+  // Highway keeps strict 70m / 550m limits
+  const hwyRej = HikeMath.computePlaceSideAndFilter({
+    carPos, courseDeg: 0, placePos: { lat: 44.2015, lng: 17.8980 }, carElevM: 320, placeElevM: 415, rank: 2, roadTier: 'highway'
+  });
+  assert.equal(hwyRej.reject, true);
+  assert.equal(hwyRej.reason, 'elev');
 
   // courseDeg 0 (North): West -> left, East -> right, 5° ahead -> center, <120m -> center
   const leftRes = HikeMath.computePlaceSideAndFilter({
@@ -14272,6 +14295,213 @@ test('hike-v172 HUD cleanup contract: zero #navMuteBtn / OLED code, preserved .p
   assert.equal('acc.autoOled' in enAc.EN_ACCOUNT, false);
   assert.equal('pwr.oledOn' in enSe.EN_SEARCH, false);
 });
+
+test('hike-v173 4-Continent Simulation #1 (Balkan M-17/M-5/Vjetrenice -> Čajdraš -> Zenica + Vitez satellite): anti-poison & 1-poll villages', () => {
+  // 1) Start silently on M-5 near Vitez (trunk @ 80 km/h stays 'major')
+  const startRaw = {
+    category: 'highway', type: 'trunk',
+    address: { village: 'Krčevine', town: 'Vitez', state_district: 'Srednjobosanski kanton', country: 'Bosna i Hercegovina' }
+  };
+  const pStart = HikeMath.parseTravelPlace(startRaw, { source: 'nominatim', speedMps: 22.2, lang: 'en' });
+  assert.equal(pStart.roadTier, 'major');
+  assert.equal(pStart.minAllowedRank, 1);
+  assert.equal(pStart.primary, 'Krčevine');
+  assert.equal(pStart.levels[3], undefined); // Rule 2: village suppresses city
+  let st = HikeMath.evaluateTravelPlaceChange(null, pStart, 10000).state;
+  assert.equal(st.initialized, true);
+  assert.equal(st.levels[3], undefined);
+
+  // 2) Enter Janjići on M-17 (trunk @ 80 km/h) -> 1st poll fires VILLAGE immediately!
+  const pJanjici = HikeMath.parseTravelPlace({
+    category: 'highway', type: 'trunk',
+    address: { village: 'Janjići', city: 'Zenica', state_district: 'Zeničko-dobojski kanton', country: 'Bosna i Hercegovina' }
+  }, { source: 'nominatim', speedMps: 22.2, lang: 'en' });
+  const rReg = HikeMath.evaluateTravelPlaceChange(st, pJanjici, 20000, Infinity, { accM: 10, curPos: { lat: 44.14, lng: 17.94 } });
+  assert.equal(rReg.show, true);
+  assert.equal(rReg.place.rank, 4); // Entered ZDK region first
+  st = rReg.state;
+  assert.equal(st.levels[3], undefined); // Zenica NOT poisoned!
+
+  // Next village on M-17 (same ZDK region): 1-poll VILLAGE fires immediately
+  const pDrivusa = HikeMath.parseTravelPlace({
+    category: 'highway', type: 'trunk',
+    address: { village: 'Drivuša', city: 'Zenica', state_district: 'Zeničko-dobojski kanton', country: 'Bosna i Hercegovina' }
+  }, { source: 'nominatim', speedMps: 22.2, lang: 'en' });
+  const rDriv = HikeMath.evaluateTravelPlaceChange(st, pDrivusa, 30000, Infinity, { accM: 10, curPos: { lat: 44.16, lng: 17.93 } });
+  assert.equal(rDriv.show, true);
+  assert.equal(rDriv.place.rank, 2);
+  assert.equal(rDriv.place.kind, 'VILLAGE');
+  assert.equal(rDriv.place.primary, 'Drivuša');
+  assert.equal(rDriv.place.secondary, 'Zenica · Zeničko-dobojski kanton');
+  st = rDriv.state;
+  assert.equal(st.levels[3], undefined);
+
+  // 3) Vjetrenice mountain pass (secondary road, Nominatim returns bare city:'Zenica' with no village):
+  // Rural context (hasUrbanContext:false, mvtCityDistM:5400, Δh:-320m) -> suppressed WITHOUT poisoning levels[3]!
+  const pVjetrenice = HikeMath.parseTravelPlace({
+    category: 'highway', type: 'secondary',
+    address: { city: 'Zenica', state_district: 'Zeničko-dobojski kanton', country: 'Bosna i Hercegovina' }
+  }, { source: 'nominatim', speedMps: 14, lang: 'en' });
+  const rPass = HikeMath.evaluateTravelPlaceChange(st, pVjetrenice, 45000, Infinity, {
+    accM: 12, hasUrbanContext: false, mvtCityDistM: 5400, mvtCityDeltaHM: -320, curPos: { lat: 44.185, lng: 17.855 }
+  });
+  assert.equal(rPass.show, false);
+  assert.equal(rPass.reason, 'rural-city-suppressed');
+  assert.equal(rPass.state.levels[3], undefined); // CRITICAL Rule 4: unpoisoned!
+  st = rPass.state;
+
+  // 4) Descending through Čajdraš -> shows VILLAGE: Čajdraš, levels[3] still unpoisoned
+  const pCajdras = HikeMath.parseTravelPlace({
+    category: 'highway', type: 'secondary',
+    address: { village: 'Čajdraš', city: 'Zenica', state_district: 'Zeničko-dobojski kanton', country: 'Bosna i Hercegovina' }
+  }, { source: 'nominatim', speedMps: 15, lang: 'en' });
+  const rCaj = HikeMath.evaluateTravelPlaceChange(st, pCajdras, 60000, Infinity, { accM: 10, curPos: { lat: 44.192, lng: 17.882 } });
+  assert.equal(rCaj.show, true);
+  assert.equal(rCaj.place.kind, 'VILLAGE');
+  assert.equal(rCaj.place.primary, 'Čajdraš');
+  assert.equal(rCaj.state.levels[3], undefined);
+  st = rCaj.state;
+
+  // 5) Entering urban Zenica (suburb: 'Blatuša', city: 'Zenica') -> fires CITY: Zenica immediately!
+  const pZenica = HikeMath.parseTravelPlace({
+    category: 'highway', type: 'primary',
+    address: { suburb: 'Blatuša', city: 'Zenica', state_district: 'Zeničko-dobojski kanton', country: 'Bosna i Hercegovina' }
+  }, { source: 'nominatim', speedMps: 12, lang: 'en' });
+  const rZen = HikeMath.evaluateTravelPlaceChange(st, pZenica, 75000, Infinity, { accM: 10, hasUrbanContext: true, mvtCityDistM: 900, curPos: { lat: 44.203, lng: 17.908 } });
+  assert.equal(rZen.show, true);
+  assert.equal(rZen.place.rank, 3);
+  assert.equal(rZen.place.kind, 'CITY');
+  assert.equal(rZen.place.primary, 'Zenica');
+
+  // 6) Small town Vitez on satellite/unloaded map (hasUrbanContext:null, mvtCityDistM:null) -> NEVER falsely blocked!
+  const pVitez = HikeMath.parseTravelPlace({
+    category: 'highway', type: 'trunk',
+    address: { town: 'Vitez', state_district: 'Srednjobosanski kanton', country: 'Bosna i Hercegovina' }
+  }, { source: 'nominatim', speedMps: 16, lang: 'en' });
+  const rVit = HikeMath.evaluateTravelPlaceChange(
+    { initialized: true, levels: { 4: pStart.levels[4], 5: pStart.levels[5] }, pendingKey: '', recent: [], lastSuburbMs: 0 },
+    pVitez, 90000, Infinity, { accM: 12, hasUrbanContext: null, mvtCityDistM: null }
+  );
+  assert.equal(rVit.show, true);
+  assert.equal(rVit.place.rank, 3);
+  assert.equal(rVit.place.primary, 'Vitez');
+
+  // 7) 1500m movement override clears 120s cooldown early
+  const rSameNear = HikeMath.evaluateTravelPlaceChange(rCaj.state, pDrivusa, 80000, Infinity, { accM: 10, curPos: { lat: 44.162, lng: 17.931 } });
+  assert.equal(rSameNear.show, false);
+  assert.equal(rSameNear.reason, 'cooldown');
+  const rSameFar = HikeMath.evaluateTravelPlaceChange(rCaj.state, pDrivusa, 80000, Infinity, { accM: 10, curPos: { lat: 44.180, lng: 17.931 } });
+  assert.equal(rSameFar.show, true);
+});
+
+test('hike-v173 4-Continent Simulation #2 (Alps/DACH), #3 (North America) & #4 (Australia/UK)', () => {
+  // Alps/DACH: A13 motorway blocks villages & distant city > 6500m (Rule 5), allows Innsbruck <= 6500m; B182 suppresses Gemeinde prefix
+  const a13 = HikeMath.parseTravelPlace({
+    category: 'highway', type: 'motorway',
+    address: { village: 'Matrei am Brenner', city: 'Innsbruck', state: 'Tirol', country: 'Österreich' }
+  }, { source: 'nominatim', speedMps: 33.3, lang: 'en' });
+  assert.equal(a13.roadTier, 'highway');
+  assert.equal(a13.minAllowedRank, 3);
+  assert.equal(a13.levels[2], undefined);
+  const initAt = { initialized: true, levels: { 4: a13.levels[4], 5: a13.levels[5] }, pendingKey: '', recent: [], lastSuburbMs: 0 };
+  const rFarIbk = HikeMath.evaluateTravelPlaceChange(initAt, a13, 20000, Infinity, { mvtCityDistM: 7800 });
+  assert.equal(rFarIbk.show, false);
+  assert.equal(rFarIbk.reason, 'rural-city-suppressed');
+  const rNearIbk = HikeMath.evaluateTravelPlaceChange(rFarIbk.state, a13, 35000, Infinity, { mvtCityDistM: 4200 });
+  assert.equal(rNearIbk.show, true);
+  assert.equal(rNearIbk.place.primary, 'Innsbruck');
+
+  const b182 = HikeMath.parseTravelPlace({
+    category: 'highway', type: 'primary',
+    address: { village: 'Pfons', town: 'Gemeinde Matrei am Brenner', state: 'Tirol', country: 'Österreich' }
+  }, { source: 'nominatim', speedMps: 19, lang: 'en' });
+  assert.equal(b182.levels[3], undefined);
+  assert.equal(b182.primary, 'Pfons');
+  assert.equal(b182.kind, 'VILLAGE');
+
+  // North America: US-40 trunk @ 95 km/h stays 'major', Clear Creek County never promoted to REGION, Idaho Springs works on satellite
+  const us40 = HikeMath.parseTravelPlace({
+    category: 'highway', type: 'trunk',
+    address: { town: 'Idaho Springs', county: 'Clear Creek County', state: 'Colorado', country: 'United States' }
+  }, { source: 'nominatim', speedMps: 26.4, lang: 'en' });
+  assert.equal(us40.roadTier, 'major');
+  assert.equal(us40.levels[4].primary, 'Colorado');
+  assert.equal(us40.levels[3].primary, 'Idaho Springs');
+  assert.equal(us40.isTown, true);
+  const initUs = { initialized: true, levels: { 4: us40.levels[4], 5: us40.levels[5] }, pendingKey: '', recent: [], lastSuburbMs: 0 };
+  const rPassUs = HikeMath.evaluateTravelPlaceChange(initUs, us40, 20000, Infinity, { hasUrbanContext: false, mvtCityDistM: 3100, mvtCityDeltaHM: -410 });
+  assert.equal(rPassUs.show, false); // town > 2200m & Δh > 200m suppressed
+  assert.equal(rPassUs.state.levels[3], undefined);
+  const rTownSat = HikeMath.evaluateTravelPlaceChange(rPassUs.state, us40, 35000, Infinity, { hasUrbanContext: null, mvtCityDistM: null });
+  assert.equal(rTownSat.show, true);
+  assert.equal(rTownSat.place.primary, 'Idaho Springs');
+
+  // Australia/UK: Great Western Hwy trunk -> suburb Katoomba / locality Blackheath, City of Blue Mountains never bare CITY
+  const auSub = HikeMath.parseTravelPlace({
+    category: 'highway', type: 'trunk',
+    address: { suburb: 'Katoomba', city: 'City of Blue Mountains', state: 'New South Wales', country: 'Australia' }
+  }, { source: 'nominatim', speedMps: 23.6, lang: 'en' });
+  assert.equal(auSub.roadTier, 'major');
+  assert.equal(auSub.primary, 'Katoomba');
+  assert.equal(auSub.kind, 'AREA');
+
+  const auLoc = HikeMath.parseTravelPlace({
+    category: 'highway', type: 'trunk',
+    address: { locality: 'Blackheath', city: 'City of Blue Mountains', state: 'New South Wales', country: 'Australia' }
+  }, { source: 'nominatim', speedMps: 22, lang: 'en' });
+  assert.equal(auLoc.levels[3], undefined);
+  assert.equal(auLoc.primary, 'Blackheath');
+  assert.equal(auLoc.kind, 'VILLAGE');
+  assert.equal(auLoc.secondary, 'City of Blue Mountains · New South Wales');
+});
+
+test('hike-v173 runtime contract: 3D-resilient MVT helper, Photon lang & CSS top cleanup (0 blur)', async () => {
+  const mvt = await import('./js/core/travel-place-mvt.js');
+  // 1) Satellite / missing openmaptiles -> detectLocalUrbanContext returns null (safe fallback)
+  assert.equal(mvt.detectLocalUrbanContext({ getSource: () => null, querySourceFeatures: () => [] }, 44.15, 17.79), null);
+  // 2) Loaded openmaptiles at rural pass (roads loaded, 0 buildings/landuse nearby) -> false
+  const ruralMl = {
+    getSource: (id) => (id === 'openmaptiles' ? { type: 'vector' } : null),
+    getLayer: () => ({ id: 'at-buildings' }),
+    getLayoutProperty: () => 'visible',
+    queryRenderedFeatures: () => [],
+    querySourceFeatures: (_s, opts) => {
+      if (opts.sourceLayer === 'place') {
+        return [{ geometry: { type: 'Point', coordinates: [17.908, 44.203] }, properties: { name: 'Zenica', class: 'city' } }];
+      }
+      if (opts.sourceLayer === 'transportation') return [{ geometry: { type: 'LineString', coordinates: [] } }];
+      return [];
+    }
+  };
+  assert.equal(mvt.detectLocalUrbanContext(ruralMl, 44.185, 17.855), false);
+  // 3D pitch fallback finds Zenica via querySourceFeatures even when queryRenderedFeatures returns []
+  const cityPt = mvt.findMvtPlaceCoords(ruralMl, 'Zenica', 3, 44.185, 17.855);
+  assert.ok(cityPt && Math.abs(cityPt.lat - 44.203) < 1e-4 && Math.abs(cityPt.lng - 17.908) < 1e-4);
+
+  // 3) Urban building within 350m -> true
+  const urbanMl = {
+    ...ruralMl,
+    querySourceFeatures: (_s, opts) => {
+      if (opts.sourceLayer === 'building') {
+        return [{ geometry: { type: 'Polygon', coordinates: [[[17.907, 44.202], [17.909, 44.202], [17.909, 44.204], [17.907, 44.204]]] } }];
+      }
+      return [];
+    }
+  };
+  assert.equal(mvt.detectLocalUrbanContext(urbanMl, 44.203, 17.908), true);
+
+  // 4) Runtime source checks: Photon uses lang=en|default (never lang=bs), CSS has no conflicting static top or blur
+  const tpSrc = fs.readFileSync(new URL('./js/core/travel-place.js', import.meta.url), 'utf8');
+  assert.ok(tpSrc.includes("curLang === 'en' ? 'en' : 'default'"), 'Photon uses lang=en for EN and lang=default for BS');
+  assert.ok(!tpSrc.includes('lang=bs'), 'Photon must never send lang=bs');
+
+  const cssSign = fs.readFileSync(new URL('./css/views/02-car-nav-and-placesign.css', import.meta.url), 'utf8');
+  const cssVis = fs.readFileSync(new URL('./css/views/04-visibility-and-night-views.css', import.meta.url), 'utf8');
+  assert.ok(!cssSign.includes('top: 224px') && !cssSign.includes('top: 280px'), 'Static top rules removed from 02-car-nav-and-placesign.css');
+  assert.ok(!cssVis.includes('top: calc(204px') && !cssVis.includes('top: calc(260px'), 'Static top rules removed from 04-visibility-and-night-views.css');
+  assert.ok(!cssSign.includes('backdrop-filter'), '0 backdrop-filter blur in 02-car-nav-and-placesign.css');
+});
+
 
 
 

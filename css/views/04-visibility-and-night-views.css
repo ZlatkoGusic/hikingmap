@@ -3,8 +3,6 @@
   body.nav-car #gScreen { margin-top: 0 !important; }
   body.nav-car #gScreen #nav,
   body.g-touch.nav-car #gScreen #nav { top: calc(4px + var(--safe-t)) !important; }
-  body.nav-car #gScreen #gPlaceSign { top: calc(204px + var(--safe-t)); }
-  body.nav-car:has(#navLanes:not(.hide)) #gScreen #gPlaceSign { top: calc(260px + var(--safe-t)); }
   body.nav-on #tSearchBtn,
   body.nav-on #tFolderBtn,
   body.nav-on #tZoomStack .tSideSep { display: none !important; }

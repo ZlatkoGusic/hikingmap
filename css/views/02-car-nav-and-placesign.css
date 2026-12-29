@@ -196,29 +196,30 @@
      BOLD 10-SECOND REGION / VILLAGE / CITY ROAD SIGN (#gPlaceSign — Left/Right/Center)
      ========================================================================== */
   #gPlaceSign {
-    left: 10px; right: auto; top: 58px;
-    max-width: min(268px, calc(100% - 20px)); min-width: 176px;
+    box-sizing: border-box;
+    left: 8px; right: auto; top: 58px;
+    max-width: min(332px, calc(100% - 16px)); min-width: 216px;
     background: var(--ui-sign-bg) !important; color: var(--ui-sign-ink) !important;
     border: 1.5px solid var(--ui-border) !important;
     border-radius: 16px !important;
-    padding: 10px 14px 13px !important;
+    padding: 12px 16px 15px !important;
     box-shadow: var(--ui-shadow) !important;
   }
   #gPlaceSign.ps-left {
-    left: 10px; right: auto; text-align: left;
+    left: 8px; right: auto; text-align: left;
     border-left: 4px solid #f59e0b !important;
   }
   #gPlaceSign.ps-right {
-    right: 10px; left: auto; text-align: right;
+    right: 8px; left: auto; text-align: right;
     border-right: 4px solid #f59e0b !important;
   }
   body:not(.nav-car) #gPlaceSign.ps-right {
-    right: 62px; max-width: min(252px, calc(100% - 72px));
+    right: 62px; max-width: min(272px, calc(100% - 72px));
   }
   #gPlaceSign.ps-center {
     left: 0; right: 0; margin-inline: auto; width: fit-content;
-    max-width: min(304px, calc(100% - 20px)); min-width: 196px;
-    text-align: center; border-top: 3.5px solid #f59e0b !important;
+    max-width: min(332px, calc(100% - 16px)); min-width: 216px;
+    text-align: center; border-top: 4px solid #f59e0b !important;
   }
   #gPlaceSign.ps-left.k-selo { border-left-color: #16a34a !important; }
   #gPlaceSign.ps-left.k-grad, #gPlaceSign.ps-left.k-regija { border-left-color: #0284c7 !important; }
@@ -229,12 +230,9 @@
   #gPlaceSign.ps-center.k-selo { border-top-color: #16a34a !important; }
   #gPlaceSign.ps-center.k-grad, #gPlaceSign.ps-center.k-regija { border-top-color: #0284c7 !important; }
   #gPlaceSign.ps-center.k-drzava { border-top-color: #2563eb !important; }
-  body.nav-on #gScreen #gPlaceSign { top: 196px; }
-  body.nav-car #gScreen #gPlaceSign { top: 224px; }
-  body.nav-car:has(#navLanes:not(.hide)) #gScreen #gPlaceSign { top: 280px; }
   #gPlaceSign .psHd {
-    font: 800 10.5px/1.15 system-ui, -apple-system, sans-serif !important;
-    letter-spacing: .05em; color: #b45309; margin-bottom: 3px;
+    font: 800 12.5px/1.15 system-ui, -apple-system, sans-serif !important;
+    letter-spacing: .09em; color: #b45309; margin-bottom: 4px;
   }
   #gPlaceSign.ps-right .psHd { justify-content: flex-end; }
   #gPlaceSign.ps-center .psHd { justify-content: center; }
@@ -249,16 +247,18 @@
   body[data-theme="night"] #gPlaceSign.ps-left.k-drzava { border-left-color: #60a5fa !important; }
   body[data-theme="night"] #gPlaceSign.ps-right.k-drzava { border-right-color: #60a5fa !important; }
   body[data-theme="night"] #gPlaceSign.ps-center.k-drzava { border-top-color: #60a5fa !important; }
-  #gPlaceSign .psX { font-size: 14px; color: var(--ui-text-dim); padding: 2px 4px; }
+  #gPlaceSign .psX { font-size: 15px; color: var(--ui-text-dim); padding: 2px 4px; }
   #gPlaceSign .psMain {
-    font: 800 19.5px/1.18 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
-    color: var(--ui-sign-ink) !important; letter-spacing: -.01em;
+    font: 800 clamp(23px, 6.2vw, 27px)/1.12 system-ui, -apple-system, 'Segoe UI', sans-serif !important;
+    color: var(--ui-sign-ink) !important; letter-spacing: -.015em;
+    white-space: normal; overflow-wrap: break-word;
   }
   #gPlaceSign .psSub {
-    font: 600 12.5px/1.28 system-ui, -apple-system, sans-serif !important;
-    color: var(--ui-sign-sub) !important; margin-top: 2px;
+    font: 600 14.5px/1.25 system-ui, -apple-system, sans-serif !important;
+    color: var(--ui-sign-sub) !important; margin-top: 3px;
+    white-space: normal; overflow-wrap: break-word;
   }
-  #gPlaceSign .psBar { height: 4px !important; background: var(--ui-border-soft) !important; }
+  #gPlaceSign .psBar { height: 5px !important; background: var(--ui-border-soft) !important; }
   #gPlaceSign .psBar i { background: #f59e0b; }
   #gPlaceSign.k-selo .psBar i { background: #16a34a; }
   #gPlaceSign.k-grad .psBar i, #gPlaceSign.k-regija .psBar i { background: #0284c7; }

@@ -9,6 +9,7 @@ import * as weather from './js/math/weather.js';
 import * as weatherSearch from './js/math/weather-search.js';
 import * as searchParse from './js/math/search-parse.js';
 import * as searchRank from './js/math/search-rank.js';
+import * as travelPlaceParse from './js/math/travel-place-parse.js';
 import * as travelPlaceMath from './js/math/travel-place-math.js';
 import * as routeCore from './js/math/route-core.js';
 import * as routeRouting from './js/math/route-routing.js';
@@ -92,7 +93,7 @@ import * as toolsI18n from './js/math/tools-i18n.js';
 
 const api = {
   ...constants, ...geo, ...compass, ...protractor,
-  ...weather, ...weatherSearch, ...searchParse, ...searchRank, ...travelPlaceMath,
+  ...weather, ...weatherSearch, ...searchParse, ...searchRank, ...travelPlaceParse, ...travelPlaceMath,
   ...routeCore, ...routeRouting, ...routeRank, ...routeHybrid, ...routeGeometry, ...routeElevation, ...roundabout, ...turnsParse, ...turnsOsrm, ...turnsFallback, ...turnsNav, ...navGuard,
   ...carSnap, ...carMotion, ...carZoom, ...mvtPeaks, ...mvtDecoder, ...mvtDetail, ...roadLabels,
   ...offlineCatalog, ...offlineCatalogI18n, ...offlineTiles, ...offlineCache, ...tileFetch, ...tileRecovery,
@@ -117,6 +118,7 @@ export * from './js/math/weather.js';
 export * from './js/math/weather-search.js';
 export * from './js/math/search-parse.js';
 export * from './js/math/search-rank.js';
+export * from './js/math/travel-place-parse.js';
 export * from './js/math/travel-place-math.js';
 export * from './js/math/route-core.js';
 export * from './js/math/route-routing.js';

@@ -222,10 +222,10 @@
     top: calc(var(--vp-nav-h, 156px) + 12px) !important;
   }
   body.nav-on #gScreen #gPlaceSign {
-    top: calc(var(--vp-nav-h, 156px) + 56px) !important;
+    top: calc(var(--vp-nav-h, 156px) + 56px);
   }
   body.nav-car #gScreen #gPlaceSign {
-    top: calc(var(--vp-nav-h, 140px) + 12px) !important;
+    top: calc(var(--vp-nav-h, 140px) + 10px);
   }
   body.g-touch.nav-on.vp-card-deep #gScreen #tZoomStack {
     top: calc(var(--vp-nav-h, 156px) + 64px) !important;
