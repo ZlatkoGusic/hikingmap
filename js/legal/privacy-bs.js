@@ -1,120 +1,110 @@
-// ViaPeak — Bosnian Translation Bundle for Privacy Policy (/privacy, 0 imports, 1:1 with EN)
+// ViaPeak — Natural Bosnian Legal Translation for Privacy Policy (/privacy, 0 imports, 1:1 with EN)
 export const PRIVACY_BS = Object.freeze({
-  title: 'ViaPeak — Politika privatnosti',
+  title: 'Politika privatnosti · ViaPeak',
   aria: {
     langAria: 'Jezik',
     tocAria: 'Sadržaj stranice'
   },
   ui: {
-    back: '← Nazad u ViaPeak',
-    brand: 'ViaPeak · Pravne info',
-    kicker: 'Politika privatnosti',
-    title: 'ViaPeak — Politika privatnosti',
-    lead: 'ViaPeak je projektovan kao local-first i offline-first aplikacija za planinarenje, topografske mape i GPS navigaciju. Tvoje rute, markeri i offline mape ostaju na tvom uređaju, bez reklama i bez praćenja trećih strana.',
-    effective: 'Datum stupanja na snagu: <strong>29. decembar 2026.</strong>',
-    contactMeta: 'Kontakt: <a href="mailto:support@viapeak.app">support@viapeak.app</a>',
-    otherLink: 'Uslovi korištenja →',
+    back: '← ViaPeak',
+    title: 'Politika privatnosti',
+    effective: 'Na snazi od: 29. decembra 2026.',
+    otherLink: 'Uslovi korištenja',
+    lead: 'ViaPeak radi prvenstveno lokalno na vašem uređaju, bez obaveze otvaranja naloga. Ne prikazujemo oglase, ne koristimo alate za praćenje i ne prodajemo podatke korisnika.',
     tocTitle: 'Sadržaj',
-    'toc.controller': '1. Voditelj obrade i kontakt',
-    'toc.local-first': '2. Lokalni podaci',
-    'toc.location': '3. Lokacija, senzori i SOS',
-    'toc.third-party': '4. Online procesori',
-    'toc.account': '5. Opcioni nalog i OAuth',
-    'toc.payments': '6. Plaćanja i pretplate',
-    'toc.legal-basis': '7. Pravni osnovi (GDPR)',
-    'toc.deletion': '8. Čuvanje i brisanje',
-    'toc.rights': '9. Tvoja prava',
-    'toc.security': '10. Prenosi i sigurnost',
-    'toc.children': '11. Privatnost djece',
-    'toc.contact': '12. Izmjene i kontakt',
-    footCopy: '© 2026 ViaPeak · Lokalna navigacija',
-    footApp: 'Otvori aplikaciju',
+    'toc.controller': 'Voditelj obrade i opseg',
+    'toc.local-first': 'Podaci na vašem uređaju',
+    'toc.location': 'Lokacija, senzori i SOS',
+    'toc.third-party': 'Vanjski online servisi',
+    'toc.account': 'Opcioni nalog i Cloud Sync',
+    'toc.payments': 'Plaćanja i naplata',
+    'toc.legal-basis': 'Pravni osnovi (GDPR)',
+    'toc.deletion': 'Čuvanje i brisanje naloga',
+    'toc.rights': 'Vaša prava privatnosti',
+    'toc.security': 'Prenosi i sigurnost',
+    'toc.children': 'Privatnost djece',
+    'toc.contact': 'Izmjene i kontakt',
+    footCopy: 'ViaPeak · viapeak.app',
     footOther: 'Uslovi korištenja'
   },
   sections: {
     controller:
-      '<h2>1. Voditelj obrade, opseg i kontakt</h2>' +
-      '<p>Ova Politika privatnosti objašnjava kako <strong>ViaPeak</strong> (dostupan kao web PWA aplikacija na <a href="https://viapeak.app">https://viapeak.app</a> i buduće nativne Android i iOS mobilne aplikacije) obrađuje lične i tehničke podatke.</p>' +
-      '<p>ViaPeak je voditelj obrade za lične podatke koji se obrađuju direktno putem ViaPeak servisa. Za sva pitanja o privatnosti, pristup podacima ili zahtjeve za brisanje piši na <a href="mailto:support@viapeak.app">support@viapeak.app</a>.</p>',
+      '<h2>1. Voditelj obrade i opseg</h2>' +
+      '<p>Ova politika objašnjava kako ViaPeak postupa sa ličnim i tehničkim podacima u web aplikaciji na <a href="https://viapeak.app">viapeak.app</a> te u budućim Android i iOS aplikacijama.</p>' +
+      '<p>ViaPeak je voditelj obrade za lične podatke koji se obrađuju direktno putem naših servisa. Za pitanja o privatnosti, pristup podacima ili zahtjeve za brisanje pišite na <a href="mailto:support@viapeak.app">support@viapeak.app</a>.</p>',
 
     'local-first':
-      '<h2>2. Local-First i Offline-First arhitektura</h2>' +
-      '<p>Osnovne funkcije ViaPeaka rade isključivo na tvom uređaju bez otvaranja naloga. Putem memorije preglednika/uređaja (<strong>localStorage</strong>, <strong>IndexedDB</strong> i <strong>Cache API</strong>), ViaPeak lokalno čuva:</p>' +
+      '<h2>2. Podaci na vašem uređaju</h2>' +
+      '<p>Osnovne funkcije ViaPeaka rade u potpunosti na vašem uređaju bez registracije. Korištenjem standardne memorije preglednika i uređaja (<code>localStorage</code>, <code>IndexedDB</code> i <code>Cache API</code>), aplikacija lokalno čuva:</p>' +
       '<ul>' +
-        '<li><strong>Lokalni profil i postavke:</strong> Opciono ime ili nadimak, ime i telefon hitnog SOS kontakta, odabrani jezik, temu Dan/Noć, sloj karte, profil rute, tempo hoda, zvuk i kalibraciju kompasa.</li>' +
-        '<li><strong>Terenski podaci:</strong> Snimljene GPS staze, planirane rute, taktički markeri/pinovi, nedavne pretrage te JSON/GPX sigurnosne kopije koje sam izvoziš ili uvoziš.</li>' +
-        '<li><strong>Offline paketi mapa:</strong> Vektorske pločice (MVT), visinski DEM podaci (Digital Elevation Model), glifovi fontova i keširani resursi aplikacije za pouzdan rad bez signala u planini i na cesti.</li>' +
+        '<li>Ime ili nadimak, ime i broj telefona za hitni SOS kontakt, odabrani jezik, temu Dan ili Noć, sloj karte, profil rute, tempo hoda, zvučne postavke i kalibraciju kompasa.</li>' +
+        '<li>Snimljene GPS staze, planirane rute, sačuvane markere, nedavne pretrage te GPX i JSON sigurnosne kopije koje sami uvozite ili izvozite.</li>' +
+        '<li>Preuzete offline pakete mapa, uključujući vektorske pločice (MVT), visinske DEM podatke, fontove i keširane fajlove aplikacije.</li>' +
       '</ul>' +
-      '<p><strong>Izričita garancija bez praćenja:</strong> ViaPeak sadrži <strong>0 reklama</strong>, <strong>0 reklamnih SDK-ova</strong>, <strong>0 kolačića za praćenje trećih strana ili bihevioralne analitike</strong> i <strong>nikad ne prodaje niti iznajmljuje lične podatke</strong>.</p>',
+      '<p>ViaPeak ne sadrži oglase, reklamne SDK-ove, kolačiće trećih strana niti bihevioralnu analitiku. Lične podatke nikada ne prodajemo niti iznajmljujemo.</p>',
 
     location:
-      '<h2>3. Precizna lokacija, senzori uređaja i Hitno SOS</h2>' +
-      '<ul>' +
-        '<li><strong>Precizna GPS lokacija:</strong> Kada odobriš pristup lokaciji, ViaPeak čita koordinate, brzinu, smjer, nadmorsku visinu i tačnost lokalno na uređaju isključivo za prikaz pozicije na karti, Turn-by-Turn navigaciju, upozorenja o skretanju sa rute, proračun Zone povratka, snimanje GPS staza i pripremu SOS poruke. ViaPeak ne vrši pozadinsko praćenje niti šalje tvoje GPS logove na naše servere.</li>' +
-        '<li><strong>Kompas i senzori orijentacije:</strong> Podaci magnetometra, akcelerometra i orijentacije uređaja obrađuju se isključivo u radnoj memoriji uređaja za kompas, poravnanje karte po smjeru, nebesku kalibraciju i 2.5D panoramski Horizont vrhova.</li>' +
-        '<li><strong>Hitno SOS:</strong> Pokretanjem Hitnog SOS-a koordinate, visina i vrijeme formatiraju se lokalno i prosljeđuju nativnoj <code>sms:</code> ili <code>tel:</code> aplikaciji, sistemskom dijeljenju ili međuspremniku. SOS poruke šalje direktno tvoj uređaj/operater bez prolaska kroz ViaPeak servere.</li>' +
-      '</ul>',
+      '<h2>3. Lokacija, senzori uređaja i Hitno SOS</h2>' +
+      '<p>Kada odobrite pristup lokaciji, ViaPeak lokalno čita GPS koordinate, brzinu, smjer kretanja, nadmorsku visinu i tačnost signala. Ovi podaci služe isključivo za prikaz vaše pozicije na karti, navođenje tokom rute, upozorenje pri skretanju sa puta, procjenu Zone povratka, snimanje GPX staza i pripremu SOS poruke. Aplikacija ne prati lokaciju u pozadini i ne šalje vaše GPS zapise na naše servere.</p>' +
+      '<p>Podaci magnetometra, akcelerometra i orijentacije uređaja obrađuju se isključivo u radnoj memoriji uređaja radi rada kompasa, rotacije karte po smjeru, nebeske kalibracije i 2.5D Horizonta vrhova.</p>' +
+      '<p>Pokretanjem funkcije Hitno SOS vaše koordinate, visina i vrijeme oblikuju se lokalno i prosljeđuju u nativnu aplikaciju za <code>sms:</code> ili <code>tel:</code>, sistemski meni za dijeljenje ili međuspremnik. Poruke šalje direktno vaš uređaj putem mobilnog operatera, bez prolaska kroz ViaPeak servere.</p>',
 
     'third-party':
-      '<h2>4. Online infrastruktura i obrađivači trećih strana</h2>' +
-      '<p>Kada je uređaj offline, ViaPeak ne šalje nijedan mrežni zahtjev. Kada si online i aktivno učitavaš karte, tražiš mjesta, računaš rute, provjeravaš prognozu ili preuzimaš offline regije, uređaj komunicira sa sljedećim nezavisnim servisima šaljući samo tehničke parametre zahtjeva (koordinate, indekse pločica, tekst pretrage, <code>accept-language</code>, IP adresu i user-agent — nikad tvoj profil ili SOS kontakt):</p>' +
-      '<ul>' +
-        '<li><strong>Cloudflare:</strong> Web hosting, globalni CDN, DNS, sigurnosna zaštita i (kada opcioni Cloud Sync bude uključen) Cloudflare D1/R2 pohrana.</li>' +
-        '<li><strong>Izvori mapa i visina (OpenFreeMap / OpenStreetMap, AWS Terrarium SRTM DEM i satelitske pločice):</strong> Isporučuju vektorske pločice, DEM visine, fontove i opcioni satelitski sloj.</li>' +
-        '<li><strong>Servisi za rutiranje (Valhalla, OSRM i BRouter):</strong> Računaju planinarske, pješačke i automobilske rute te upute skretanja između početne i odredišne tačke.</li>' +
-        '<li><strong>Geokodiranje i nazivi naselja (Nominatim i Photon):</strong> Obrađuju pretragu mjesta i obrnuto geokodiranje banera ulaska u naselja u Auto navigaciji.</li>' +
-        '<li><strong>Vrijeme i vrhovi (Open-Meteo ICON/ECMWF/ALADIN i Wikidata / OSM):</strong> Pružaju višestruke meteorološke modele i podatke o vrhovima za 2.5D Horizont.</li>' +
-      '</ul>',
+      '<h2>4. Vanjski online servisi</h2>' +
+      '<p>Dok je uređaj offline, ViaPeak ne šalje nikakve mrežne zahtjeve. Kada ste online i učitavate karte, pretražujete mjesta, računate rute, provjeravate prognozu ili preuzimate offline regije, uređaj komunicira sa nezavisnim servisima navedenim ispod. Prenose se samo tehnički podaci potrebni za izvršenje zahtjeva (koordinate, indeksi pločica, upit pretrage, <code>accept-language</code>, IP adresa i user-agent), nikada vaš lokalni profil ili SOS kontakt.</p>' +
+      '<table class="lp-table">' +
+        '<thead><tr><th>Servis</th><th>Svrha i poslani podaci</th></tr></thead>' +
+        '<tbody>' +
+          '<tr><td>Cloudflare</td><td>Web hosting, CDN, DNS, sigurnosno filtriranje te (kada opcioni Cloud Sync bude aktivan) Cloudflare D1 i R2 pohrana.</td></tr>' +
+          '<tr><td>OpenStreetMap, OpenFreeMap, AWS Terrarium SRTM DEM i satelitski izvori</td><td>Vektorske pločice karte, visinski DEM podaci, fontovi karte i opcioni satelitski snimci.</td></tr>' +
+          '<tr><td>Valhalla, OSRM i BRouter</td><td>Proračun planinarskih, pješačkih i cestovnih ruta te uputa za skretanje između odabranih tačaka.</td></tr>' +
+          '<tr><td>Nominatim i Photon</td><td>Pretraga lokacija i obrnuto geokodiranje naziva naselja tokom auto navigacije.</td></tr>' +
+          '<tr><td>Open-Meteo (ICON, ECMWF, ALADIN) i Wikidata</td><td>Višemodelna planinska vremenska prognoza i podaci o vrhovima za 2.5D Horizont.</td></tr>' +
+        '</tbody>' +
+      '</table>',
 
     account:
-      '<h2>5. Opcioni nalog i Cloud Sync (Google OAuth, Email OTP i Offline JWT)</h2>' +
-      '<p>Osnovna offline navigacija radi u potpunosti bez naloga. Ako u budućnosti odlučiš otvoriti opcioni ViaPeak nalog i uključiti Cloud Sync, obrađuju se sljedeći podaci:</p>' +
-      '<ul>' +
-        '<li><strong>Podaci za prijavu:</strong> Tvoja email adresa i identifikator prijave putem <strong>Google OAuth-a</strong> ili jednokratnog 6-cifrenog verifikacijskog koda (Email OTP isporučen putem servisa <strong>Resend</strong>).</li>' +
-        '<li><strong>Potpisani 30-dnevni offline JWT token:</strong> Kriptografski potpisan token sesije/plana koji se čuva lokalno na uređaju kako bi pristup radio pouzdano bez mobilnog signala u planini.</li>' +
-        '<li><strong>Sinhronizovani podaci:</strong> Markeri/pinovi, postavke aplikacije i GPX/GeoJSON staze koje odabereš sinhronizovati između uređaja, pohranjeni u Cloudflare D1 i R2.</li>' +
-      '</ul>' +
-      '<p><strong>Google API Services User Data Policy (Limited Use):</strong> Korištenje i prenos informacija primljenih putem Google API-ja strogo poštuje pravilo <em>Limited Use</em>. Google OAuth traži isključivo osnovni identitet i email adresu radi prijave u ViaPeak — aplikacija nikad ne pristupa Gmailu, Google Driveu, Kontaktima niti drugim Google Workspace podacima, i nikad ih ne koristi za oglase ili obuku AI modela.</p>',
+      '<h2>5. Opcioni nalog i Cloud Sync</h2>' +
+      '<p>Offline navigaciju u ViaPeaku možete koristiti bez otvaranja naloga. Ako u budućnosti odlučite otvoriti opcioni nalog i uključiti Cloud Sync, obrađivat ćemo vašu email adresu i identifikator prijave putem Google OAuth-a ili jednokratnog 6-cifrenog koda poslanog putem servisa Resend.</p>' +
+      '<p>Da bi status vašeg naloga radio i bez mobilnog signala u planini, aplikacija lokalno čuva kriptografski potpisan 30-dnevni offline JWT token. Markeri, postavke te GPX i GeoJSON staze koje odaberete sinhronizovati između uređaja čuvaju se u bazama Cloudflare D1 i R2.</p>' +
+      '<p><strong>Google API Services User Data Policy (Limited Use):</strong> Korištenje i prenos informacija primljenih putem Google API-ja strogo poštuje pravila Google API Services User Data Policy, uključujući zahtjeve <em>Limited Use</em>. Prijava putem Googlea traži isključivo osnovni identitet naloga i email adresu radi prijave u ViaPeak. Nikada ne tražimo pristup Gmailu, Google Driveu, Kontaktima niti drugim Google Workspace podacima, i nikada ih ne koristimo za oglase niti obuku AI modela.</p>',
 
     payments:
-      '<h2>6. Plaćanja, pretplate i procesori naplate</h2>' +
-      '<p>Plaćene ViaPeak PRO pretplate (kada budu aktivirane) obrađuju isključivo ovlašteni platformski procesori:</p>' +
-      '<ul>' +
-        '<li><strong>Web pretplate:</strong> Obrađuje <strong>Polar</strong> kao <strong>Merchant of Record</strong> (naplata, obračun PDV-a/poreza, fakture i sigurnost plaćanja).</li>' +
-        '<li><strong>Mobilne pretplate:</strong> Obrađuju nativno <strong>Google Play Billing</strong> (Android) i <strong>Apple App Store In-App Purchase</strong> (iOS).</li>' +
-      '</ul>' +
-      '<p>ViaPeak <strong>nikad ne prikuplja, ne vidi niti pohranjuje brojeve platnih kartica ili bankovne podatke</strong>. Primamo samo tehnički status pretplate (nivo plana, aktivno/isteklo, datum isteka i kanal naplate).</p>',
+      '<h2>6. Plaćanja i procesori naplate</h2>' +
+      '<p>Kada budu dostupne plaćene ViaPeak PRO pretplate, naplatu će obrađivati isključivo ovlašteni platformski procesori. Web pretplate prodaje i obrađuje <strong>Polar</strong> kao naš <strong>Merchant of Record</strong>, koji vodi naplatu, obračun PDV-a i poreza, fakture i sigurnost plaćanja. Mobilne pretplate naplaćuju se nativno putem Google Play Billinga na Androidu i Apple App Store In-App Purchase sistema na iOS-u.</p>' +
+      '<p>ViaPeak nikada ne prikuplja, ne vidi niti pohranjuje brojeve platnih kartica ili bankovne podatke. Primamo isključivo neosjetljiv status pretplate (nivo plana, aktivno ili isteklo stanje, datum obnove ili isteka i kanal naplate).</p>',
 
     'legal-basis':
-      '<h2>7. Pravni osnovi obrade podataka (GDPR čl. 6)</h2>' +
+      '<h2>7. Pravni osnovi obrade (GDPR)</h2>' +
+      '<p>Tamo gdje se primjenjuje GDPR ili srodni evropski propisi o zaštiti podataka, lične podatke obrađujemo na osnovu tri pravna temelja iz člana 6:</p>' +
       '<ul>' +
-        '<li><strong>Izvršenje usluge/ugovora (čl. 6(1)(b)):</strong> Pružanje osnovne navigacije, opcionog Cloud Synca i aktivnih PRO funkcionalnosti koje zatražiš.</li>' +
-        '<li><strong>Privola (čl. 6(1)(a)):</strong> Pristup preciznoj GPS lokaciji, kompasu/senzorima orijentacije i otvaranje opcionog naloga. Dozvole možeš povući u postavkama uređaja/preglednika u svakom trenutku.</li>' +
-        '<li><strong>Legitimni interes (čl. 6(1)(f)):</strong> Održavanje sigurnosti infrastrukture i zaštita API servisa od automatizovane zloupotrebe.</li>' +
+        '<li>Izvršenje ugovora (čl. 6(1)(b)) radi pružanja zatraženih navigacionih usluga, opcionog Cloud Synca i aktivnih PRO pretplata.</li>' +
+        '<li>Privola (čl. 6(1)(a)) za pristup preciznoj GPS lokaciji, senzorima orijentacije i otvaranje opcionog naloga. Dozvole možete povući u postavkama preglednika ili operativnog sistema u svakom trenutku.</li>' +
+        '<li>Legitimni interes (čl. 6(1)(f)) radi očuvanja stabilnosti servisa, sprečavanja automatizovane zloupotrebe API-ja i održavanja sigurnosnih zapisa.</li>' +
       '</ul>',
 
     deletion:
-      '<h2>8. Rok čuvanja i brisanje naloga / podataka</h2>' +
-      '<p><strong>Lokalni podaci na uređaju:</strong> Čuvaju se isključivo na tvom uređaju dok ih sam ne obrišeš. Profil i postavke možeš resetovati u <strong>Akaunt → Privatnost</strong>, a sve lokalne staze, markere i offline mape ukloniti kroz postavke memorije preglednika/uređaja ili deinstalacijom aplikacije.</p>' +
-      '<p><strong>Nalog i Cloud Sync podaci:</strong> Čuvaju se samo dok je opcioni nalog aktivan. U skladu sa pravilima Google Play Data Safety i Apple App Store 5.1.1(v), <strong>trajno brisanje naloga i svih sinhronizovanih podataka</strong> (email, identifikatori prijave, sinhronizovani markeri, postavke i GPX/GeoJSON staze) bit će dostupno direktno u aplikaciji čim nalozi budu aktivni, a u svakom trenutku možeš zatražiti brisanje slanjem emaila na <a href="mailto:support@viapeak.app?subject=Account%20Deletion%20Request">support@viapeak.app</a> sa naslovom <strong>„Account Deletion Request“</strong> sa registrovane email adrese.</p>' +
-      '<p>Potvrđeni zahtjevi za brisanje izvršavaju se trajno u roku do <strong>30 dana</strong>. Zakonske poreske fakture i evidencije plaćanja zasebno čuva ovlašteni procesor plaćanja (Polar, Google Play ili Apple) u skladu sa poreskim propisima, a aktivnu pretplatu potrebno je prethodno otkazati u nadležnom portalu naplate.</p>',
+      '<h2>8. Rok čuvanja i brisanje naloga</h2>' +
+      '<p>Lokalni podaci ostaju na vašem uređaju samo dok ih sami ne uklonite. Lokalni profil i postavke možete resetovati u bilo kojem trenutku u <strong>Akaunt → Privatnost</strong>, a sve lokalne staze, markere i offline mape izbrisati kroz postavke memorije preglednika ili uređaja, odnosno deinstalacijom aplikacije.</p>' +
+      '<p>Podaci opcionog naloga i Cloud Synca čuvaju se samo dok je nalog aktivan. U skladu sa pravilima Google Play Data Safety i Apple App Store 5.1.1(v), trajno brisanje naloga i svih sinhronizovanih podataka (email adresa, identifikatori prijave, sinhronizovani markeri, postavke te GPX i GeoJSON staze) bit će dostupno direktno u aplikaciji čim nalozi budu aktivirani, a brisanje možete zatražiti u svakom trenutku slanjem emaila sa registrovane adrese na <a href="mailto:support@viapeak.app?subject=Account%20Deletion%20Request">support@viapeak.app</a> sa naslovom „Account Deletion Request“.</p>' +
+      '<p>Potvrđeni zahtjevi za brisanje izvršavaju se trajno u roku od 30 dana. Zakonske poreske fakture i evidencije plaćanja zasebno čuva ovlašteni Merchant of Record ili prodavnica aplikacija (Polar, Google Play ili Apple) u skladu sa poreskim propisima. Prije brisanja naloga potrebno je otkazati aktivnu pretplatu u nadležnom portalu naplate.</p>',
 
     rights:
-      '<h2>9. Tvoja prava zaštite privatnosti (GDPR / EEA / UK / BiH / CCPA-CPRA)</h2>' +
-      '<p>U skladu sa važećim propisima (EU/EEA, Ujedinjeno Kraljevstvo, Bosna i Hercegovina, Kalifornija), imaš pravo na <strong>pristup</strong> ličnim podacima, <strong>ispravku</strong> netačnih podataka, <strong>brisanje</strong> („pravo na zaborav“), <strong>ograničenje obrade</strong>, <strong>prenosivost podataka</strong> (uključujući direktni GPX i JSON izvoz u aplikaciji), <strong>prigovor</strong> na obradu te <strong>povlačenje privole</strong> u svakom trenutku, kao i pravo na pritužbu nadležnom tijelu za zaštitu ličnih podataka.</p>' +
-      '<p><strong>CCPA / CPRA potvrda:</strong> ViaPeak <strong>ne prodaje</strong> lične podatke, <strong>ne dijeli</strong> ih za ciljani marketing i ne diskriminiše korisnike koji ostvaruju svoja prava. Zahtjeve šalji na <a href="mailto:support@viapeak.app">support@viapeak.app</a>.</p>',
+      '<h2>9. Vaša prava privatnosti</h2>' +
+      '<p>U skladu sa GDPR-om (EU/EEA i Ujedinjeno Kraljevstvo), zakonom o zaštiti ličnih podataka Bosne i Hercegovine i srodnim propisima, imate pravo zatražiti pristup svojim podacima, ispravku netačnih podataka, brisanje, ograničenje obrade, prenosivost podataka (uključujući samostalni GPX i JSON izvoz ugrađen u ViaPeak), uložiti prigovor na obradu te povući privolu u svakom trenutku bez utjecaja na zakonitost prethodne obrade. Također imate pravo podnijeti pritužbu nadležnom tijelu za zaštitu ličnih podataka.</p>' +
+      '<p>Za stanovnike Kalifornije prema zakonima CCPA i CPRA: ViaPeak ne prodaje lične podatke, ne dijeli ih radi ciljanog oglašavanja i ne diskriminiše korisnike koji ostvaruju svoja prava. Sve zahtjeve možete poslati na <a href="mailto:support@viapeak.app">support@viapeak.app</a>.</p>',
 
     security:
-      '<h2>10. Međunarodni prenos podataka i sigurnost</h2>' +
-      '<p>Sva mrežna komunikacija između ViaPeaka i online servisa zaštićena je <strong>TLS/HTTPS enkripcijom u prenosu</strong>. Zbog globalne Cloudflare edge mreže i otvorenih kartografskih/vremenskih servisa, tehnički zahtjevi ili opcioni Cloud Sync podaci mogu se obrađivati izvan zemlje prebivališta uz odgovarajuće mjere zaštite (uključujući EU Standard Contractual Clauses — SCC). Primjenjujemo strogu minimizaciju podataka kako bi osjetljiva historija kretanja ostala na tvom uređaju.</p>',
+      '<h2>10. Međunarodni prenosi i sigurnost</h2>' +
+      '<p>Sva komunikacija između ViaPeaka i online servisa zaštićena je TLS/HTTPS enkripcijom u prenosu. Budući da Cloudflare i otvoreni kartografski i meteorološki servisi rade globalno, tehnički zahtjevi i opcioni Cloud Sync zapisi mogu se obrađivati izvan zemlje vašeg boravišta uz odgovarajuće pravne mjere zaštite, uključujući standardne ugovorne klauzule Evropske unije (SCC) gdje je primjenjivo. Čuvanjem historije kretanja lokalno na uređaju izloženost podataka svedena je na minimum.</p>',
 
     children:
-      '<h2>11. Privatnost djece (COPPA i GDPR čl. 8)</h2>' +
-      '<p>ViaPeak nije namijenjen djeci mlađoj od <strong>13 godina</strong> (odnosno mlađoj od <strong>16 godina</strong> u državama EEA/UK gdje zakon propisuje višu dobnu granicu) i svjesno ne prikuplja njihove lične podatke. Ako roditelj ili staratelj smatra da je dijete dostavilo lične podatke ViaPeaku, može zatražiti hitno brisanje putem <a href="mailto:support@viapeak.app">support@viapeak.app</a>.</p>',
+      '<h2>11. Privatnost djece</h2>' +
+      '<p>ViaPeak nije namijenjen djeci mlađoj od 13 godina, odnosno mlađoj od 16 godina u državama EEA i Ujedinjenog Kraljevstva gdje vrijedi viša dobna granica digitalne saglasnosti, u skladu sa propisima COPPA i GDPR članom 8. Svjesno ne prikupljamo lične podatke djece. Ako ste roditelj ili staratelj i smatrate da je dijete dostavilo lične podatke ViaPeaku, pišite na <a href="mailto:support@viapeak.app">support@viapeak.app</a> i uklonit ćemo ih bez odlaganja.</p>',
 
     contact:
-      '<h2>12. Izmjene politike i kontakt</h2>' +
-      '<p>Ovu Politiku privatnosti možemo povremeno ažurirati radi uvođenja novih funkcionalnosti (poput Cloud Synca ili mobilnih verzija) ili zakonskih promjena. Kod značajnih izmjena ažurirat ćemo datum stupanja na snagu iznad i prikazati obavijest u aplikaciji.</p>' +
-      '<p>Pitanja i zahtjevi: <a href="mailto:support@viapeak.app">support@viapeak.app</a> · Web: <a href="https://viapeak.app">https://viapeak.app</a></p>'
+      '<h2>12. Izmjene i kontakt</h2>' +
+      '<p>Ovu politiku možemo ažurirati prilikom uvođenja novih mogućnosti poput Cloud Synca ili mobilnih aplikacija, odnosno usljed izmjena propisa. Kod značajnih izmjena ažurirat ćemo datum stupanja na snagu na vrhu stranice i prikazati obavijest u aplikaciji.</p>' +
+      '<p>Kontakt: <a href="mailto:support@viapeak.app">support@viapeak.app</a> · Web: <a href="https://viapeak.app">viapeak.app</a></p>'
   }
 });

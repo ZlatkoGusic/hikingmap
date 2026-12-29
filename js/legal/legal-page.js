@@ -44,7 +44,7 @@ function applyTheme() {
     if (meta) meta.setAttribute('content', '#0f1419');
   } else {
     delete document.documentElement.dataset.theme;
-    if (meta) meta.setAttribute('content', '#f6f8fa');
+    if (meta) meta.setAttribute('content', '#ffffff');
   }
 }
 

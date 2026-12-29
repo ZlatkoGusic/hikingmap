@@ -1,99 +1,95 @@
-// ViaPeak — Bosnian Translation Bundle for Terms of Use (/terms, 0 imports, 1:1 with EN)
+// ViaPeak — Natural Bosnian Legal Translation for Terms of Use (/terms, 0 imports, 1:1 with EN)
 export const TERMS_BS = Object.freeze({
-  title: 'ViaPeak — Uslovi korištenja',
+  title: 'Uslovi korištenja · ViaPeak',
   aria: {
     langAria: 'Jezik',
     tocAria: 'Sadržaj stranice'
   },
   ui: {
-    back: '← Nazad u ViaPeak',
-    brand: 'ViaPeak · Pravne info',
-    kicker: 'Uslovi korištenja',
-    title: 'ViaPeak — Uslovi korištenja',
-    lead: 'Pažljivo pročitaj ove Uslove prije korištenja ViaPeaka za planinarenje, orijentaciju na terenu ili vožnju automobilom. Sigurnost u planini i u saobraćaju uvijek je tvoja odgovornost.',
-    effective: 'Datum stupanja na snagu: <strong>29. decembar 2026.</strong>',
-    contactMeta: 'Kontakt: <a href="mailto:support@viapeak.app">support@viapeak.app</a>',
-    otherLink: 'Politika privatnosti →',
+    back: '← ViaPeak',
+    title: 'Uslovi korištenja',
+    effective: 'Na snazi od: 29. decembra 2026.',
+    otherLink: 'Politika privatnosti',
+    lead: 'Ovi uslovi uređuju korištenje aplikacije ViaPeak za planinarenje, orijentaciju na terenu i cestovnu navigaciju. Za vlastitu sigurnost na stazi i na cesti uvijek ste odgovorni sami.',
     tocTitle: 'Sadržaj',
-    'toc.acceptance': '1. Prihvatanje i dob',
-    'toc.safety': '2. Sigurnosno upozorenje',
-    'toc.accuracy': '3. Tačnost mapa i izvori',
-    'toc.plans': '4. Besplatno, Rani pristup i PRO',
-    'toc.refunds': '5. Naplata i povrati',
-    'toc.accounts': '6. Korisnički nalozi',
-    'toc.acceptable-use': '7. Prihvatljivo korištenje',
-    'toc.user-content': '8. Korisnički sadržaj',
-    'toc.ip': '9. Intelektualno vlasništvo',
-    'toc.liability': '10. Ograničenje odgovornosti',
-    'toc.termination': '11. Izmjene i prekid',
-    'toc.law': '12. Mjerodavno pravo i kontakt',
-    footCopy: '© 2026 ViaPeak · Lokalna navigacija',
-    footApp: 'Otvori aplikaciju',
+    'toc.acceptance': 'Prihvatanje i dobna granica',
+    'toc.safety': 'Sigurnosno upozorenje',
+    'toc.accuracy': 'Tačnost mapa i izvori',
+    'toc.plans': 'Besplatno, Rani pristup i PRO',
+    'toc.refunds': 'Pretplate i povrati',
+    'toc.accounts': 'Korisnički nalozi i sigurnost',
+    'toc.acceptable-use': 'Prihvatljivo korištenje',
+    'toc.user-content': 'Korisnički sadržaj',
+    'toc.ip': 'Intelektualno vlasništvo',
+    'toc.liability': 'Garancije i odgovornost',
+    'toc.termination': 'Izmjene i prekid usluge',
+    'toc.law': 'Mjerodavno pravo i kontakt',
+    footCopy: 'ViaPeak · viapeak.app',
     footOther: 'Politika privatnosti'
   },
   sections: {
     acceptance:
-      '<h2>1. Prihvatanje uslova i uslovi korištenja</h2>' +
-      '<p>Pristupanjem ili korištenjem aplikacije <strong>ViaPeak</strong> (<a href="https://viapeak.app">https://viapeak.app</a>, web PWA ili budućih Android/iOS mobilnih aplikacija) prihvataš ove Uslove korištenja i našu <a href="/privacy">Politiku privatnosti</a>.</p>' +
-      '<p>Za korištenje ViaPeaka moraš imati najmanje <strong>13 godina</strong> (odnosno <strong>16 godina</strong> u EEA/UK državama gdje zakon to zahtijeva) ili saglasnost roditelja/staratelja. Za kupovinu plaćene pretplate moraš imati najmanje <strong>18 godina</strong> (ili punoljetnost u svojoj državi).</p>',
+      '<h2>1. Prihvatanje i dobna granica</h2>' +
+      '<p>Pristupanjem ili korištenjem aplikacije ViaPeak na <a href="https://viapeak.app">viapeak.app</a>, kao web PWA aplikacije ili putem budućih Android i iOS verzija, prihvatate ove Uslove korištenja i našu <a href="/privacy">Politiku privatnosti</a>.</p>' +
+      '<p>Za samostalno korištenje ViaPeaka morate imati najmanje 13 godina, odnosno 16 godina u državama EEA i Ujedinjenog Kraljevstva gdje zakon propisuje višu granicu, ili saglasnost roditelja odnosno staratelja. Za kupovinu plaćene pretplate morate imati najmanje 18 godina ili punoljetnost prema zakonu vaše države.</p>',
 
     safety:
-      '<h2>2. Sigurnosno odricanje za planinu, vožnju i SOS</h2>' +
-      '<p><strong>VAŽNO — PROČITAJ PAŽLJIVO:</strong> ViaPeak je isključivo <strong>pomoćni navigacioni i planerski alat</strong>, a NE primarni niti certificirani sigurnosni, vazduhoplovni, pomorski ili spasilački instrument.</p>' +
-      '<ul>' +
-        '<li><strong>Vožnja i cestovna navigacija:</strong> Uvijek poštuj saobraćajne propise, znakove, ograničenja brzine, zabrane i stvarno stanje na cesti. Nikad ne rukuj ekranom tokom vožnje. Automatsko rutiranje može predložiti uske, makadamske, privatne ili sezonski zatvorene dionice — isključiva odgovornost za sigurnu vožnju ostaje na vozaču.</li>' +
-        '<li><strong>Planina i boravak u prirodi:</strong> Teren, zatvaranja staza, odroni, snijeg, lavine i planinsko vrijeme mijenjaju se naglo bez najave. Uvijek nosi fizičku topografsku kartu, magnetni kompas, odgovarajuću opremu, vodu, prvu pomoć i rezervno napajanje. Višemodelne prognoze (ICON, ECMWF, ALADIN), Zona povratka i prikaz nagiba predstavljaju isključivo informativne procjene.</li>' +
-        '<li><strong>Hitno SOS alat:</strong> SOS funkcija formatira tvoje GPS koordinate kako bi olakšala kontaktiranje spašavalaca ili porodice putem SMS/poziva. U potpunosti zavisi od baterije, GPS prijema i mobilne mreže. <strong>ViaPeak nije služba spašavanja i ne može pozivati niti slati hitne timove.</strong></li>' +
-      '</ul>',
+      '<h2>2. Sigurnosno upozorenje za planinu, cestu i SOS</h2>' +
+      '<p>ViaPeak je isključivo pomoćni alat za planiranje i navigaciju. Nije certificirani primarni navigacioni, vazduhoplovni, pomorski niti sigurnosni instrument.</p>' +
+      '<p>Tokom vožnje uvijek poštujte saobraćajne propise, znakove, ograničenja brzine, zabrane i stvarno stanje na cesti, te ne rukujte ekranom dok upravljate vozilom. Automatsko rutiranje može predložiti uske, makadamske, privatne ili sezonski zatvorene puteve; sve odluke u vožnji ostaju isključivo vaša odgovornost.</p>' +
+      '<p>U planini i na otvorenom terenu zatvaranja staza, odroni, snijeg, lavine i vrijeme mogu se naglo promijeniti bez upozorenja. Uvijek nosite štampanu topografsku kartu, magnetni kompas, adekvatnu opremu, vodu, prvu pomoć i rezervno napajanje. Višemodelne vremenske prognoze (ICON, ECMWF, ALADIN), procjene Zone povratka i prikaz nagiba služe samo kao informativna pomoć.</p>' +
+      '<p>Alat Hitno SOS priprema vaše GPS koordinate za nativnu aplikaciju za SMS ili pozive na uređaju. Njegov rad u potpunosti zavisi od baterije, GPS signala i pokrivenosti mobilnom mrežom. ViaPeak nije služba spašavanja i ne može pozivati niti slati hitne ekipe.</p>',
 
     accuracy:
-      '<h2>3. Tačnost mapa, visina i izvora trećih strana + Atribucije otvorenih podataka</h2>' +
-      '<p>Karte, klasifikacije staza, DEM visinski profili, procjene nagiba/lavina, 2.5D Horizont vrhova, obavijesti o naseljima i izračunate rute zasnivaju se na otvorenim i vanjskim bazama podataka. ViaPeak ne garantuje potpunost, ažurnost, pravnu dopuštenost prolaza niti fizičku prohodnost bilo koje staze ili ceste.</p>' +
-      '<p><strong>Atribucije otvorenih podataka:</strong> Kartografski podaci <strong>© OpenStreetMap contributors</strong> (Open Database License — ODbL); podaci o vrhovima i lokacijama putem <strong>Wikidata (CC0)</strong>; vremenska prognoza putem <strong>Open-Meteo</strong> (ICON, ECMWF i ALADIN numerički modeli); visinski DEM podaci zasnovani na javnim SRTM/DEM skupovima podataka.</p>',
+      '<h2>3. Tačnost mapa i atribucije otvorenih podataka</h2>' +
+      '<p>Karte, kategorije staza, visinski DEM profili, prikazi nagiba, oznake vrhova u 2.5D Horizontu, baneri naselja i proračunate rute oslanjaju se na otvorene i vanjske baze podataka. ViaPeak ne može garantovati potpunost, ažurnost, pravnu dopuštenost prolaza niti fizičku prohodnost bilo koje staze ili ceste.</p>' +
+      '<p>Kartografski podaci potiču od <strong>© OpenStreetMap contributors</strong> pod licencom Open Database License (ODbL). Podaci o vrhovima i geografskim tačkama dolaze iz baze <strong>Wikidata</strong> (CC0), vremenska prognoza putem servisa <strong>Open-Meteo</strong> (numerički modeli ICON, ECMWF i ALADIN), a visinske mreže iz javnih SRTM i DEM skupova podataka.</p>',
 
     plans:
-      '<h2>4. Besplatno zauvijek, Rani pristup i ViaPeak PRO (Zabrana zaključavanja podataka)</h2>' +
-      '<p><strong>Besplatna jezgra zauvijek:</strong> Osnovna 2D topo i ulična karta, GPS praćenje, kompas, Hitno SOS, zalazak sunca, lokalno snimanje traga, osnovno A→B rutiranje, osnovni terenski alati, GPX uvoz i lokalni JSON backup ostaju besplatni.</p>' +
-      '<p><strong>Rani pristup (Early Access):</strong> Tokom faze Ranog pristupa napredni alati (3D teren, Satelit sloj, 2.5D Horizont, Zona povratka, 3-modelna prognoza i neograničene offline mape) privremeno su otključani bez naplate, bez obaveze da svi budući Cloud Sync ili PRO alati zauvijek ostanu besplatni.</p>' +
-      '<p><strong>Zabrana zaključavanja podataka („No Data Hostage“):</strong> Ako kasnije aktiviraš ViaPeak PRO pretplatu, a zatim je otkažeš ili ona istekne, ViaPeak <strong>nikad neće zaključati, sakriti niti obrisati</strong> tvoje lokalno sačuvane GPS staze, markere/pinove ili već preuzete offline mape, niti ograničiti pregled i GPX/JSON izvoz tvojih podataka.</p>',
+      '<h2>4. Besplatna jezgra, Rani pristup i ViaPeak PRO</h2>' +
+      '<p>Osnovni alati ViaPeaka ostaju trajno besplatni: 2D topografske i ulične karte, praćenje GPS pozicije, kompas, Hitno SOS, vrijeme zalaska sunca, lokalno snimanje traga, osnovno A do B rutiranje, osnovni terenski alati, GPX uvoz i lokalni JSON backup.</p>' +
+      '<p>Tokom perioda Ranog pristupa napredne mogućnosti poput 3D terena, satelitskog sloja, 2.5D Horizonta, Zone povratka, tromodelne prognoze i neograničenog preuzimanja offline mapa privremeno su dostupne bez naknade. Privremena dostupnost u Ranom pristupu ne obavezuje ViaPeak da svi budući Cloud Sync ili PRO alati trajno ostanu besplatni.</p>' +
+      '<p>Ako se kasnije pretplatite na ViaPeak PRO pa pretplatu otkažete ili ona istekne, ViaPeak nikada neće zaključati, sakriti niti obrisati vaše lokalno sačuvane GPS staze, markere ni već preuzete offline mape, niti ograničiti pregled i izvoz vaših podataka u GPX ili JSON formatu.</p>',
 
     refunds:
-      '<h2>5. Pretplate, Polar (Merchant of Record), otkazivanje i povrati</h2>' +
-      '<ul>' +
-        '<li><strong>Web naplata (Polar):</strong> Web pretplate prodaje i obrađuje <strong>Polar</strong> u svojstvu <strong>Merchant of Record</strong>. Polar upravlja naplatom, obračunom i uplatom PDV-a/poreza, izdavanjem faktura i sigurnošću plaćanja prema uslovima svoje blagajne.</li>' +
-        '<li><strong>Mobilne prodavnice:</strong> Pretplate kupljene u budućim Android ili iOS aplikacijama naplaćuju <strong>Google Play</strong> ili <strong>Apple App Store</strong> po njihovim pravilima.</li>' +
-        '<li><strong>Automatska obnova i otkazivanje:</strong> Pretplate se automatski obnavljaju dok se ne otkažu prije kraja tekućeg obračunskog perioda u nadležnom portalu (Polar korisnički portal, Google Play Subscriptions ili Apple ID Subscriptions). Pristup traje do isteka već plaćenog perioda.</li>' +
-        '<li><strong>Povrati i zakonska prava potrošača:</strong> Zahtjevi za povrat rješavaju se prema pravilima platforme na kojoj je pretplata kupljena (Polar, Google Play ili Apple), uz puno očuvanje obaveznih zakonskih prava potrošača, uključujući <strong>14-dnevno EU/EEA pravo na odustajanje</strong> gdje je to zakonom primjenjivo.</li>' +
-      '</ul>',
+      '<h2>5. Pretplate, naplata, otkazivanje i povrati</h2>' +
+      '<p>Plaćene web pretplate prodaje i obrađuje <strong>Polar</strong> kao naš <strong>Merchant of Record</strong>. Polar upravlja naplatom, obračunom i uplatom PDV-a i poreza, izdavanjem faktura i sigurnošću plaćanja prema uslovima svoje blagajne. Pretplate kupljene u budućim Android i iOS aplikacijama naplaćuju direktno Google Play ili Apple App Store prema pravilima tih prodavnica.</p>' +
+      '<p>Pretplate se automatski obnavljaju dok ih ne otkažete prije kraja tekućeg obračunskog perioda u nadležnom portalu (Polar korisnički portal, Google Play Subscriptions ili Apple ID Subscriptions). Pristup ostaje aktivan do isteka već plaćenog perioda.</p>' +
+      '<p>Zahtjevi za povrat rješavaju se prema pravilima platforme na kojoj je kupovina obavljena (Polar, Google Play ili Apple). Ništa u ovim uslovima ne ograničava obavezna zakonska prava potrošača, uključujući 14-dnevno pravo na odustajanje u EU i EEA gdje je primjenjivo.</p>',
 
     accounts:
       '<h2>6. Korisnički nalozi i sigurnost</h2>' +
-      '<p>Ako registruješ opcioni ViaPeak nalog, saglasan/na si da uneseš tačnu email adresu i čuvaš sigurnost svog uređaja i pristupnih podataka (Google OAuth ili Email OTP). Odgovoran/na si za aktivnosti pod svojim nalogom. Nalog možeš zatvoriti i trajno obrisati u svakom trenutku prema uputstvu u <a href="/privacy#deletion">Politici privatnosti (Poglavlje 8)</a> ili slanjem zahtjeva na <a href="mailto:support@viapeak.app">support@viapeak.app</a>.</p>',
+      '<p>Ako otvorite opcioni ViaPeak nalog, obavezujete se unijeti tačnu email adresu i čuvati sigurnost svog uređaja i podataka za prijavu (Google OAuth ili Email OTP). Odgovorni ste za aktivnosti pod svojim nalogom. Nalog možete zatvoriti i trajno obrisati u svakom trenutku prema poglavlju 8 naše <a href="/privacy#deletion">Politike privatnosti</a> ili slanjem poruke na <a href="mailto:support@viapeak.app">support@viapeak.app</a>.</p>',
 
     'acceptable-use':
-      '<h2>7. Prihvatljivo korištenje i fer upotreba API servisa</h2>' +
-      '<p>ViaPeak se licencira za ličnu, nekomercijalnu navigaciju u prirodi i putovanjima. Zabranjeno je: (a) pokretanje automatizovanih skripti, botova ili scrapera prema ViaPeaku ili pratećim serverima mapa, DEM-a, rutiranja, geokodiranja i prognoze; (b) masovno preuzimanje ili redistribucija pločica/DEM-a izvan ugrađenih alata aplikacije; (c) zaobilaženje ograničenja zahtjeva, provjera pristupa ili sigurnosnih mjera; (d) korištenje usluge u nezakonite svrhe.</p>',
+      '<h2>7. Prihvatljivo korištenje</h2>' +
+      '<p>ViaPeak se licencira za ličnu, nekomercijalnu navigaciju u prirodi i putovanjima. Nije dopušteno:</p>' +
+      '<ul>' +
+        '<li>Pokretati automatizovane skripte, botove ili scrapere prema ViaPeaku ili pratećim serverima za karte, DEM, rutiranje, geokodiranje i vremensku prognozu.</li>' +
+        '<li>Masovno preuzimati ili distribuirati kartografske i visinske pločice izvan ugrađenih alata aplikacije za offline mape.</li>' +
+        '<li>Zaobilaziti ograničenja zahtjeva, provjere pristupa ili sigurnosne mjere, niti koristiti uslugu u nezakonite svrhe.</li>' +
+      '</ul>',
 
     'user-content':
-      '<h2>8. Korisnički sadržaj (GPX staze, markeri i bilješke)</h2>' +
-      '<p>Zadržavaš <strong>100% vlasništva</strong> nad svim GPX stazama, rutama, markerima, bilješkama i backup fajlovima koje kreiraš ili uvezeš u ViaPeak. Kada uključiš opcioni Cloud Sync, daješ ViaPeaku isključivo ograničenu, neekskluzivnu tehničku dozvolu za pohranu, prenos i sinhronizaciju tog sadržaja radi pružanja usluge tebi.</p>',
+      '<h2>8. Korisnički sadržaj</h2>' +
+      '<p>Zadržavate 100% vlasništva nad svim GPX stazama, planiranim rutama, markerima, bilješkama i sigurnosnim kopijama koje kreirate ili uvezete u ViaPeak. Ako uključite opcioni Cloud Sync, dajete ViaPeaku isključivo ograničenu, neekskluzivnu tehničku dozvolu za pohranu, prenos i sinhronizaciju tog sadržaja radi pružanja usluge vama.</p>',
 
     ip:
       '<h2>9. Intelektualno vlasništvo</h2>' +
-      '<p>Naziv ViaPeak, logotip, korisnički interfejs, prilagođeni kartografski stilovi, ikonice i izvorni kod vlasništvo su ViaPeaka i zaštićeni su propisima o intelektualnom vlasništvu. Ovo ne obuhvata otvorene geografske baze (poput OpenStreetMapa i Wikidate) niti open-source biblioteke koje ostaju pod svojim pripadajućim licencama.</p>',
+      '<p>Naziv ViaPeak, logotip, korisnički interfejs, prilagođeni kartografski stilovi, ikonice i izvorni kod pripadaju ViaPeaku i zaštićeni su propisima o intelektualnom vlasništvu. Otvorene geografske baze (poput OpenStreetMapa i Wikidate) te open-source biblioteke ostaju pod svojim pripadajućim licencama.</p>',
 
     liability:
       '<h2>10. Odricanje od garancija i ograničenje odgovornosti</h2>' +
-      '<p>U najvećoj mjeri dopuštenoj zakonom, ViaPeak se pruža u stanju <strong>„KAKVA JESTE“ (AS IS)</strong> i <strong>„KAKO JE DOSTUPNA“ (AS AVAILABLE)</strong>, bez izričitih ili prešutnih garancija prikladnosti za određenu namjenu, neprekidnog rada, tačnosti GPS signala ili sigurnosti rute.</p>' +
-      '<p>U najvećoj mjeri dopuštenoj zakonom, ukupna odgovornost ViaPeaka po bilo kojem osnovu ograničena je na veći od sljedeća dva iznosa: (a) ukupne naknade koje si platio/la ViaPeaku u posljednjih <strong>12 mjeseci</strong> prije zahtjeva, ili (b) <strong>50 EUR</strong>. Ništa u ovim Uslovima ne isključuje niti ograničava odgovornost koja se zakonom ne može isključiti, uključujući namjeru, grubu nepažnju, prevaru ili zakonsku odgovornost za smrt ili tjelesnu povredu.</p>',
+      '<p>U najvećoj mjeri dopuštenoj zakonom, ViaPeak se pruža u stanju „KAKVA JESTE“ (AS IS) i „KAKO JE DOSTUPNA“ (AS AVAILABLE), bez izričitih ili prešutnih garancija, uključujući prikladnost za određenu namjenu, neprekidnu dostupnost, tačnost GPS signala ili sigurnost rute.</p>' +
+      '<p>U najvećoj mjeri dopuštenoj zakonom, ukupna odgovornost ViaPeaka po bilo kojem osnovu ograničena je na veći od dva iznosa: ukupnih naknada koje ste platili ViaPeaku u 12 mjeseci prije podnošenja zahtjeva, ili 50 EUR. Ništa u ovim uslovima ne isključuje niti ograničava odgovornost koja se po obaveznom potrošačkom zakonu ne može isključiti, uključujući namjeru, grubu nepažnju, prevaru te zakonsku odgovornost za smrt ili tjelesnu povredu.</p>',
 
     termination:
-      '<h2>11. Izmjene usluge i prekid pristupa</h2>' +
-      '<p>Budući da ViaPeak povezuje nezavisne servise mapa, rutiranja, geokodiranja i prognoze, zadržavamo pravo izmjene, ažuriranja ili gašenja pojedinih online integracija iz tehničkih ili pravnih razloga. Možemo suspendovati ili ukinuti opcioni nalog u slučaju ozbiljnog kršenja Poglavlja 7 (Prihvatljivo korištenje) ili zloupotrebe infrastrukture.</p>',
+      '<h2>11. Izmjene i prekid usluge</h2>' +
+      '<p>Budući da ViaPeak koristi nezavisne servise za karte, rutiranje, geokodiranje i vremensku prognozu, možemo izmijeniti, ažurirati ili ukinuti pojedine online integracije ili mogućnosti kada je to potrebno iz tehničkih ili pravnih razloga. Možemo suspendovati ili ukinuti opcioni nalog koji ozbiljno krši poglavlje 7 ili zloupotrebljava infrastrukturu.</p>',
 
     law:
-      '<h2>12. Mjerodavno pravo, razdvojivost, izmjene i kontakt</h2>' +
-      '<p>Na ove Uslove primjenjuje se pravo <strong>Bosne i Hercegovine</strong>, bez uskraćivanja bilo kojih obaveznih prava zaštite potrošača propisanih pravom EU/EEA ili zemlje tvog uobičajenog boravišta koja se ugovorom ne mogu isključiti.</p>' +
-      '<p>Ako bilo koja odredba ovih Uslova bude proglašena nevažećom, preostale odredbe ostaju u punoj snazi. Uslove možemo povremeno ažurirati uz objavu novog datuma stupanja na snagu i obavijest u aplikaciji kod značajnih izmjena. Kontakt: <a href="mailto:support@viapeak.app">support@viapeak.app</a>.</p>'
+      '<h2>12. Mjerodavno pravo i kontakt</h2>' +
+      '<p>Na ove uslove primjenjuje se pravo Bosne i Hercegovine, bez uskraćivanja obaveznih prava zaštite potrošača predviđenih pravom EU/EEA ili propisima države vašeg uobičajenog boravišta.</p>' +
+      '<p>Ako bilo koja odredba bude proglašena nevažećom, preostale odredbe ostaju na snazi. Ove uslove možemo povremeno ažurirati uz izmjenu datuma stupanja na snagu iznad i obavijest u aplikaciji kod značajnih promjena. Kontakt: <a href="mailto:support@viapeak.app">support@viapeak.app</a>.</p>'
   }
 });

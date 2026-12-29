@@ -56,8 +56,8 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /const C = 'hike-v174'/);
-    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172|hike-v173/);
+    assert.match(body, /const C = 'hike-v175'/);
+    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172|hike-v173|hike-v174/);
     assert.match(body, /tile-fetch\.js/);
     assert.match(body, /tile-recovery\.js/);
     for (const mod of [
@@ -156,6 +156,7 @@ test('Express static server routes', async (t) => {
       assert.match(res.headers.get('content-type') || '', /text\/html/);
       const html = await res.text();
       assert.match(html, /id="deletion"/);
+      assert.match(html, /lp-table/);
       assert.match(html, /support@viapeak\.app/);
       assert.match(html, /Limited Use/);
       assert.match(html, /Merchant of Record/);
@@ -202,13 +203,13 @@ test('Express production dist server routes', async (t) => {
   const baseUrl = `http://127.0.0.1:${port}`;
   let precacheEntries = [];
 
-  await t.test('GET /sw.js serves dist service worker with 25 PRECACHE entries and hike-v174', async () => {
+  await t.test('GET /sw.js serves dist service worker with 25 PRECACHE entries and hike-v175', async () => {
     const res = await fetch(`${baseUrl}/sw.js`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
-    assert.match(body, /const C = 'hike-v174'/);
-    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172|hike-v173/);
+    assert.match(body, /const C = 'hike-v175'/);
+    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172|hike-v173|hike-v174/);
     assert.doesNotMatch(body, /js\/math\//);
     assert.doesNotMatch(body, /js\/legal\//);
     const m = body.match(/const PRECACHE = \[([\s\S]*?)\];/);
