@@ -139,6 +139,7 @@ body.g-glove #vpAccountSheet { display: none !important; }
   cursor: pointer; touch-action: manipulation;
 }
 .vp-acc-row:active { background: var(--vp-accent-bg); }
+a.vp-acc-row { text-decoration: none; }
 .vp-acc-row-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
 .vp-acc-row-txt b { font-size: 13.5px; font-weight: 700; line-height: 1.2; color: var(--vp-ink); }
 .vp-acc-row-txt small {

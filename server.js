@@ -49,6 +49,32 @@ export function createApp({ rootDir = __dirname } = {}) {
     res.sendFile(path.join(rootDir, 'index.html'));
   });
 
+  app.get(['/privacy', '/privacy/', '/privacy.html'], (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('text/html; charset=utf-8');
+    res.sendFile(path.join(rootDir, 'privacy.html'));
+  });
+
+  app.get(['/terms', '/terms/', '/terms.html'], (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('text/html; charset=utf-8');
+    res.sendFile(path.join(rootDir, 'terms.html'));
+  });
+
+  app.get('/legal.css', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('text/css; charset=utf-8');
+    res.sendFile(path.join(rootDir, 'legal.css'));
+  });
+
+  app.get('/legal.js', (_req, res, next) => {
+    const p = path.join(rootDir, 'legal.js');
+    if (!fs.existsSync(p)) return next();
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('application/javascript; charset=utf-8');
+    res.sendFile(p);
+  });
+
   app.use((_req, res) => {
     res.status(404).send('Not found');
   });

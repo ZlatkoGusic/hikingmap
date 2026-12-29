@@ -19,7 +19,9 @@ const LEGACY_UNUSED_VENDOR_FILES = new Set([
   'js/leaflet.min.js'
 ]);
 const ALL_VENDOR_FILES = new Set([...ACTIVE_VENDOR_FILES, ...LEGACY_UNUSED_VENDOR_FILES]);
-const ROOT_RUNTIME_FILES = new Set(['sw.js', 'hike-math.js', 'index.html', 'server.js']);
+const ROOT_RUNTIME_FILES = new Set([
+  'sw.js', 'hike-math.js', 'index.html', 'privacy.html', 'terms.html', 'legal.css', 'server.js'
+]);
 
 function walkRepo(dir = ROOT, out = []) {
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {

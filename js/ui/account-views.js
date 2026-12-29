@@ -38,6 +38,14 @@ function navRow(act, label, sub, iconName = '') {
   '</button>';
 }
 
+function linkRow(href, label, sub, external = false) {
+  const attrs = external ? ' target="_blank" rel="noopener"' : '';
+  return '<a class="vp-acc-row vp-acc-nav-row" href="' + escHtml(href) + '"' + attrs + '>' +
+    '<span class="vp-acc-row-txt"><b>' + escHtml(label) + '</b>' + (sub ? '<small>' + escHtml(sub) + '</small>' : '') + '</span>' +
+    '<span class="vp-acc-chev" aria-hidden="true">' + SVG_CHEV + '</span>' +
+  '</a>';
+}
+
 function renderActiveStrip(st) {
   const blocks = [];
   if (st.recInfo) {
@@ -175,7 +183,7 @@ export function renderAccountMain(st) {
         navRow('open-privacy', t('acc.privacy'), t('acc.privacySub')) +
         (showInstall ? navRow('install-app', t('acc.install'), HikePlatform.canPrompt ? t('acc.installPrompt') : t('acc.installPwa')) : '') +
       '</div>' +
-      '<div class="vp-acc-foot">ViaPeak · v173 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
+      '<div class="vp-acc-foot">ViaPeak · v174 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
     '</div>'
   );
 }
@@ -216,6 +224,12 @@ export function renderAccountPrivacyView(resetArmed = false, resetDone = false) 
         '<div class="vp-acc-priv-item"><b>' + escHtml(t('acc.privNoTrackTitle')) + '</b><p>' + escHtml(t('acc.privNoTrackBody')) + '</p></div>' +
         '<div class="vp-acc-priv-item"><b>' + escHtml(t('acc.privNetTitle')) + '</b><p>' + escHtml(t('acc.privNetBody')) + '</p></div>' +
         '<div class="vp-acc-priv-item"><b>' + escHtml(t('acc.privGpsTitle')) + '</b><p>' + escHtml(t('acc.privGpsBody')) + '</p></div>' +
+      '</div>' +
+      '<div class="vp-acc-sec">' + escHtml(t('acc.privLegalSec')) + '</div>' +
+      '<div class="vp-acc-group">' +
+        linkRow('/privacy', t('acc.privPolicyLink'), t('acc.privPolicySub'), true) +
+        linkRow('/terms', t('acc.privTermsLink'), t('acc.privTermsSub'), true) +
+        linkRow('mailto:support@viapeak.app', t('acc.privSupportLink'), t('acc.privSupportSub'), false) +
       '</div>' +
       '<div class="vp-acc-reset-box">' +
         '<b>' + escHtml(t('acc.privResetTitle')) + '</b>' +

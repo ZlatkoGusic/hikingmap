@@ -56,8 +56,8 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /const C = 'hike-v173'/);
-    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172/);
+    assert.match(body, /const C = 'hike-v174'/);
+    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172|hike-v173/);
     assert.match(body, /tile-fetch\.js/);
     assert.match(body, /tile-recovery\.js/);
     for (const mod of [
@@ -79,7 +79,9 @@ test('Express static server routes', async (t) => {
       'js/horizon/targets.js', 'js/horizon/map-sync.js', 'js/horizon/render-terrain.js',
       'js/horizon/render.js', 'js/horizon/drawer.js', 'js/horizon/gestures.js', 'js/horizon/glove-nav.js', 'js/horizon/controls.js',
       'css/core/08h-vp-horizon.css', 'css/core/08i-vp-route-to.css', 'css/core/08j-vp-return-zone.css', 'css/core/08k-vp-rz-strip.css', 'css/core/16-vp-cross-menu.css', 'css/core/17-vp-account.css',
-      'js/terrain3d/gestures.js'
+      'js/terrain3d/gestures.js',
+      'privacy.html', 'terms.html', 'legal.css',
+      'js/legal/legal-page.js', 'js/legal/privacy-bs.js', 'js/legal/terms-bs.js'
     ]) {
       assert.ok(body.includes(`'${mod}'`), `Expected ${mod} in sw.js PRECACHE`);
     }
@@ -135,14 +137,40 @@ test('Express static server routes', async (t) => {
       '/js/horizon/targets.js', '/js/horizon/map-sync.js', '/js/horizon/render-terrain.js',
       '/js/horizon/render.js', '/js/horizon/drawer.js', '/js/horizon/gestures.js', '/js/horizon/glove-nav.js', '/js/horizon/controls.js',
       '/js/app-horizon.js', '/js/terrain3d/gestures.js', '/js/app-terrain3d.js', '/js/app-boot.js',
+      '/legal.css', '/js/legal/legal-page.js', '/js/legal/privacy-bs.js', '/js/legal/terms-bs.js',
       '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png',
       '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png'
     ]) {
       const r = await fetch(`${baseUrl}${p}`);
       assert.equal(r.status, 200, `Expected 200 for ${p}`);
-      if (p.endsWith('.mjs') || p.startsWith('/js/math/') || p.startsWith('/js/i18n/') || p.startsWith('/js/bridge/') || p.startsWith('/js/core/') || p.startsWith('/js/search/') || p.startsWith('/js/offline/') || p.startsWith('/js/nav/') || p.startsWith('/js/ui/') || p.startsWith('/js/horizon/') || p.startsWith('/js/terrain3d/')) {
+      if (p.endsWith('.mjs') || p.startsWith('/js/math/') || p.startsWith('/js/i18n/') || p.startsWith('/js/bridge/') || p.startsWith('/js/core/') || p.startsWith('/js/search/') || p.startsWith('/js/offline/') || p.startsWith('/js/nav/') || p.startsWith('/js/ui/') || p.startsWith('/js/horizon/') || p.startsWith('/js/terrain3d/') || p.startsWith('/js/legal/')) {
         assert.match(r.headers.get('content-type') || '', /javascript/, `Expected JS MIME type for ${p}`);
       }
+    }
+  });
+
+  await t.test('GET /privacy and /terms serve complete static legal pages with query/slash support', async () => {
+    for (const p of ['/privacy', '/privacy/', '/privacy.html', '/privacy?lang=bs']) {
+      const res = await fetch(`${baseUrl}${p}`);
+      assert.equal(res.status, 200, `Expected 200 for ${p}`);
+      assert.match(res.headers.get('content-type') || '', /text\/html/);
+      const html = await res.text();
+      assert.match(html, /id="deletion"/);
+      assert.match(html, /support@viapeak\.app/);
+      assert.match(html, /Limited Use/);
+      assert.match(html, /Merchant of Record/);
+      assert.equal((html.match(/<section[^>]+data-sec="/g) || []).length, 12);
+    }
+    for (const p of ['/terms', '/terms/', '/terms.html', '/terms?lang=bs']) {
+      const res = await fetch(`${baseUrl}${p}`);
+      assert.equal(res.status, 200, `Expected 200 for ${p}`);
+      assert.match(res.headers.get('content-type') || '', /text\/html/);
+      const html = await res.text();
+      assert.match(html, /id="safety"/);
+      assert.match(html, /id="refunds"/);
+      assert.match(html, /OpenStreetMap/);
+      assert.match(html, /Polar/);
+      assert.equal((html.match(/<section[^>]+data-sec="/g) || []).length, 12);
     }
   });
 
@@ -174,27 +202,32 @@ test('Express production dist server routes', async (t) => {
   const baseUrl = `http://127.0.0.1:${port}`;
   let precacheEntries = [];
 
-  await t.test('GET /sw.js serves dist service worker with 21 PRECACHE entries and hike-v173', async () => {
+  await t.test('GET /sw.js serves dist service worker with 25 PRECACHE entries and hike-v174', async () => {
     const res = await fetch(`${baseUrl}/sw.js`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
-    assert.match(body, /const C = 'hike-v173'/);
-    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172/);
+    assert.match(body, /const C = 'hike-v174'/);
+    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172|hike-v173/);
     assert.doesNotMatch(body, /js\/math\//);
+    assert.doesNotMatch(body, /js\/legal\//);
     const m = body.match(/const PRECACHE = \[([\s\S]*?)\];/);
     assert.ok(m, 'Expected PRECACHE array in dist/sw.js');
     precacheEntries = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
-    assert.equal(precacheEntries.length, 21);
-    assert.equal(new Set(precacheEntries).size, 21);
+    assert.equal(precacheEntries.length, 25);
+    assert.equal(new Set(precacheEntries).size, 25);
     assert.ok(precacheEntries.includes('./'));
+    assert.ok(precacheEntries.includes('privacy.html'));
+    assert.ok(precacheEntries.includes('terms.html'));
+    assert.ok(precacheEntries.includes('legal.css'));
+    assert.ok(precacheEntries.includes('legal.js'));
     assert.ok(precacheEntries.includes('js/bridge/contour-worker.js'));
     assert.ok(precacheEntries.includes('js/bridge/relief-worker.js'));
     assert.ok(!precacheEntries.includes('sw.js'));
   });
 
-  await t.test('all 21 dist/sw.js PRECACHE entries return 200 with expected MIME types', async () => {
-    assert.equal(precacheEntries.length, 21);
+  await t.test('all 25 dist/sw.js PRECACHE entries and legal routes return 200 with expected MIME types', async () => {
+    assert.equal(precacheEntries.length, 25);
     for (const entry of precacheEntries) {
       const urlPath = entry === './' ? '/' : `/${entry}`;
       const res = await fetch(`${baseUrl}${urlPath}`);
@@ -214,10 +247,20 @@ test('Express production dist server routes', async (t) => {
         assert.match(ct, /image\//, `Expected image MIME for ${urlPath}, got ${ct}`);
       }
     }
+    const pRes = await fetch(`${baseUrl}/privacy`);
+    assert.equal(pRes.status, 200);
+    const pHtml = await pRes.text();
+    assert.match(pHtml, /src="\/legal\.js"/);
+    assert.doesNotMatch(pHtml, /\/js\/legal\//);
+    const tRes = await fetch(`${baseUrl}/terms?lang=bs`);
+    assert.equal(tRes.status, 200);
+    const tHtml = await tRes.text();
+    assert.match(tHtml, /src="\/legal\.js"/);
+    assert.match(tHtml, /id="safety"/);
   });
 
   await t.test('dist server isolates non-production source and legacy files with 404', async () => {
-    for (const p of ['/AGENTS.md', '/js/math/geo.js', '/js/app-core.js', '/scripts/build-prod.mjs', '/package.json', '/js/leaflet.min.js']) {
+    for (const p of ['/AGENTS.md', '/js/math/geo.js', '/js/app-core.js', '/js/legal/legal-page.js', '/scripts/build-prod.mjs', '/package.json', '/js/leaflet.min.js']) {
       const res = await fetch(`${baseUrl}${p}`);
       assert.equal(res.status, 404, `Expected 404 for ${p} on dist server`);
     }
