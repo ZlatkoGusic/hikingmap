@@ -105,42 +105,8 @@ export function initDeckControls(gKey) {
         return;
       }
       if (k === 'back') {
-        let bT = 0, bLong = false, bBlockClickUntil = 0;
-        const clearB = () => {
-          clearTimeout(bT); bT = 0;
-          btn.classList.remove('hold');
-          if (bLong) bBlockClickUntil = Math.max(bBlockClickUntil, Date.now() + 650);
-        };
-        const startB = () => {
-          clearTimeout(bT); bT = 0; bLong = false;
-          btn.classList.add('hold');
-          bT = setTimeout(() => {
-            bLong = true; bT = 0;
-            bBlockClickUntil = Date.now() + 1200;
-            btn.classList.remove('hold');
-            btn.classList.add('flash');
-            setTimeout(() => btn.classList.remove('flash'), 240);
-            gHaptic('ok'); calTick(true);
-            gMenuClose(); sheet(); closeSearch();
-            gOledToggle(!gOledOn, true);
-          }, 500);
-        };
-        btn.addEventListener('pointerdown', e => {
-          if (e.pointerType === 'mouse' && e.button !== 0) return;
-          e.stopPropagation();
-          startB();
-        });
-        btn.addEventListener('pointerup', clearB);
-        btn.addEventListener('pointercancel', clearB);
-        btn.addEventListener('pointerleave', clearB);
-        btn.addEventListener('contextmenu', e => e.preventDefault());
         btn.addEventListener('click', e => {
           e.stopPropagation();
-          if (bLong || Date.now() < bBlockClickUntil) {
-            e.preventDefault();
-            bLong = false;
-            return;
-          }
           gKey(k);
         });
         return;

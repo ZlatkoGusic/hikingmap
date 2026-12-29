@@ -146,10 +146,9 @@ export function resetProfileAndSettings({ onApplyTheme, uiState } = {}) {
   try {
     localStorage.setItem('hike_theme', 'day');
     localStorage.setItem('hike_awake', '1');
-    localStorage.setItem('hike_autoOled', '1');
     localStorage.setItem('hike_autoZoom', '1');
     localStorage.setItem('hike_navSound', '1');
-    localStorage.setItem('hike_rtProf', 'trail');
+    localStorage.removeItem('hike_rtProf');
     localStorage.setItem(TRAVEL_PLACE_KEY, '1');
   } catch (e) {}
   setLangPref('auto');
@@ -159,20 +158,13 @@ export function resetProfileAndSettings({ onApplyTheme, uiState } = {}) {
   if (typeof globalThis.gKeepAwake !== 'undefined' && !globalThis.gKeepAwake && typeof globalThis.toggleKeepAwake === 'function') {
     globalThis.toggleKeepAwake();
   }
-  if (typeof globalThis.gAutoOled !== 'undefined' && !globalThis.gAutoOled && typeof globalThis.toggleAutoOled === 'function') {
-    globalThis.toggleAutoOled();
-  }
   if (typeof globalThis.gAutoZoom !== 'undefined' && !globalThis.gAutoZoom && typeof globalThis.toggleAutoZoom === 'function') {
     globalThis.toggleAutoZoom();
   }
   if (typeof globalThis.navSoundOn !== 'undefined' && !globalThis.navSoundOn) {
     globalThis.navSoundOn = true;
-    const muteBtn = typeof document !== 'undefined' ? document.getElementById('navMuteBtn') : null;
-    if (muteBtn) { muteBtn.classList.remove('muted'); muteBtn.dataset.sound = 'on'; }
   }
-  if (typeof globalThis.setRouteProfile === 'function') {
-    globalThis.setRouteProfile('trail', false);
-  } else if (typeof globalThis.rtProfVal !== 'undefined') {
+  if (typeof globalThis.rtProfVal !== 'undefined') {
     globalThis.rtProfVal = 'trail';
   }
   setWalkPaceMode('auto');
@@ -215,7 +207,6 @@ export function collectAccountMainState(tracksCount, clearArmed, uiState) {
     navSound: typeof navSoundOn !== 'undefined' ? !!navSoundOn : true,
     travelPlace: getTravelPlaceEnabled(),
     keepAwake: typeof gKeepAwake !== 'undefined' ? !!gKeepAwake : true,
-    autoOled: typeof gAutoOled !== 'undefined' ? !!gAutoOled : true,
     entitlement: getEntitlementSnapshot(),
     clearArmed
   };

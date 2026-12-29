@@ -123,6 +123,7 @@ export function renderRouteWaitingHud(rt, pf, estTotalMs) {
     turnName: nt0 && nt0.idx >= 0 ? nt0.name : '',
     turnDistText: nt0 ? HikeMath.fmtTurnDist(nt0.distM, lang) : '',
     remDistText: fmtD(rt.totalD),
+    profile: pf,
     lang
   });
   $('navD').textContent = dest0.distMain;

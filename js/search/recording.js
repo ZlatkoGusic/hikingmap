@@ -1,7 +1,7 @@
 // ViaPeak — GPS Track Recording, Pause/Resume, Color & Crash Recovery (Nivo 2)
 import { REC_COLS, searchState } from './state.js';
 import { showTrack } from './tracks.js';
-import { syncWakeLock, gOledToggle } from './power.js';
+import { syncWakeLock } from './power.js';
 import { t, getAppLocaleTag } from '../core/i18n.js';
 
 let recordingRecoveryStarted = false;
@@ -85,7 +85,6 @@ export async function recStop() {
   searchState.rec = null;
   recClearLayers();
   dbDel('tracks', 'cur');
-  gOledToggle(false);
   syncWakeLock();
   if (typeof gReturnMenu !== 'undefined') gReturnMenu = null;
   sheet();
@@ -112,7 +111,6 @@ export function recDiscard() {
   searchState.rec = null;
   recClearLayers();
   dbDel('tracks', 'cur');
-  if (typeof navT === 'undefined' || !navT) gOledToggle(false);
   syncWakeLock();
   if (typeof gReturnMenu !== 'undefined') gReturnMenu = null;
   sheet();

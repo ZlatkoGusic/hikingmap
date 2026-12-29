@@ -18,7 +18,7 @@ export const BS_SHELL = Object.freeze({
   'shell.calHint': 'Strelice ◄► poravnavaju kompas po 1°, OK sprema, NAZAD izlazi.', 'shell.calDone': '✓ Gotovo',
   'shell.calKeysL': '◄ ► Pomjeri 1°', 'shell.calKeysR': 'OK Poravnaj · NAZAD', 'shell.calPillTitle': 'Status poravnanja kompasa', 'shell.calPillDefault': 'Nije poravnato',
   'shell.navToGoal': 'DO CILJA', 'shell.navDrive': 'VOŽNJE', 'shell.navArrival': 'DOLAZAK',
-  'shell.navMuteAria': 'Zvuk pri skretanju', 'shell.navOledAria': 'OLED štednja ekrana', 'shell.navLanesAria': 'Preporučene trake',
+  'shell.navLanesAria': 'Preporučene trake',
   'shell.statReady': 'SPREMNO', 'shell.statHint': 'Pritisni MENU ili OK', 'shell.statExit': '✕ Izađi', 'shell.statExitAria': 'Izađi iz alata',
   'shell.touchBarAria': 'Dodirne kontrole', 'shell.locBtnAria': 'Moja lokacija (centriraj na GPS)', 'shell.locBtnTitle': 'Moja lokacija',
   'shell.menuBtnTitle': 'Akaunt i podešavanja', 'shell.menuBtnAria': 'Akaunt i podešavanja',
@@ -39,7 +39,6 @@ export const BS_SHELL = Object.freeze({
   'shell.offFrameTag': 'OKVIR ZA PREUZIMANJE', 'shell.offFrameNamePh': 'Naziv područja (opciono)',
   'shell.offPresetFast': 'Brzo · Z13 + DEM Z12', 'shell.offPresetFull': 'Detaljno · Z14 + DEM Z12',
   'shell.offFrameEst': 'Uokviri područje…', 'shell.offFrameDl': 'Preuzmi uokvireno', 'shell.offFrameBack': '← Mape',
-  'shell.oledAria': 'OLED štednja ekrana', 'shell.oledWakeHint': 'Dodirni ekran dvaput za buđenje (zaštita od džepa)',
 
   // state.js & layers.js
   'wx.daysFull': 'Nedjelja,Ponedjeljak,Utorak,Srijeda,Četvrtak,Petak,Subota',
@@ -51,7 +50,7 @@ export const BS_SHELL = Object.freeze({
   'layer.sat.name': 'Satelit', 'layer.sat.desc': 'Esri satelitski snimak terena',
   'layer.baseFallback': 'Osnovna karta',
 
-  // HUD status, OLED & Touch Bar
+  // HUD status i Touch Bar
   'hud.sosTag': 'SOS ZAŠTITA', 'hud.sosBody': 'Drži SOS 1 sekundu za aktivaciju',
   'hud.compassTag': 'KOMPAS', 'hud.rotHeading': 'Po smjeru · karta se rotira', 'hud.rotNorth': 'Po sjeveru · sjever fiksno gore',
   'hud.exitTag': 'IZLAZ?', 'hud.exitBody': 'Pritisni NAZAD opet za prekid',
@@ -75,11 +74,6 @@ export const BS_SHELL = Object.freeze({
   'hud.crossHoldLoc': ' · Drži OK lokacija', 'hud.navBackExit': ' · NAZAD izlaz',
   'hud.radTag': 'RADIJUS', 'hud.radTapEdit': '{dist} · Dodirni za podešavanje',
   'hud.compassTouchOn': 'Dodirni ovdje za uključivanje kompasa', 'hud.compassGloveOn': 'Pritisni OK za uključivanje kompasa',
-  'hud.oledOffTrail': '⚠ VAN STAZE · {dist} m', 'hud.oledNavActive': '🧭 NAVIGACIJA AKTIVNA',
-  'hud.oledGoalShort': 'Cilj {dist}', 'hud.oledToGoal': 'Do cilja {dist}',
-  'hud.oledNavPoint': '🎯 NAVIGACIJA DO TAČKE', 'hud.oledGoalFallback': 'Cilj',
-  'hud.oledRecPaused': '⏸ SNIMANJE PAUZIRANO', 'hud.oledRecActive': '● SNIMANJE AKTIVNO',
-  'hud.oledSaver': 'OLED ŠTEDNJA', 'hud.oledAlt': 'Visina {alt} m',
   'hud.barBackClose': 'Nazad / Zatvori', 'hud.barBack': 'Nazad', 'hud.barClose': 'Zatvori',
   'hud.barToolCross': 'Alati za tačku pod krstićem', 'hud.barAddPt': 'Dodaj tačku', 'hud.barConfirm': 'Potvrdi',
 
@@ -161,7 +155,6 @@ export const BS_SHELL = Object.freeze({
   'menu.ctrlRow': 'Upravljanje: {mode}', 'menu.ctrlTouch': 'Slobodan dodir', 'menu.ctrlGlove': 'Rukavice (tipke)', 'menu.ctrlSub': 'Cijeli ekran / tipke za rukavice',
   'menu.dispRow': 'Ekran karte: {mode}', 'menu.dispSub': 'Standard / Sunce (kontrast)',
   'menu.awakeRow': 'Ekran uvijek upaljen: {val}', 'menu.awakeSub': 'Ne gasi ekran tokom hoda / rute',
-  'menu.oledRow': 'Auto-OLED štednja (45 s): {val}', 'menu.oledSub': 'Crni ekran tokom staze/snimanja · Drži NAZAD',
   'menu.autoZoomRow': 'Auto-zum pri vožnji: {val}', 'menu.autoZoomSub': 'Zumira kartu po brzini auta i skretanju',
   'menu.fsExit': 'Izađi iz punog ekrana', 'menu.fsEnter': 'Puni ekran',
   'menu.fsCanSub': 'Sakrij traku browsera', 'menu.fsIosSub': 'iOS: Dodaj na početni',

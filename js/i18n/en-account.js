@@ -69,8 +69,6 @@ export const EN_ACCOUNT = Object.freeze({
   'acc.ctrlGlove': 'Glove',
   'acc.awake': 'Keep screen awake',
   'acc.awakeSub': 'Prevents screen lock while hiking',
-  'acc.autoOled': 'Auto-OLED saver (45 s)',
-  'acc.autoOledSub': 'Black screen during recording & routes',
   'acc.fullscreen': 'Fullscreen',
   'acc.fsCan': 'Hide browser bar',
   'acc.fsIos': 'iOS: Add to Home Screen',

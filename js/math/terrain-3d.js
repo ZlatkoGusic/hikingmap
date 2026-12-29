@@ -13,7 +13,7 @@ export function isTerrain3dFreeMode(st) {
   if (st.mode || st.pickCb || st.markMode || st.objPick) return false;
   if (st.calOn || st.radOn || st.wxOn) return false;
   if (st.menuOpen || st.searchOpen || st.sheetOpen || st.dockOpen) return false;
-  if (st.horizOpen || st.offOpen || st.oledOn) return false;
+  if (st.horizOpen || st.offOpen) return false;
   return true;
 }
 

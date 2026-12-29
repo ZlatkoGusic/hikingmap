@@ -3,6 +3,51 @@ import { haversineApproxM } from './geo.js';
 import { snapRoundaboutAngle, calcRoundaboutExitAngle } from './roundabout.js';
 import { turnLabelFor, normalizeTurnLanes } from './turns-parse.js';
 
+function inferLaneKeepDir(lanes) {
+  if (!Array.isArray(lanes) || lanes.length < 2) return null;
+  let hasLeft = false, hasRight = false, hasValid = false;
+  for (let i = 0; i < lanes.length; i++) {
+    const l = lanes[i];
+    if (!l || !l.valid) continue;
+    hasValid = true;
+    const inds = l.validIndication ? [l.validIndication] : (Array.isArray(l.indications) ? l.indications : []);
+    for (let j = 0; j < inds.length; j++) {
+      const ind = inds[j];
+      if (ind === 'left' || ind === 'slight-left' || ind === 'sharp-left') hasLeft = true;
+      else if (ind === 'right' || ind === 'slight-right' || ind === 'sharp-right') hasRight = true;
+    }
+  }
+  if (!hasValid || (hasLeft && hasRight)) return null;
+  if (hasRight) return 'keep-right';
+  if (hasLeft) return 'keep-left';
+  return null;
+}
+
+function hasBranchingTurnLanes(lanes) {
+  if (!Array.isArray(lanes) || lanes.length < 2) return false;
+  const hasInvalid = lanes.some(l => l && !l.valid);
+  if (!hasInvalid) return false;
+  const hasStraight = lanes.some(l => l && Array.isArray(l.indications) && l.indications.includes('straight'));
+  const hasValidTurn = lanes.some(l => {
+    if (!l || !l.valid) return false;
+    const inds = l.validIndication ? [l.validIndication] : (Array.isArray(l.indications) ? l.indications : []);
+    return inds.some(ind => ind !== 'straight');
+  });
+  return hasStraight && hasValidTurn;
+}
+
+function formatStepSignName(st) {
+  const rawName = typeof (st && st.name) === 'string' ? st.name.trim() : '';
+  if (rawName) return rawName;
+  const rawDest = typeof (st && st.destinations) === 'string' ? st.destinations.trim() : '';
+  if (rawDest) {
+    const parts = rawDest.split(/\s*[;,]\s*/).filter(Boolean).slice(0, 2);
+    return parts.join(' / ');
+  }
+  const rawRef = typeof (st && st.ref) === 'string' ? st.ref.trim() : '';
+  return rawRef;
+}
+
 /**
  * Parses OSRM `legs[].steps[]` (from `&steps=true`) into normalized junction-only
  * turn instructions aligned monotonically to the full geometry `pts`.
@@ -32,24 +77,59 @@ export function parseOsrmTurns(legs, pts) {
       const mod = String(m.modifier || '').toLowerCase();
       if (mType === 'depart' || mType === 'arrive' || mType === 'exit roundabout' || mType === 'exit rotary') continue;
 
+      const curIxs = Array.isArray(st.intersections) ? st.intersections : [];
+      const prevSt = s > 0 ? steps[s - 1] : null;
+      const prevIxs = prevSt && Array.isArray(prevSt.intersections) ? prevSt.intersections : [];
+      const rawLanes = (curIxs[0] && Array.isArray(curIxs[0].lanes) && curIxs[0].lanes.length >= 2)
+        ? curIxs[0].lanes
+        : (prevIxs.length && Array.isArray(prevIxs[prevIxs.length - 1].lanes) && prevIxs[prevIxs.length - 1].lanes.length >= 2
+            ? prevIxs[prevIxs.length - 1].lanes
+            : null);
+      const lanes = normalizeTurnLanes(rawLanes);
+      const ang = Number.isFinite(m.bearing_before) && Number.isFinite(m.bearing_after)
+        ? ((((m.bearing_after - m.bearing_before) % 360) + 540) % 360) - 180
+        : null;
+      const hasSignInfo = Boolean(
+        (typeof st.destinations === 'string' && st.destinations.trim()) ||
+        (typeof st.ref === 'string' && st.ref.trim()) ||
+        lanes
+      );
+
       let type = null;
       let exitNo = 0;
       if (mType === 'roundabout' || mType === 'rotary' || mType === 'roundabout turn') {
         type = 'roundabout';
         exitNo = Math.max(1, Number(m.exit) || 1);
-      } else if (mType === 'fork' || mType === 'off ramp' || mType === 'merge') {
+      } else if (mType === 'fork' || mType === 'off ramp' || mType === 'on ramp' || mType === 'merge') {
         if (mod.indexOf('left') !== -1) type = 'keep-left';
         else if (mod.indexOf('right') !== -1) type = 'keep-right';
-        else continue;
-      } else {
-        if (mod === 'straight' || !modMap[mod]) continue;
-        // Ignore trivial straight-ish "new name" bends under 25 deg
-        if ((mType === 'new name' || mType === 'continue') &&
-            Number.isFinite(m.bearing_before) && Number.isFinite(m.bearing_after)) {
-          const diff = Math.abs((((m.bearing_after - m.bearing_before) % 360) + 540) % 360 - 180);
-          if (diff < 25) continue;
+        else {
+          const laneDir = inferLaneKeepDir(lanes);
+          if (laneDir) type = laneDir;
+          else if (ang != null && ang >= 8) type = 'slight-right';
+          else if (ang != null && ang <= -8) type = 'slight-left';
+          else if (hasSignInfo || mType === 'off ramp' || mType === 'on ramp' || mType === 'fork') type = 'straight';
+          else continue;
+        }
+      } else if (mType === 'end of road') {
+        if (modMap[mod]) type = modMap[mod];
+        else {
+          const laneDir = inferLaneKeepDir(lanes);
+          if (laneDir) type = laneDir;
+          else if (ang != null && ang >= 8) type = 'slight-right';
+          else if (ang != null && ang <= -8) type = 'slight-left';
+          else continue;
+        }
+      } else if (modMap[mod]) {
+        const branchLanes = hasBranchingTurnLanes(lanes);
+        if ((mType === 'new name' || mType === 'continue') && !branchLanes && ang != null && Math.abs(ang) < 25) {
+          continue;
         }
         type = modMap[mod];
+      } else if ((mType === 'new name' || mType === 'continue') && hasBranchingTurnLanes(lanes)) {
+        type = inferLaneKeepDir(lanes) || 'straight';
+      } else {
+        continue;
       }
 
       const lng = Number(m.location[0]), lat = Number(m.location[1]);
@@ -68,10 +148,10 @@ export function parseOsrmTurns(legs, pts) {
       }
       cursor = Math.max(cursor, bestIdx);
       if (out.length && out[out.length - 1].ptIdx === bestIdx) continue;
-      let name = typeof st.name === 'string' ? st.name.trim() : '';
+      let name = formatStepSignName(st);
       const nextSt = steps[s + 1];
-      if (type === 'roundabout' && !name && nextSt && typeof nextSt.name === 'string') {
-        name = nextSt.name.trim();
+      if (type === 'roundabout' && !name && nextSt) {
+        name = formatStepSignName(nextSt);
       }
       const item = {
         ptIdx: bestIdx,
@@ -99,17 +179,6 @@ export function parseOsrmTurns(legs, pts) {
         }
         if (exitAngleDeg != null) item.exitAngleDeg = exitAngleDeg;
       }
-      // Extract real OSM lane guidance from this maneuver's entry intersection
-      // (or the immediately preceding approach intersection if absent on entry).
-      const curIxs = Array.isArray(st.intersections) ? st.intersections : [];
-      const prevSt = s > 0 ? steps[s - 1] : null;
-      const prevIxs = prevSt && Array.isArray(prevSt.intersections) ? prevSt.intersections : [];
-      const rawLanes = (curIxs[0] && Array.isArray(curIxs[0].lanes) && curIxs[0].lanes.length >= 2)
-        ? curIxs[0].lanes
-        : (prevIxs.length && Array.isArray(prevIxs[prevIxs.length - 1].lanes) && prevIxs[prevIxs.length - 1].lanes.length >= 2
-            ? prevIxs[prevIxs.length - 1].lanes
-            : null);
-      const lanes = normalizeTurnLanes(rawLanes);
       if (lanes) item.lanes = lanes;
       item._stepRef = st;
       out.push(item);

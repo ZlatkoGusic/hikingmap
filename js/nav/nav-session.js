@@ -2,7 +2,7 @@
 import { coreState } from '../core/state.js';
 import { t, getLang } from '../core/i18n.js';
 import { navState, catOf, mkIc } from './state.js';
-import { unlockTick, syncNavMuteUi } from './audio.js';
+import { unlockTick } from './audio.js';
 import { updScale, sunTimes } from './scale-sun-sos.js';
 import { navRenderAhead, prepRouteNav } from './nav-core.js';
 import { setMapRot, gSyncSmartLocBtn, updRotLabel, applyHdg } from './compass-heading.js';
@@ -38,7 +38,7 @@ export function navFollow(tObj) {
   gSnapMk = null; gSnapTrk = null;
   const rt = prepRouteNav(tObj);
   const pf = tObj.prof || 'trail';
-  navState.navT = { name: tObj.name || t('nav.routeTitle'), rt, prof: pf, estMs: tObj.estMs || null, noReroute: Boolean(tObj.noReroute), idx: null, startT: null, startDone: null, startRemUp: null, lastSnap: null, lastMeKey: '', lastTxtT: 0, lastOffAlert: 0, offSince: 0, wasOff: false, rerouting: false, lastRerouteT: 0, lastReroutePos: null, rerouteSeq: 0, beepPreIdx: -1, beepNowIdx: -1, wokeTurnIdx: -1, wokeOff: false, lastTurn: null, returnPtrOn: false, retRot: 0, done: false };
+  navState.navT = { name: tObj.name || t('nav.routeTitle'), rt, prof: pf, estMs: tObj.estMs || null, noReroute: Boolean(tObj.noReroute), idx: null, lastProg: 0, wrongWaySince: 0, startT: null, startDone: null, startRemUp: null, lastSnap: null, lastMeKey: '', lastTxtT: 0, lastOffAlert: 0, offSince: 0, wasOff: false, rerouting: false, lastRerouteT: 0, lastReroutePos: null, rerouteSeq: 0, beepPreIdx: -1, beepNowIdx: -1, lastTurn: null, returnPtrOn: false, retRot: 0, done: false };
   const ll = rt.pts.map(p => [p.lat, p.lng]);
   navState.navTrkCasing = L.polyline(ll, { color: '#0b1116', weight: 7.8, opacity: .88, interactive: false });
   navState.navTrkSegs = L.layerGroup();
@@ -51,9 +51,6 @@ export function navFollow(tObj) {
   $('nav').style.display = 'flex'; document.body.classList.add('nav-on'); document.body.classList.toggle('nav-car', pf === 'car'); gResetTravelPlace();
   if ($('navA')) $('navA').classList.add('hide');
   if ($('navTurn')) $('navTurn').classList.remove('hide');
-  if ($('navMuteBtn')) $('navMuteBtn').classList.remove('hide');
-  if ($('navOledBtn')) $('navOledBtn').classList.remove('hide');
-  syncNavMuteUi();
   $('navN').textContent = '→ ' + navState.navT.name;
   navUpdate();
   if (pf === 'car') {
@@ -210,8 +207,6 @@ export function navTo(ll, name) {
   $('nav').style.display = 'flex'; document.body.classList.add('nav-on'); document.body.classList.remove('nav-car'); gResetTravelPlace();
   if ($('navA')) $('navA').classList.remove('hide');
   if ($('navTurn')) $('navTurn').classList.add('hide');
-  if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide');
-  if ($('navOledBtn')) $('navOledBtn').classList.remove('hide');
   $('navN').textContent = '→ ' + name; $('navProg').firstChild.style.width = '0%';
   navUpdate();
   requestAnimationFrame(() => syncNavHeightVar());
@@ -265,8 +260,6 @@ export function navStop(opts = null) {
   if ($('navA')) $('navA').classList.remove('hide');
   if ($('navTurn')) { $('navTurn').className = 'navTurn hide'; }
   if ($('navLanes')) { $('navLanes').classList.add('hide'); $('navLanes').innerHTML = ''; }
-  if ($('navMuteBtn')) $('navMuteBtn').classList.add('hide');
-  if ($('navOledBtn')) $('navOledBtn').classList.add('hide');
   if ($('navCarTime')) { $('navCarTime').textContent = '–'; $('navCarTime').classList.remove('is-wait'); }
   if ($('navCarWarn')) $('navCarWarn').textContent = '';
   document.body.classList.remove('nav-on', 'nav-car', 'nav-ruler-aim');
@@ -289,7 +282,6 @@ export function navStop(opts = null) {
   }
   onNavStopCleanup(wasPedNav, preserveRz);
   gResetTravelPlace();
-  if (typeof gOledOn !== 'undefined' && gOledOn && !rec) gOledToggle(false);
   if (!rec) gBgWarnPending = false;
   if (typeof syncWakeLock === 'function') syncWakeLock();
   if (typeof gUpdateCross === 'function') gUpdateCross();

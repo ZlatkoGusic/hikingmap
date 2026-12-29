@@ -235,11 +235,6 @@
   #gStatus .tag { color: var(--ui-pri-text) !important; }
   #gStatus.rec .tag { color: #dc2626 !important; }
   body[data-theme="night"] #gStatus.rec .tag { color: #ef4444 !important; }
-  #gStatus .stOled {
-    background: var(--ui-btn-sec) !important;
-    color: var(--ui-btn-sec-ink) !important;
-    border-color: var(--ui-btn-sec-bdr) !important;
-  }
   #gScaleBar {
     background: var(--ui-surface) !important;
     color: var(--ui-text) !important;

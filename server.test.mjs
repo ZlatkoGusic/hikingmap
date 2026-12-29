@@ -56,14 +56,14 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /const C = 'hike-v171'/);
-    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170/);
+    assert.match(body, /const C = 'hike-v172'/);
+    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171/);
     assert.match(body, /tile-fetch\.js/);
     assert.match(body, /tile-recovery\.js/);
     for (const mod of [
       'js/math/offline-catalog-i18n.js', 'js/math/travel-place-math.js', 'js/math/entitlements-math.js', 'js/math/i18n-math.js', 'js/math/tools-i18n-en.js', 'js/math/tools-i18n-bs.js', 'js/math/tools-i18n.js', 'js/i18n/en-shell.js', 'js/i18n/bs-shell.js', 'js/i18n/en-account.js', 'js/i18n/bs-account.js', 'js/i18n/en-nav.js', 'js/i18n/bs-nav.js', 'js/i18n/en-compass.js', 'js/i18n/bs-compass.js', 'js/i18n/en-tools.js', 'js/i18n/bs-tools.js', 'js/i18n/en-plan.js', 'js/i18n/bs-plan.js', 'js/i18n/en-offline.js', 'js/i18n/bs-offline.js', 'js/i18n/en-search.js', 'js/i18n/bs-search.js', 'js/i18n/en-horizon.js', 'js/i18n/bs-horizon.js', 'js/math/ui-controls.js', 'js/math/horizon-los.js', 'js/math/horizon-render-math.js', 'js/math/terrain-3d-camera.js',
       'js/math/dem-terrain.js', 'js/math/solar-horizon.js', 'js/math/bearing-calc.js', 'js/math/bearing-present.js', 'js/math/measure-calc.js', 'js/math/measure-present.js', 'js/math/radius-calc.js', 'js/math/radius-sample.js', 'js/math/radius-present.js', 'js/math/marker-presets.js', 'js/math/marker-model.js', 'js/math/marker-gpx.js', 'js/math/route-plan-model.js', 'js/math/route-plan-calc.js', 'js/math/route-plan-gpx.js', 'js/math/route-profile-geom.js', 'js/math/point-info-present.js', 'js/math/return-zone-model.js', 'js/math/return-zone-iso.js', 'js/math/return-zone-grid.js', 'js/math/return-zone-contour.js', 'js/math/return-zone-present.js', 'js/math/nav-alert-and-dedupe.js', 'js/math/offline-location.js', 'js/math/png-decode.js', 'js/math/map-perf.js',
-      'js/math/car-zoom.js', 'js/math/turns-osrm.js', 'js/math/turns-fallback.js',
+      'js/math/car-zoom.js', 'js/math/nav-guard.js', 'js/math/turns-osrm.js', 'js/math/turns-fallback.js',
       'js/math/route-elevation.js', 'js/math/route-routing.js', 'js/math/route-rank.js', 'js/math/route-hybrid.js', 'js/math/mvt-detail.js',
       'js/math/alptopo-relief-palette.js', 'js/math/alptopo-ranges-world.js', 'js/math/alptopo-ranges-europe.js', 'js/math/alptopo-ranges-global.js', 'js/math/alptopo-style-ranges.js', 'js/math/alptopo-style-contours.js', 'js/math/alptopo-style-water.js', 'js/math/alptopo-style-pois.js', 'js/math/alptopo-style-peaks.js', 'js/math/alptopo-style-labels-places.js', 'js/math/alptopo-style-terrain.js', 'js/math/alptopo-style-trails.js',
       'js/bridge/geometry.js', 'js/bridge/dem-dedup.js', 'js/bridge/dem-cache-core.js', 'js/bridge/contour-worker.js', 'js/bridge/contour-setup.js', 'js/bridge/relief-worker-rz.js', 'js/bridge/relief-worker.js', 'js/bridge/relief-worker-client.js', 'js/bridge/relief-protocol.js', 'js/bridge/protocols.js', 'js/bridge/sprites.js',
@@ -126,7 +126,7 @@ test('Express static server routes', async (t) => {
       '/js/math/tile-fetch.js', '/js/math/tile-recovery.js',
       '/js/math/offline-catalog-i18n.js', '/js/math/travel-place-math.js', '/js/math/entitlements-math.js', '/js/math/i18n-math.js', '/js/math/tools-i18n-en.js', '/js/math/tools-i18n-bs.js', '/js/math/tools-i18n.js', '/js/i18n/en-shell.js', '/js/i18n/bs-shell.js', '/js/i18n/en-account.js', '/js/i18n/bs-account.js', '/js/i18n/en-nav.js', '/js/i18n/bs-nav.js', '/js/i18n/en-compass.js', '/js/i18n/bs-compass.js', '/js/i18n/en-tools.js', '/js/i18n/bs-tools.js', '/js/i18n/en-plan.js', '/js/i18n/bs-plan.js', '/js/i18n/en-offline.js', '/js/i18n/bs-offline.js', '/js/i18n/en-search.js', '/js/i18n/bs-search.js', '/js/i18n/en-horizon.js', '/js/i18n/bs-horizon.js', '/js/math/ui-controls.js', '/js/math/horizon-los.js', '/js/math/horizon-render-math.js', '/js/math/terrain-3d-camera.js',
       '/js/math/dem-terrain.js', '/js/math/solar-horizon.js', '/js/math/bearing-calc.js', '/js/math/bearing-present.js', '/js/math/measure-calc.js', '/js/math/measure-present.js', '/js/math/radius-calc.js', '/js/math/radius-sample.js', '/js/math/radius-present.js', '/js/math/marker-presets.js', '/js/math/marker-model.js', '/js/math/marker-gpx.js', '/js/math/route-plan-model.js', '/js/math/route-plan-calc.js', '/js/math/route-plan-gpx.js', '/js/math/route-profile-geom.js', '/js/math/point-info-present.js', '/js/math/return-zone-model.js', '/js/math/return-zone-iso.js', '/js/math/return-zone-grid.js', '/js/math/return-zone-contour.js', '/js/math/return-zone-present.js', '/js/math/nav-alert-and-dedupe.js', '/js/math/offline-location.js', '/js/math/png-decode.js', '/js/math/map-perf.js',
-      '/js/math/car-zoom.js', '/js/math/turns-osrm.js', '/js/math/turns-fallback.js',
+      '/js/math/car-zoom.js', '/js/math/nav-guard.js', '/js/math/turns-osrm.js', '/js/math/turns-fallback.js',
       '/js/math/route-elevation.js', '/js/math/route-routing.js', '/js/math/route-rank.js', '/js/math/route-hybrid.js', '/js/math/mvt-detail.js',
       '/js/math/alptopo-relief-palette.js', '/js/math/alptopo-ranges-world.js', '/js/math/alptopo-ranges-europe.js', '/js/math/alptopo-ranges-global.js', '/js/math/alptopo-style-ranges.js', '/js/math/alptopo-style-contours.js', '/js/math/alptopo-style-water.js', '/js/math/alptopo-style-pois.js', '/js/math/alptopo-style-peaks.js', '/js/math/alptopo-style-labels-places.js', '/js/math/alptopo-style-terrain.js', '/js/math/alptopo-style-trails.js',
       '/js/core/state.js', '/js/core/icons.js', '/js/core/idb.js', '/js/core/i18n.js', '/js/core/entitlements.js', '/js/core/mvt-canvas.js', '/js/core/mvt-cache.js', '/js/core/map-init.js', '/js/core/profile.js', '/js/core/dem-worker-host.js', '/js/core/dem-query.js', '/js/core/travel-place.js', '/js/core/gps-card.js', '/js/core/gps.js', '/js/core/bearing-overlay.js', '/js/core/protractor.js', '/js/core/radius.js', '/js/core/measure-tool.js', '/js/core/radius-layer.js', '/js/core/radius-peaks.js', '/js/core/radius-tool.js', '/js/core/marker-layer.js', '/js/core/marker-store.js', '/js/core/marker-relocate.js', '/js/core/marker-draft.js', '/js/core/marker-tool.js', '/js/core/route-plan-layer.js', '/js/core/route-plan-router.js', '/js/core/route-plan-tool.js', '/js/core/return-zone-worker.js', '/js/core/return-zone-layer.js', '/js/core/return-zone-route-sync.js', '/js/core/return-zone-eval.js', '/js/core/return-zone-engine.js', '/js/core/tool-exports.js', '/js/core/tools.js', '/js/app-core.js', '/js/app-alptopo.js', '/js/search/state.js', '/js/search/text.js', '/js/search/recent-nav.js', '/js/search/local-index.js', '/js/search/providers.js', '/js/search/results-ui.js', '/js/search/live.js', '/js/search/tracks.js', '/js/search/power.js', '/js/search/recording.js', '/js/app-search.js',
@@ -174,13 +174,13 @@ test('Express production dist server routes', async (t) => {
   const baseUrl = `http://127.0.0.1:${port}`;
   let precacheEntries = [];
 
-  await t.test('GET /sw.js serves dist service worker with 21 PRECACHE entries and hike-v171', async () => {
+  await t.test('GET /sw.js serves dist service worker with 21 PRECACHE entries and hike-v172', async () => {
     const res = await fetch(`${baseUrl}/sw.js`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
-    assert.match(body, /const C = 'hike-v171'/);
-    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170/);
+    assert.match(body, /const C = 'hike-v172'/);
+    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171/);
     assert.doesNotMatch(body, /js\/math\//);
     const m = body.match(/const PRECACHE = \[([\s\S]*?)\];/);
     assert.ok(m, 'Expected PRECACHE array in dist/sw.js');

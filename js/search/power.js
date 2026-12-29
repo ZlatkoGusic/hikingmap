@@ -1,4 +1,4 @@
-// ViaPeak — Screen Wake Lock, Background Power Warning & OLED Power-Saving (Nivo 1)
+// ViaPeak — Screen Wake Lock & Background Power Warning (Nivo 1)
 import { searchState } from './state.js';
 import { t } from '../core/i18n.js';
 
@@ -64,7 +64,6 @@ export function showPowerLockWarning() {
   const isRec = !!(searchState.rec && !searchState.rec.paused);
   const isNav = typeof navT !== 'undefined' && !!navT;
   if (!isRec && !isNav) return;
-  if (searchState.oledOn) gOledToggle(false);
   if (typeof gMenuClose === 'function') gMenuClose();
   const what = isRec && isNav
     ? t('pwr.whatBoth')
@@ -76,7 +75,6 @@ export function showPowerLockWarning() {
     '<b>' + esc(t('pwr.warnTitle')) + '</b>' +
     '<div class="pwWarnBox">' + t('pwr.warnDesc', { what: esc(what), tip }) + '</div>' +
     '<div class="row">' +
-    '<button onclick="sheet();gOledToggle(true,true)">' + esc(t('pwr.btnOled')) + '</button>' +
     '<button class="gray" onclick="sheet();if(typeof gUpdateCross===\'function\')gUpdateCross();if(typeof gTickHud===\'function\')gTickHud()">' + esc(t('pwr.btnOk')) + '</button>' +
     '</div>'
   );
@@ -98,24 +96,6 @@ export function handleAppHiddenWarn() {
   searchState.bgWarnAt = Date.now();
   playPowerWarn();
   showPowerLockWarning();
-}
-
-export function toggleAutoOled() {
-  searchState.autoOled = !searchState.autoOled;
-  try { localStorage.setItem('hike_autoOled', searchState.autoOled ? '1' : '0'); } catch (e) {}
-  searchState.lastActAt = Date.now();
-}
-
-export function gOledToggle(on, manual = false) {
-  const wasOn = searchState.oledOn;
-  searchState.oledOn = on == null ? !searchState.oledOn : !!on;
-  searchState.oledTapT = 0;
-  if (searchState.oledOn && !wasOn) searchState.oledOpenAt = Date.now();
-  const el = $('gOled');
-  if (el) el.classList.toggle('on', searchState.oledOn);
-  if (!searchState.oledOn && wasOn) searchState.lastActAt = Date.now();
-  if (searchState.oledOn && manual && typeof gBeep === 'function') gBeep(true);
-  if (searchState.oledOn && typeof gTickHud === 'function') gTickHud();
 }
 
 export function initPowerLifecycle() {
@@ -144,14 +124,5 @@ export function initPowerLifecycle() {
     if (typeof tickCtx !== 'undefined' && !tickCtx && typeof unlockTick === 'function') unlockTick();
     if (!searchState.wake) syncWakeLock();
   }, { passive: true }));
-  const gOledEl = $('gOled');
-  if (gOledEl) {
-    gOledEl.addEventListener('click', () => {
-      const now = Date.now();
-      if (now - searchState.oledOpenAt < 350) return;
-      if (searchState.oledTapT && now - searchState.oledTapT < 450) { gOledToggle(false); gBeep(true); return; }
-      searchState.oledTapT = now;
-    });
-  }
   setTimeout(syncWakeLock, 0);
 }

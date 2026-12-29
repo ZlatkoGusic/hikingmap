@@ -107,11 +107,13 @@ function areRoutesGeometricallyDuplicate(a, b) {
   return false;
 }
 
+export const MAJOR_ROAD_RE = /\b(?:(?:I|US|SR|SH|HWY|TC)[\s-]?\d+[a-z]?|(?:A|M|E)[\s-]?\d+(?:\.\d+)?[a-z]?|(?:B|D|N|S)-?\d+[a-z]?|Interstate\s+\d+|Autobahn\s+\d+|Autocesta\s+\w+|Motorway\s+\w+)\b/i;
+
 /**
  * Scores a car route alternative in effective seconds (lower is better).
  * Penalizes zig-zag turns, unnamed alley turns, U-turns, pointless detours,
  * and unpaved shortcuts (when a paved route is within +5 min), while rewarding
- * major corridors and Valhalla routes. Minimal objects without turns/engine get 0 penalties.
+ * major 4-continent corridors and Valhalla routes.
  */
 export function scoreCarRouteAlt(alt, refs) {
   const baseSec = getValidDurationSec(alt);
@@ -126,14 +128,14 @@ export function scoreCarRouteAlt(alt, refs) {
     turnCount++;
     if (t.type === 'uturn') uturnCount++;
   }
-  const extraTurns = Math.max(0, turnCount - 4);
+  const extraTurns = Math.max(0, turnCount - 2);
   const unnamedTurns = Math.max(0, Number(alt && alt.unnamedTurns) || 0);
   const via = String((alt && alt.via) || '');
-  const hasMajor = Boolean((alt && alt.hasHighway) || /\b(A\d|M-\d|E\s?\d)/i.test(via));
+  const hasMajor = Boolean((alt && alt.hasHighway) || MAJOR_ROAD_RE.test(via));
 
-  let score = baseSec + extraTurns * 6 + unnamedTurns * 14 + uturnCount * 30;
+  let score = baseSec + extraTurns * 8 + unnamedTurns * 22 + uturnCount * 45;
   if (hasMajor) score -= Math.min(40, baseSec * 0.04);
-  if (alt && alt.engine === 'valhalla') score -= 25;
+  if (alt && alt.engine === 'valhalla') score -= 50;
 
   const list = Array.isArray(refs) ? refs : [];
   const isUnpaved = (Number(alt && alt.unpavedM) || 0) >= 200 || Boolean(alt && alt.unpavedHint);

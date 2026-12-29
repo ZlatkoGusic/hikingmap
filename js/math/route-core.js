@@ -129,7 +129,9 @@ export function buildRouteGpxXml(name, pts, desc) {
     '</gpx>';
 }
 
-export function resolveDefaultRouteProfile(a, b, thresholdM = 25000) {
+export function resolveDefaultRouteProfile(a, b, thresholdM = 25000, savedProfile = null) {
+  const saved = typeof savedProfile === 'string' ? savedProfile.trim().toLowerCase() : '';
+  if (saved === 'car' || saved === 'foot' || saved === 'trail') return saved;
   if (!a || !b) return 'trail';
   const aLat = Number(a.lat), aLng = Number(a.lng !== undefined ? a.lng : a.lon);
   const bLat = Number(b.lat), bLng = Number(b.lng !== undefined ? b.lng : b.lon);

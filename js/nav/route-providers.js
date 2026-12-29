@@ -110,8 +110,11 @@ function countOsrmUnnamedTurns(steps) {
   }).length;
 }
 
+const GLOBAL_MAJOR_FALLBACK_RE = /\b(?:(?:I|US|SR|SH|HWY|TC)[\s-]?\d+[a-z]?|(?:A|M|E)[\s-]?\d+(?:\.\d+)?[a-z]?|(?:B|D|N|S)-?\d+[a-z]?|Interstate\s+\d+|Autobahn\s+\d+|Autocesta\s+\w+|Motorway\s+\w+)\b/i;
+
 function hasOsrmHighway(steps) {
-  return steps.some((st) => /\b(A\d|M-\d|E\s?\d)/i.test((st && st.ref) || ''));
+  const re = (typeof HikeMath !== 'undefined' && HikeMath.MAJOR_ROAD_RE) || GLOBAL_MAJOR_FALLBACK_RE;
+  return steps.some((st) => re.test(((st && st.ref) || '') + ' ' + ((st && st.name) || '')));
 }
 
 export function parseValhallaResponse(j, targetPf) {

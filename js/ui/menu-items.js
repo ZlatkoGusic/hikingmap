@@ -227,7 +227,6 @@ export function gSubItems(id) {
           onMenuRender();
         } },
       { ico: 'bulb', tone: 'amber', t: t('menu.awakeRow', { val: gKeepAwake ? yes : no }), s: t('menu.awakeSub'), fn: () => { toggleKeepAwake(); onMenuRender(); } },
-      { ico: 'moon', tone: 'sky', t: t('menu.oledRow', { val: gAutoOled ? yes : no }), s: t('menu.oledSub'), fn: () => { toggleAutoOled(); onMenuRender(); } },
       { ico: 'car', tone: 'sky', t: t('menu.autoZoomRow', { val: gAutoZoom ? yes : no }), s: t('menu.autoZoomSub'), fn: () => { toggleAutoZoom(); onMenuRender(); } },
       { ico: 'maximize', tone: 'slate', t: gIsFs() ? t('menu.fsExit') : t('menu.fsEnter'), s: gCanFs() ? t('menu.fsCanSub') : t('menu.fsIosSub'), fn: () => { gToggleFs(); onMenuRender(); } },
       { ico: 'save', tone: 'slate', t: t('menu.backup'), s: t('menu.backupSub'), fn: () => { gMenuClose(true); backupOpen(); } },

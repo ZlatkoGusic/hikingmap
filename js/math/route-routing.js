@@ -40,19 +40,21 @@ export function buildValhallaRequest(a, b, profile, opts) {
 
   if (pf === 'car') {
     const autoOpts = {
-      use_highways: 0.92,
+      use_roads: 0.75,
+      use_highways: 0.95,
       use_tolls: 0.85,
       use_tracks: 0.0,
-      use_living_streets: 0.05,
+      use_living_streets: 0.01,
       use_ferry: 0.1,
-      use_distance: 0.08,
-      maneuver_penalty: 18,
+      use_distance: 0.01,
+      maneuver_penalty: 25,
+      alley_penalty: 200,
       alley_factor: 10.0,
-      service_penalty: 120,
+      service_penalty: 180,
       service_factor: 6.0,
-      destination_only_penalty: 150,
-      gate_penalty: 300,
-      private_access_penalty: 450,
+      destination_only_penalty: 200,
+      gate_penalty: 350,
+      private_access_penalty: 500,
       country_crossing_cost: 900,
       country_crossing_penalty: 2400,
       shortest: false
@@ -127,10 +129,10 @@ export function extractRouteCorridorLabel(roadNames) {
   if (!Array.isArray(roadNames) || !roadNames.length) return '';
   const tierOf = (ref) => {
     const s = ref.trim();
-    if (/^A[\s-]?\d+[a-z]?$/i.test(s)) return 1;      // Autocesta (A1, A2, A3...)
-    if (/^M[\s-]?\d+(?:\.\d+)?$/i.test(s)) return 2; // Magistralni put (M-17, M-5, M-18...)
-    if (/^E[\s-]?\d+$/i.test(s)) return 3;           // Evropski koridor (E 73, E 661...)
-    if (/^R[\s-]?\d+[a-z]?$/i.test(s)) return 4;     // Regionalni put (R-413a, R-441...)
+    if (/^(?:A|I)[\s-]?\d+[a-z]?$/i.test(s)) return 1;              // Autocesta / Autobahn / Interstate (A1, A13, I-70)
+    if (/^(?:M|US|SH)[\s-]?\d+(?:\.\d+)?[a-z]?$/i.test(s)) return 2; // Magistrala / Motorway / US / SH (M-17, M4, US-40, SH1)
+    if (/^(?:E[\s-]?\d+|(?:B|D|N|S)-?\d+[a-z]?|SR[\s-]?\d+[a-z]?)$/i.test(s)) return 3; // Euro / Bundesstraße / National (E 73, B182, S16)
+    if (/^R[\s-]?\d+[a-z]?$/i.test(s)) return 4;                    // Regionalni put (R-413a, R-441...)
     return 99;
   };
   const bestByKey = new Map();
@@ -216,12 +218,12 @@ export function rankRouteAlternatives(routes, profile) {
 
   const scoreCar = (r) => {
     const baseSec = (Number(r.ms) || 0) / 1000, via = String(r.via || '');
-    const hasMajor = !!(r.hasHighway || /\b(A\d|M-\d|E\s?\d)/i.test(via));
+    const hasMajor = !!(r.hasHighway || /\b(?:(?:I|US|SR|SH|HWY|TC)[\s-]?\d+[a-z]?|(?:A|M|E)[\s-]?\d+(?:\.\d+)?[a-z]?|(?:B|D|N|S)-?\d+[a-z]?)\b/i.test(via));
     const turnsArr = Array.isArray(r.turns) ? r.turns : [];
     const uturnCount = turnsArr.filter(t => t && t.type === 'uturn').length;
     const unnamedTurns = Math.max(0, Number(r.unnamedTurns) || 0);
     const majorBonus = hasMajor ? Math.min(90, Math.max(20, Math.round(baseSec * 0.12))) : 0;
-    return baseSec - majorBonus + turnsArr.length * 4 + uturnCount * 10 + unnamedTurns * 14;
+    return baseSec - majorBonus + Math.max(0, turnsArr.length - 2) * 8 + uturnCount * 45 + unnamedTurns * 22;
   };
 
   uniq.sort((x, y) => (pf === 'car' ? scoreCar(x) - scoreCar(y) : (Number(x.ms) || 0) - (Number(y.ms) || 0)));

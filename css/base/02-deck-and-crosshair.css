@@ -39,14 +39,6 @@
   .gMenuBtn.hold::after { opacity: .95; transform: scaleX(1); transition: transform .5s linear, opacity .06s; }
   .gMenuBtn.flash { border-color: #d6dfda; box-shadow: 0 0 10px rgba(214,223,218,.4), inset 0 1px 0 rgba(255,255,255,.24); }
   .gBackIco { width: 24px; height: 24px; display: block; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
-  .gBackBtn .gBackIco { width: 17px; height: 17px; margin-top: 1px; }
-  .gBackBtn .gSubOled {
-    display: inline-flex; align-items: center; justify-content: center; gap: 3px;
-    font: 700 8.5px/1 ui-monospace, Menlo, system-ui, monospace; letter-spacing: .07em;
-    color: #93c5fd; transition: color .15s;
-  }
-  .gBackBtn .gSubOled svg { width: 10px; height: 10px; flex: none; display: block; }
-  .gBackBtn::after { background: #60a5fa; }
 
   /* Sculpted Continuous Cross D-Pad */
   .gPad {

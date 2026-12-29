@@ -11,7 +11,6 @@ import { gCheckSnap } from './snap.js';
 import { t, onLangChange } from '../core/i18n.js';
 import {
   syncHudTopBar,
-  syncOledOverlay,
   syncHudStatusStrip
 } from './hud-dom.js';
 
@@ -245,22 +244,9 @@ export function gTickHud(moveOnly = false) {
   );
   if (!moveOnly) {
     if (navT && navT.rt && navT.offSince && !navT.rerouting) navUpdate();
-    const overlayOpen = $('gMenu').classList.contains('on') || uiState.gAccountOpen || $('sheet').style.display === 'block' || $('sb').classList.contains('g-open') || calOn;
-    if (!gOledOn && HikeMath.shouldAutoOled({
-      enabled: gAutoOled, isVisible: document.visibilityState === 'visible', oledOn: gOledOn, overlayOpen,
-      isRecording: !!rec, isRecPaused: !!(rec && rec.paused), isRouteNav: !!(navT && navT.rt),
-      profile: navT ? navT.prof : 'trail', isOffTrail: !!(navT && navT.lastSnap && navT.lastSnap.d > 45),
-      turnUrgency: navT && navT.lastTurn ? navT.lastTurn.urgency : 'far', idleMs: nowMs - gLastActAt, timeoutMs: 45000
-    })) {
-      gOledToggle(true, false);
-    }
-    if (gOledOn) syncOledOverlay(clk);
   }
   const st = $('gStatus'), tag = $('gStatTag'), txt = $('gStatTxt');
   const spec = resolveHudStatus(nowMs);
-  syncHudStatusStrip(st, tag, txt, {
-    ...spec,
-    hasOled: !!(uiState.gTouchMode && rec && !navT)
-  });
+  syncHudStatusStrip(st, tag, txt, spec);
   if (!moveOnly) gUpdateCross();
 }

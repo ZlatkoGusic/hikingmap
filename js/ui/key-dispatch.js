@@ -58,7 +58,6 @@ export function gTouchToolTap() {
 
 export function gKey(k, fast = false) {
   unlockTick();
-  if (gOledOn) { gOledToggle(false); gBeep(false); return; }
   const menuOpen = $('gMenu').classList.contains('on');
   const shItems = gSheetItems();
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';

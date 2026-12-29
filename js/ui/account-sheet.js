@@ -184,7 +184,6 @@ function handleAction(btn) {
     return;
   }
   if (act === 'toggle-awake') { toggleKeepAwake(); renderAccountSheet(true); return; }
-  if (act === 'toggle-oled') { toggleAutoOled(); renderAccountSheet(true); return; }
   if (act === 'toggle-fs') { if (typeof gToggleFs === 'function') gToggleFs(); setTimeout(() => renderAccountSheet(true), 80); return; }
   if (act === 'clear-drawings') {
     if (!_clearArmed) {

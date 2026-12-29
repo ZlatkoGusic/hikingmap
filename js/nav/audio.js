@@ -33,20 +33,9 @@ export function calTick(major) {
   } catch (e) {}
 }
 
-export function syncNavMuteUi() {
-  const b = $('navMuteBtn'); if (!b) return;
-  b.innerHTML = navState.navSoundOn
-    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.5a9 9 0 0 1 0 13"/></svg>'
-    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>';
-  b.classList.toggle('muted', !navState.navSoundOn);
-  b.dataset.sound = navState.navSoundOn ? 'on' : 'off';
-  b.setAttribute('aria-label', navState.navSoundOn ? 'Zvuk skretanja uključen' : 'Zvuk skretanja utišan');
-}
-
 export function toggleNavSound() {
   navState.navSoundOn = !navState.navSoundOn;
   try { localStorage.setItem('hike_navSound', navState.navSoundOn ? '1' : '0'); } catch (e) {}
-  syncNavMuteUi();
   if (navState.navSoundOn) playTurnBeep('pre');
 }
 

@@ -1,21 +1,10 @@
-  /* Inline exit & OLED pills inside #gStatus for Touch mode */
-  #gStatus .stOled {
-    display: none; margin-left: auto; flex: none;
-    padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(147,197,253,.48);
-    background: rgba(30, 58, 95, .75); color: #dbeafe; font: 700 10.5px/1 system-ui;
-    letter-spacing: .04em; cursor: pointer; touch-action: manipulation;
-    align-items: center; gap: 4px;
-  }
-  #gStatus .stOled svg { width: 11px; height: 11px; display: block; }
-  #gStatus .stOled:active { background: #1e3a5f; transform: scale(.96); }
-  body.g-touch #gStatus.has-oled .stOled { display: inline-flex !important; }
+  /* Inline exit pill inside #gStatus for Touch mode */
   #gStatus .stExit {
     display: none; margin-left: auto; flex: none;
     padding: 4px 9px; border-radius: 6px; border: 1px solid #ef4444;
     background: #991b1b; color: #fff; font: 700 10.5px/1 system-ui;
     letter-spacing: .04em; cursor: pointer; touch-action: manipulation;
   }
-  #gStatus.has-oled .stExit { margin-left: 4px; }
   #gStatus .stExit:active { background: #b91c1c; transform: scale(.96); }
 
   /* Fullscreen Touch Mode (Slobodan dodir — hides bottom deck, expands map 100%) */

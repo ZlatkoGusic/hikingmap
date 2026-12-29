@@ -150,6 +150,20 @@ export function parseValhallaTurns(legs, pts) {
     24: 'keep-left',
     26: 'roundabout'
   };
+  const extractValhallaSign = (m) => {
+    if (Array.isArray(m.street_names) && m.street_names.length) return String(m.street_names[0] || '').trim();
+    const sg = m.sign;
+    if (sg && typeof sg === 'object') {
+      const lists = [sg.exit_toward_elements, sg.exit_branch_elements, sg.exit_name_elements, sg.exit_number_elements];
+      for (let k = 0; k < lists.length; k++) {
+        if (Array.isArray(lists[k]) && lists[k].length && lists[k][0] && lists[k][0].text) {
+          return String(lists[k][0].text).trim();
+        }
+      }
+    }
+    return '';
+  };
+
   const out = [];
   const seen = new Set();
   for (let l = 0; l < legs.length; l++) {
@@ -157,17 +171,26 @@ export function parseValhallaTurns(legs, pts) {
     for (let i = 0; i < man.length; i++) {
       const m = man[i];
       if (!m) continue;
-      const type = typeMap[Number(m.type)];
+      const mCode = Number(m.type);
+      let type = typeMap[mCode] || null;
+      const signName = extractValhallaSign(m);
+      if (!type && (mCode === 17 || mCode === 22 || mCode === 25)) {
+        const hasInfo = Boolean(signName || m.sign || (typeof m.instruction === 'string' && /\b(exit|ramp|merge|stay|keep)\b/i.test(m.instruction)));
+        if (hasInfo) {
+          const instr = String(m.instruction || '').toLowerCase();
+          if (instr.indexOf('left') !== -1) type = 'keep-left';
+          else if (instr.indexOf('right') !== -1) type = 'keep-right';
+          else type = 'straight';
+        }
+      }
       if (!type) continue;
       const ptIdx = Number(m.begin_shape_index);
       if (!Number.isInteger(ptIdx) || ptIdx < 1 || ptIdx > maxIdx || seen.has(ptIdx)) continue;
       seen.add(ptIdx);
       const exitNo = type === 'roundabout' ? Math.max(1, Number(m.roundabout_exit_count) || 1) : 0;
-      let name = '';
-      if (Array.isArray(m.street_names) && m.street_names.length) {
-        name = String(m.street_names[0] || '').trim();
-      } else if (type === 'roundabout' && man[i + 1] && Array.isArray(man[i + 1].street_names) && man[i + 1].street_names.length) {
-        name = String(man[i + 1].street_names[0] || '').trim();
+      let name = signName;
+      if (type === 'roundabout' && !name && man[i + 1]) {
+        name = extractValhallaSign(man[i + 1]);
       }
       const item = {
         ptIdx,

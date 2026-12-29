@@ -69,8 +69,6 @@ export const BS_ACCOUNT = Object.freeze({
   'acc.ctrlGlove': 'Rukavice',
   'acc.awake': 'Ekran uvijek upaljen',
   'acc.awakeSub': 'Sprječava gašenje ekrana tokom hoda',
-  'acc.autoOled': 'Auto-OLED štednja (45 s)',
-  'acc.autoOledSub': 'Tamni ekran tokom snimanja i rute',
   'acc.fullscreen': 'Puni ekran',
   'acc.fsCan': 'Sakrij traku browsera',
   'acc.fsIos': 'iOS: Dodaj na početni ekran',

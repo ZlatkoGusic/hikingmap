@@ -121,15 +121,6 @@
   body.nav-car #gScreen #nav .navSlope,
   body.nav-car #gScreen #nav .navElev,
   body.nav-car #gScreen #nav .navPct { display: none !important; }
-  body.nav-car #gScreen #nav .navMute {
-    min-width: 38px !important; height: 38px !important; border-radius: 11px !important;
-    background: #ffffff !important; border: 1.5px solid #cbd5e1 !important;
-    color: #0f172a !important;
-  }
-  body.nav-car #gScreen #nav .navMute:not(.muted):not(.oledBtn) {
-    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%) !important;
-    border-color: #15803d !important; color: #ffffff !important;
-  }
   body.nav-car #gScreen #nav .navLanes {
     padding: 6px 8px; border-radius: 12px;
     background: #ffffff; border: 1px solid #cbd5e1;
@@ -189,10 +180,6 @@
   body[data-theme="night"].nav-car #gScreen #nav.rerouting .navCarEta .ceTime { color: #ffffff; }
   body[data-theme="night"].nav-car #gScreen #nav .navCarEta .ceTime.is-wait { color: rgba(255, 255, 255, .82); }
   body[data-theme="night"].nav-car #gScreen #nav .navCarEta .ceWarn { color: #fde68a; }
-  body[data-theme="night"].nav-car #gScreen #nav .navMute {
-    background: rgba(0, 0, 0, .32) !important; border: 1.5px solid rgba(255, 255, 255, .36) !important;
-    color: #ffffff !important;
-  }
   body[data-theme="night"].nav-car #gScreen #nav .navLanes {
     background: rgba(6, 12, 16, .52); border-color: rgba(255, 255, 255, .22);
   }

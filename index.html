@@ -107,8 +107,6 @@
         <span class="navSlope hide" id="navSlope"></span>
         <span class="navElev" id="navE"></span>
         <span class="navPct" id="navPct"></span>
-        <button class="navMute hide" id="navMuteBtn" onclick="toggleNavSound()" aria-label="Turn sound alerts" title="Turn sound alerts" data-i18n-aria="shell.navMuteAria" data-i18n-title="shell.navMuteAria"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.5a9 9 0 0 1 0 13"/></svg></button>
-        <button class="navMute oledBtn hide" id="navOledBtn" onclick="gOledToggle(true,true)" aria-label="OLED power save" title="OLED power save" data-i18n-aria="shell.navOledAria" data-i18n-title="shell.navOledAria"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2A5.8 5.8 0 1 0 13.8 11a4.7 4.7 0 0 1-3-8.8Z" fill="currentColor"/></svg></button>
       </div>
       <div class="navFoot" id="navN"></div>
     </div>
@@ -116,7 +114,7 @@
   <div id="navLanes" class="navLanes hide" aria-label="Recommended lanes" data-i18n-aria="shell.navLanesAria"></div>
   <div id="navProg"><i></i></div>
 </div>
-<div id="gStatus" onclick="gStatusTap()"><span class="tag" id="gStatTag" data-i18n="shell.statReady">READY</span><span id="gStatTxt" data-i18n="shell.statHint">Press MENU or OK</span><button id="gStatOled" class="stOled" onclick="event.stopPropagation();gOledToggle(true,true)" aria-label="OLED power save" data-i18n-aria="shell.navOledAria"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2A5.8 5.8 0 1 0 13.8 11a4.7 4.7 0 0 1-3-8.8Z" fill="currentColor"/></svg><span>OLED</span></button><button id="gStatExit" class="stExit" onclick="event.stopPropagation();gKey('back')" aria-label="Exit tool" data-i18n-aria="shell.statExitAria" data-i18n="shell.statExit">✕ Exit</button></div>
+<div id="gStatus" onclick="gStatusTap()"><span class="tag" id="gStatTag" data-i18n="shell.statReady">READY</span><span id="gStatTxt" data-i18n="shell.statHint">Press MENU or OK</span><button id="gStatExit" class="stExit" onclick="event.stopPropagation();gKey('back')" aria-label="Exit tool" data-i18n-aria="shell.statExitAria" data-i18n="shell.statExit">✕ Exit</button></div>
 <div id="gTouchBar" aria-label="Touch controls" data-i18n-aria="shell.touchBarAria">
   <div class="tbGrp">
     <button class="tFab ico" id="tLocBtn" type="button" data-state="free-north" onclick="gLocCycle()" aria-label="My location (center on GPS)" title="My location" data-i18n-aria="shell.locBtnAria" data-i18n-title="shell.locBtnTitle"><svg viewBox="0 0 24 24" class="tLocSvg" aria-hidden="true"><g class="icoFreeRot"><circle cx="12" cy="12" r="9.4" fill="none" stroke="currentColor" stroke-width="1.8" opacity=".45"/><g id="tLocNeedleFree"><polygon points="12,3.2 15.2,12 8.8,12" fill="#dc2626"/><polygon points="12,20.8 15.2,12 8.8,12" fill="currentColor" opacity=".45"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></g></g><g class="icoFreeNorth"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></g><g class="icoFollowNorth"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></g><g class="icoFollowHeading"><circle cx="12" cy="12" r="9.4" fill="none" stroke="#ffffff" stroke-width="1.9" opacity=".88"/><g id="tLocNeedleFollow"><polygon points="12,3.2 15.3,12 8.7,12" fill="#ef4444" stroke="#ffffff" stroke-width="0.95" stroke-linejoin="round"/><polygon points="12,20.8 15.3,12 8.7,12" fill="#ffffff" stroke="#ffffff" stroke-width="0.95" stroke-linejoin="round"/><circle cx="12" cy="12" r="1.5" fill="#15803d" stroke="#ffffff" stroke-width="0.8"/></g></g></svg></button>
@@ -217,7 +215,7 @@
   <div class="gSide">
     <div class="gWell"><button class="gBtn gMenuBtn" id="gMenuBtn" data-k="menu" aria-label="MENU (hold for North or Heading)"><span class="gBtnLbl">MENU</span><span class="gBtnDiv" aria-hidden="true"></span><span class="gSubRot" id="gMenuRot"><svg viewBox="0 0 16 16" aria-hidden="true"><g class="icoN"><path d="M8 1L11.5 8H4.5Z" fill="#ff5447"/><path d="M8 15L11.5 8H4.5Z" fill="#9aa49f"/></g><g class="icoH"><path d="M8 1.2L13.4 14.2L8 11.2L2.6 14.2Z" fill="#9ad67f"/></g></svg><span id="gMenuRotT" data-i18n="shell.deckNorth">NORTH</span></span></button></div>
     <div class="gNotch" aria-hidden="true"></div>
-    <div class="gWell"><button class="gBtn gMenuBtn gBackBtn" id="gBackBtn" data-k="back" aria-label="Back (hold for OLED saver)"><svg class="gBackIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 14L5 9.5L9.5 5"/><path d="M5.5 9.5h9a4.5 4.5 0 0 1 0 9h-5"/></svg><span class="gBtnDiv" aria-hidden="true"></span><span class="gSubOled"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.2A5.8 5.8 0 1 0 13.8 11a4.7 4.7 0 0 1-3-8.8Z" fill="currentColor"/></svg><span>OLED</span></span></button></div>
+    <div class="gWell"><button class="gBtn gMenuBtn gBackBtn" id="gBackBtn" data-k="back" aria-label="Back"><svg class="gBackIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 14L5 9.5L9.5 5"/><path d="M5.5 9.5h9a4.5 4.5 0 0 1 0 9h-5"/></svg></button></div>
   </div>
   <div class="gPad">
     <button class="gDir u" data-k="up" data-rep="1" aria-label="Up"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
@@ -234,13 +232,6 @@
     </div>
     <button class="gSos" data-k="sos" aria-label="Emergency SOS (hold 1 second)">SOS</button>
   </div>
-</div>
-<div id="gOled" role="dialog" aria-label="OLED power save" data-i18n-aria="shell.oledAria">
-  <div class="olClk" id="gOledClk">--:--</div>
-  <div class="olIco" id="gOledIco"></div>
-  <div class="olRec" id="gOledTag">● RECORDING ACTIVE</div>
-  <div class="olStat" id="gOledStat">0 m · 0:00:00</div>
-  <div class="olHint" data-i18n="shell.oledWakeHint">Double-tap screen to wake (pocket guard)</div>
 </div>
 <input type="file" id="gpxIn" accept=".gpx,.xml,application/gpx+xml,text/xml" multiple hidden>
 <input type="file" id="bkIn" accept=".json,application/json" hidden>

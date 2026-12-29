@@ -163,7 +163,6 @@ export function renderAccountMain(st) {
           segBtn('data-acc-touch', '1', t('acc.ctrlTouch'), uiState.gTouchMode) + segBtn('data-acc-touch', '0', t('acc.ctrlGlove'), !uiState.gTouchMode) +
         '</div></div>' +
         swRow('toggle-awake', t('acc.awake'), t('acc.awakeSub'), st.keepAwake) +
-        swRow('toggle-oled', t('acc.autoOled'), t('acc.autoOledSub'), st.autoOled) +
         swRow('toggle-fs', t('acc.fullscreen'), canFs ? t('acc.fsCan') : t('acc.fsIos'), fsOn) +
       '</div>' +
 
@@ -176,7 +175,7 @@ export function renderAccountMain(st) {
         navRow('open-privacy', t('acc.privacy'), t('acc.privacySub')) +
         (showInstall ? navRow('install-app', t('acc.install'), HikePlatform.canPrompt ? t('acc.installPrompt') : t('acc.installPwa')) : '') +
       '</div>' +
-      '<div class="vp-acc-foot">ViaPeak · v171 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
+      '<div class="vp-acc-foot">ViaPeak · v172 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
     '</div>'
   );
 }

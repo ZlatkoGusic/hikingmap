@@ -20,11 +20,6 @@ try {
   initKeepAwake = localStorage.getItem('hike_awake') !== '0';
 } catch (e) {}
 
-let initAutoOled = true;
-try {
-  initAutoOled = localStorage.getItem('hike_autoOled') !== '0';
-} catch (e) {}
-
 export const searchState = {
   // Search results, recent place & pulse indicator
   sr: [],
@@ -56,7 +51,7 @@ export const searchState = {
   renKr: 0,
   renKc: 0,
 
-  // Track recording, wake lock, power warning & OLED state
+  // Track recording, wake lock & power warning state
   recColIdx: initRecColIdx,
   rec: null,
   recLine: null,
@@ -68,11 +63,7 @@ export const searchState = {
   bgWarnPending: false,
   bgWarnAt: 0,
   lastActAt: Date.now(),
-  recPendingRecover: null,
-  oledOn: false,
-  oledTapT: 0,
-  oledOpenAt: 0,
-  autoOled: initAutoOled
+  recPendingRecover: null
 };
 
 export function parseSearchCoord(input) {

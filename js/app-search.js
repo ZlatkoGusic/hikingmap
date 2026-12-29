@@ -46,8 +46,6 @@ import {
 import {
   syncWakeLock,
   toggleKeepAwake,
-  toggleAutoOled,
-  gOledToggle,
   initPowerLifecycle
 } from './search/power.js';
 import {
@@ -129,16 +127,6 @@ Object.defineProperty(window, 'gLastActAt', {
   set: (v) => { searchState.lastActAt = v; },
   configurable: true
 });
-Object.defineProperty(window, 'gOledOn', {
-  get: () => searchState.oledOn,
-  set: (v) => { searchState.oledOn = v; },
-  configurable: true
-});
-Object.defineProperty(window, 'gAutoOled', {
-  get: () => searchState.autoOled,
-  set: (v) => { searchState.autoOled = v; },
-  configurable: true
-});
 
 window.trackCache = searchState.trackCache;
 window.KIND = KIND;
@@ -183,8 +171,6 @@ window.recCancelAsk = recCancelAsk;
 window.recDoRecover = recDoRecover;
 window.syncWakeLock = syncWakeLock;
 window.toggleKeepAwake = toggleKeepAwake;
-window.toggleAutoOled = toggleAutoOled;
-window.gOledToggle = gOledToggle;
 
 initLocalIndexAuto();
 initSearchInputListeners();

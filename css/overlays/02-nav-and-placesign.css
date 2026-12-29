@@ -101,18 +101,6 @@
     flex: none; font: 700 10.5px/1.15 ui-monospace, Menlo, monospace;
     color: #cbd5d0; font-variant-numeric: tabular-nums;
   }
-  #gScreen #nav .navMute {
-    flex: none; height: 22px; min-width: 24px; padding: 0 4px; border-radius: 4px;
-    border: 1px solid rgba(154,214,127,.38); background: rgba(154,214,127,.10); color: #b7eab0;
-    cursor: pointer; touch-action: manipulation;
-    display: inline-flex; align-items: center; justify-content: center;
-  }
-  #gScreen #nav .navMute svg { width: 14px; height: 14px; display: block; }
-  #gScreen #nav .navMute.hide { display: none !important; }
-  #gScreen #nav .navMute.muted { color: #8c9690; background: rgba(255,255,255,.04); border-color: #3f464a; }
-  #gScreen #nav .navMute.oledBtn { border-color: rgba(147,197,253,.38); background: rgba(96,165,250,.11); color: #93c5fd; }
-  body:not(.g-touch) #gScreen #nav .navMute.oledBtn { display: none !important; }
-  #gScreen #nav .navMute:active { transform: scale(.94); }
   #gScreen #nav .navFoot {
     font: 700 11.5px/1.2 system-ui, -apple-system, sans-serif !important;
     color: #cbd5d0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;

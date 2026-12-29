@@ -121,7 +121,7 @@ export const BS_SEARCH = Object.freeze({
   'rec.btnYesDiscard': 'Da, odbaci',
   'rec.btnNoContinue': 'Ne, nastavi',
   'rec.askStartTitle': 'Započeti snimanje rute?',
-  'rec.askStartDesc': 'Želite li započeti snimanje nove GPS rute?<small>Savjet: ne gasi ekran na power tipku — ekran se sam zatamni (Auto-OLED 45 s) ili drži NAZAD / klikni 🌙.</small>',
+  'rec.askStartDesc': 'Želite li započeti snimanje nove GPS rute?<small>Savjet: drži ekran otključanim tokom snimanja kako sistem ne bi pauzirao GPS praćenje.</small>',
   'rec.btnYesStart': 'Da, započni',
   'rec.btnNoCancel': 'Ne, odustani',
   'rec.recoverTitle': 'Nađeno prekinuto snimanje',
@@ -129,10 +129,9 @@ export const BS_SEARCH = Object.freeze({
   'pwr.whatBoth': 'snimanje rute i zvučno navođenje',
   'pwr.whatRec': 'GPS snimanje rute (dosadašnji dio je sačuvan)',
   'pwr.whatNav': 'GPS praćenje rute i zvuk skretanja',
-  'pwr.tipTouch': 'Za nošenje u džepu bez prekida koristi <b>🌙 OLED</b> dugme umjesto power tipke.',
-  'pwr.tipGlove': 'Za nošenje u džepu bez prekida <b>drži NAZAD (OLED)</b> umjesto power tipke.',
+  'pwr.tipTouch': 'Drži uključenu opciju <b>Ekran uvijek upaljen</b> u Akauntu za neprekidno GPS praćenje.',
+  'pwr.tipGlove': 'Drži uključenu opciju <b>Ekran uvijek upaljen</b> u Podešavanjima za neprekidno GPS praćenje.',
   'pwr.warnTitle': '⚠ Upozorenje: ekran je ugašen',
   'pwr.warnDesc': 'Gašenjem ekrana na power tipku sistem pauzira {what}.<small>{tip}</small>',
-  'pwr.btnOled': '🌙 Uključi OLED',
   'pwr.btnOk': 'U redu, nastavi'
 });

@@ -1,4 +1,4 @@
-// ViaPeak — Pure UI state machines, Touch/Glove controls, menus, OLED/WakeLock, themes & Radius panel helpers
+// ViaPeak — Pure UI state machines, Touch/Glove controls, menus, WakeLock, themes & Radius panel helpers
 
 import { APP_THEMES } from './constants.js';
 
@@ -84,43 +84,6 @@ export function shouldHideCarNavStatusStrip(opts) {
   if (pf !== 'car' && pf !== 'trail' && pf !== 'foot') return false;
   if (opts.hasTransientToast || opts.hasActiveTool || opts.isRecording || opts.hasSnap) return false;
   return true;
-}
-
-/**
- * Decides whether Auto-OLED battery saver should engage after inactivity.
- * Active during hiking/walking route navigation or unpaused track recording;
- * disabled in Car profile, when overlays are open, off-trail, or approaching a turn.
- */
-export function shouldAutoOled(state) {
-  if (!state || state.enabled === false) return false;
-  if (!state.isVisible || state.oledOn || state.overlayOpen) return false;
-  const activeRec = Boolean(state.isRecording && !state.isRecPaused);
-  const activeFootNav = Boolean(state.isRouteNav && state.profile !== 'car');
-  if (!activeRec && !activeFootNav) return false;
-  if (state.isOffTrail) return false;
-  if (state.turnUrgency === 'approach' || state.turnUrgency === 'imminent') return false;
-  const timeoutMs = Number(state.timeoutMs) > 0 ? Number(state.timeoutMs) : 45000;
-  return Number(state.idleMs) >= timeoutMs;
-}
-
-/**
- * Decides whether an active OLED screen should automatically wake back to the map
- * when approaching a junction or drifting off-trail (firing at most once per turn/event).
- */
-export function shouldWakeOledForNav(state) {
-  if (!state || !state.oledOn) return { wake: false, reason: null };
-  if (state.isOffTrail && !state.lastWokeOffTrail) {
-    return { wake: true, reason: 'off-trail' };
-  }
-  if (
-    (state.turnUrgency === 'approach' || state.turnUrgency === 'imminent') &&
-    Number.isInteger(state.turnIdx) &&
-    state.turnIdx >= 0 &&
-    state.turnIdx !== state.lastWokeTurnIdx
-  ) {
-    return { wake: true, reason: 'turn' };
-  }
-  return { wake: false, reason: null };
 }
 
 /**

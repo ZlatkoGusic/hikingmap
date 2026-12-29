@@ -146,13 +146,12 @@ export async function bearingTo(p) {
 
 export async function startTrailRouteAB(a, b, destName = '') {
   if (!a || !b || typeof L === 'undefined' || typeof routeAdd !== 'function') return;
+  let saved = null;
+  try { saved = localStorage.getItem('hike_rtProf'); } catch (e) {}
   const pf = typeof HikeMath !== 'undefined' && typeof HikeMath.resolveDefaultRouteProfile === 'function'
-    ? HikeMath.resolveDefaultRouteProfile(a, b, 25000) : 'trail';
-  if (typeof setRouteProfile === 'function') setRouteProfile(pf, false);
-  else if (typeof rtProfVal !== 'undefined') {
-    rtProfVal = pf;
-    try { localStorage.setItem('hike_rtProf', pf); } catch (e) {}
-  }
+    ? HikeMath.resolveDefaultRouteProfile(a, b, 25000, saved) : 'trail';
+  if (typeof rtProfVal !== 'undefined') rtProfVal = pf;
+  if (pf === 'car' && coreState.returnZoneApi) coreState.returnZoneApi.stopOverlayOnly('route');
   coreState.locLock = false;
   setMode('route', true);
   if (destName) routeDestName = destName;

@@ -196,6 +196,7 @@ export function buildNavDestinationTexts(opts = {}) {
     turnName = '',
     turnDistText = '',
     remDistText = '',
+    profile = 'trail',
     lang = 'bs'
   } = opts;
   const en = lang === 'en';
@@ -204,7 +205,11 @@ export function buildNavDestinationTexts(opts = {}) {
   const cleanTurnName = String(turnName || '').trim();
   const lowRoute = cleanRoute.toLowerCase();
   const isGenericCilj = lowRoute === 'cilj' || lowRoute === 'destination' || lowRoute === 'goal';
-  const followTxt = en ? 'Follow trail' : 'Prati stazu';
+  const followTxt = profile === 'car'
+    ? (en ? 'Continue on route' : 'Nastavi cestom')
+    : (profile === 'foot'
+      ? (en ? 'Follow route' : 'Prati rutu')
+      : (en ? 'Follow trail' : 'Prati stazu'));
 
   if (atEnd) {
     return {
@@ -224,7 +229,7 @@ export function buildNavDestinationTexts(opts = {}) {
   if (isFinishTurn) {
     footText = cleanRoute && !isGenericCilj ? followTxt + ' · ' + cleanRoute : followTxt;
   } else if (cleanTurnLabel) {
-    const suffix = cleanTurnName || cleanRoute;
+    const suffix = profile === 'car' ? cleanTurnName : (cleanTurnName || cleanRoute);
     const dupSuffix = suffix && suffix.toLowerCase() === cleanTurnLabel.toLowerCase();
     footText = (!hasFix && turnDistText)
       ? cleanTurnLabel + (en ? ' in ' : ' za ') + turnDistText + (cleanTurnName ? ' · ' + cleanTurnName : '')

@@ -487,44 +487,6 @@ test('mergeSegmentTurns and getNextTurn handle multi-segment offsets, urgency st
   assert.equal(tFin.distM, 100);
 });
 
-test('shouldAutoOled engages after 45s on trail/recording, skips Car mode, overlays, and turns', () => {
-  const base = {
-    enabled: true, isVisible: true, oledOn: false, overlayOpen: false,
-    isRecording: false, isRecPaused: false, isRouteNav: true, profile: 'trail',
-    isOffTrail: false, turnUrgency: 'far', idleMs: 46000, timeoutMs: 45000
-  };
-  assert.equal(HikeMath.shouldAutoOled(base), true);
-  assert.equal(HikeMath.shouldAutoOled({ ...base, idleMs: 30000 }), false);
-  assert.equal(HikeMath.shouldAutoOled({ ...base, profile: 'car' }), false);
-  assert.equal(HikeMath.shouldAutoOled({ ...base, turnUrgency: 'approach' }), false);
-  assert.equal(HikeMath.shouldAutoOled({ ...base, isOffTrail: true }), false);
-  assert.equal(HikeMath.shouldAutoOled({ ...base, overlayOpen: true }), false);
-  assert.equal(HikeMath.shouldAutoOled({ ...base, isRouteNav: false, isRecording: true, isRecPaused: false }), true);
-  assert.equal(HikeMath.shouldAutoOled({ ...base, isRouteNav: false, isRecording: true, isRecPaused: true }), false);
-  assert.equal(HikeMath.shouldAutoOled({ ...base, enabled: false }), false);
-});
-
-test('shouldWakeOledForNav wakes once per upcoming junction or off-trail excursion', () => {
-  assert.deepEqual(
-    HikeMath.shouldWakeOledForNav({ oledOn: true, isOffTrail: false, turnUrgency: 'approach', turnIdx: 2, lastWokeTurnIdx: 1, lastWokeOffTrail: false }),
-    { wake: true, reason: 'turn' }
-  );
-  // Already woke for turn 2 -> do not spam wake if user manually dimmed again
-  assert.deepEqual(
-    HikeMath.shouldWakeOledForNav({ oledOn: true, isOffTrail: false, turnUrgency: 'imminent', turnIdx: 2, lastWokeTurnIdx: 2, lastWokeOffTrail: false }),
-    { wake: false, reason: null }
-  );
-  // Off-trail wakes immediately once
-  assert.deepEqual(
-    HikeMath.shouldWakeOledForNav({ oledOn: true, isOffTrail: true, turnUrgency: 'far', turnIdx: 2, lastWokeTurnIdx: 2, lastWokeOffTrail: false }),
-    { wake: true, reason: 'off-trail' }
-  );
-  assert.deepEqual(
-    HikeMath.shouldWakeOledForNav({ oledOn: false, isOffTrail: true, turnUrgency: 'imminent', turnIdx: 0, lastWokeTurnIdx: -1, lastWokeOffTrail: false }),
-    { wake: false, reason: null }
-  );
-});
-
 test('shouldWarnOnBackground triggers immediately when locking screen during active recording or navigation', () => {
   assert.equal(HikeMath.shouldWarnOnBackground({ isHidden: true, isRecording: true, isRecPaused: false, isNavigating: false }), true);
   assert.equal(HikeMath.shouldWarnOnBackground({ isHidden: true, isRecording: true, isRecPaused: true, isNavigating: false }), false);
@@ -1178,15 +1140,17 @@ test('buildValhallaRequest prioritizes highways/magistrale for car, heading on r
   assert.equal(carReq.locations[1].radius, 45);
   assert.equal(carReq.locations[1].rank_candidates, false);
   assert.deepEqual(carReq.locations[1].search_filter, { max_road_class: 'trunk', exclude_tunnel: true });
-  assert.equal(carReq.costing_options.auto.use_distance, 0.08);
+  assert.equal(carReq.costing_options.auto.use_distance, 0.01);
   assert.equal(carReq.format, 'osrm');
-  assert.ok(carReq.costing_options.auto.service_penalty >= 100);
+  assert.ok(carReq.costing_options.auto.service_penalty >= 180);
   assert.ok(carReq.costing_options.auto.alley_factor >= 10);
+  assert.ok(carReq.costing_options.auto.alley_penalty >= 200);
+  assert.ok(carReq.costing_options.auto.destination_only_penalty >= 200);
   assert.equal(carReq.costing_options.auto.exclude_unpaved, true);
-  assert.ok(carReq.costing_options.auto.maneuver_penalty >= 15);
-  assert.ok(carReq.costing_options.auto.use_living_streets <= 0.1);
-  assert.ok(carReq.costing_options.auto.gate_penalty >= 200);
-  assert.ok(carReq.costing_options.auto.private_access_penalty >= 300);
+  assert.ok(carReq.costing_options.auto.maneuver_penalty >= 25);
+  assert.ok(carReq.costing_options.auto.use_living_streets <= 0.02);
+  assert.ok(carReq.costing_options.auto.gate_penalty >= 350);
+  assert.ok(carReq.costing_options.auto.private_access_penalty >= 500);
   assert.ok(carReq.costing_options.auto.use_ferry <= 0.2);
 
   const relaxedReq = HikeMath.buildValhallaRequest(
@@ -3093,7 +3057,7 @@ test('3D Terrain Relief math: free-mode-only gate, two-finger tilt vs pinch clas
     navActive: false, recActive: false, mode: null, pickCb: false, markMode: false,
     objPick: false, calOn: false, radOn: false, wxOn: false,
     menuOpen: false, searchOpen: false, sheetOpen: false, dockOpen: false,
-    horizOpen: false, offOpen: false, oledOn: false
+    horizOpen: false, offOpen: false
   };
   assert.equal(HikeMath.isTerrain3dFreeMode(clean), true);
   assert.equal(HikeMath.isTerrain3dFreeMode({ ...clean, navActive: true }), false);
@@ -10757,8 +10721,8 @@ test('Ruta do Korak A (5): smart 25 km resolveDefaultRouteProfile + launch-only 
   const toolsSrc = read('./js/core/tools.js');
   const mkCardSrc = read('./js/ui/marker-card.js');
   const mkSrc = read('./js/nav/markers.js');
-  assert.match(planSrc, /resolveDefaultRouteProfile\(origRes\.origin,\s*pt,\s*25000\)/);
-  assert.match(toolsSrc, /resolveDefaultRouteProfile\(a,\s*b,\s*25000\)/);
+  assert.match(planSrc, /resolveDefaultRouteProfile\(origRes\.origin,\s*pt,\s*25000,\s*saved\)/);
+  assert.match(toolsSrc, /resolveDefaultRouteProfile\(a,\s*b,\s*25000,\s*saved\)/);
   assert.match(mkCardSrc, /startTrailRouteAB\(me,\s*L\.latLng\(mk\.lat,\s*mk\.lon\),\s*mk\.name\)/);
   const routeToMarkBlock = mkSrc.slice(mkSrc.indexOf('export function routeToMark'), mkSrc.indexOf('export function routeToMark') + 220);
   assert.doesNotMatch(routeToMarkBlock, /navState\.busy/, 'routeToMark must not be blocked by stale navState.busy');
@@ -13245,11 +13209,11 @@ test('hike-v165 scoreCarRouteAlt and rankAndDedupeRouteAlts protect main roads a
   const rankedSurface = HikeMath.rankAndDedupeRouteAlts([gravelCut, paved], 'car');
   assert.equal(rankedSurface[0], paved);
 
-  // U-turn penalty (+30s) and lane-hint exclusion
+  // Extra turns (>2 -> +8s each), U-turn penalty (+45s) and lane-hint exclusion
   const clean4 = { d: 5000, durSec: 300, turns: [{ type: 'left' }, { type: 'right' }, { type: 'left' }, { type: 'right' }, { type: 'lane-hint' }, { type: 'lane-hint' }] };
   const withUturn = { d: 5000, durSec: 300, turns: [{ type: 'left' }, { type: 'uturn' }] };
-  assert.equal(HikeMath.scoreCarRouteAlt(clean4, [clean4]), 300);
-  assert.equal(HikeMath.scoreCarRouteAlt(withUturn, [withUturn]), 330);
+  assert.equal(HikeMath.scoreCarRouteAlt(clean4, [clean4]), 316);
+  assert.equal(HikeMath.scoreCarRouteAlt(withUturn, [withUturn]), 345);
 
   // Trail profile remains untouched by car scoring
   const trailA = { pts: mkPts(0), d: 4000, durSec: 3600, ms: 3600000, prof: 'trail', engine: 'brouter', turns: Array.from({ length: 20 }, () => ({ type: 'left' })) };
@@ -14001,6 +13965,312 @@ test('hike-v171 Zone 3b pure math i18n: offline-location, SEARCH_QUICK_CATS & fo
   assert.equal(farEn.depthLabel, 'Horizon · 30+ km');
   assert.equal(farEn.estHikeMin, null);
   assert.equal(farEn.estHikeTxt, '');
+});
+
+test('hike-v172 saved profile priority over < 25 km heuristic without clobbering localStorage', () => {
+  const zenica = { lat: 44.2017, lng: 17.9040 };
+  const vitez = { lat: 44.1544, lng: 17.7897 }; // ~10.6 km straight line (< 25 km)
+  const sarajevo = { lat: 43.8563, lng: 18.4131 }; // ~56 km (> 25 km)
+
+  // Explicit saved profile ALWAYS wins over < 25 km heuristic
+  assert.equal(HikeMath.resolveDefaultRouteProfile(zenica, vitez, 25000, 'car'), 'car');
+  assert.equal(HikeMath.resolveDefaultRouteProfile(zenica, vitez, 25000, 'foot'), 'foot');
+  assert.equal(HikeMath.resolveDefaultRouteProfile(zenica, sarajevo, 25000, 'trail'), 'trail');
+  assert.equal(HikeMath.resolveDefaultRouteProfile(zenica, sarajevo, 25000, 'foot'), 'foot');
+  // Without saved profile, > 25 km defaults to car and <= 25 km defaults to trail
+  assert.equal(HikeMath.resolveDefaultRouteProfile(zenica, vitez, 25000, null), 'trail');
+  assert.equal(HikeMath.resolveDefaultRouteProfile(zenica, sarajevo, 25000, ''), 'car');
+
+  // Verify runtime entry points pass saved profile & never persist automatic fallback into localStorage['hike_rtProf']
+  const plannerSrc = fs.readFileSync(new URL('./js/nav/route-planner.js', import.meta.url), 'utf8');
+  const toolsSrc = fs.readFileSync(new URL('./js/core/tools.js', import.meta.url), 'utf8');
+  const routeToPtBody = plannerSrc.slice(plannerSrc.indexOf('export async function routeToPoint'));
+  assert.ok(routeToPtBody.includes("localStorage.getItem('hike_rtProf')"), 'routeToPoint reads saved hike_rtProf');
+  assert.ok(routeToPtBody.includes('resolveDefaultRouteProfile'), 'routeToPoint delegates to resolveDefaultRouteProfile');
+  assert.ok(!routeToPtBody.includes("localStorage.setItem('hike_rtProf'"), 'routeToPoint does not overwrite user hike_rtProf');
+  assert.ok(toolsSrc.includes('resolveDefaultRouteProfile'), 'tools.js resolves profile with saved preference');
+});
+
+test('hike-v172 4-Continent Simulation — 1) Balkan (Zenica - Tišina - Lašvanska petlja - Vitez)', () => {
+  const zenica = { lat: 44.2017, lng: 17.9040 };
+  const vitez = { lat: 44.1544, lng: 17.7897 };
+
+  // Anti-alley (Tišina) Valhalla car costing
+  const req = HikeMath.buildValhallaRequest(zenica, vitez, 'car', { wantAlts: true });
+  const aOpt = req.costing_options.auto;
+  assert.equal(aOpt.alley_penalty, 200);
+  assert.equal(aOpt.alley_factor, 10.0);
+  assert.equal(aOpt.service_penalty, 180);
+  assert.equal(aOpt.service_factor, 6.0);
+  assert.equal(aOpt.destination_only_penalty, 200);
+  assert.equal(aOpt.use_living_streets, 0.01);
+  assert.equal(aOpt.maneuver_penalty, 25);
+
+  // Top-3 car ranking: A1/M-5 highway beats Tišina narrow alley shortcut with unnamed turns
+  const highwayAlt = {
+    engine: 'valhalla',
+    ms: 21 * 60 * 1000,
+    d: 21200,
+    via: 'A1 · M-5',
+    hasHighway: true,
+    unnamedTurns: 0,
+    turns: [{ type: 'keep-right' }, { type: 'roundabout' }]
+  };
+  const tisinaAlleyAlt = {
+    engine: 'osrm',
+    ms: 20 * 60 * 1000,
+    d: 18500,
+    via: 'Tišina',
+    hasHighway: false,
+    unnamedTurns: 6,
+    turns: [{ type: 'right' }, { type: 'left' }, { type: 'right' }, { type: 'left' }, { type: 'sharp-right' }, { type: 'left' }]
+  };
+  const sHw = HikeMath.scoreCarRouteAlt(highwayAlt, [highwayAlt, tisinaAlleyAlt]);
+  const sAlley = HikeMath.scoreCarRouteAlt(tisinaAlleyAlt, [highwayAlt, tisinaAlleyAlt]);
+  assert.ok(sHw < sAlley, `Expected A1/M-5 (${sHw}) to beat Tišina alley (${sAlley})`);
+
+  // Lašvanska petlja smooth off-ramp (no left/right modifier, bearing delta ~3°, destinations + lanes) NEVER collapses to GOAL at 15 km
+  const pts = [
+    { lat: 44.2000, lng: 17.9000 },
+    { lat: 44.1600, lng: 17.8500 },
+    { lat: 44.1500, lng: 17.8350 }, // 15 km interchange off ramp
+    { lat: 44.1544, lng: 17.7897 }
+  ];
+  const cum = [0, 8000, 15000, 21000];
+  const legs = [{
+    steps: [
+      { maneuver: { type: 'depart', location: [17.9000, 44.2000], bearing_before: 0, bearing_after: 210 }, name: 'M-17', intersections: [] },
+      {
+        maneuver: { type: 'off ramp', modifier: 'straight', location: [17.8350, 44.1500], bearing_before: 210, bearing_after: 213 },
+        name: '',
+        destinations: 'Vitez; Travnik',
+        ref: 'M-5',
+        intersections: [{
+          location: [17.8350, 44.1500],
+          lanes: [
+            { indications: ['straight'], valid: false },
+            { indications: ['slight right'], valid: true }
+          ]
+        }]
+      },
+      { maneuver: { type: 'arrive', location: [17.7897, 44.1544], bearing_before: 280, bearing_after: 0 }, name: '', intersections: [] }
+    ]
+  }];
+  const parsed = HikeMath.parseOsrmTurns(legs, pts);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].type, 'keep-right');
+  assert.equal(parsed[0].name, 'Vitez / Travnik');
+  assert.ok(Array.isArray(parsed[0].lanes) && parsed[0].lanes.length === 2);
+
+  const nt = HikeMath.getNextTurn(parsed, cum, 0, 21000, 'car', 'en');
+  assert.notEqual(nt.type, 'finish', 'Must NOT collapse to GOAL at 15 km');
+  assert.equal(HikeMath.fmtTurnDist(nt.distM, 'en'), '15.0 km');
+
+  // Car profile never glues destination name ("Vujević Company") onto unnamed turns and says "Continue on route" / "Nastavi cestom"
+  const unnamedCarEn = HikeMath.buildNavDestinationTexts({
+    atEnd: false, isFinishTurn: false, hasFix: true,
+    routeName: 'Vujević Company', turnLabel: 'Turn right', turnName: '',
+    turnDistText: '400 m', remDistText: '2.1 km', profile: 'car', lang: 'en'
+  });
+  assert.equal(unnamedCarEn.footText, 'Turn right');
+  assert.ok(!unnamedCarEn.footText.includes('Vujević Company'));
+
+  const finCarEn = HikeMath.buildNavDestinationTexts({
+    atEnd: false, isFinishTurn: true, hasFix: true,
+    routeName: 'Vujević Company', remDistText: '600 m', profile: 'car', lang: 'en'
+  });
+  assert.equal(finCarEn.footText, 'Continue on route · Vujević Company');
+  const finCarBs = HikeMath.buildNavDestinationTexts({
+    atEnd: false, isFinishTurn: true, hasFix: true,
+    routeName: 'Vujević Company', remDistText: '600 m', profile: 'car', lang: 'bs'
+  });
+  assert.equal(finCarBs.footText, 'Nastavi cestom · Vujević Company');
+
+  // Arrival fast-pass guard (60 m @ 50 km/h) + permanent arrival lock after 70 m drift
+  const fastPass = HikeMath.evaluateNavArrival({
+    prof: 'car', wasDone: false, remD: 60, distToRoute: 8, distToDest: 60, distToRouteEnd: 60,
+    totalDist: 21000, pct: 99.7, speedMps: 13.9
+  });
+  assert.equal(fastPass.arrived, false);
+  assert.equal(fastPass.reason, 'passing_fast');
+
+  const arrivedDirect = HikeMath.evaluateNavArrival({
+    prof: 'car', wasDone: false, remD: 18, distToRoute: 5, distToDest: 20, distToRouteEnd: 20,
+    totalDist: 21000, pct: 99.9, speedMps: 2.0
+  });
+  assert.equal(arrivedDirect.arrived, true);
+  assert.equal(arrivedDirect.suppressOffRoute, true);
+
+  const lockedAfterDrift = HikeMath.evaluateNavArrival({
+    prof: 'car', wasDone: true, remD: 90, distToRoute: 70, distToDest: 70, distToRouteEnd: 70,
+    totalDist: 21000, pct: 99.5, speedMps: 1.0
+  });
+  assert.equal(lockedAfterDrift.arrived, true);
+  assert.equal(lockedAfterDrift.suppressOffRoute, true);
+  assert.equal(lockedAfterDrift.reason, 'locked');
+});
+
+test('hike-v172 4-Continent Simulation — 2) Alps / DACH (Innsbruck - Brenner A13/B182 overpass, tunnel & wrong-way)', () => {
+  assert.ok(HikeMath.MAJOR_ROAD_RE.test('A13 · B182'));
+  assert.ok(HikeMath.MAJOR_ROAD_RE.test('S16 Arlberg'));
+  assert.ok(HikeMath.MAJOR_ROAD_RE.test('Autobahn 13'));
+
+  // Overpass figure-8 / loop route: upper deck (idx 3->4, heading East ~90°) crosses above lower deck (idx 0->1, heading North ~0°)
+  const pts = [
+    { lat: 47.2500, lng: 11.4000 }, // 0: 0 m (lower deck heading N)
+    { lat: 47.2550, lng: 11.4000 }, // 1: ~556 m (passes crossing lat 47.2525, lng 11.4000 at ~278 m)
+    { lat: 47.2550, lng: 11.3960 }, // 2: ~858 m
+    { lat: 47.2525, lng: 11.3960 }, // 3: ~1136 m
+    { lat: 47.2525, lng: 11.4050 }, // 4: ~1816 m (upper deck crossing lat 47.2525, lng 11.4000 at ~1438 m heading E)
+    { lat: 47.2525, lng: 11.4250 }, // 5: ~3328 m (1.5 km tunnel exit)
+    { lat: 47.2525, lng: 11.4400 }  // 6: ~4462 m
+  ];
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) {
+    cum.push(cum[i - 1] + HikeMath.haversineApproxM(pts[i - 1].lat, pts[i - 1].lng, pts[i].lat, pts[i].lng));
+  }
+
+  // Driving eastbound on upper deck near crossing (~1438 m), prevProgM = 1350 m, heading 90°:
+  // Must stay on upper deck (~1438 m), NEVER snap backward onto lower deck (~278 m)
+  const overpassSnap = HikeMath.snapRouteMonotonic(pts, cum, 47.2525, 11.4000, 1350, 22, 90);
+  assert.ok(overpassSnap, 'overpassSnap valid');
+  assert.ok(overpassSnap.doneD > 1300 && overpassSnap.doneD < 1600, `Expected upper deck (~1438 m), got ${overpassSnap.doneD}`);
+  assert.equal(overpassSnap.monotonic, true);
+
+  // Emerging from 1.8 km tunnel ahead (prevProgM = 1500 m, now at ~3328 m on route heading 90°):
+  // Full-route fallback MUST accept legitimate forward tunnel exit (<= 35 m from route)
+  const tunnelExitSnap = HikeMath.snapRouteMonotonic(pts, cum, 47.2525, 11.4250, 1500, 25, 90);
+  assert.ok(tunnelExitSnap, 'tunnelExitSnap valid');
+  assert.ok(tunnelExitSnap.doneD > 3100, `Expected forward tunnel exit (~3328 m), got ${tunnelExitSnap.doneD}`);
+  assert.ok(tunnelExitSnap.d <= 35);
+
+  // Wrong-way reroute guard: poor GPS in tunnel (accM = 60) MUST NOT trigger
+  const inTunnel = HikeMath.shouldTriggerWrongWayReroute({
+    prof: 'car', atEnd: false, accM: 60, speedMps: 18, hdgDelta: 175, distToRoute: 8, wrongWayMs: 5000, sinceLastRerouteMs: 25000
+  });
+  assert.equal(inTunnel.trigger, false);
+  assert.equal(inTunnel.reason, 'poor_gps');
+
+  // Sustained 180° reversal with good GPS (accM = 10, 54 km/h, 4.5 s) MUST trigger
+  const wrongWay = HikeMath.shouldTriggerWrongWayReroute({
+    prof: 'car', atEnd: false, accM: 10, speedMps: 15, hdgDelta: 178, distToRoute: 6, wrongWayMs: 4500, sinceLastRerouteMs: 25000
+  });
+  assert.equal(wrongWay.trigger, true);
+  assert.equal(wrongWay.reason, 'wrong_way');
+
+  // Non-car profiles never trigger car wrong-way reroute
+  const trailReverse = HikeMath.shouldTriggerWrongWayReroute({
+    prof: 'trail', atEnd: false, accM: 8, speedMps: 6, hdgDelta: 175, distToRoute: 4, wrongWayMs: 6000, sinceLastRerouteMs: 25000
+  });
+  assert.equal(trailReverse.trigger, false);
+  assert.equal(trailReverse.reason, 'ineligible');
+});
+
+test('hike-v172 4-Continent Simulation — 3) North America (Denver I-70 / US-40) & 4) Australia / UK (Sydney M4 / NZ SH1)', () => {
+  assert.ok(HikeMath.MAJOR_ROAD_RE.test('I-70 · US-40'));
+  assert.ok(HikeMath.MAJOR_ROAD_RE.test('M4 Motorway'));
+  assert.ok(HikeMath.MAJOR_ROAD_RE.test('SH1 Auckland'));
+  assert.ok(HikeMath.MAJOR_ROAD_RE.test('HWY 101'));
+
+  // Valhalla native maneuvers types 17 (ramp_straight), 22 (stay_straight), 25 (merge) with signs/exits are preserved
+  const vPts = [
+    { lat: 39.7392, lng: -104.9903 },
+    { lat: 39.7500, lng: -105.0500 },
+    { lat: 39.7600, lng: -105.1200 },
+    { lat: 39.7700, lng: -105.2000 },
+    { lat: 39.7800, lng: -105.2800 }
+  ];
+  const vLegs = [{
+    maneuvers: [
+      { type: 1, begin_shape_index: 0, street_names: ['I-70'] },
+      { type: 17, begin_shape_index: 1, instruction: 'Take the ramp on the right onto US-40', sign: { exit_toward_elements: [{ text: 'US-40 West' }] } },
+      { type: 22, begin_shape_index: 2, instruction: 'Stay straight toward Golden', sign: { exit_branch_elements: [{ text: 'Golden' }] } },
+      { type: 25, begin_shape_index: 3, instruction: 'Merge left onto I-70', street_names: ['I-70'] },
+      { type: 4, begin_shape_index: 4 }
+    ]
+  }];
+  const vTurns = HikeMath.parseValhallaTurns(vLegs, vPts);
+  assert.equal(vTurns.length, 3);
+  assert.equal(vTurns[0].type, 'keep-right');
+  assert.equal(vTurns[0].name, 'US-40 West');
+  assert.equal(vTurns[1].type, 'straight');
+  assert.equal(vTurns[1].name, 'Golden');
+  assert.equal(vTurns[2].type, 'keep-left');
+  assert.equal(vTurns[2].name, 'I-70');
+
+  // Left-hand traffic (Sydney M4 / NZ SH1): rotary exit 3 + on-ramp inferred keep-left from lanes
+  const auPts = [
+    { lat: -33.8688, lng: 151.2093 },
+    { lat: -33.8650, lng: 151.1800 },
+    { lat: -33.8600, lng: 151.1500 },
+    { lat: -33.8550, lng: 151.1200 }
+  ];
+  const auLegs = [{
+    steps: [
+      { maneuver: { type: 'depart', location: [151.2093, -33.8688], bearing_before: 0, bearing_after: 280 }, name: 'Parramatta Rd', intersections: [] },
+      {
+        maneuver: { type: 'rotary', exit: 3, location: [151.1800, -33.8650], bearing_before: 280, bearing_after: 200 },
+        name: '',
+        intersections: []
+      },
+      {
+        maneuver: { type: 'on ramp', modifier: 'straight', location: [151.1500, -33.8600], bearing_before: 275, bearing_after: 270 },
+        name: 'M4 Motorway',
+        intersections: [{
+          location: [151.1500, -33.8600],
+          lanes: [
+            { indications: ['slight left'], valid: true },
+            { indications: ['straight'], valid: false }
+          ]
+        }]
+      },
+      { maneuver: { type: 'arrive', location: [151.1200, -33.8550], bearing_before: 270, bearing_after: 0 }, name: '', intersections: [] }
+    ]
+  }];
+  const auTurns = HikeMath.parseOsrmTurns(auLegs, auPts);
+  assert.equal(auTurns.length, 2);
+  assert.equal(auTurns[0].type, 'roundabout');
+  assert.equal(auTurns[0].exitNo, 3);
+  assert.equal(auTurns[1].type, 'keep-left');
+  assert.equal(auTurns[1].name, 'M4 Motorway');
+
+  // Verify OSRM bearings + HTTP 400 retry + slower car hedge delay (3800 / 8500 ms) in routing runtime
+  const apiSrc = fs.readFileSync(new URL('./js/nav/route-api.js', import.meta.url), 'utf8');
+  assert.ok(apiSrc.includes('&bearings='), 'route-api appends bearings when headingDeg present');
+  assert.ok(apiSrc.includes('r.status === 400'), 'route-api retries without bearings on HTTP 400');
+  assert.ok(apiSrc.includes('3800') && apiSrc.includes('8500'), 'route-api uses 3800/8500ms hedge delay for car');
+});
+
+test('hike-v172 HUD cleanup contract: zero #navMuteBtn / OLED code, preserved .pwWarnBox & 100% EN/BS i18n symmetry', async () => {
+  const indexHtml = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  assert.ok(!indexHtml.includes('navMuteBtn'), 'index.html must not contain #navMuteBtn');
+  assert.ok(!indexHtml.includes('navOledBtn'), 'index.html must not contain #navOledBtn');
+  assert.ok(!indexHtml.includes('id="gOled"'), 'index.html must not contain #gOled');
+
+  const oledCss = fs.readFileSync(new URL('./css/features/02-oled-and-horizon.css', import.meta.url), 'utf8');
+  assert.ok(!oledCss.includes('#gOled'), 'OLED rules removed from 02-oled-and-horizon.css');
+  assert.ok(oledCss.includes('.pwWarnBox'), '.pwWarnBox preserved in 02-oled-and-horizon.css');
+
+  // 100% EN/BS key symmetry across touched shell/account/search dictionaries
+  const [enSh, bsSh, enAc, bsAc, enSe, bsSe] = await Promise.all([
+    import('./js/i18n/en-shell.js'),
+    import('./js/i18n/bs-shell.js'),
+    import('./js/i18n/en-account.js'),
+    import('./js/i18n/bs-account.js'),
+    import('./js/i18n/en-search.js'),
+    import('./js/i18n/bs-search.js')
+  ]);
+  const checkSym = (a, b, label) => {
+    const ka = Object.keys(a).sort();
+    const kb = Object.keys(b).sort();
+    assert.deepEqual(ka, kb, `i18n key mismatch in ${label}`);
+  };
+  checkSym(enSh.EN_SHELL, bsSh.BS_SHELL, 'shell');
+  checkSym(enAc.EN_ACCOUNT, bsAc.BS_ACCOUNT, 'account');
+  checkSym(enSe.EN_SEARCH, bsSe.BS_SEARCH, 'search');
+  assert.equal('nav.muteTitle' in enSh.EN_SHELL, false);
+  assert.equal('acc.autoOled' in enAc.EN_ACCOUNT, false);
+  assert.equal('pwr.oledOn' in enSe.EN_SEARCH, false);
 });
 
 

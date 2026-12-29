@@ -21,6 +21,7 @@ import * as turnsParse from './js/math/turns-parse.js';
 import * as turnsOsrm from './js/math/turns-osrm.js';
 import * as turnsFallback from './js/math/turns-fallback.js';
 import * as turnsNav from './js/math/turns-nav.js';
+import * as navGuard from './js/math/nav-guard.js';
 import * as carSnap from './js/math/car-snap.js';
 import * as carMotion from './js/math/car-motion.js';
 import * as carZoom from './js/math/car-zoom.js';
@@ -92,7 +93,7 @@ import * as toolsI18n from './js/math/tools-i18n.js';
 const api = {
   ...constants, ...geo, ...compass, ...protractor,
   ...weather, ...weatherSearch, ...searchParse, ...searchRank, ...travelPlaceMath,
-  ...routeCore, ...routeRouting, ...routeRank, ...routeHybrid, ...routeGeometry, ...routeElevation, ...roundabout, ...turnsParse, ...turnsOsrm, ...turnsFallback, ...turnsNav,
+  ...routeCore, ...routeRouting, ...routeRank, ...routeHybrid, ...routeGeometry, ...routeElevation, ...roundabout, ...turnsParse, ...turnsOsrm, ...turnsFallback, ...turnsNav, ...navGuard,
   ...carSnap, ...carMotion, ...carZoom, ...mvtPeaks, ...mvtDecoder, ...mvtDetail, ...roadLabels,
   ...offlineCatalog, ...offlineCatalogI18n, ...offlineTiles, ...offlineCache, ...tileFetch, ...tileRecovery,
   ...horizonCatalog, ...horizonProfile, ...horizonLos, ...horizonRenderMath, ...horizonTargets, ...horizonLayout,
@@ -128,6 +129,7 @@ export * from './js/math/turns-parse.js';
 export * from './js/math/turns-osrm.js';
 export * from './js/math/turns-fallback.js';
 export * from './js/math/turns-nav.js';
+export * from './js/math/nav-guard.js';
 export * from './js/math/car-snap.js';
 export * from './js/math/car-motion.js';
 export * from './js/math/car-zoom.js';

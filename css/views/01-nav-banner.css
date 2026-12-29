@@ -121,16 +121,6 @@
   #gScreen #nav .navPct {
     font: 700 12px/1.1 system-ui, sans-serif; color: var(--ui-nav-sub);
   }
-  #gScreen #nav .navMute {
-    height: 34px; min-width: 34px; padding: 0 7px; border-radius: 9px;
-    background: var(--ui-btn-sec); border: 1.5px solid var(--ui-btn-sec-bdr);
-    color: var(--ui-btn-sec-ink);
-  }
-  #gScreen #nav .navMute:not(.muted):not(.oledBtn) {
-    background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
-    border-color: #15803d; color: #ffffff;
-  }
-  #gScreen #nav .navMute svg { width: 18px; height: 18px; color: currentColor; }
   #gScreen #nav .navDurWrap,
   #gScreen #nav .navFootIco {
     display: inline-flex; align-items: center; gap: 4px;

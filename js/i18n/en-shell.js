@@ -18,7 +18,7 @@ export const EN_SHELL = Object.freeze({
   'shell.calHint': 'Arrows ◄► align compass by 1°, OK saves, BACK exits.', 'shell.calDone': '✓ Done',
   'shell.calKeysL': '◄ ► Adjust 1°', 'shell.calKeysR': 'OK Align · BACK', 'shell.calPillTitle': 'Compass alignment status', 'shell.calPillDefault': 'Not aligned',
   'shell.navToGoal': 'TO GOAL', 'shell.navDrive': 'DRIVE', 'shell.navArrival': 'ARRIVAL',
-  'shell.navMuteAria': 'Turn sound alerts', 'shell.navOledAria': 'OLED power save', 'shell.navLanesAria': 'Recommended lanes',
+  'shell.navLanesAria': 'Recommended lanes',
   'shell.statReady': 'READY', 'shell.statHint': 'Press MENU or OK', 'shell.statExit': '✕ Exit', 'shell.statExitAria': 'Exit tool',
   'shell.touchBarAria': 'Touch controls', 'shell.locBtnAria': 'My location (center on GPS)', 'shell.locBtnTitle': 'My location',
   'shell.menuBtnTitle': 'Account & settings', 'shell.menuBtnAria': 'Account and settings',
@@ -39,7 +39,6 @@ export const EN_SHELL = Object.freeze({
   'shell.offFrameTag': 'DOWNLOAD FRAME', 'shell.offFrameNamePh': 'Area name (optional)',
   'shell.offPresetFast': 'Fast · Z13 + DEM Z12', 'shell.offPresetFull': 'Detailed · Z14 + DEM Z12',
   'shell.offFrameEst': 'Frame an area…', 'shell.offFrameDl': 'Download framed area', 'shell.offFrameBack': '← Maps',
-  'shell.oledAria': 'OLED power save', 'shell.oledWakeHint': 'Double-tap screen to wake (pocket guard)',
 
   // state.js & layers.js
   'wx.daysFull': 'Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday',
@@ -51,7 +50,7 @@ export const EN_SHELL = Object.freeze({
   'layer.sat.name': 'Satellite', 'layer.sat.desc': 'Esri satellite terrain imagery',
   'layer.baseFallback': 'Base map',
 
-  // HUD status, OLED & Touch Bar
+  // HUD status & Touch Bar
   'hud.sosTag': 'SOS GUARD', 'hud.sosBody': 'Hold SOS for 1 second to activate',
   'hud.compassTag': 'COMPASS', 'hud.rotHeading': 'Heading-up · map rotates', 'hud.rotNorth': 'North-up · north fixed up',
   'hud.exitTag': 'EXIT?', 'hud.exitBody': 'Press BACK again to stop',
@@ -75,11 +74,6 @@ export const EN_SHELL = Object.freeze({
   'hud.crossHoldLoc': ' · Hold OK location', 'hud.navBackExit': ' · BACK exit',
   'hud.radTag': 'RADIUS', 'hud.radTapEdit': '{dist} · Tap to adjust',
   'hud.compassTouchOn': 'Tap here to enable compass', 'hud.compassGloveOn': 'Press OK to enable compass',
-  'hud.oledOffTrail': '⚠ OFF TRAIL · {dist} m', 'hud.oledNavActive': '🧭 NAVIGATION ACTIVE',
-  'hud.oledGoalShort': 'Goal {dist}', 'hud.oledToGoal': 'To destination {dist}',
-  'hud.oledNavPoint': '🎯 NAVIGATING TO POINT', 'hud.oledGoalFallback': 'Destination',
-  'hud.oledRecPaused': '⏸ RECORDING PAUSED', 'hud.oledRecActive': '● RECORDING ACTIVE',
-  'hud.oledSaver': 'OLED POWER SAVE', 'hud.oledAlt': 'Elevation {alt} m',
   'hud.barBackClose': 'Back / Close', 'hud.barBack': 'Back', 'hud.barClose': 'Close',
   'hud.barToolCross': 'Tools for crosshair point', 'hud.barAddPt': 'Add point', 'hud.barConfirm': 'Confirm',
 
@@ -161,7 +155,6 @@ export const EN_SHELL = Object.freeze({
   'menu.ctrlRow': 'Controls: {mode}', 'menu.ctrlTouch': 'Free touch', 'menu.ctrlGlove': 'Glove (buttons)', 'menu.ctrlSub': 'Full screen / glove buttons',
   'menu.dispRow': 'Map display: {mode}', 'menu.dispSub': 'Standard / Sunlight (contrast)',
   'menu.awakeRow': 'Keep screen awake: {val}', 'menu.awakeSub': 'Prevent screen off on trail / route',
-  'menu.oledRow': 'Auto-OLED saver (45 s): {val}', 'menu.oledSub': 'Black screen while tracking · Hold BACK',
   'menu.autoZoomRow': 'Driving auto-zoom: {val}', 'menu.autoZoomSub': 'Adapts zoom to speed & turns',
   'menu.fsExit': 'Exit fullscreen', 'menu.fsEnter': 'Fullscreen',
   'menu.fsCanSub': 'Hide browser bar', 'menu.fsIosSub': 'iOS: Add to Home Screen',

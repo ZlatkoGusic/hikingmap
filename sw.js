@@ -1,4 +1,4 @@
-const C = 'hike-v171';
+const C = 'hike-v172';
 const MVT_CACHE = 'hike-mvt-v1';
 const DEM_CACHE = 'hike-dem-v1';
 const FONT_CACHE = 'hike-fonts-v1';
@@ -10,7 +10,7 @@ const PRECACHE = [
   'js/math/weather.js', 'js/math/weather-search.js', 'js/math/search-parse.js', 'js/math/search-rank.js', 'js/math/travel-place-math.js',
   'js/math/route-core.js', 'js/math/route-routing.js', 'js/math/route-rank.js', 'js/math/route-hybrid.js', 'js/math/route-geometry.js', 'js/math/route-elevation.js',
   'js/math/roundabout.js', 'js/math/turns-parse.js', 'js/math/turns-osrm.js', 'js/math/turns-fallback.js', 'js/math/turns-nav.js',
-  'js/math/car-snap.js', 'js/math/car-motion.js', 'js/math/car-zoom.js',
+  'js/math/car-snap.js', 'js/math/car-motion.js', 'js/math/car-zoom.js', 'js/math/nav-guard.js',
   'js/math/mvt-peaks.js', 'js/math/mvt-decoder.js', 'js/math/mvt-detail.js', 'js/math/road-labels.js',
   'js/math/offline-catalog.js', 'js/math/offline-catalog-i18n.js', 'js/math/offline-tiles.js', 'js/math/offline-cache.js',
   'js/math/tile-fetch.js', 'js/math/tile-recovery.js',

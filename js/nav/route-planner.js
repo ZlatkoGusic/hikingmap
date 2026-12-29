@@ -223,7 +223,11 @@ export async function routeToPoint(pt, name = '', retryMarkId = '') {
   }
   sheet(); closeSearch();
   if (typeof gMenuClose === 'function') gMenuClose();
-  setRouteProfile(HikeMath.resolveDefaultRouteProfile(origRes.origin, pt, 25000), false);
+  let saved = null;
+  try { saved = localStorage.getItem('hike_rtProf'); } catch (e) {}
+  const resolvedPf = HikeMath.resolveDefaultRouteProfile(origRes.origin, pt, 25000, saved);
+  navState.rtProfVal = resolvedPf;
+  if (resolvedPf === 'car' && coreState.returnZoneApi) coreState.returnZoneApi.stopOverlayOnly('route');
   setMode('route', true);
   navState.routeDestName = name || '';
   locLock = false; gSnapMk = null; gSnapTrk = null;

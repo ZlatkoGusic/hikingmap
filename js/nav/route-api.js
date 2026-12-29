@@ -61,10 +61,13 @@ function createProviderKit(a, b, pf, useWantAlts, headingDeg, snapM, extSignal, 
   const osm = (k, targetPf, sig, timeoutMs = 8500) => async () => {
     const radParam = snapM > 0 ? '&radiuses=' + snapM + ';' + snapM : '';
     const altParam = useWantAlts ? '3' : 'false';
-    const r = await fetchWithTimeout(
-      'https://routing.openstreetmap.de/routed-' + k + '/route/v1/driving/' + a.lng + ',' + a.lat + ';' + b.lng + ',' + b.lat + '?overview=full&geometries=geojson&steps=true&alternatives=' + altParam + radParam,
-      null, timeoutMs, sig
-    );
+    const baseUrl = 'https://routing.openstreetmap.de/routed-' + k + '/route/v1/driving/' + a.lng + ',' + a.lat + ';' + b.lng + ',' + b.lat + '?overview=full&geometries=geojson&steps=true&alternatives=' + altParam + radParam;
+    const hasBrg = k === 'car' && headingDeg != null && Number.isFinite(Number(headingDeg));
+    const brgParam = hasBrg ? ('&bearings=' + (((Math.round(Number(headingDeg)) % 360) + 360) % 360) + ',60;') : '';
+    let r = await fetchWithTimeout(baseUrl + brgParam, null, timeoutMs, sig);
+    if (!r.ok && hasBrg && r.status === 400 && !(sig && sig.aborted) && !(extSignal && extSignal.aborted)) {
+      r = await fetchWithTimeout(baseUrl, null, timeoutMs, sig);
+    }
     if (!r.ok) throw makeRouteErr(classifyHttpStatus(r.status), r.status);
     const parsed = parseOsrmResponse(await r.json(), targetPf, useWantAlts);
     const ranked = rankAlts(parsed, targetPf);
@@ -239,7 +242,8 @@ export async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null,
     return res;
   };
 
-  const hardMs = Math.min(6500, Math.max(1000, Number(opts && opts.hardTimeoutMs) || 6500));
+  const defaultHard = pf === 'car' ? 8500 : 6500;
+  const hardMs = Math.min(8500, Math.max(1000, Number(opts && opts.hardTimeoutMs) || defaultHard));
   const delayMs = Math.max(250, Number(opts && opts.hedgeDelayMs) || 1500);
 
   if (pf === 'trail') {
@@ -256,7 +260,7 @@ export async function routeSegAlts(a, b, pf, wantAlts = true, headingDeg = null,
 
   if (pf === 'car') {
     if (opts && opts.hedged) {
-      const carDelayMs = Math.max(delayMs, 2200);
+      const carDelayMs = Math.max(delayMs, 3800);
       return maybeSupplementAlts(await runHedgedProviders([
         (sig) => valhalla('car', sig, hardMs),
         (sig) => osm('car', 'car', sig, hardMs)(),
