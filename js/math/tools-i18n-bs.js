@@ -63,7 +63,7 @@ export const TOOLS_I18N_BS = Object.freeze({
   'r.emptyZone': 'Prazna zona',
   'r.copyCenter': 'Centar: {lat}°, {lon}° ({orig}) · {zone}',
   'r.copyRelief': 'Reljef: {val} ({sub}) · {peak}',
-  'r.copyCalcHdr': 'ViaPeak Radius: R {r} · Ø {d} · Obim {c} · {a}',
+  'r.copyCalcHdr': 'ViaPeak Radijus: R {r} · Ø {d} · Obim {c} · {a}',
   'r.copyCalcCtr': 'Centar: {lat}°, {lon}° · Markeri u krugu: {n}',
   'r.copyCalcCenter': 'Centar',
   'r.copyCalcDem': 'DEM reljef: {min}–{max} m (Δ {span} m) · Najviša ▲ {elev} m ({where}) · {n}/64 uzoraka',

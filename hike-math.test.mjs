@@ -7680,7 +7680,7 @@ test('v156 radius-calc: 64-point Vogel disk + rim DEM sampling, analyzeRadiusTer
   // Full DEM copy text includes diameter, circumference, area, markers, 64/64 samples and zero flat walk time
   const m1k = HikeMath.computeRadiusMetrics(1000);
   const copyTxt = HikeMath.formatRadiusCopyText(center, m1k, terrain, 3);
-  assert.match(copyTxt, /ViaPeak Radius: R 1\.00 km · Ø 2\.00 km · Obim 6\.28 km · 3\.14 km²/);
+  assert.match(copyTxt, /ViaPeak Radijus: R 1\.00 km · Ø 2\.00 km · Obim 6\.28 km · 3\.14 km²/);
   assert.match(copyTxt, /Markeri u krugu: 3/);
   assert.match(copyTxt, /338–1482 m/);
   assert.match(copyTxt, /NE · 1\.00 km/);

@@ -203,7 +203,7 @@ export const BS_NAV = {
   'nav.pickBtn': 'Odaberi',
   'nav.goBtn': 'Idi',
   'nav.recStartItem': 'Početak snimane rute',
-  'nav.returnTip': 'Tip: označi parking ili početak ture markerom, pa ga ovdje izaberi za povratak.',
+  'nav.returnTip': 'Savjet: označi parking ili početak ture markerom, pa ga ovdje izaberi za povratak.',
   'nav.activeRouteFallback': 'Aktivna ruta',
   'nav.exitNavTitle': 'Izaći iz navigacije?',
   'nav.exitNavMsg': 'Želite li prekinuti navigaciju do {name}?',

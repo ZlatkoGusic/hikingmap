@@ -56,11 +56,13 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /const C = 'hike-v175'/);
-    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172|hike-v173|hike-v174/);
+    assert.match(body, /const C = 'hike-v176'/);
+    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172|hike-v173|hike-v174|hike-v175/);
+    assert.match(body, /if \(p\.startsWith\('\/api\/'\)\) return;/);
     assert.match(body, /tile-fetch\.js/);
     assert.match(body, /tile-recovery\.js/);
     for (const mod of [
+      'js/map/map-exonyms-bs.js', 'js/map/map-lang.js',
       'js/math/offline-catalog-i18n.js', 'js/math/travel-place-parse.js', 'js/math/travel-place-math.js', 'js/math/entitlements-math.js', 'js/math/i18n-math.js', 'js/math/tools-i18n-en.js', 'js/math/tools-i18n-bs.js', 'js/math/tools-i18n.js', 'js/i18n/en-shell.js', 'js/i18n/bs-shell.js', 'js/i18n/en-account.js', 'js/i18n/bs-account.js', 'js/i18n/en-nav.js', 'js/i18n/bs-nav.js', 'js/i18n/en-compass.js', 'js/i18n/bs-compass.js', 'js/i18n/en-tools.js', 'js/i18n/bs-tools.js', 'js/i18n/en-plan.js', 'js/i18n/bs-plan.js', 'js/i18n/en-offline.js', 'js/i18n/bs-offline.js', 'js/i18n/en-search.js', 'js/i18n/bs-search.js', 'js/i18n/en-horizon.js', 'js/i18n/bs-horizon.js', 'js/math/ui-controls.js', 'js/math/horizon-los.js', 'js/math/horizon-render-math.js', 'js/math/terrain-3d-camera.js',
       'js/math/dem-terrain.js', 'js/math/solar-horizon.js', 'js/math/bearing-calc.js', 'js/math/bearing-present.js', 'js/math/measure-calc.js', 'js/math/measure-present.js', 'js/math/radius-calc.js', 'js/math/radius-sample.js', 'js/math/radius-present.js', 'js/math/marker-presets.js', 'js/math/marker-model.js', 'js/math/marker-gpx.js', 'js/math/route-plan-model.js', 'js/math/route-plan-calc.js', 'js/math/route-plan-gpx.js', 'js/math/route-profile-geom.js', 'js/math/point-info-present.js', 'js/math/return-zone-model.js', 'js/math/return-zone-iso.js', 'js/math/return-zone-grid.js', 'js/math/return-zone-contour.js', 'js/math/return-zone-present.js', 'js/math/nav-alert-and-dedupe.js', 'js/math/offline-location.js', 'js/math/png-decode.js', 'js/math/map-perf.js',
       'js/math/car-zoom.js', 'js/math/nav-guard.js', 'js/math/turns-osrm.js', 'js/math/turns-fallback.js',
@@ -126,6 +128,7 @@ test('Express static server routes', async (t) => {
       '/js/bridge/map-layers.js', '/js/bridge/camera-base.js', '/js/bridge/camera-carnav.js',
       '/js/bridge/map-events.js', '/js/bridge/map-adapter.js', '/js/maplibre-bridge.js',
       '/js/math/tile-fetch.js', '/js/math/tile-recovery.js',
+      '/js/map/map-exonyms-bs.js', '/js/map/map-lang.js',
       '/js/math/offline-catalog-i18n.js', '/js/math/travel-place-parse.js', '/js/math/travel-place-math.js', '/js/math/entitlements-math.js', '/js/math/i18n-math.js', '/js/math/tools-i18n-en.js', '/js/math/tools-i18n-bs.js', '/js/math/tools-i18n.js', '/js/i18n/en-shell.js', '/js/i18n/bs-shell.js', '/js/i18n/en-account.js', '/js/i18n/bs-account.js', '/js/i18n/en-nav.js', '/js/i18n/bs-nav.js', '/js/i18n/en-compass.js', '/js/i18n/bs-compass.js', '/js/i18n/en-tools.js', '/js/i18n/bs-tools.js', '/js/i18n/en-plan.js', '/js/i18n/bs-plan.js', '/js/i18n/en-offline.js', '/js/i18n/bs-offline.js', '/js/i18n/en-search.js', '/js/i18n/bs-search.js', '/js/i18n/en-horizon.js', '/js/i18n/bs-horizon.js', '/js/math/ui-controls.js', '/js/math/horizon-los.js', '/js/math/horizon-render-math.js', '/js/math/terrain-3d-camera.js',
       '/js/math/dem-terrain.js', '/js/math/solar-horizon.js', '/js/math/bearing-calc.js', '/js/math/bearing-present.js', '/js/math/measure-calc.js', '/js/math/measure-present.js', '/js/math/radius-calc.js', '/js/math/radius-sample.js', '/js/math/radius-present.js', '/js/math/marker-presets.js', '/js/math/marker-model.js', '/js/math/marker-gpx.js', '/js/math/route-plan-model.js', '/js/math/route-plan-calc.js', '/js/math/route-plan-gpx.js', '/js/math/route-profile-geom.js', '/js/math/point-info-present.js', '/js/math/return-zone-model.js', '/js/math/return-zone-iso.js', '/js/math/return-zone-grid.js', '/js/math/return-zone-contour.js', '/js/math/return-zone-present.js', '/js/math/nav-alert-and-dedupe.js', '/js/math/offline-location.js', '/js/math/png-decode.js', '/js/math/map-perf.js',
       '/js/math/car-zoom.js', '/js/math/nav-guard.js', '/js/math/turns-osrm.js', '/js/math/turns-fallback.js',
@@ -143,7 +146,7 @@ test('Express static server routes', async (t) => {
     ]) {
       const r = await fetch(`${baseUrl}${p}`);
       assert.equal(r.status, 200, `Expected 200 for ${p}`);
-      if (p.endsWith('.mjs') || p.startsWith('/js/math/') || p.startsWith('/js/i18n/') || p.startsWith('/js/bridge/') || p.startsWith('/js/core/') || p.startsWith('/js/search/') || p.startsWith('/js/offline/') || p.startsWith('/js/nav/') || p.startsWith('/js/ui/') || p.startsWith('/js/horizon/') || p.startsWith('/js/terrain3d/') || p.startsWith('/js/legal/')) {
+      if (p.endsWith('.mjs') || p.startsWith('/js/math/') || p.startsWith('/js/i18n/') || p.startsWith('/js/map/') || p.startsWith('/js/bridge/') || p.startsWith('/js/core/') || p.startsWith('/js/search/') || p.startsWith('/js/offline/') || p.startsWith('/js/nav/') || p.startsWith('/js/ui/') || p.startsWith('/js/horizon/') || p.startsWith('/js/terrain3d/') || p.startsWith('/js/legal/')) {
         assert.match(r.headers.get('content-type') || '', /javascript/, `Expected JS MIME type for ${p}`);
       }
     }
@@ -203,15 +206,17 @@ test('Express production dist server routes', async (t) => {
   const baseUrl = `http://127.0.0.1:${port}`;
   let precacheEntries = [];
 
-  await t.test('GET /sw.js serves dist service worker with 25 PRECACHE entries and hike-v175', async () => {
+  await t.test('GET /sw.js serves dist service worker with 25 PRECACHE entries and hike-v176', async () => {
     const res = await fetch(`${baseUrl}/sw.js`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
-    assert.match(body, /const C = 'hike-v175'/);
-    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172|hike-v173|hike-v174/);
+    assert.match(body, /const C = 'hike-v176'/);
+    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172|hike-v173|hike-v174|hike-v175/);
+    assert.match(body, /if \(p\.startsWith\('\/api\/'\)\) return;/);
     assert.doesNotMatch(body, /js\/math\//);
     assert.doesNotMatch(body, /js\/legal\//);
+    assert.doesNotMatch(body, /js\/map\//);
     const m = body.match(/const PRECACHE = \[([\s\S]*?)\];/);
     assert.ok(m, 'Expected PRECACHE array in dist/sw.js');
     precacheEntries = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);

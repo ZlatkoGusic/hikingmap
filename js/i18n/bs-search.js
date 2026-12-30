@@ -91,7 +91,7 @@ export const BS_SEARCH = Object.freeze({
   'trk.btnCancel': 'Odustani',
   'trk.renameHint': '▲▼◄► Slovo · OK Unesi · NAZAD Dugmad',
   'trk.backupTitle': 'Backup i vraćanje podataka',
-  'trk.backupCounts': 'Markeri: <b>{mk}</b> · Rute: <b>{trks}</b><small>Izvezi sve u jedan .json fajl kako nikad ne bi izgubio ture ako promijeniš telefon ili obrišeš cache.</small>',
+  'trk.backupCounts': 'Markeri: <b>{mk}</b> · Rute: <b>{trks}</b><small>Izvezi sve u jedan .json fajl kako nikad ne bi izgubio ture ako promijeniš telefon ili obrišeš keš.</small>',
   'trk.btnExport': 'Izvezi (.json)',
   'trk.btnImport': 'Uvezi backup',
   'trk.backupExported': '✓ Backup preuzet ({mk} markera, {trks} ruta).',

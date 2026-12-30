@@ -11,14 +11,14 @@ export const gRadRows = [
 ];
 
 export const WX_MODELS_UI = [
-  { id: 'prosjek', label: 'Prosjek' },
+  { id: 'prosjek', label: '' },
   { id: 'icon_seamless', label: 'ICON' },
   { id: 'ecmwf_ifs025', label: 'ECMWF' },
   { id: 'chmi_aladin_seamless', label: 'ALADIN' }
 ];
 
-export const WX_DAYS_FULL = ['Nedjelja', 'Ponedjeljak', 'Utorak', 'Srijeda', 'Četvrtak', 'Petak', 'Subota'];
-export const WX_DAYS_SHORT = ['Ned', 'Pon', 'Uto', 'Sri', 'Čet', 'Pet', 'Sub'];
+export const WX_DAYS_FULL = [];
+export const WX_DAYS_SHORT = [];
 
 export const WX_TEMP_STOPS = [
   { t: -15, c: [30, 58, 138] },

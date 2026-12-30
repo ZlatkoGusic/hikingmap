@@ -75,13 +75,13 @@
 <div class="card" id="calBar">
   <div class="hd"><span id="calBadge"><span class="dot"></span><span id="calVal" data-i18n="shell.calVal">Rotate map to align</span></span></div>
   <div id="calHint" data-i18n="shell.calHint">Arrows ◄► align compass by 1°, OK saves, BACK exits.</div>
-  <div id="calSkyOpts" class="calSkyOpts" role="tablist" aria-label="Celestial body"></div>
-  <div id="calSkyAct" class="calSkyAct"><button id="calAlignSkyBtn" type="button" onclick="calAlignSky()">☀ Align to Sun</button></div>
-  <div id="calDialWrap"><div id="calWheel" aria-label="Degree alignment dial"><div id="calTrack"><div id="calInner"></div></div></div></div>
+  <div id="calSkyOpts" class="calSkyOpts" role="tablist" aria-label="Celestial body" data-i18n-aria="shell.calSkyAria"></div>
+  <div id="calSkyAct" class="calSkyAct"><button id="calAlignSkyBtn" type="button" onclick="calAlignSky()" data-i18n="shell.calAlignSunBtn">☀ Align to Sun</button></div>
+  <div id="calDialWrap"><div id="calWheel" aria-label="Degree alignment dial" data-i18n-aria="shell.calWheelAria"><div id="calTrack"><div id="calInner"></div></div></div></div>
   <div class="gCalTouch"><button onclick="setHdgOff(hdgOff-5,true)">−5°</button><button onclick="setHdgOff(hdgOff-1,true)">−1°</button><button onclick="setHdgOff(hdgOff+1,true)">+1°</button><button onclick="setHdgOff(hdgOff+5,true)">+5°</button><button onclick="calReset()">0°</button><button class="ok" onclick="calToggle(false);gUpdateCross();gTickHud()" data-i18n="shell.calDone">✓ Done</button></div>
   <div id="gCalKeys"><span data-i18n="shell.calKeysL">◄ ► Adjust 1°</span><span data-i18n="shell.calKeysR">OK Align · BACK</span></div>
 </div>
-<div class="card" id="sb"><div class="row"><div class="qWrap" id="qWrap"><input id="q" type="search" placeholder="Search: peak, city, hut, river, fuel..." data-i18n-placeholder="shell.searchPlaceholder" enterkeyhint="search" autocomplete="off" autocapitalize="off"><button id="qClr" type="button" onclick="gClearSearchInput()" aria-label="Clear" data-i18n-aria="shell.clearBtnAria"><svg class="uiIco" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div></div><div id="gKbd" aria-label="Keyboard"></div><div id="gQuickCats" aria-label="Quick categories"><button data-term="vrh" data-grp="hike" onclick="gQuickSearch('vrh')"><svg class="uiIco" viewBox="0 0 24 24"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg><span data-i18n="shell.catPeak">Peaks</span></button><button data-term="planinarski dom" data-grp="hike" onclick="gQuickSearch('planinarski dom')"><svg class="uiIco" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span data-i18n="shell.catHut">Huts</span></button><button data-term="izvor" data-grp="hike" onclick="gQuickSearch('izvor')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M12 2.7 6.3 9.4a7.5 7.5 0 1 0 11.4 0L12 2.7Z"/></svg><span data-i18n="shell.catWater">Springs</span></button><button data-term="jezero" data-grp="hike" onclick="gQuickSearch('jezero')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M2 12c2-2 4-2 6 0s4 2 6 0 4-2 6 0M2 17c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg><span data-i18n="shell.catLake">Lakes</span></button><button data-term="vodopad" data-grp="hike" onclick="gQuickSearch('vodopad')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M6 4v12M12 4v14M18 4v11M3 20c3-1.5 6 1.5 9 0s6 1.5 9 0"/></svg><span data-i18n="shell.catWaterfall">Waterfalls</span></button><button data-term="vidikovac" data-grp="hike" onclick="gQuickSearch('vidikovac')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span data-i18n="shell.catView">Views</span></button><button data-term="kamp" data-grp="hike" onclick="gQuickSearch('kamp')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M3.5 21 12 4l8.5 17H3.5Z"/><path d="M9.5 21 12 15l2.5 6"/></svg><span data-i18n="shell.catCamp">Camps</span></button><button data-term="parking" data-grp="road" onclick="gQuickSearch('parking')"><svg class="uiIco" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/></svg><span data-i18n="shell.catParking">Parking</span></button><button data-term="benzinska" data-grp="road" onclick="gQuickSearch('benzinska')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M2 21h15M15 11h2a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2v-9l-3-3"/><path d="M7 7h5v4H7Z"/></svg><span data-i18n="shell.catFuel">Fuel</span></button><button data-term="restoran" data-grp="road" onclick="gQuickSearch('restoran')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M4 3v7a3 3 0 0 0 6 0V3M7 3v18M17 3v18M17 3a4 4 0 0 1 4 4v5h-4"/></svg><span data-i18n="shell.catFood">Food</span></button><button data-term="smjestaj" data-grp="road" onclick="gQuickSearch('smjestaj')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M2 18V7M2 14h20v4M22 18v-5a3 3 0 0 0-3-3h-7v4"/><circle cx="7" cy="10" r="2"/></svg><span data-i18n="shell.catLodging">Stay</span></button><button data-term="market" data-grp="road" onclick="gQuickSearch('market')"><svg class="uiIco" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 12h11.2l2.4-8H6"/></svg><span data-i18n="shell.catShop">Market</span></button><button data-term="apoteka" data-grp="help" onclick="gQuickSearch('apoteka')"><svg class="uiIco" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span data-i18n="shell.catPharmacy">Pharmacy</span></button><button data-term="bolnica" data-grp="help" onclick="gQuickSearch('bolnica')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16"/><path d="M2 21h20M12 7v6M9 10h6M10 21v-4h4v4"/></svg><span data-i18n="shell.catHospital">Hospital</span></button><button data-term="__marks__" data-grp="mine" onclick="gQuickSearch('__marks__')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg><span data-i18n="shell.catMarkers">Pins</span></button></div><div id="gSbHint" aria-hidden="true"></div><div id="sr"></div></div>
+<div class="card" id="sb"><div class="row"><div class="qWrap" id="qWrap"><input id="q" type="search" placeholder="Search: peak, city, hut, river, fuel..." data-i18n-placeholder="shell.searchPlaceholder" enterkeyhint="search" autocomplete="off" autocapitalize="off"><button id="qClr" type="button" onclick="gClearSearchInput()" aria-label="Clear" data-i18n-aria="shell.clearBtnAria"><svg class="uiIco" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div></div><div id="gKbd" aria-label="Keyboard" data-i18n-aria="shell.kbdAria"></div><div id="gQuickCats" aria-label="Quick categories" data-i18n-aria="shell.quickCatsAria"><button data-term="vrh" data-grp="hike" onclick="gQuickSearch('vrh')"><svg class="uiIco" viewBox="0 0 24 24"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg><span data-i18n="shell.catPeak">Peaks</span></button><button data-term="planinarski dom" data-grp="hike" onclick="gQuickSearch('planinarski dom')"><svg class="uiIco" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span data-i18n="shell.catHut">Huts</span></button><button data-term="izvor" data-grp="hike" onclick="gQuickSearch('izvor')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M12 2.7 6.3 9.4a7.5 7.5 0 1 0 11.4 0L12 2.7Z"/></svg><span data-i18n="shell.catWater">Springs</span></button><button data-term="jezero" data-grp="hike" onclick="gQuickSearch('jezero')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M2 12c2-2 4-2 6 0s4 2 6 0 4-2 6 0M2 17c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg><span data-i18n="shell.catLake">Lakes</span></button><button data-term="vodopad" data-grp="hike" onclick="gQuickSearch('vodopad')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M6 4v12M12 4v14M18 4v11M3 20c3-1.5 6 1.5 9 0s6 1.5 9 0"/></svg><span data-i18n="shell.catWaterfall">Waterfalls</span></button><button data-term="vidikovac" data-grp="hike" onclick="gQuickSearch('vidikovac')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span data-i18n="shell.catView">Views</span></button><button data-term="kamp" data-grp="hike" onclick="gQuickSearch('kamp')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M3.5 21 12 4l8.5 17H3.5Z"/><path d="M9.5 21 12 15l2.5 6"/></svg><span data-i18n="shell.catCamp">Camps</span></button><button data-term="parking" data-grp="road" onclick="gQuickSearch('parking')"><svg class="uiIco" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/></svg><span data-i18n="shell.catParking">Parking</span></button><button data-term="benzinska" data-grp="road" onclick="gQuickSearch('benzinska')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M2 21h15M15 11h2a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2v-9l-3-3"/><path d="M7 7h5v4H7Z"/></svg><span data-i18n="shell.catFuel">Fuel</span></button><button data-term="restoran" data-grp="road" onclick="gQuickSearch('restoran')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M4 3v7a3 3 0 0 0 6 0V3M7 3v18M17 3v18M17 3a4 4 0 0 1 4 4v5h-4"/></svg><span data-i18n="shell.catFood">Food</span></button><button data-term="smjestaj" data-grp="road" onclick="gQuickSearch('smjestaj')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M2 18V7M2 14h20v4M22 18v-5a3 3 0 0 0-3-3h-7v4"/><circle cx="7" cy="10" r="2"/></svg><span data-i18n="shell.catLodging">Stay</span></button><button data-term="market" data-grp="road" onclick="gQuickSearch('market')"><svg class="uiIco" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 12h11.2l2.4-8H6"/></svg><span data-i18n="shell.catShop">Market</span></button><button data-term="apoteka" data-grp="help" onclick="gQuickSearch('apoteka')"><svg class="uiIco" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span data-i18n="shell.catPharmacy">Pharmacy</span></button><button data-term="bolnica" data-grp="help" onclick="gQuickSearch('bolnica')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16"/><path d="M2 21h20M12 7v6M9 10h6M10 21v-4h4v4"/></svg><span data-i18n="shell.catHospital">Hospital</span></button><button data-term="__marks__" data-grp="mine" onclick="gQuickSearch('__marks__')"><svg class="uiIco" viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg><span data-i18n="shell.catMarkers">Pins</span></button></div><div id="gSbHint" aria-hidden="true"></div><div id="sr"></div></div>
 <div class="card" id="calPill" role="button" tabindex="0" onclick="gOpenCompassAlignPrompt()" title="Compass alignment status" data-i18n-title="shell.calPillTitle"><span class="dot"></span><span id="calPillT" data-i18n="shell.calPillDefault">Not aligned</span></div>
 <div class="card" id="sheet"></div>
 <div class="card" id="ip"><div id="info"></div><canvas id="prof"></canvas></div>
@@ -100,7 +100,7 @@
         </div>
       </div>
       <div class="navMid">
-        <div class="navCarEta" id="navCarEta" aria-label="Arrival time">
+        <div class="navCarEta" id="navCarEta" aria-label="Arrival time" data-i18n-aria="shell.navArrivalAria">
           <span class="ceLbl" id="navCarLbl" data-i18n="shell.navArrival">ARRIVAL</span>
           <span class="ceRow"><b class="ceTime" id="navCarTime">–</b><span class="ceWarn" id="navCarWarn"></span></span>
         </div>
@@ -132,26 +132,26 @@
       <b data-i18n="shell.hzTitle">HORIZON</b>
       <span id="hzObsTxt">— m</span>
     </div>
-    <div class="hzSwitch" role="tablist" aria-label="Peaks or mountains view">
+    <div class="hzSwitch" role="tablist" aria-label="Peaks or mountains view" data-i18n-aria="shell.hzSwitchAria">
       <button id="hzModePeaks" class="hzSwBtn on" type="button" role="tab" aria-selected="true" onclick="gHorizSetMode('peaks')" data-i18n="shell.hzModePeaks">Peaks</button>
       <button id="hzModeMtn" class="hzSwBtn" type="button" role="tab" aria-selected="false" onclick="gHorizSetMode('mountains')" data-i18n="shell.hzModeMtn">Mountains</button>
     </div>
-    <button id="hzListBtn" class="hzBtn hzListBtn" type="button" onclick="gHorizToggleList()" aria-label="All visible peaks and mountains" title="All visible peaks and mountains"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span id="hzVisCnt">0</span></button>
-    <button id="hzCompBtn" class="hzBtn comp-on" type="button" onclick="gHorizToggleCompass()" aria-label="Compass / Manual" title="Follow compass / Manual drag"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/></svg></button>
+    <button id="hzListBtn" class="hzBtn hzListBtn" type="button" onclick="gHorizToggleList()" aria-label="All visible peaks and mountains" title="All visible peaks and mountains" data-i18n-aria="shell.hzListAria" data-i18n-title="shell.hzListAria"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span id="hzVisCnt">0</span></button>
+    <button id="hzCompBtn" class="hzBtn comp-on" type="button" onclick="gHorizToggleCompass()" aria-label="Compass / Manual" title="Follow compass / Manual drag" data-i18n-aria="shell.hzCompAria" data-i18n-title="shell.hzCompTitle"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8"/></svg></button>
   </div>
   <div class="hzStage" id="hzStage">
     <canvas id="gHorizCvs"></canvas>
     <div class="hzLoad" id="hzLoad" data-i18n="shell.hzLoad">Loading relief…</div>
-    <div class="hzZoomPill" id="hzZoomPill" role="group" aria-label="Panorama zoom">
-      <button id="hzZoomOut" class="hzZBtn" type="button" onclick="gHorizStepZoom(-1)" aria-label="Zoom out panorama">−</button>
-      <button id="hzZoomReset" class="hzZVal" type="button" onclick="gHorizStepZoom(0)" aria-label="Reset natural zoom 2.4×" title="Reset natural zoom 2.4×">2.4×</button>
-      <button id="hzZoomIn" class="hzZBtn" type="button" onclick="gHorizStepZoom(1)" aria-label="Zoom in panorama">+</button>
+    <div class="hzZoomPill" id="hzZoomPill" role="group" aria-label="Panorama zoom" data-i18n-aria="shell.hzZoomAria">
+      <button id="hzZoomOut" class="hzZBtn" type="button" onclick="gHorizStepZoom(-1)" aria-label="Zoom out panorama" data-i18n-aria="shell.hzZoomOutAria">−</button>
+      <button id="hzZoomReset" class="hzZVal" type="button" onclick="gHorizStepZoom(0)" aria-label="Reset natural zoom 2.4×" title="Reset natural zoom 2.4×" data-i18n-aria="shell.hzZoomResetAria" data-i18n-title="shell.hzZoomResetAria">2.4×</button>
+      <button id="hzZoomIn" class="hzZBtn" type="button" onclick="gHorizStepZoom(1)" aria-label="Zoom in panorama" data-i18n-aria="shell.hzZoomInAria">+</button>
     </div>
   </div>
   <div class="hzFoot" id="hzFoot">
-    <button id="hzMapToggle" class="hzMapToggle" type="button" onclick="gHorizToggleMap()" aria-expanded="false" aria-label="Toggle lower map"><span class="hzGrabBar" aria-hidden="true"></span><span id="hzMapToggleLbl" class="hzMapToggleLbl" data-i18n="shell.hzMapBtn">Map ▲</span></button>
+    <button id="hzMapToggle" class="hzMapToggle" type="button" onclick="gHorizToggleMap()" aria-expanded="false" aria-label="Toggle lower map" data-i18n-aria="shell.hzMapToggleAria"><span class="hzGrabBar" aria-hidden="true"></span><span id="hzMapToggleLbl" class="hzMapToggleLbl" data-i18n="shell.hzMapBtn">Map ▲</span></button>
     <div class="hzFootTop">
-      <div class="hzTgtName" id="hzTgtName" onclick="gHorizOpenDetail()" title="Tap for details" data-i18n="shell.hzTgtName">Finding peaks…</div>
+      <div class="hzTgtName" id="hzTgtName" onclick="gHorizOpenDetail()" title="Tap for details" data-i18n-title="shell.hzTgtTitle" data-i18n="shell.hzTgtName">Finding peaks…</div>
       <div class="hzActs">
         <button class="hzAct" id="hzActRoute" type="button" onclick="gHorizAct('route')" disabled><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg><span data-i18n="shell.hzRouteBtn">Route</span></button>
         <button class="hzAct sec" id="hzActNav" type="button" onclick="gHorizAct('nav')" disabled><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg><span data-i18n="shell.hzNavBtn">Guide</span></button>
@@ -162,10 +162,10 @@
   </div>
   <div id="hzDrawer" class="hzDrawer" aria-hidden="true"></div>
 </div>
-<div id="hzMapZoom" aria-label="Lower map zoom">
-  <button type="button" onclick="gHorizMapZoom(1)" aria-label="Zoom in lower map"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-  <button type="button" onclick="gHorizMapZoom(-1)" aria-label="Zoom out lower map"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-  <button id="hzMapFitBtn" class="hzFitBtn fit-on" type="button" onclick="gHorizMapZoom(0)" aria-label="Fit map to view range" title="Fit map to view range"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22"/></svg></button>
+<div id="hzMapZoom" aria-label="Lower map zoom" data-i18n-aria="shell.hzMapZoomAria">
+  <button type="button" onclick="gHorizMapZoom(1)" aria-label="Zoom in lower map" data-i18n-aria="shell.hzMapZoomInAria"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button type="button" onclick="gHorizMapZoom(-1)" aria-label="Zoom out lower map" data-i18n-aria="shell.hzMapZoomOutAria"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+  <button id="hzMapFitBtn" class="hzFitBtn fit-on" type="button" onclick="gHorizMapZoom(0)" aria-label="Fit map to view range" title="Fit map to view range" data-i18n-aria="shell.hzMapFitAria" data-i18n-title="shell.hzMapFitAria"><svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22"/></svg></button>
 </div>
 <div id="gOffHub" role="dialog" aria-label="Offline maps — Alpine Topo" data-i18n-aria="shell.offHubAria">
   <div class="ohHd">
@@ -177,7 +177,7 @@
   </div>
   <div class="ohBody" id="ohBody"></div>
 </div>
-<div id="gOffFrame" aria-label="Alpine Topo download frame">
+<div id="gOffFrame" aria-label="Alpine Topo download frame" data-i18n-aria="shell.offFrameAria">
   <div id="gOffFrameTop">
     <div>
       <b><svg class="uiIco xs" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"/></svg><span data-i18n="shell.offFrameTop">Alpine Topo frame</span></b>
@@ -187,7 +187,7 @@
   <div id="gOffFrameBox"><span id="gOffFrameTag" data-i18n="shell.offFrameTag">DOWNLOAD FRAME</span></div>
   <div id="gOffFrameDock">
     <input id="ofdNameIn" class="ofdNameIn" type="text" placeholder="Area name (optional)" data-i18n-placeholder="shell.offFrameNamePh" autocomplete="off">
-    <div class="ofdRow ofdPresets" id="ofdPresets" role="radiogroup" aria-label="Alpine Topo quality">
+    <div class="ofdRow ofdPresets" id="ofdPresets" role="radiogroup" aria-label="Alpine Topo quality" data-i18n-aria="shell.offPresetsAria">
       <button type="button" class="ofdChip" data-preset="balanced" aria-checked="false" onclick="offFrameSetPreset('balanced')" data-i18n="shell.offPresetFast">Fast · Z13 + DEM Z12</button>
       <button type="button" class="ofdChip on" data-preset="full" aria-checked="true" onclick="offFrameSetPreset('full')" data-i18n="shell.offPresetFull">Detailed · Z14 + DEM Z12</button>
     </div>
@@ -213,16 +213,16 @@
 <div id="gDeck" aria-label="Device controls" data-i18n-aria="shell.deckNavAria" hidden>
 <script>if(document.body.classList.contains('g-glove')){document.getElementById('gDeck').hidden=false;}</script>
   <div class="gSide">
-    <div class="gWell"><button class="gBtn gMenuBtn" id="gMenuBtn" data-k="menu" aria-label="MENU (hold for North or Heading)"><span class="gBtnLbl">MENU</span><span class="gBtnDiv" aria-hidden="true"></span><span class="gSubRot" id="gMenuRot"><svg viewBox="0 0 16 16" aria-hidden="true"><g class="icoN"><path d="M8 1L11.5 8H4.5Z" fill="#ff5447"/><path d="M8 15L11.5 8H4.5Z" fill="#9aa49f"/></g><g class="icoH"><path d="M8 1.2L13.4 14.2L8 11.2L2.6 14.2Z" fill="#9ad67f"/></g></svg><span id="gMenuRotT" data-i18n="shell.deckNorth">NORTH</span></span></button></div>
+    <div class="gWell"><button class="gBtn gMenuBtn" id="gMenuBtn" data-k="menu" aria-label="MENU (hold for North or Heading)" data-i18n-aria="shell.deckMenuAria"><span class="gBtnLbl" data-i18n="shell.menuHeader">MENU</span><span class="gBtnDiv" aria-hidden="true"></span><span class="gSubRot" id="gMenuRot"><svg viewBox="0 0 16 16" aria-hidden="true"><g class="icoN"><path d="M8 1L11.5 8H4.5Z" fill="#ff5447"/><path d="M8 15L11.5 8H4.5Z" fill="#9aa49f"/></g><g class="icoH"><path d="M8 1.2L13.4 14.2L8 11.2L2.6 14.2Z" fill="#9ad67f"/></g></svg><span id="gMenuRotT" data-i18n="shell.deckNorth">NORTH</span></span></button></div>
     <div class="gNotch" aria-hidden="true"></div>
-    <div class="gWell"><button class="gBtn gMenuBtn gBackBtn" id="gBackBtn" data-k="back" aria-label="Back"><svg class="gBackIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 14L5 9.5L9.5 5"/><path d="M5.5 9.5h9a4.5 4.5 0 0 1 0 9h-5"/></svg></button></div>
+    <div class="gWell"><button class="gBtn gMenuBtn gBackBtn" id="gBackBtn" data-k="back" aria-label="Back" data-i18n-aria="shell.deckBackAria"><svg class="gBackIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 14L5 9.5L9.5 5"/><path d="M5.5 9.5h9a4.5 4.5 0 0 1 0 9h-5"/></svg></button></div>
   </div>
   <div class="gPad">
-    <button class="gDir u" data-k="up" data-rep="1" aria-label="Up"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
-    <button class="gDir l" data-k="left" data-rep="1" aria-label="Left"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
-    <div class="gPadCore"><button class="gOk" data-k="ok" aria-label="Confirm (hold for my location)">OK</button></div>
-    <button class="gDir r" data-k="right" data-rep="1" aria-label="Right"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-    <button class="gDir d" data-k="down" data-rep="1" aria-label="Down"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button class="gDir u" data-k="up" data-rep="1" aria-label="Up" data-i18n-aria="shell.deckUpAria"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+    <button class="gDir l" data-k="left" data-rep="1" aria-label="Left" data-i18n-aria="shell.deckLeftAria"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <div class="gPadCore"><button class="gOk" data-k="ok" aria-label="Confirm (hold for my location)" data-i18n-aria="shell.deckOkAria">OK</button></div>
+    <button class="gDir r" data-k="right" data-rep="1" aria-label="Right" data-i18n-aria="shell.deckRightAria"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button class="gDir d" data-k="down" data-rep="1" aria-label="Down" data-i18n-aria="shell.deckDownAria"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
   </div>
   <div class="gRightPod">
     <div class="gZoom">
@@ -230,7 +230,7 @@
       <div class="zDiv" aria-hidden="true"></div>
       <button data-k="zout" data-rep="1" aria-label="Zoom out" data-i18n-aria="shell.zoomOutTitle"><svg class="zIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
     </div>
-    <button class="gSos" data-k="sos" aria-label="Emergency SOS (hold 1 second)">SOS</button>
+    <button class="gSos" data-k="sos" aria-label="Emergency SOS (hold 1 second)" data-i18n-aria="shell.deckSosAria">SOS</button>
   </div>
 </div>
 <input type="file" id="gpxIn" accept=".gpx,.xml,application/gpx+xml,text/xml" multiple hidden>

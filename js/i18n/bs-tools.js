@@ -35,7 +35,7 @@ export const BS_TOOLS = Object.freeze({
   'rad.toGps': 'Na GPS',
   'rad.pickHero': 'Odaberi novi centar',
   'rad.pickSub': 'Dodirni kartu ili OK za novi centar',
-  'rad.fallbackTitle': 'Radius',
+  'rad.fallbackTitle': 'Radijus',
   'rad.fallbackPeak': 'Najviša tačka · Bez DEM-a',
   'rad.fallbackArea': 'POVRŠINA',
   'rad.fallbackPerim': 'Obim —',
@@ -44,7 +44,7 @@ export const BS_TOOLS = Object.freeze({
   'rad.fallbackZeroMk': '0 markera',
   'rad.fallbackEmpty': 'Prazna zona',
   'rad.drawBtn': 'NACRTAJ KRUG',
-  'rad.legacyTitle': 'Radius: {val}',
+  'rad.legacyTitle': 'Radijus: {val}',
   'rad.legacyStats': 'Promjer: {diam} · Površina: {area} km²',
   'rad.legacyAz': 'Azimut centar→rub:',
   'rad.legacyFollow': '● Prati moju GPS lokaciju',
@@ -131,7 +131,7 @@ export const BS_TOOLS = Object.freeze({
   'tool.name.bearing': 'Azimut',
   'tool.name.measure': 'Mjerenje',
   'tool.name.elev': 'Visina',
-  'tool.name.radius': 'Radius',
+  'tool.name.radius': 'Radijus',
   'tool.name.route': 'Planiraj rutu',
   'tool.name.routeplan': 'Planiraj rutu'
 });

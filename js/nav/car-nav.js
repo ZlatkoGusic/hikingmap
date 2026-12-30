@@ -1,5 +1,6 @@
 // ViaPeak — 60 FPS car navigation camera loop, GPS snapping and 2D/3D mode switching (Level 3)
 import { bearing } from '../core/state.js';
+import { getLang } from '../core/i18n.js';
 import { navState, gIsCarNavActive } from './state.js';
 import { updRotLabel, gSyncSmartLocBtn } from './compass-heading.js';
 import {
@@ -158,7 +159,7 @@ export function gCarNavOnGps(pos, autoZoomTarget) {
   }
 
   if (!navState.gCarNavEngine) {
-    const cfg = HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode);
+    const cfg = HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode, getLang());
     const pad = gGetCarNavPadding(navState.gCarNavViewMode);
     const curPadTop = map && map._ml && typeof map._ml.getPadding === 'function' ? Math.round(map._ml.getPadding().top || 0) : pad.top;
     navState.gCarNavEngine = HikeMath.createCarNavInterpolator({
@@ -193,7 +194,7 @@ export function gCarNavResumeCamera() {
   if (!gIsCarNavActive() || !navState.gCarNavEngine) return;
   gCancelCarNavResume();
   gAutoZoomPauseUntil = 0;
-  const cfg = HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode);
+  const cfg = HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode, getLang());
   const pad = gGetCarNavPadding(navState.gCarNavViewMode);
   const nowPerf = performance && typeof performance.now === 'function' ? performance.now() : Date.now();
   const c = map && typeof map.getCenter === 'function' ? map.getCenter() : null;
@@ -245,11 +246,11 @@ export function gToggleCarNavViewMode() {
   if (!gIsCarNavActive()) return;
   if (typeof gBeep === 'function') gBeep(true);
   const curCfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
-    ? HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode)
+    ? HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode, getLang())
     : { nextMode: navState.gCarNavViewMode === '2d' ? '3d' : '2d' };
   navState.gCarNavViewMode = curCfg.nextMode;
   const cfg = (typeof HikeMath !== 'undefined' && HikeMath.resolveCarNavViewModeConfig)
-    ? HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode)
+    ? HikeMath.resolveCarNavViewModeConfig(navState.gCarNavViewMode, getLang())
     : { mode: navState.gCarNavViewMode, pitch: navState.gCarNavViewMode === '2d' ? 0 : 62, terrainEnabled: false, headingUp: true, startupZoom: navState.gCarNavViewMode === '2d' ? 18.0 : 18.6 };
   const pad = gGetCarNavPadding(navState.gCarNavViewMode);
   mapRot = true;

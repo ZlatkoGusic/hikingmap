@@ -135,7 +135,7 @@ export const EN_ACCOUNT = Object.freeze({
   'plan.free2': 'GPS tracking, compass & calibration',
   'plan.free3': 'Emergency SOS (coords & SMS) and Sunset',
   'plan.free4': 'Local track recording & basic A→B route',
-  'plan.free5': 'Point info, Measure, Azimuth & Radius',
+  'plan.free5': 'Point info, Measure, Bearing & Radius',
   'plan.free6': 'GPX import and local JSON backup',
   'plan.acc1': 'Cloud Sync for profile, SOS contact & settings',
   'plan.acc2': 'Up to {markers} pins & {tracks} tracks synced between PC and phone',

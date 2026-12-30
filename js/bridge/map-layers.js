@@ -150,6 +150,7 @@ export function setAdapterTheme(adapter, themeId) {
     if (wantTerrain) nextStyle.terrain = curTerrain || { source: 'terrain-dem', exaggeration: 1.3 };
     adapter._ml.setStyle(nextStyle, { diff: true });
     if (adapter._styleReady) {
+      if (typeof adapter._syncMapLanguage === 'function') adapter._syncMapLanguage(true);
       adapter._applyLayerVisibilities();
       redrawReturnZoneOverlay();
       if (wantTerrain && !adapter._ml.getTerrain() && adapter._ml.getSource('terrain-dem')) {

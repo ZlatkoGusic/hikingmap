@@ -1,5 +1,7 @@
-// ViaPeak — Core Map Initialization & Overlay/Sheet Helpers (Level 1: imports only ./state.js, 0 top-level side effects)
+// ViaPeak — Core Map Initialization & Overlay/Sheet Helpers (Level 1: 0 top-level side effects)
 import { coreState, LAY, $ } from './state.js';
+import { getLang, onLangChange } from './i18n.js';
+import { bindMapLanguage } from '../map/map-lang.js';
 
 export function initCoreMap() {
   coreState.topo = L.baseLayer('topo', { id: 'topo', maxZoom: 19, maxNativeZoom: 17, attribution: LAY.topo.att });
@@ -16,6 +18,7 @@ export function initCoreMap() {
     layers: [coreState.alptopo],
     hikingTrailsHighlight: !!coreState.hikingTrailsHl
   }).setView([44.2, 17.9], 8);
+  bindMapLanguage(coreState.map, getLang, onLangChange);
   coreState.map.on('dragstart', () => { coreState.locLock = false; });
   coreState.map.on('dragend', () => { if (!coreState.locLock && coreState.map.clearFollowPadding) coreState.map.clearFollowPadding(); });
   coreState.tools = L.layerGroup().addTo(coreState.map);

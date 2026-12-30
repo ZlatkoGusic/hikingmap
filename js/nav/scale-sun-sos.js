@@ -2,6 +2,7 @@
 import { navState, MPP0, CSSPX, gScalePresets, nfd } from './state.js';
 import { getUserProfile, sanitizePhoneForUri } from '../ui/account-profile.js';
 import { t, getLang, getAppLocaleTag } from '../core/i18n.js';
+import { kindLabel } from '../search/text.js';
 
 let scaleBarBound = false;
 let scaleRaf = 0;
@@ -173,7 +174,7 @@ export function sosDraw() {
     }
   });
   $('sNear').innerHTML = best.length
-    ? '<small>' + esc(t('sos.nearestTitle')) + '</small>' + best.map(({ p }) => esc(p.n) + ' <small style="display:inline">(' + (KIND[p.k] || p.k) + ') · ' + fmtD(dist(f, { lat: p.a, lng: p.o })) + ' ' + CARD[Math.round(bearing(f, { lat: p.a, lng: p.o }) / 22.5) % 16] + '</small>').join('<br>')
+    ? '<small>' + esc(t('sos.nearestTitle')) + '</small>' + best.map(({ p }) => esc(p.n) + ' <small style="display:inline">(' + esc(kindLabel(p.k) || p.k) + ') · ' + fmtD(dist(f, { lat: p.a, lng: p.o })) + ' ' + CARD[Math.round(bearing(f, { lat: p.a, lng: p.o }) / 22.5) % 16] + '</small>').join('<br>')
     : '<small>' + esc(t('sos.noOfflineHint')) + '</small>';
 }
 

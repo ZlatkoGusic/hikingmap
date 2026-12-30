@@ -1,4 +1,5 @@
-// ViaPeak — PWA Installation & Native Mobile (Capacitor) Bridge (Level 0, no internal imports)
+// ViaPeak — PWA Installation & Native Mobile (Capacitor) Bridge
+import { t } from '../core/i18n.js';
 
 let deferredPrompt = null;
 let installed = false;
@@ -68,15 +69,12 @@ export async function gOpenInstallApp() {
     if (ok) return;
   }
   if (HikePlatform.isIOS) {
-    sheet('<b>📲 Instaliraj ViaPeak na iPhone / iPad</b>' +
-      '<div class="kv">1. Dodirni dugme <b>Dijeli (Share ⬆)</b> na dnu Safari preglednika.<br>' +
-      '2. Pomjeri listu i izaberi <b>Dodaj na početni ekran</b> (Add to Home Screen).<br>' +
-      '3. Potvrdi <b>Dodaj</b> — aplikacija radi preko cijelog ekrana i 100% offline.</div>' +
-      '<div class="row"><button onclick="sheet()">Razumijem</button></div>');
+    sheet('<b>📲 ' + t('pwa.iosTitle') + '</b>' +
+      '<div class="kv">' + t('pwa.iosStep1') + '<br>' + t('pwa.iosStep2') + '<br>' + t('pwa.iosStep3') + '</div>' +
+      '<div class="row"><button onclick="sheet()">' + t('pwa.iosOk') + '</button></div>');
     return;
   }
-  sheet('<b>📲 Instaliraj ViaPeak kao aplikaciju</b>' +
-    '<div class="kv">Otvori meni preglednika (<b>⋮</b> u gornjem desnom uglu Chrome/Edge) i izaberi <b>Instaliraj aplikaciju</b> ili <b>Dodaj na početni ekran</b>.<br>' +
-    'Nakon instalacije otvara se bez adresne trake i čuva sve offline karte, rute i markere.</div>' +
-    '<div class="row"><button onclick="sheet()">U redu</button></div>');
+  sheet('<b>📲 ' + t('pwa.webTitle') + '</b>' +
+    '<div class="kv">' + t('pwa.webBody') + '</div>' +
+    '<div class="row"><button onclick="sheet()">' + t('pwa.webOk') + '</button></div>');
 }

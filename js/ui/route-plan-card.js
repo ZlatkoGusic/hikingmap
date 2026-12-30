@@ -1,5 +1,6 @@
 // ViaPeak — Tactical Hybrid Route Planner .vp-card Controller (inline Glance+Deep scrub, 2D g-glove D-pad, 2-step Clear)
 import { coreState } from '../core/state.js';
+import { t } from '../core/i18n.js';
 import { restoreGloveSpatialFocus, resetGloveSpatialAnchor } from './glove-spatial-nav.js';
 import { bindRouteProfileScrub } from './route-plan-svg.js';
 import { resolveNextRoutePlanMode } from '../math/route-profile-geom.js';
@@ -65,8 +66,7 @@ function handleAction(act) {
     if (snap.waypoints.length === 0) return;
     disarmClear();
     expanded = !expanded;
-    if (expanded) resetGloveSpatialAnchor('');
-    else resetGloveSpatialAnchor('');
+    resetGloveSpatialAnchor('');
     renderRoutePlanCard();
     if (expanded && isGlove()) restoreGloveFocus(null);
     return;
@@ -163,7 +163,7 @@ function handleAction(act) {
     if (!api || snap.waypoints.length < 2) return;
     const cur = api.getOverlaySummary();
     if (cur && cur.active && cur.source === 'route-plan') api.stopOverlayOnly('route-plan');
-    else api.setOverlayOnly(true, { source: 'route-plan', routeSnap: snap, baseName: 'Početak rute' });
+    else api.setOverlayOnly(true, { source: 'route-plan', routeSnap: snap, baseName: t('plan.routeStart') });
     syncPlanRzDom(api.getOverlaySummary());
     restoreGloveFocus('rz-toggle');
     return;
