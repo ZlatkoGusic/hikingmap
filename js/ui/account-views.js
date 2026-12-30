@@ -1,10 +1,10 @@
 // ViaPeak — Pure HTML Views for Touch Account / Profile / Settings / Privacy Sheet (Level 1)
 import { uiState, gLayers } from './state.js';
 import { HikePlatform } from './platform.js';
-import { escHtml, getProfileInitials } from './account-profile.js';
+import { escHtml } from './account-profile.js';
+import { renderAccountAuthCard, renderAccountHeaderAvatar } from './account-auth-view.js';
 import { t } from '../core/i18n.js';
 
-const SVG_USER = '<svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.6"/><path d="M5 19.6a7 7 0 0 1 14 0"/></svg>';
 const SVG_CHEV = '<svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 const SVG_BACK = '<svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>';
 
@@ -83,8 +83,9 @@ function renderActiveStrip(st) {
 
 export function renderAccountMain(st) {
   const p = st.profile;
-  const initials = getProfileInitials(p.name);
-  const displayName = p.name ? escHtml(p.name) : escHtml(t('acc.localProfile'));
+  const authUser = st.auth && st.auth.authenticated ? st.auth.user : null;
+  const rawName = p.name || (authUser && (authUser.name || authUser.email)) || '';
+  const displayName = rawName ? escHtml(rawName) : escHtml(t('acc.localProfile'));
   const statStr = t('acc.stats', { routes: st.tracksCount, markers: st.markersCount, offline: st.offlineCount });
   const sosBadge = p.sosPhone ? '<span class="vp-acc-sos-ok">SOS ✓</span>' : '';
   const layerName = (gLayers[uiState.gLayIdx] && gLayers[uiState.gLayIdx].name) || t('layer.alptopo.name');
@@ -100,7 +101,7 @@ export function renderAccountMain(st) {
 
   return (
     '<div class="vp-acc-hd">' +
-      '<div class="vp-acc-avatar' + (initials ? ' has-init' : '') + '" aria-hidden="true">' + (initials ? escHtml(initials) : SVG_USER) + '</div>' +
+      renderAccountHeaderAvatar(p, st.auth) +
       '<div class="vp-acc-id">' +
         '<div class="vp-acc-name-row"><b class="vp-acc-name">' + displayName + '</b>' + sosBadge + '</div>' +
         '<div class="vp-acc-stats">' + escHtml(statStr) + '</div>' +
@@ -108,6 +109,7 @@ export function renderAccountMain(st) {
       '<button type="button" class="vp-acc-edit-btn" data-acc-act="open-profile">' + escHtml(t('acc.edit')) + '</button>' +
     '</div>' +
     '<div class="vp-acc-body">' +
+      renderAccountAuthCard(st.auth) +
       '<button type="button" class="vp-acc-plan-pill" data-acc-act="open-plan">' +
         '<span class="vp-acc-plan-dot" aria-hidden="true"></span>' +
         '<span class="vp-acc-plan-pill-txt">' + escHtml(st.entitlement && !st.entitlement.earlyAccess ? t('acc.planPillPaid') : t('acc.planPillEarly')) + '</span>' +
@@ -183,7 +185,7 @@ export function renderAccountMain(st) {
         navRow('open-privacy', t('acc.privacy'), t('acc.privacySub')) +
         (showInstall ? navRow('install-app', t('acc.install'), HikePlatform.canPrompt ? t('acc.installPrompt') : t('acc.installPwa')) : '') +
       '</div>' +
-      '<div class="vp-acc-foot">ViaPeak · v177 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
+      '<div class="vp-acc-foot">ViaPeak · v178 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
     '</div>'
   );
 }

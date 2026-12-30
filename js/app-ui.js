@@ -1,6 +1,7 @@
 // ViaPeak — Thin ESM entry for Handheld/Touch UI, Main Menu, 5-Day Weather Ensemble & PWA/Native Bridge
 import { coreState } from './core/state.js';
 import { onLangChange } from './core/i18n.js';
+import { initAuth, onAuthNotice } from './core/auth.js';
 import { renderGpsLocCard } from './core/gps-card.js';
 import {
   uiState,
@@ -96,6 +97,7 @@ import {
   toggleAccountSheet,
   closeAccountSheet
 } from './ui/account-sheet.js';
+import { showAuthRedirectToast } from './ui/account-auth-view.js';
 import {
   bindMenuCoreHandlers,
   initTheme,
@@ -226,6 +228,8 @@ initKeyboardObservers();
 initHudMapListeners();
 initTouchMode();
 initTheme();
+onAuthNotice(showAuthRedirectToast);
+initAuth();
 if (coreState.returnZoneApi) {
   coreState.returnZoneApi.bindUi({
     renderCard: renderReturnZoneCard,

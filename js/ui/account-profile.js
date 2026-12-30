@@ -3,6 +3,7 @@ import { coreState } from '../core/state.js';
 import { idb } from '../core/idb.js';
 import { loadReturnZonePrefs } from '../core/return-zone-route-sync.js';
 import { getEntitlementSnapshot } from '../core/entitlements.js';
+import { getAuthState } from '../core/auth.js';
 import { t, setLangPref, getLangPref, getLang } from '../core/i18n.js';
 
 export const PROFILE_STORAGE_KEY = 'hike_user_profile_v1';
@@ -208,6 +209,7 @@ export function collectAccountMainState(tracksCount, clearArmed, uiState) {
     travelPlace: getTravelPlaceEnabled(),
     keepAwake: typeof gKeepAwake !== 'undefined' ? !!gKeepAwake : true,
     entitlement: getEntitlementSnapshot(),
+    auth: getAuthState(),
     clearArmed
   };
 }

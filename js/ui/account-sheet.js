@@ -21,6 +21,13 @@ import {
   renderAccountPrivacyView
 } from './account-views.js';
 import { renderAccountPlanView } from './account-plan-view.js';
+import {
+  renderAccountAuthView,
+  resetAuthUiState,
+  handleAccountAuthAction,
+  handleAccountAuthSubmit
+} from './account-auth-view.js';
+import { getAuthState, onAuthChange } from '../core/auth.js';
 import { setLangPref, onLangChange } from '../core/i18n.js';
 
 let _view = 'main';
@@ -61,6 +68,7 @@ export function renderAccountSheet(preserveScroll = true) {
   if (_view === 'profile') el.innerHTML = renderAccountProfileView(getUserProfile(), false);
   else if (_view === 'privacy') el.innerHTML = renderAccountPrivacyView(_resetArmed, _resetDone);
   else if (_view === 'plan') el.innerHTML = renderAccountPlanView();
+  else if (_view === 'auth') el.innerHTML = renderAccountAuthView(getAuthState());
   else el.innerHTML = renderAccountMain(collectAccountMainState(_tracksCount, _clearArmed, uiState));
 
   el.querySelectorAll('.vp-acc-sw-dot[data-rec-hex]').forEach(dot => {
@@ -81,6 +89,7 @@ export function closeAccountSheet(syncHud = true) {
   _view = 'main';
   _resetDone = false;
   clearTimers();
+  resetAuthUiState();
   const el = getSheetEl();
   if (el) {
     if (document.activeElement && el.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
@@ -150,7 +159,12 @@ function handleAction(btn) {
   if (act === 'open-profile') { _view = 'profile'; clearTimers(); renderAccountSheet(false); return; }
   if (act === 'open-privacy') { _view = 'privacy'; _resetDone = false; clearTimers(); renderAccountSheet(false); return; }
   if (act === 'open-plan') { _view = 'plan'; clearTimers(); renderAccountSheet(false); return; }
-  if (act === 'back-main') { _view = 'main'; _resetDone = false; clearTimers(); renderAccountSheet(false); return; }
+  if (act === 'open-auth') { _view = 'auth'; clearTimers(); renderAccountSheet(false); return; }
+  if (act === 'back-main') { _view = 'main'; _resetDone = false; clearTimers(); resetAuthUiState(); renderAccountSheet(false); return; }
+  if (act === 'auth-change-email' || act === 'auth-otp-resend' || act === 'auth-logout') {
+    handleAccountAuthAction(act, (keep) => renderAccountSheet(keep));
+    return;
+  }
   if (act === 'set-lang') { setLangPref(btn.dataset.lang || 'auto'); renderAccountSheet(true); return; }
   if (act === 'quick-rec') { closeAccountSheet(true); if (typeof rec !== 'undefined' && rec) recAskStop(); else recAskStart(); return; }
   if (act === 'quick-sun') { closeAccountSheet(true); sunOpen(0); return; }
@@ -256,17 +270,24 @@ function bindEventsOnce() {
     handleAction(t);
   });
   el.addEventListener('submit', (e) => {
-    const form = e.target && e.target.closest ? e.target.closest('[data-acc-form="profile"]') : null;
+    const form = e.target && e.target.closest ? e.target.closest('form[data-acc-form]') : null;
     if (!form) return;
     e.preventDefault();
     gBeep(true);
-    const fd = new FormData(form);
-    saveUserProfile({ name: fd.get('name'), sosName: fd.get('sosName'), sosPhone: fd.get('sosPhone') });
-    _view = 'main';
-    renderAccountSheet(false);
+    if (form.dataset.accForm === 'profile') {
+      const fd = new FormData(form);
+      saveUserProfile({ name: fd.get('name'), sosName: fd.get('sosName'), sosPhone: fd.get('sosPhone') });
+      _view = 'main';
+      renderAccountSheet(false);
+      return;
+    }
+    handleAccountAuthSubmit(form, (keep) => renderAccountSheet(keep));
   });
 }
 
 onLangChange(() => {
+  if (uiState.gAccountOpen) renderAccountSheet(true);
+});
+onAuthChange(() => {
   if (uiState.gAccountOpen) renderAccountSheet(true);
 });
