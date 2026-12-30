@@ -4,6 +4,8 @@
 import { handleHealth } from './health.js';
 import { handleGoogleCallback, handleGoogleStart } from './auth-google.js';
 import { handleAuthMe, handleLogout, handleOtpRequest, handleOtpVerify } from './auth-otp.js';
+import { handleSyncBlob, handleSyncPush, handleSyncState } from './sync-routes.js';
+import { handleLegalFallback } from './legal-pages.js';
 
 const JSON_SECURITY_HEADERS = Object.freeze({
   'Content-Type': 'application/json; charset=utf-8',
@@ -27,6 +29,19 @@ const AUTH_ROUTES = Object.freeze({
   '/api/auth/logout': handleLogout
 });
 
+const LEGAL_PATHS = Object.freeze(new Set(['/privacy', '/privacy/', '/terms', '/terms/']));
+
+function parseBlobPath(pathname) {
+  if (!pathname.startsWith('/api/sync/blob/')) return null;
+  const parts = pathname.slice('/api/sync/blob/'.length).split('/');
+  if (parts.length !== 2) return { type: '', id: '' };
+  try {
+    return { type: decodeURIComponent(parts[0]), id: decodeURIComponent(parts[1]) };
+  } catch {
+    return { type: '', id: '' };
+  }
+}
+
 export default {
   async fetch(request, env, _ctx) {
     const method = String(request && request.method ? request.method : 'GET').toUpperCase();
@@ -46,8 +61,27 @@ export default {
       return authHandler(request, env);
     }
 
+    if (pathname === '/api/sync/state') {
+      return handleSyncState(request, env);
+    }
+    if (pathname === '/api/sync/push') {
+      return handleSyncPush(request, env);
+    }
+    const blobRef = parseBlobPath(pathname);
+    if (blobRef) {
+      return handleSyncBlob(request, env, blobRef.type, blobRef.id);
+    }
+
     if (pathname === '/api' || pathname.startsWith('/api/')) {
       return jsonNotFound(method);
+    }
+
+    if (LEGAL_PATHS.has(pathname)) {
+      if (env && env.ASSETS && typeof env.ASSETS.fetch === 'function') {
+        const assetRes = await env.ASSETS.fetch(request);
+        if (assetRes && assetRes.status === 200) return assetRes;
+      }
+      return handleLegalFallback(request, pathname);
     }
 
     if (env && env.ASSETS && typeof env.ASSETS.fetch === 'function') {

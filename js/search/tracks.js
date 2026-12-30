@@ -1,6 +1,7 @@
 // ViaPeak — Tracks, GPX Import/Export, Rename & JSON Backup/Restore (Nivo 1)
 import { searchState } from './state.js';
 import { t, getAppLocaleTag } from '../core/i18n.js';
+import { notifyLocalMarkerChange } from '../core/sync.js';
 
 let trackInputListenersBound = false;
 
@@ -83,6 +84,7 @@ export async function trkRenameSave() {
   const v = ($('renN') && $('renN').value || '').trim();
   if (!tr || !v) return;
   tr.name = v;
+  tr.updatedAt = Date.now();
   await dbSet('tracks', tr.id, tr);
   searchState.trackCache[tr.id] = tr;
   if (searchState.curTrack && searchState.curTrack.id === tr.id) searchState.curTrack.name = v;
@@ -117,7 +119,10 @@ export function initTrackInputListeners() {
         try {
           const tr = parseGpx(await f.text(), f.name.replace(/\.\w+$/, ''));
           if (!tr.pts.length && !tr.wpts.length) { info.textContent = t('trk.gpxEmpty', { name: f.name }); continue; }
-          tr.id = 'trk' + Date.now() + Math.random().toString(36).slice(2, 5);
+          const now = Date.now();
+          tr.id = 'trk' + now + Math.random().toString(36).slice(2, 5);
+          tr.syncType = 'track';
+          tr.updatedAt = now;
           await dbSet('tracks', tr.id, tr);
           showTrack(tr);
         } catch (err) {
@@ -145,6 +150,7 @@ export function initTrackInputListeners() {
             if (m && m.id && typeof m.lat === 'number' && typeof m.lng === 'number' && !seen.has(m.id)) {
               MK.push(m);
               seen.add(m.id);
+              notifyLocalMarkerChange('upsert', m);
               addedMk++;
             }
           }

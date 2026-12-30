@@ -136,6 +136,12 @@ export function getMarkerById(id) {
   return markers.find(m => m.id === id) || null;
 }
 
+let onMarkerMutate = null;
+
+export function setMarkerMutationHook(fn) {
+  onMarkerMutate = typeof fn === 'function' ? fn : null;
+}
+
 export function setMarkersList(rawList) {
   mutatedBeforeInit = true;
   markers = migrateList(rawList);
@@ -149,6 +155,9 @@ export function upsertMarkerRecord(norm) {
   const idx = markers.findIndex(x => x.id === norm.id);
   if (idx >= 0) markers[idx] = norm;
   else markers.push(norm);
+  if (onMarkerMutate) {
+    try { onMarkerMutate('upsert', norm); } catch {}
+  }
   return norm;
 }
 
@@ -156,7 +165,40 @@ export function removeMarkerRecord(id) {
   mutatedBeforeInit = true;
   const before = markers.length;
   markers = markers.filter(x => x.id !== id);
-  return markers.length !== before;
+  const removed = markers.length !== before;
+  if (removed && onMarkerMutate) {
+    try { onMarkerMutate('delete', id); } catch {}
+  }
+  return removed;
+}
+
+export async function applySyncedMarkerChanges(upserts = [], deleteIds = []) {
+  mutatedBeforeInit = true;
+  let changed = false;
+  if (Array.isArray(deleteIds) && deleteIds.length) {
+    const delSet = new Set(deleteIds);
+    const before = markers.length;
+    markers = markers.filter(x => !delSet.has(x.id));
+    if (markers.length !== before) changed = true;
+  }
+  if (Array.isArray(upserts) && upserts.length) {
+    const m = hm();
+    for (let i = 0; i < upserts.length; i++) {
+      const norm = m && typeof m.normalizeMarker === 'function'
+        ? m.normalizeMarker(upserts[i], { nowMs: upserts[i].updatedAt || Date.now() })
+        : upserts[i];
+      if (!norm || !norm.id) continue;
+      const idx = markers.findIndex(x => x.id === norm.id);
+      if (idx >= 0) markers[idx] = norm;
+      else markers.push(norm);
+      changed = true;
+    }
+  }
+  if (!changed) return false;
+  await persistMarkers();
+  if (onStoreSync) onStoreSync();
+  if (typeof globalThis.markListRefresh === 'function') globalThis.markListRefresh();
+  return true;
 }
 
 export async function queryOfflineDemEle(lat, lon) {

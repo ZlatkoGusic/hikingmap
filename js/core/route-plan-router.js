@@ -211,8 +211,9 @@ export function buildFinalRouteTrack(plan, analysis, projectedMarkers) {
   if (rawName === 'Planirana ruta') name = t('plan.autoRouteDefault');
   else if (/^Ruta\s+([\d.]+)\s*km$/.test(rawName)) name = t('plan.autoRouteKm', { km: rawName.match(/^Ruta\s+([\d.]+)\s*km$/)[1] });
   const hasOfftrail = plan.segments.some((s) => s.mode === 'offtrail' || s.fallback || s.hasApproach);
+  const now = Date.now();
   return {
-    id: 'trk' + Date.now(), name, pts, turns: [], date: Date.now(), prof: 'trail',
+    id: 'trk' + now, syncType: 'route', name, pts, turns: [], date: now, updatedAt: now, prof: 'trail',
     estMs: analysis ? analysis.etaMs : null, hybrid: hasOfftrail, noReroute: hasOfftrail,
     waypoints: plan.waypoints.map((w) => ({ ...w })),
     segments: plan.segments.map((s) => ({ mode: s.mode, distM: s.distM, fallback: !!s.fallback })),

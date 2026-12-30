@@ -180,5 +180,18 @@ export const BS_ACCOUNT = Object.freeze({
   'auth.errWrongCode': 'Pogrešan kod. Preostalo pokušaja: {left}.',
   'auth.errSendFailed': 'Slanje koda trenutno nije uspjelo. Pokušaj ponovo uskoro.',
   'auth.errGeneric': 'Prijava nije uspjela. Pokušaj ponovo.',
-  'auth.legalNote': 'Prijavom prihvataš ViaPeak uslove korištenja i politiku privatnosti.'
+  'auth.legalNote': 'Prijavom prihvataš ViaPeak uslove korištenja i politiku privatnosti.',
+  'sync.statusSynced': 'Sinhronizovano',
+  'sync.statusWaiting': 'Čeka internet',
+  'sync.statusSyncing': 'Sinhronizuje…',
+  'sync.statusError': 'Greška sinhronizacije',
+  'sync.statusPending': 'Na čekanju: {n}',
+  'sync.lastSync': 'Ažurirano u {time}',
+  'sync.neverSynced': 'Spremno za sinhronizaciju',
+  'sync.btnNow': 'Sinhronizuj sada',
+  'sync.btnBusy': 'Sinhronizuje…',
+  'sync.logoutWarnTitle': 'Nesinhronizovane izmjene ({n})',
+  'sync.logoutWarnBody': 'Tvoje lokalne izmjene ostat će sačuvane na ovom uređaju, ali neće biti poslane u oblak dok se ponovo ne prijaviš.',
+  'sync.logoutConfirm': 'Odjavi se ipak',
+  'sync.logoutCancel': 'Odustani'
 });

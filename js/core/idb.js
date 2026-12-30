@@ -28,6 +28,17 @@ export const idb = (s, m, fn) => (dbp || initCoreDb()).then(d => new Promise((re
   t.onerror = () => rej(t.error);
 }));
 
+let _tracksMutationHook = null;
+
+export function setTracksMutationHook(fn) {
+  _tracksMutationHook = typeof fn === 'function' ? fn : null;
+}
+
 export const dbGet = (s, k) => idb(s, 'readonly', o => o.get(k)).catch(() => null);
-export const dbSet = (s, k, v) => idb(s, 'readwrite', o => o.put(v, k)).catch(() => null);
+export const dbSet = (s, k, v) => idb(s, 'readwrite', o => o.put(v, k)).then((res) => {
+  if (s === 'tracks' && k && k !== 'cur' && _tracksMutationHook) {
+    try { _tracksMutationHook('upsert', k, v); } catch {}
+  }
+  return res;
+}).catch(() => null);
 export const dbDel = (s, k) => idb(s, 'readwrite', o => o.delete(k)).catch(() => null);

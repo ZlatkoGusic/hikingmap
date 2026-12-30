@@ -3,8 +3,10 @@ import {
   GOOGLE_START_URL, getAuthState, isSafeAvatarUrl,
   logoutAuth, requestOtpCode, verifyOtpCode
 } from '../core/auth.js';
+import { clearSyncSessionForLogout, getSyncStatus, hasUnsyncedChanges } from '../core/sync.js';
 import { t } from '../core/i18n.js';
 import { escHtml, getProfileInitials } from './account-profile.js';
+import { renderLogoutUnsyncedWarning } from './account-sync-view.js';
 
 const SVG_USER = '<svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.6"/><path d="M5 19.6a7 7 0 0 1 14 0"/></svg>';
 const SVG_BACK = '<svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>';
@@ -15,7 +17,7 @@ const SVG_GOOGLE = '<svg class="vp-auth-g-ico" viewBox="0 0 24 24" aria-hidden="
   '<path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A11.9 11.9 0 0 0 12 0 12 12 0 0 0 1.2 6.7l4 3.1c1-2.9 3.6-5 6.8-5Z"/>' +
   '</svg>';
 
-const _ui = { step: 'email', email: '', busy: false, note: '', noteKind: '', resendUntil: 0, timerId: 0 };
+const _ui = { step: 'email', email: '', busy: false, note: '', noteKind: '', resendUntil: 0, timerId: 0, logoutConfirm: false };
 let _toastTimer = 0;
 
 function stopResendTimer() {
@@ -37,7 +39,11 @@ function startResendTimer(sec, onTick) {
 
 export function resetAuthUiState() {
   stopResendTimer();
-  Object.assign(_ui, { step: 'email', busy: false, note: '', noteKind: '', resendUntil: 0 });
+  Object.assign(_ui, { step: 'email', busy: false, note: '', noteKind: '', resendUntil: 0, logoutConfirm: false });
+}
+
+export function isLogoutConfirmOpen() {
+  return Boolean(_ui.logoutConfirm);
 }
 
 export function renderAccountHeaderAvatar(profile, auth) {
@@ -93,12 +99,14 @@ export function renderAccountAuthView(auth) {
 
   if (st.authenticated && st.user) {
     const sub = st.user.name ? st.user.email : t('auth.cardSignedIn');
+    const pending = getSyncStatus().pendingCount;
+    const warnHtml = _ui.logoutConfirm && pending > 0 ? renderLogoutUnsyncedWarning(pending) : '';
     return head + '<div class="vp-acc-body"><div class="vp-auth-signed-box">' +
       '<div class="vp-auth-signed-top">' + renderAccountHeaderAvatar(null, st) +
         '<div class="vp-auth-card-txt"><b>' + escHtml(st.user.name || st.user.email) + '</b><small>' + escHtml(sub) + '</small></div>' +
       '</div>' +
-      '<button type="button" class="vp-acc-reset-btn" data-acc-act="auth-logout"' + (_ui.busy ? ' disabled' : '') + '>' +
-        escHtml(_ui.busy ? t('auth.signingOut') : t('auth.signOut')) + '</button>' +
+      (warnHtml || ('<button type="button" class="vp-acc-reset-btn" data-acc-act="auth-logout"' + (_ui.busy ? ' disabled' : '') + '>' +
+        escHtml(_ui.busy ? t('auth.signingOut') : t('auth.signOut')) + '</button>')) +
     '</div></div>';
   }
 
@@ -165,11 +173,23 @@ export async function handleAccountAuthAction(act, rerender) {
     rerender(true);
     return true;
   }
-  if (act === 'auth-logout') {
+  if (act === 'auth-logout-cancel') {
+    _ui.logoutConfirm = false;
+    rerender(true);
+    return true;
+  }
+  if (act === 'auth-logout' || act === 'auth-logout-confirm') {
     if (_ui.busy) return true;
+    if (act === 'auth-logout' && !_ui.logoutConfirm && hasUnsyncedChanges()) {
+      _ui.logoutConfirm = true;
+      rerender(true);
+      return true;
+    }
     _ui.busy = true;
+    _ui.logoutConfirm = false;
     rerender(true);
     await logoutAuth();
+    clearSyncSessionForLogout();
     resetAuthUiState();
     rerender(false);
     return true;

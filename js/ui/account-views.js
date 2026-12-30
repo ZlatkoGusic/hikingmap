@@ -2,7 +2,8 @@
 import { uiState, gLayers } from './state.js';
 import { HikePlatform } from './platform.js';
 import { escHtml } from './account-profile.js';
-import { renderAccountAuthCard, renderAccountHeaderAvatar } from './account-auth-view.js';
+import { isLogoutConfirmOpen, renderAccountAuthCard, renderAccountHeaderAvatar } from './account-auth-view.js';
+import { renderAccountSyncStrip } from './account-sync-view.js';
 import { t } from '../core/i18n.js';
 
 const SVG_CHEV = '<svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
@@ -110,6 +111,7 @@ export function renderAccountMain(st) {
     '</div>' +
     '<div class="vp-acc-body">' +
       renderAccountAuthCard(st.auth) +
+      renderAccountSyncStrip(st.auth, isLogoutConfirmOpen()) +
       '<button type="button" class="vp-acc-plan-pill" data-acc-act="open-plan">' +
         '<span class="vp-acc-plan-dot" aria-hidden="true"></span>' +
         '<span class="vp-acc-plan-pill-txt">' + escHtml(st.entitlement && !st.entitlement.earlyAccess ? t('acc.planPillPaid') : t('acc.planPillEarly')) + '</span>' +
@@ -185,7 +187,7 @@ export function renderAccountMain(st) {
         navRow('open-privacy', t('acc.privacy'), t('acc.privacySub')) +
         (showInstall ? navRow('install-app', t('acc.install'), HikePlatform.canPrompt ? t('acc.installPrompt') : t('acc.installPwa')) : '') +
       '</div>' +
-      '<div class="vp-acc-foot">ViaPeak · v178 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
+      '<div class="vp-acc-foot">ViaPeak · v179 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
     '</div>'
   );
 }

@@ -64,7 +64,7 @@ export function normalizeMarker(raw, opts = {}) {
   const idRaw = raw.id != null ? String(raw.id).trim() : '';
   const id = idRaw || ('mk_' + createdAt + '_' + Math.abs(Math.round(lat * 1e5)) + '_' + Math.abs(Math.round(lon * 1e5)));
 
-  return {
+  const out = {
     id,
     name,
     lat: +lat.toFixed(6),
@@ -81,6 +81,9 @@ export function normalizeMarker(raw, opts = {}) {
     t: createdAt,
     updatedAt
   };
+  if (typeof raw.ownerUserId === 'string' && raw.ownerUserId.trim()) out.ownerUserId = raw.ownerUserId.trim();
+  if (raw.syncOrigin === 'cloud' || raw.syncOrigin === 'local') out.syncOrigin = raw.syncOrigin;
+  return out;
 }
 
 export function migrateMarkersList(rawList, opts = {}) {

@@ -205,6 +205,8 @@ export async function confirmMarkerRelocate() {
   const mk = getMarkerById(selectedId);
   if (!mk) { closeMarkerTool(); return false; }
   await relocator.resolveTarget(mk);
+  mk.updatedAt = Date.now();
+  upsertMarkerRecord(mk);
   mode = 'inspect';
   await persistMarkers();
   notifyCard(); notifyHud();

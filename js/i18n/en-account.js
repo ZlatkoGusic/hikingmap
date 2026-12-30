@@ -180,5 +180,18 @@ export const EN_ACCOUNT = Object.freeze({
   'auth.errWrongCode': 'Incorrect code. {left} attempts left.',
   'auth.errSendFailed': 'Could not send the code right now. Try again shortly.',
   'auth.errGeneric': 'Sign-in could not be completed. Try again.',
-  'auth.legalNote': 'By signing in you agree to the ViaPeak Terms and Privacy Policy.'
+  'auth.legalNote': 'By signing in you agree to the ViaPeak Terms and Privacy Policy.',
+  'sync.statusSynced': 'Synced',
+  'sync.statusWaiting': 'Waiting for internet',
+  'sync.statusSyncing': 'Syncing…',
+  'sync.statusError': 'Sync error',
+  'sync.statusPending': '{n} pending',
+  'sync.lastSync': 'Last synced {time}',
+  'sync.neverSynced': 'Ready to sync',
+  'sync.btnNow': 'Sync now',
+  'sync.btnBusy': 'Syncing…',
+  'sync.logoutWarnTitle': 'Unsynced local changes ({n})',
+  'sync.logoutWarnBody': 'Your local changes will stay safely on this device, but will not be uploaded until you sign in again.',
+  'sync.logoutConfirm': 'Sign out anyway',
+  'sync.logoutCancel': 'Cancel'
 });

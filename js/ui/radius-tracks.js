@@ -8,6 +8,7 @@ import {
 import { gUpdateCross } from './hud-bar.js';
 import { gTickHud } from './hud.js';
 import { t as tr } from '../core/i18n.js';
+import { notifyLocalTrackChange } from '../core/sync.js';
 
 export function gOpenRadius(centerPt = null) {
   if (calOn) calToggle(false);
@@ -87,7 +88,9 @@ export function trkDelAsk(id, backToList = false) {
 }
 
 export async function trkDelYes(id, backToList = false) {
+  const prev = trackCache[id] || (curTrack && curTrack.id === id ? curTrack : null);
   await dbDel('tracks', id); delete trackCache[id];
+  notifyLocalTrackChange('delete', id, prev);
   if (curTrack && curTrack.id === id) { trk.clearLayers(); curTrack = null; }
   uiState.gSnapTrk = null;
   if (backToList) { tracksOpen(); }

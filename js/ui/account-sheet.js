@@ -27,7 +27,9 @@ import {
   handleAccountAuthAction,
   handleAccountAuthSubmit
 } from './account-auth-view.js';
+import { handleAccountSyncAction } from './account-sync-view.js';
 import { getAuthState, onAuthChange } from '../core/auth.js';
+import { onSyncChange } from '../core/sync.js';
 import { setLangPref, onLangChange } from '../core/i18n.js';
 
 let _view = 'main';
@@ -161,8 +163,12 @@ function handleAction(btn) {
   if (act === 'open-plan') { _view = 'plan'; clearTimers(); renderAccountSheet(false); return; }
   if (act === 'open-auth') { _view = 'auth'; clearTimers(); renderAccountSheet(false); return; }
   if (act === 'back-main') { _view = 'main'; _resetDone = false; clearTimers(); resetAuthUiState(); renderAccountSheet(false); return; }
-  if (act === 'auth-change-email' || act === 'auth-otp-resend' || act === 'auth-logout') {
+  if (act === 'auth-change-email' || act === 'auth-otp-resend' || act === 'auth-logout' || act === 'auth-logout-confirm' || act === 'auth-logout-cancel') {
     handleAccountAuthAction(act, (keep) => renderAccountSheet(keep));
+    return;
+  }
+  if (act === 'sync-now') {
+    handleAccountSyncAction(act, (keep) => renderAccountSheet(keep));
     return;
   }
   if (act === 'set-lang') { setLangPref(btn.dataset.lang || 'auto'); renderAccountSheet(true); return; }
@@ -289,5 +295,8 @@ onLangChange(() => {
   if (uiState.gAccountOpen) renderAccountSheet(true);
 });
 onAuthChange(() => {
+  if (uiState.gAccountOpen) renderAccountSheet(true);
+});
+onSyncChange(() => {
   if (uiState.gAccountOpen) renderAccountSheet(true);
 });

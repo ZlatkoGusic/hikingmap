@@ -215,3 +215,66 @@
 .vp-auth-toast.is-cancelled {
   border-color: var(--vp-bdr);
 }
+
+/* Cloud Sync Status Strip & Unsynced Logout Warning (0 backdrop-filter) */
+.vp-sync-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--vp-surface);
+  border: 1px solid var(--vp-bdr);
+}
+.vp-sync-main {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.vp-sync-main .vp-auth-card-txt small {
+  white-space: normal;
+  line-height: 1.25;
+}
+.vp-sync-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--vp-ink-3);
+}
+.vp-sync-dot.is-ok { background: var(--vp-ok); }
+.vp-sync-dot.is-busy { background: #d97706; }
+.vp-sync-dot.is-off { background: var(--vp-ink-3); }
+.vp-sync-dot.is-err { background: var(--vp-danger); }
+
+.vp-sync-warn {
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--vp-danger-bg);
+  border: 1px solid var(--vp-danger);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vp-sync-warn b {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--vp-danger);
+}
+.vp-sync-warn p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--vp-ink);
+}
+.vp-sync-warn-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+.vp-auth-cta.is-danger {
+  background: var(--vp-danger);
+  border-color: var(--vp-danger);
+  color: #ffffff;
+}

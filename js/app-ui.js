@@ -2,6 +2,7 @@
 import { coreState } from './core/state.js';
 import { onLangChange } from './core/i18n.js';
 import { initAuth, onAuthNotice } from './core/auth.js';
+import { initCloudSync } from './core/sync.js';
 import { renderGpsLocCard } from './core/gps-card.js';
 import {
   uiState,
@@ -230,6 +231,7 @@ initTouchMode();
 initTheme();
 onAuthNotice(showAuthRedirectToast);
 initAuth();
+initCloudSync();
 if (coreState.returnZoneApi) {
   coreState.returnZoneApi.bindUi({
     renderCard: renderReturnZoneCard,
