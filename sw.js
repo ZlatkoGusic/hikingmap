@@ -1,4 +1,4 @@
-const C = 'hike-v176';
+const C = 'hike-v177';
 const MVT_CACHE = 'hike-mvt-v1';
 const DEM_CACHE = 'hike-dem-v1';
 const FONT_CACHE = 'hike-fonts-v1';
@@ -219,7 +219,7 @@ self.addEventListener('fetch', e => {
   // Same-origin legal documents (/privacy, /terms with optional trailing slash or ?lang= query -> never index.html)
   if (u.origin !== location.origin) return;
   const p = u.pathname;
-  if (p.startsWith('/api/')) return;
+  if (p === '/api' || p.startsWith('/api/')) return;
   const legalDoc = (p === '/privacy' || p === '/privacy/' || p === '/privacy.html')
     ? 'privacy.html'
     : ((p === '/terms' || p === '/terms/' || p === '/terms.html') ? 'terms.html' : '');

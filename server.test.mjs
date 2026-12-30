@@ -56,9 +56,9 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /const C = 'hike-v176'/);
-    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172|hike-v173|hike-v174|hike-v175/);
-    assert.match(body, /if \(p\.startsWith\('\/api\/'\)\) return;/);
+    assert.match(body, /const C = 'hike-v177'/);
+    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172|hike-v173|hike-v174|hike-v175|hike-v176/);
+    assert.match(body, /if \(p === '\/api' \|\| p\.startsWith\('\/api\/'\)\) return;/);
     assert.match(body, /tile-fetch\.js/);
     assert.match(body, /tile-recovery\.js/);
     for (const mod of [
@@ -179,7 +179,7 @@ test('Express static server routes', async (t) => {
   });
 
   await t.test('server source, package, and build config files are not exposed', async () => {
-    for (const p of ['/server.js', '/package.json', '/capacitor.config.json', '/scripts/prepare-mobile.mjs']) {
+    for (const p of ['/server.js', '/package.json', '/capacitor.config.json', '/scripts/prepare-mobile.mjs', '/wrangler.jsonc', '/backend/worker.js', '/backend/health.js']) {
       const res = await fetch(`${baseUrl}${p}`);
       assert.equal(res.status, 404, `Expected 404 for ${p}`);
     }
@@ -206,14 +206,14 @@ test('Express production dist server routes', async (t) => {
   const baseUrl = `http://127.0.0.1:${port}`;
   let precacheEntries = [];
 
-  await t.test('GET /sw.js serves dist service worker with 25 PRECACHE entries and hike-v176', async () => {
+  await t.test('GET /sw.js serves dist service worker with 25 PRECACHE entries and hike-v177', async () => {
     const res = await fetch(`${baseUrl}/sw.js`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
-    assert.match(body, /const C = 'hike-v176'/);
-    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172|hike-v173|hike-v174|hike-v175/);
-    assert.match(body, /if \(p\.startsWith\('\/api\/'\)\) return;/);
+    assert.match(body, /const C = 'hike-v177'/);
+    assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v170|hike-v171|hike-v172|hike-v173|hike-v174|hike-v175|hike-v176/);
+    assert.match(body, /if \(p === '\/api' \|\| p\.startsWith\('\/api\/'\)\) return;/);
     assert.doesNotMatch(body, /js\/math\//);
     assert.doesNotMatch(body, /js\/legal\//);
     assert.doesNotMatch(body, /js\/map\//);
@@ -266,7 +266,7 @@ test('Express production dist server routes', async (t) => {
   });
 
   await t.test('dist server isolates non-production source and legacy files with 404', async () => {
-    for (const p of ['/AGENTS.md', '/js/math/geo.js', '/js/app-core.js', '/js/legal/legal-page.js', '/scripts/build-prod.mjs', '/package.json', '/js/leaflet.min.js']) {
+    for (const p of ['/AGENTS.md', '/js/math/geo.js', '/js/app-core.js', '/js/legal/legal-page.js', '/scripts/build-prod.mjs', '/package.json', '/js/leaflet.min.js', '/wrangler.jsonc', '/backend/worker.js', '/backend/health.js']) {
       const res = await fetch(`${baseUrl}${p}`);
       assert.equal(res.status, 404, `Expected 404 for ${p} on dist server`);
     }

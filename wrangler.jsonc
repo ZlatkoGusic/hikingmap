@@ -1,0 +1,25 @@
+{
+  "name": "hikingmap",
+  "main": "backend/worker.js",
+  "compatibility_date": "2026-01-01",
+  "keep_vars": true,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api", "/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "viapeak-db",
+      "database_id": "b6523491-e9a9-44f3-9314-b629c96e9007"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "TRACKS_BUCKET",
+      "bucket_name": "viapeak-tracks",
+      "jurisdiction": "eu"
+    }
+  ]
+}

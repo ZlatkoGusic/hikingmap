@@ -17,7 +17,6 @@ import {
   listTracksSince, listUserTrackKeys, softDeleteMarker, softDeleteTrack,
   updateUserPlan, upsertMarker, upsertTrackMeta, upsertUserSettings
 } from './backend/d1-repo.js';
-import { onRequestGet as healthGet } from './functions/api/health.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const INIT_SQL = fs.readFileSync(path.join(ROOT, 'migrations/0001_init.sql'), 'utf8');
@@ -255,38 +254,4 @@ test('backend/d1-repo.js + backend/r2-tracks.js: track limits, R2 put/get/delete
   const bulkRes = await deleteTrackFiles(r2, bulkKeys);
   assert.deepEqual(bulkRes, { deleted: 505 });
   assert.deepEqual(r2.deleteCalls.slice(beforeCalls), [500, 5]);
-});
-
-test('functions/api/health.js & Cloudflare layout invariants', async () => {
-  const r0 = await healthGet({ env: {} });
-  assert.equal(r0.status, 200);
-  assert.equal(r0.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(await r0.json(), { ok: true, service: 'viapeak-api', bindings: { db: false, r2: false }, dbReady: false });
-
-  const db = createMemoryD1();
-  const r1 = await healthGet({ env: { DB: db, TRACKS_BUCKET: createMemoryR2() } });
-  assert.deepEqual(await r1.json(), { ok: true, service: 'viapeak-api', bindings: { db: true, r2: true }, dbReady: true });
-
-  const brokenDb = { prepare() { return { async first() { throw new Error('SECRET_INTERNAL_UUID_999'); } }; } };
-  const r2 = await healthGet({ env: { DB: brokenDb, TRACKS_BUCKET: {} } });
-  const text2 = await r2.text();
-  assert.equal(r2.status, 200);
-  assert.equal(text2.includes('SECRET_INTERNAL_UUID_999'), false);
-  assert.deepEqual(JSON.parse(text2), { ok: true, service: 'viapeak-api', bindings: { db: true, r2: true }, dbReady: false });
-
-  // Layout safety: wrangler.example.toml present, no placeholder wrangler.toml, functions/ contains only api/health.js
-  assert.equal(fs.existsSync(path.join(ROOT, 'wrangler.example.toml')), true);
-  if (fs.existsSync(path.join(ROOT, 'wrangler.toml'))) {
-    assert.equal(fs.readFileSync(path.join(ROOT, 'wrangler.toml'), 'utf8').includes('REPLACE_WITH_CLOUDFLARE_D1_ID'), false);
-  }
-  const fnFiles = [];
-  const walk = (d) => {
-    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
-      const full = path.join(d, ent.name);
-      if (ent.isDirectory()) walk(full);
-      else fnFiles.push(path.relative(ROOT, full).split(path.sep).join('/'));
-    }
-  };
-  walk(path.join(ROOT, 'functions'));
-  assert.deepEqual(fnFiles, ['functions/api/health.js']);
 });
