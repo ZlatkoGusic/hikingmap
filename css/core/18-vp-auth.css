@@ -1,9 +1,9 @@
-/* ViaPeak — Auth UI Styles (Account Sheet Sign-in, OTP, Avatar & Toast; 0 backdrop-filter) */
+/* ViaPeak — Auth UI Base Geometry (Google Mark, Avatar Img & Redirect Toast; 0 backdrop-filter, 0 shadows) */
 
 .vp-acc-avatar.has-img {
   padding: 0;
   overflow: hidden;
-  border-color: var(--vp-accent-bdr);
+  border: 0;
 }
 .vp-acc-avatar.has-img img {
   width: 100%;
@@ -12,89 +12,6 @@
   display: block;
 }
 
-.vp-auth-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 11px;
-  border-radius: 12px;
-  background: var(--vp-surface);
-  border: 1px solid var(--vp-bdr);
-}
-.vp-auth-card.is-in {
-  border-color: var(--vp-accent-bdr);
-  background: var(--vp-accent-bg);
-}
-.vp-auth-card-txt {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.vp-auth-card-txt b {
-  font-size: 13.5px;
-  font-weight: 800;
-  color: var(--vp-ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.vp-auth-card-txt small {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--vp-ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.vp-auth-cta {
-  flex: none;
-  min-height: 38px;
-  padding: 0 12px;
-  border-radius: 9px;
-  border: 1px solid var(--vp-bdr);
-  background: var(--vp-bg-solid);
-  color: var(--vp-ink);
-  font: 700 12.5px/1 system-ui, -apple-system, sans-serif;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.vp-auth-cta.is-primary {
-  background: #1d7548;
-  border-color: #1d7548;
-  color: #ffffff;
-}
-.vp-auth-cta:disabled {
-  opacity: .55;
-  cursor: default;
-}
-
-.vp-auth-google {
-  width: 100%;
-  min-height: 46px;
-  padding: 0 14px;
-  border-radius: 11px;
-  border: 1.5px solid var(--vp-bdr);
-  background: var(--vp-bg-solid);
-  color: var(--vp-ink);
-  text-decoration: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  font: 800 14px/1 system-ui, -apple-system, sans-serif;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.vp-auth-google:active {
-  border-color: var(--vp-accent);
-  background: var(--vp-accent-bg);
-}
-.vp-auth-google.is-disabled {
-  opacity: .52;
-  pointer-events: none;
-}
 .vp-auth-g-ico {
   width: 18px;
   height: 18px;
@@ -102,100 +19,7 @@
   display: block;
 }
 
-.vp-auth-sep {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 2px 0;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--vp-ink-2);
-}
-.vp-auth-sep::before,
-.vp-auth-sep::after {
-  content: '';
-  flex: 1 1 auto;
-  height: 1px;
-  background: var(--vp-bdr);
-}
-
-.vp-auth-otp-input {
-  text-align: center;
-  letter-spacing: .28em;
-  font-variant-numeric: tabular-nums;
-  font-weight: 800 !important;
-}
-
-.vp-auth-row-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.vp-auth-link-btn {
-  min-height: 36px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--vp-accent);
-  font: 700 12.5px/1 system-ui, -apple-system, sans-serif;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.vp-auth-link-btn:disabled {
-  color: var(--vp-ink-3);
-  cursor: default;
-}
-
-.vp-auth-note {
-  padding: 8px 10px;
-  border-radius: 9px;
-  font-size: 12.2px;
-  font-weight: 600;
-  line-height: 1.38;
-  background: var(--vp-surface);
-  border: 1px solid var(--vp-bdr);
-  color: var(--vp-ink-2);
-}
-.vp-auth-note.is-err {
-  background: var(--vp-danger-bg);
-  border-color: var(--vp-danger);
-  color: var(--vp-danger);
-}
-.vp-auth-note.is-ok {
-  background: var(--vp-ok-bg);
-  border-color: var(--vp-ok);
-  color: var(--vp-ok);
-}
-
-.vp-auth-signed-box {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--vp-surface);
-  border: 1px solid var(--vp-bdr);
-}
-.vp-auth-signed-top {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.vp-auth-legal {
-  margin: 2px 0 0;
-  font-size: 11.2px;
-  line-height: 1.38;
-  color: var(--vp-ink-3);
-  text-align: center;
-}
-.vp-auth-legal a {
-  color: var(--vp-ink-2);
-  font-weight: 700;
-}
-
-/* Return-URL Toast Banner (0 backdrop-filter) */
+/* Return-URL Toast Banner (0 backdrop-filter, 0 diffuse shadow) */
 .vp-auth-toast {
   position: fixed;
   top: calc(12px + var(--safe-t, 0px));
@@ -204,77 +28,14 @@
   z-index: 1250;
   max-width: min(360px, calc(100vw - 24px));
   padding: 10px 14px;
-  border-radius: 12px;
-  background: var(--vp-bg-solid);
-  color: var(--vp-ink);
-  border: 1.5px solid var(--vp-ok);
-  box-shadow: var(--vp-shadow);
-  font: 700 13px/1.3 system-ui, -apple-system, sans-serif;
+  border-radius: var(--vp-f-r-btn, 4px);
+  background: var(--vp-f-surface, #FAF8F4);
+  color: var(--vp-f-ink, #141615);
+  border: var(--vp-f-bw-strong, 1.5px) solid var(--vp-f-accent, #163C32);
+  box-shadow: none;
+  font: 700 13px/1.3 var(--vp-f-font, system-ui, -apple-system, sans-serif);
   text-align: center;
 }
 .vp-auth-toast.is-cancelled {
-  border-color: var(--vp-bdr);
-}
-
-/* Cloud Sync Status Strip & Unsynced Logout Warning (0 backdrop-filter) */
-.vp-sync-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 9px 11px;
-  border-radius: 12px;
-  background: var(--vp-surface);
-  border: 1px solid var(--vp-bdr);
-}
-.vp-sync-main {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.vp-sync-main .vp-auth-card-txt small {
-  white-space: normal;
-  line-height: 1.25;
-}
-.vp-sync-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  flex: none;
-  background: var(--vp-ink-3);
-}
-.vp-sync-dot.is-ok { background: var(--vp-ok); }
-.vp-sync-dot.is-busy { background: #d97706; }
-.vp-sync-dot.is-off { background: var(--vp-ink-3); }
-.vp-sync-dot.is-err { background: var(--vp-danger); }
-
-.vp-sync-warn {
-  padding: 9px 10px;
-  border-radius: 10px;
-  background: var(--vp-danger-bg);
-  border: 1px solid var(--vp-danger);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.vp-sync-warn b {
-  font-size: 12.5px;
-  font-weight: 800;
-  color: var(--vp-danger);
-}
-.vp-sync-warn p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.38;
-  color: var(--vp-ink);
-}
-.vp-sync-warn-btns {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 2px;
-}
-.vp-auth-cta.is-danger {
-  background: var(--vp-danger);
-  border-color: var(--vp-danger);
-  color: #ffffff;
+  border-color: var(--vp-f-border-strong, #9E988C);
 }

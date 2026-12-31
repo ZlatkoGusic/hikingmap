@@ -6,7 +6,6 @@ import { gUpdateCross } from './hud-bar.js';
 import { gMenuClose, gTickHud } from './hud.js';
 import { gSetTouchMode } from './touch-mode.js';
 import {
-  getUserProfile,
   saveUserProfile,
   setWalkPaceMode,
   countSavedTracks,
@@ -15,30 +14,28 @@ import {
   setTravelPlaceEnabled,
   collectAccountMainState
 } from './account-profile.js';
-import {
-  renderAccountMain,
-  renderAccountProfileView,
-  renderAccountPrivacyView
-} from './account-views.js';
+import { renderAccountMain, renderAccountPrivacyView } from './account-views.js';
+import { renderAccountHubView } from './account-hub-view.js';
 import { renderAccountPlanView } from './account-plan-view.js';
 import {
-  renderAccountAuthView,
   resetAuthUiState,
   handleAccountAuthAction,
   handleAccountAuthSubmit
 } from './account-auth-view.js';
 import { handleAccountSyncAction } from './account-sync-view.js';
-import { getAuthState, onAuthChange } from '../core/auth.js';
+import { onAuthChange } from '../core/auth.js';
 import { onSyncChange } from '../core/sync.js';
 import { setLangPref, onLangChange } from '../core/i18n.js';
 
 let _view = 'main';
+let _prevView = 'main';
 let _tracksCount = 0;
 let _clearArmed = false;
 let _clearTimer = 0;
 let _resetArmed = false;
 let _resetTimer = 0;
 let _resetDone = false;
+let _profileSaved = false;
 let _bound = false;
 let _onApplyTheme = () => {};
 let _onOpenLayersMenu = () => {};
@@ -67,10 +64,9 @@ export function renderAccountSheet(preserveScroll = true) {
   const oldBody = preserveScroll ? el.querySelector('.vp-acc-body') : null;
   const savedScroll = oldBody ? oldBody.scrollTop : 0;
 
-  if (_view === 'profile') el.innerHTML = renderAccountProfileView(getUserProfile(), false);
+  if (_view === 'account') el.innerHTML = renderAccountHubView(collectAccountMainState(_tracksCount, _clearArmed, uiState), _profileSaved);
   else if (_view === 'privacy') el.innerHTML = renderAccountPrivacyView(_resetArmed, _resetDone);
   else if (_view === 'plan') el.innerHTML = renderAccountPlanView();
-  else if (_view === 'auth') el.innerHTML = renderAccountAuthView(getAuthState());
   else el.innerHTML = renderAccountMain(collectAccountMainState(_tracksCount, _clearArmed, uiState));
 
   el.querySelectorAll('.vp-acc-sw-dot[data-rec-hex]').forEach(dot => {
@@ -89,7 +85,9 @@ export function closeAccountSheet(syncHud = true) {
   if (!uiState.gAccountOpen) return false;
   uiState.gAccountOpen = false;
   _view = 'main';
+  _prevView = 'main';
   _resetDone = false;
+  _profileSaved = false;
   clearTimers();
   resetAuthUiState();
   const el = getSheetEl();
@@ -119,7 +117,9 @@ export function openAccountSheet() {
 
   uiState.gAccountOpen = true;
   _view = 'main';
+  _prevView = 'main';
   _resetDone = false;
+  _profileSaved = false;
   clearTimers();
   const el = getSheetEl();
   if (el) el.hidden = false;
@@ -129,7 +129,7 @@ export function openAccountSheet() {
   countSavedTracks().then(cnt => {
     if (cnt !== _tracksCount) {
       _tracksCount = cnt;
-      if (uiState.gAccountOpen && _view === 'main') renderAccountSheet(true);
+      if (uiState.gAccountOpen && (_view === 'main' || _view === 'account')) renderAccountSheet(true);
     }
   });
 }
@@ -140,13 +140,25 @@ export function toggleAccountSheet(force) {
   else { gBeep(false); closeAccountSheet(true); }
 }
 
+function goBackView() {
+  if (_view === 'plan' && _prevView === 'account') {
+    _view = 'account';
+    _prevView = 'main';
+  } else {
+    _view = 'main';
+    _prevView = 'main';
+    resetAuthUiState();
+  }
+  _resetDone = false;
+  _profileSaved = false;
+  clearTimers();
+  renderAccountSheet(false);
+}
+
 export function handleAccountSheetBack() {
   if (!uiState.gAccountOpen) return false;
   if (_view !== 'main') {
-    _view = 'main';
-    _resetDone = false;
-    clearTimers();
-    renderAccountSheet(false);
+    goBackView();
     gUpdateCross();
     return true;
   }
@@ -158,11 +170,17 @@ function handleAction(btn) {
   const act = btn.dataset.accAct;
   if (!act) return;
   gBeep(true);
-  if (act === 'open-profile') { _view = 'profile'; clearTimers(); renderAccountSheet(false); return; }
-  if (act === 'open-privacy') { _view = 'privacy'; _resetDone = false; clearTimers(); renderAccountSheet(false); return; }
-  if (act === 'open-plan') { _view = 'plan'; clearTimers(); renderAccountSheet(false); return; }
-  if (act === 'open-auth') { _view = 'auth'; clearTimers(); renderAccountSheet(false); return; }
-  if (act === 'back-main') { _view = 'main'; _resetDone = false; clearTimers(); resetAuthUiState(); renderAccountSheet(false); return; }
+  if (act === 'open-account' || act === 'open-profile' || act === 'open-auth') {
+    _prevView = 'main';
+    _view = 'account';
+    _profileSaved = false;
+    clearTimers();
+    renderAccountSheet(false);
+    return;
+  }
+  if (act === 'open-privacy') { _prevView = _view; _view = 'privacy'; _resetDone = false; clearTimers(); renderAccountSheet(false); return; }
+  if (act === 'open-plan') { _prevView = _view; _view = 'plan'; clearTimers(); renderAccountSheet(false); return; }
+  if (act === 'back-main' || act === 'back-sub') { goBackView(); return; }
   if (act === 'auth-change-email' || act === 'auth-otp-resend' || act === 'auth-logout' || act === 'auth-logout-confirm' || act === 'auth-logout-cancel') {
     handleAccountAuthAction(act, (keep) => renderAccountSheet(keep));
     return;
@@ -242,12 +260,7 @@ function bindEventsOnce() {
   el.addEventListener('click', (e) => {
     const t = e.target && e.target.closest ? e.target.closest('button') : null;
     if (!t || !el.contains(t)) return;
-    if (t.dataset.accTheme) {
-      gBeep(true);
-      _onApplyTheme(t.dataset.accTheme, true);
-      renderAccountSheet(true);
-      return;
-    }
+    if (t.dataset.accTheme) { gBeep(true); _onApplyTheme(t.dataset.accTheme, true); renderAccountSheet(true); return; }
     if (t.dataset.accDisp != null) {
       gBeep(true);
       uiState.gDispMode = Number(t.dataset.accDisp) === 1 ? 1 : 0;
@@ -261,12 +274,7 @@ function bindEventsOnce() {
       renderAccountSheet(true);
       return;
     }
-    if (t.dataset.accPace) {
-      gBeep(true);
-      setWalkPaceMode(t.dataset.accPace);
-      renderAccountSheet(true);
-      return;
-    }
+    if (t.dataset.accPace) { gBeep(true); setWalkPaceMode(t.dataset.accPace); renderAccountSheet(true); return; }
     if (t.dataset.accTouch != null) {
       const wantTouch = t.dataset.accTouch === '1';
       if (!wantTouch) { closeAccountSheet(false); gSetTouchMode(false); }
@@ -283,20 +291,14 @@ function bindEventsOnce() {
     if (form.dataset.accForm === 'profile') {
       const fd = new FormData(form);
       saveUserProfile({ name: fd.get('name'), sosName: fd.get('sosName'), sosPhone: fd.get('sosPhone') });
-      _view = 'main';
-      renderAccountSheet(false);
+      _profileSaved = true;
+      renderAccountSheet(true);
       return;
     }
     handleAccountAuthSubmit(form, (keep) => renderAccountSheet(keep));
   });
 }
 
-onLangChange(() => {
-  if (uiState.gAccountOpen) renderAccountSheet(true);
-});
-onAuthChange(() => {
-  if (uiState.gAccountOpen) renderAccountSheet(true);
-});
-onSyncChange(() => {
-  if (uiState.gAccountOpen) renderAccountSheet(true);
-});
+onLangChange(() => { if (uiState.gAccountOpen) renderAccountSheet(true); });
+onAuthChange(() => { if (uiState.gAccountOpen) renderAccountSheet(true); });
+onSyncChange(() => { if (uiState.gAccountOpen) renderAccountSheet(true); });

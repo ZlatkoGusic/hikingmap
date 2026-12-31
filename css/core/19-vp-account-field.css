@@ -1,0 +1,283 @@
+/* ==========================================================================
+   ViaPeak Field — Radical Architectural Account Sheet & Sub-Screens (v181)
+   Strictly scoped to #vpAccountSheet & .vp-auth-toast.
+   1px edge-to-edge grid, typographic tab-switches, sharp 4px CTAs,
+   0 floating cards, 0 pills, 0 backdrop-filter, 0 gradients, 0 shadows.
+   ========================================================================== */
+
+body.g-touch #vpAccountSheet {
+  background: var(--vp-f-bg) !important;
+  color: var(--vp-f-ink) !important;
+  border: none !important;
+  border-top: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  border-radius: var(--vp-f-r-sheet) var(--vp-f-r-sheet) 0 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  font-family: var(--vp-f-font);
+  overflow: hidden;
+  padding: 0;
+  left: 0; right: 0;
+  bottom: calc(70px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
+  width: 100%; max-width: 100%;
+  max-height: min(calc(100dvh - 122px - var(--safe-t, 0px) - var(--safe-b, 0px)), 660px);
+}
+
+@media (min-width: 640px) {
+  body.g-touch #vpAccountSheet {
+    left: auto; right: 14px;
+    bottom: calc(74px + var(--safe-b, 0px));
+    width: 420px; max-width: calc(100vw - 28px);
+    max-height: min(calc(100dvh - 130px), 740px);
+    border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+    border-radius: var(--vp-f-r-sheet) !important;
+  }
+}
+
+#vpAccountSheet :is(button, a, input):focus-visible { outline: 2px solid var(--vp-f-accent); outline-offset: -2px; }
+body.g-sun #vpAccountSheet :is(button, a, input):focus-visible { outline-color: #000000; }
+#vpAccountSheet .vp-f-grip-wrap { display: flex; justify-content: center; padding: 8px 0 2px; background: var(--vp-f-bg); flex: 0 0 auto; }
+#vpAccountSheet .vp-f-grip { width: 32px; height: 3px; border-radius: 2px; background: var(--vp-f-border-strong); }
+
+/* --- Top Profile Bar (Borderless 40x40px 4px-radius Avatar, 1px Bottom Rule) --- */
+#vpAccountSheet .vp-f-profbar {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px;
+  padding: 10px 18px 14px; margin: 0; border: 0; border-radius: 0;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border);
+  background: transparent; color: var(--vp-f-ink);
+  text-align: left; cursor: pointer; flex: 0 0 auto; transition: background 90ms ease;
+}
+#vpAccountSheet .vp-f-profbar:active { background: var(--vp-f-press); }
+#vpAccountSheet .vp-acc-avatar {
+  width: 40px; height: 40px; border-radius: 4px; padding: 0; flex: 0 0 40px;
+  border: 0; background: var(--vp-f-well); color: var(--vp-f-ink);
+  font-size: 14px; font-weight: 700; letter-spacing: 0.03em;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+#vpAccountSheet .vp-acc-avatar.has-init { background: var(--vp-f-accent); color: var(--vp-f-accent-ink); border: 0; }
+#vpAccountSheet .vp-acc-avatar.has-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#vpAccountSheet .vp-acc-avatar svg { width: 20px; height: 20px; stroke-width: 1.75; }
+#vpAccountSheet .vp-f-prof-txt { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+#vpAccountSheet .vp-f-prof-name { font-size: 16px; font-weight: 700; line-height: 1.2; color: var(--vp-f-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#vpAccountSheet .vp-f-prof-meta {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12.5px; font-weight: 500; line-height: 1.25; color: var(--vp-f-ink-muted);
+  font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#vpAccountSheet .vp-f-prof-meta span { overflow: hidden; text-overflow: ellipsis; }
+#vpAccountSheet .vp-f-dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 6px; background: var(--vp-f-ok); }
+#vpAccountSheet .vp-f-dot.is-busy { background: var(--vp-f-accent); }
+#vpAccountSheet .vp-f-dot.is-off { background: var(--vp-f-ink-muted); }
+#vpAccountSheet .vp-f-dot.is-err { background: var(--vp-f-danger); }
+
+/* --- Sticky Sub-Screen Header & Scrollable Body --- */
+#vpAccountSheet .vp-acc-subhd {
+  display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 18px;
+  background: var(--vp-f-bg); border-bottom: var(--vp-f-bw) solid var(--vp-f-border); flex: 0 0 auto;
+}
+#vpAccountSheet .vp-acc-subhd > b { font-size: 15px; font-weight: 700; color: var(--vp-f-ink); letter-spacing: -0.01em; }
+#vpAccountSheet .vp-acc-back {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px 0 0; margin: 0 0 0 -4px;
+  border: 0; border-radius: 0; background: transparent; color: var(--vp-f-ink);
+  font-size: 14px; font-weight: 600; cursor: pointer; touch-action: manipulation;
+}
+#vpAccountSheet .vp-acc-back:active { opacity: 0.65; }
+#vpAccountSheet .vp-acc-body {
+  padding: 0 0 calc(16px + env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column; gap: 0;
+  overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; background: var(--vp-f-bg);
+}
+
+/* --- Action Zone: Single Primary 4px Record CTA + Flat 50/50 Split Row --- */
+#vpAccountSheet .vp-f-rec-wrap { padding: 12px 18px; }
+#vpAccountSheet .vp-f-rec-btn {
+  width: 100%; min-height: 50px; padding: 0 16px; border: 0; border-radius: 4px;
+  background: var(--vp-f-rec-bg); color: var(--vp-f-rec-ink);
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px;
+  font-size: 15px; font-weight: 700; letter-spacing: 0.01em;
+  cursor: pointer; touch-action: manipulation; transition: opacity 80ms ease;
+}
+#vpAccountSheet .vp-f-rec-btn:active { opacity: 0.88; }
+#vpAccountSheet .vp-f-rec-btn.is-rec { background: var(--vp-f-signal); color: #FFFFFF; }
+#vpAccountSheet .vp-f-rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--vp-f-signal); flex: 0 0 8px; }
+#vpAccountSheet .vp-f-rec-btn.is-rec .vp-f-rec-dot { border-radius: 2px; background: #FFFFFF; }
+#vpAccountSheet .vp-f-rec-lbl { white-space: nowrap; }
+#vpAccountSheet .vp-f-rec-meta { margin-left: auto; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0.92; }
+
+#vpAccountSheet .vp-f-split {
+  display: grid; grid-template-columns: 1fr 1fr; width: 100%; background: transparent;
+  border-top: var(--vp-f-bw) solid var(--vp-f-border); border-bottom: var(--vp-f-bw) solid var(--vp-f-border);
+}
+#vpAccountSheet .vp-f-split-btn {
+  min-height: 50px; padding: 0 18px; margin: 0; border: 0; border-radius: 0;
+  background: transparent; color: var(--vp-f-ink);
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px;
+  font-size: 14px; font-weight: 600; white-space: nowrap;
+  cursor: pointer; touch-action: manipulation; transition: background 80ms ease;
+}
+#vpAccountSheet .vp-f-split-btn + .vp-f-split-btn { border-left: var(--vp-f-bw) solid var(--vp-f-border); }
+#vpAccountSheet .vp-f-split-btn:active { background: var(--vp-f-press); }
+#vpAccountSheet .vp-f-split-btn svg { width: 17px; height: 17px; stroke-width: 1.75; flex: 0 0 17px; }
+#vpAccountSheet .vp-f-split-btn.is-sos { color: var(--vp-f-danger); font-weight: 700; }
+
+/* --- Active Strip (Recording / Nav / Tool) --- */
+#vpAccountSheet .vp-acc-active { display: flex; flex-direction: column; border-bottom: var(--vp-f-bw) solid var(--vp-f-border); }
+#vpAccountSheet .vp-acc-act-card { padding: 12px 18px; border: 0; border-radius: 0; background: transparent; display: flex; flex-direction: column; gap: 8px; }
+#vpAccountSheet .vp-acc-act-card + .vp-acc-act-card { border-top: var(--vp-f-bw) solid var(--vp-f-border); }
+#vpAccountSheet .vp-acc-act-head { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--vp-f-ink); }
+#vpAccountSheet .vp-acc-act-head small { margin-left: auto; color: var(--vp-f-ink-muted); font-variant-numeric: tabular-nums; }
+#vpAccountSheet .vp-acc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--vp-f-signal); }
+#vpAccountSheet .vp-acc-act-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+#vpAccountSheet .vp-acc-pill {
+  min-height: 36px; padding: 0 12px; border-radius: 4px;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong); background: var(--vp-f-surface); color: var(--vp-f-ink);
+  font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+#vpAccountSheet .vp-acc-pill.is-danger { background: transparent; border: var(--vp-f-bw) solid var(--vp-f-danger); color: var(--vp-f-danger); }
+
+/* --- Flat Architectural Sections & Uniform 52px 1px-Divided Rows --- */
+#vpAccountSheet .vp-acc-sec {
+  margin: 0; padding: 18px 18px 8px; font-size: 11px; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--vp-f-ink-muted); background: transparent;
+}
+#vpAccountSheet .vp-acc-group {
+  background: transparent; border: 0; border-radius: 0; overflow: visible;
+  border-top: var(--vp-f-bw) solid var(--vp-f-border); border-bottom: var(--vp-f-bw) solid var(--vp-f-border);
+}
+#vpAccountSheet .vp-acc-group > * + * { border-top: var(--vp-f-bw) solid var(--vp-f-border); }
+#vpAccountSheet .vp-acc-row, #vpAccountSheet .vp-acc-seg-row, #vpAccountSheet .vp-acc-seg-col {
+  min-height: 52px; padding: 8px 18px; background: transparent; color: var(--vp-f-ink); border-radius: 0;
+}
+#vpAccountSheet .vp-acc-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; border: 0; text-align: left; text-decoration: none; cursor: pointer; }
+#vpAccountSheet .vp-acc-row:active { background: var(--vp-f-press); }
+#vpAccountSheet .vp-acc-row-txt { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+#vpAccountSheet .vp-acc-row-txt b { font-size: 14px; font-weight: 600; color: var(--vp-f-ink); line-height: 1.25; }
+#vpAccountSheet .vp-acc-row-txt small { font-size: 12px; font-weight: 500; color: var(--vp-f-ink-muted); line-height: 1.25; }
+#vpAccountSheet .vp-acc-val { font-size: 13px; font-weight: 500; color: var(--vp-f-ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 48%; font-variant-numeric: tabular-nums; }
+#vpAccountSheet .vp-acc-chev { color: var(--vp-f-ink-muted); display: inline-flex; align-items: center; flex: 0 0 auto; }
+#vpAccountSheet .vp-acc-chev svg { width: 16px; height: 16px; stroke-width: 1.75; }
+
+/* --- Borderless Typographic Tab-Switches (0 Gray Wells, 0 Pills) --- */
+#vpAccountSheet .vp-acc-seg-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 18px; }
+#vpAccountSheet .vp-acc-seg-col { display: flex; flex-direction: column; gap: 2px; padding: 10px 18px 2px; }
+#vpAccountSheet .vp-acc-lbl { font-size: 14px; font-weight: 600; color: var(--vp-f-ink); white-space: nowrap; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#vpAccountSheet .vp-acc-lbl small { font-size: 12px; font-weight: 500; color: var(--vp-f-ink-muted); }
+#vpAccountSheet .vp-acc-segs {
+  display: inline-flex; align-items: stretch; gap: 2px; padding: 0; margin: 0 -8px 0 0;
+  border: 0; border-radius: 0; background: transparent; flex: 0 0 auto;
+}
+#vpAccountSheet .vp-acc-segs-3, #vpAccountSheet .vp-acc-segs-4 {
+  display: grid; width: 100%; margin: 0; gap: 0;
+}
+#vpAccountSheet .vp-acc-segs-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#vpAccountSheet .vp-acc-segs-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#vpAccountSheet .vp-acc-seg {
+  position: relative; min-height: 44px; min-width: 0; padding: 0 8px;
+  border: 0; border-radius: 0; background: transparent; color: var(--vp-f-ink-muted);
+  font-size: 13.5px; font-weight: 500; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; touch-action: manipulation; transition: color 90ms ease;
+}
+#vpAccountSheet .vp-acc-seg:active { background: var(--vp-f-press); }
+#vpAccountSheet .vp-acc-seg.on { background: transparent; color: var(--vp-f-ink); font-weight: 700; box-shadow: none; }
+#vpAccountSheet .vp-acc-seg.on::after {
+  content: ''; position: absolute; left: 6px; right: 6px; bottom: 5px;
+  height: 2px; background: var(--vp-f-accent);
+}
+body.g-sun #vpAccountSheet .vp-acc-seg.on::after { height: 2.5px; background: #000000; }
+
+/* --- Industrial Switch & Flat Data Split Row --- */
+#vpAccountSheet .vp-acc-switch {
+  width: 44px; height: 24px; border-radius: 4px; background: var(--vp-f-well);
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong); padding: 2px; display: inline-flex; align-items: center; flex: 0 0 44px;
+}
+#vpAccountSheet .vp-acc-switch i { width: 18px; height: 18px; border-radius: 2px; background: var(--vp-f-ink-muted); box-shadow: none; transform: translateX(0); transition: transform 110ms ease, background 110ms ease; }
+#vpAccountSheet .vp-acc-switch.on { background: var(--vp-f-accent); border-color: var(--vp-f-accent); }
+#vpAccountSheet .vp-acc-switch.on i { background: var(--vp-f-accent-ink); transform: translateX(20px); }
+#vpAccountSheet .vp-acc-dual { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 0; }
+#vpAccountSheet .vp-acc-dbtn {
+  min-height: 52px; padding: 0 18px; border: 0; border-radius: 0;
+  background: transparent; color: var(--vp-f-ink);
+  font-size: 13.5px; font-weight: 600; display: flex; align-items: center; justify-content: flex-start; gap: 8px;
+  cursor: pointer; touch-action: manipulation;
+}
+#vpAccountSheet .vp-acc-dbtn + .vp-acc-dbtn { border-left: var(--vp-f-bw) solid var(--vp-f-border); }
+#vpAccountSheet .vp-acc-dbtn:active { background: var(--vp-f-press); }
+#vpAccountSheet .vp-acc-dbtn.is-warn { background: transparent; color: var(--vp-f-danger); }
+#vpAccountSheet .vp-acc-dbtn.is-armed { background: var(--vp-f-danger); color: #FFFFFF; }
+
+/* --- Account & Profile Sub-Screen, Forms, Sync, Plan & Privacy --- */
+#vpAccountSheet .vp-f-id-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; background: transparent; border-top: var(--vp-f-bw) solid var(--vp-f-border); border-bottom: var(--vp-f-bw) solid var(--vp-f-border); }
+#vpAccountSheet .vp-f-stats-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: transparent; border-bottom: var(--vp-f-bw) solid var(--vp-f-border); }
+#vpAccountSheet .vp-f-stat-cell { padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; }
+#vpAccountSheet .vp-f-stat-cell + .vp-f-stat-cell { border-left: var(--vp-f-bw) solid var(--vp-f-border); }
+#vpAccountSheet .vp-f-stat-cell b { font-size: 16px; font-weight: 700; color: var(--vp-f-ink); line-height: 1.15; }
+#vpAccountSheet .vp-f-stat-cell span { font-size: 11px; font-weight: 600; color: var(--vp-f-ink-muted); letter-spacing: 0.04em; text-transform: uppercase; }
+#vpAccountSheet .vp-f-pad { padding: 14px 18px; background: transparent; border-top: var(--vp-f-bw) solid var(--vp-f-border); border-bottom: var(--vp-f-bw) solid var(--vp-f-border); display: flex; flex-direction: column; gap: 12px; }
+#vpAccountSheet .vp-f-pad.is-flush-top { border-top: 0; }
+#vpAccountSheet .vp-acc-form { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+#vpAccountSheet .vp-acc-field { display: flex; flex-direction: column; gap: 4px; }
+#vpAccountSheet .vp-acc-field span { font-size: 12px; font-weight: 600; color: var(--vp-f-ink-muted); }
+#vpAccountSheet .vp-acc-field input {
+  width: 100%; min-height: 46px; padding: 0 12px; border-radius: 4px;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong); background: var(--vp-f-surface); color: var(--vp-f-ink); font-size: 14px; font-family: inherit;
+}
+#vpAccountSheet .vp-acc-field input:focus { outline: 2px solid var(--vp-f-accent); outline-offset: -1px; border-color: var(--vp-f-accent); }
+#vpAccountSheet .vp-acc-hint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--vp-f-ink-muted); }
+#vpAccountSheet .vp-acc-ok-note, #vpAccountSheet .vp-auth-note { padding: 10px 12px; border-radius: 4px; border: var(--vp-f-bw) solid var(--vp-f-border-strong); background: var(--vp-f-surface); color: var(--vp-f-ink); font-size: 12.5px; line-height: 1.4; }
+#vpAccountSheet .vp-acc-ok-note, #vpAccountSheet .vp-auth-note.is-ok { border-color: var(--vp-f-ok); color: var(--vp-f-ok); }
+#vpAccountSheet .vp-auth-note.is-err { border-color: var(--vp-f-danger); color: var(--vp-f-danger); }
+#vpAccountSheet .vp-acc-submit, #vpAccountSheet .vp-auth-google, #vpAccountSheet .vp-f-full-btn {
+  width: 100%; min-height: 48px; padding: 0 14px; border-radius: 4px;
+  border: var(--vp-f-bw) solid var(--vp-f-accent); background: var(--vp-f-accent); color: var(--vp-f-btn-ink);
+  font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 9px; text-decoration: none; cursor: pointer;
+}
+#vpAccountSheet .vp-auth-google, #vpAccountSheet .vp-f-full-btn.is-surface { background: var(--vp-f-surface); border-color: var(--vp-f-border-strong); color: var(--vp-f-ink); }
+#vpAccountSheet .vp-auth-google.is-disabled, #vpAccountSheet .vp-acc-submit:disabled, #vpAccountSheet .vp-f-full-btn:disabled { opacity: 0.48; cursor: not-allowed; pointer-events: none; }
+#vpAccountSheet .vp-auth-sep { display: flex; align-items: center; gap: 10px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--vp-f-ink-muted); }
+#vpAccountSheet .vp-auth-sep::before, #vpAccountSheet .vp-auth-sep::after { content: ''; flex: 1; height: var(--vp-f-bw); background: var(--vp-f-border); }
+#vpAccountSheet .vp-auth-otp-input { text-align: center; font-variant-numeric: tabular-nums; letter-spacing: 0.28em; font-weight: 700; font-size: 17px !important; }
+#vpAccountSheet .vp-auth-row-actions { display: flex; justify-content: space-between; gap: 8px; }
+#vpAccountSheet .vp-auth-link-btn { min-height: 40px; padding: 0 2px; border: 0; background: transparent; color: var(--vp-f-accent); font-size: 13px; font-weight: 600; cursor: pointer; }
+#vpAccountSheet .vp-auth-link-btn:disabled { opacity: 0.45; }
+#vpAccountSheet .vp-f-sync-row { display: flex; align-items: center; gap: 9px; font-variant-numeric: tabular-nums; }
+#vpAccountSheet .vp-f-sync-row b { font-size: 14px; font-weight: 600; color: var(--vp-f-ink); }
+#vpAccountSheet .vp-f-sync-row small { display: block; font-size: 12px; color: var(--vp-f-ink-muted); }
+
+/* --- Flat Sign Out & Reset Rows (Pure Red Text + 1px Line, 0 Red Box, 0 Pink Fill) --- */
+#vpAccountSheet .vp-f-signout-wrap { margin-top: 20px; border-top: var(--vp-f-bw) solid var(--vp-f-border); border-bottom: var(--vp-f-bw) solid var(--vp-f-border); }
+#vpAccountSheet .vp-f-signout-row {
+  width: 100%; min-height: 52px; padding: 0 18px; border: 0; border-radius: 0;
+  background: transparent; color: var(--vp-f-danger);
+  font-size: 14px; font-weight: 700; text-align: left; display: flex; align-items: center;
+  cursor: pointer; touch-action: manipulation;
+}
+#vpAccountSheet .vp-f-signout-row:active { background: var(--vp-f-press); }
+#vpAccountSheet .vp-f-signout-row:disabled { opacity: 0.48; cursor: not-allowed; }
+#vpAccountSheet .vp-sync-warn { padding: 14px 18px; border: 0; border-radius: 0; background: transparent; display: flex; flex-direction: column; gap: 8px; }
+#vpAccountSheet .vp-sync-warn b { font-size: 13.5px; color: var(--vp-f-danger); }
+#vpAccountSheet .vp-sync-warn p { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--vp-f-ink); }
+#vpAccountSheet .vp-sync-warn-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+#vpAccountSheet .vp-sync-warn-btns .vp-auth-cta { min-height: 44px; border-radius: 4px; border: var(--vp-f-bw) solid var(--vp-f-border-strong); background: var(--vp-f-surface); color: var(--vp-f-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+#vpAccountSheet .vp-sync-warn-btns .vp-auth-cta.is-danger { background: var(--vp-f-danger); border-color: var(--vp-f-danger); color: #FFFFFF; }
+
+/* --- Plan, Privacy & Footer --- */
+#vpAccountSheet .vp-acc-plan-hero, #vpAccountSheet .vp-acc-plan-card, #vpAccountSheet .vp-acc-priv-item, #vpAccountSheet .vp-acc-reset-box {
+  margin: 0; padding: 14px 18px; border-radius: 0; border: 0; border-bottom: var(--vp-f-bw) solid var(--vp-f-border); background: transparent; color: var(--vp-f-ink);
+}
+#vpAccountSheet .vp-acc-plan-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+#vpAccountSheet .vp-acc-plan-tag { padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--vp-f-ink-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+#vpAccountSheet .vp-acc-plan-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--vp-f-ok); }
+#vpAccountSheet .vp-acc-plan-list { margin: 0; padding-left: 16px; font-size: 13px; line-height: 1.5; color: var(--vp-f-ink-muted); }
+#vpAccountSheet .vp-acc-priv-list { display: flex; flex-direction: column; gap: 0; }
+#vpAccountSheet .vp-acc-priv-item b, #vpAccountSheet .vp-acc-reset-box b { display: block; font-size: 14px; color: var(--vp-f-ink); margin-bottom: 4px; }
+#vpAccountSheet .vp-acc-priv-item p, #vpAccountSheet .vp-acc-reset-box p, #vpAccountSheet .vp-acc-plan-hero p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--vp-f-ink-muted); }
+#vpAccountSheet .vp-acc-reset-box { display: flex; flex-direction: column; gap: 10px; border-top: var(--vp-f-bw) solid var(--vp-f-border); margin-top: 14px; }
+#vpAccountSheet .vp-acc-reset-btn {
+  width: 100%; min-height: 48px; padding: 0 14px; border-radius: 4px;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong); background: transparent; color: var(--vp-f-danger);
+  font-size: 14px; font-weight: 700; cursor: pointer;
+}
+#vpAccountSheet .vp-acc-reset-btn.is-armed { background: var(--vp-f-danger); border-color: var(--vp-f-danger); color: #FFFFFF; }
+#vpAccountSheet .vp-acc-foot { padding: 16px 18px 2px; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; color: var(--vp-f-ink-muted); font-variant-numeric: tabular-nums; }

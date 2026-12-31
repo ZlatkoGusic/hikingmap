@@ -1,13 +1,14 @@
-// ViaPeak — Pure HTML Views for Touch Account / Profile / Settings / Privacy Sheet (Level 1)
+// ViaPeak — Pure HTML Views for ViaPeak Field Account Sheet & Privacy Sub-View (Level 3)
 import { uiState, gLayers } from './state.js';
 import { HikePlatform } from './platform.js';
 import { escHtml } from './account-profile.js';
-import { isLogoutConfirmOpen, renderAccountAuthCard, renderAccountHeaderAvatar } from './account-auth-view.js';
-import { renderAccountSyncStrip } from './account-sync-view.js';
+import { renderAccountHeaderAvatar } from './account-auth-view.js';
+import { getCompactSyncSummary } from './account-sync-view.js';
 import { t } from '../core/i18n.js';
 
 const SVG_CHEV = '<svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 const SVG_BACK = '<svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>';
+const GRIP_HTML = '<div class="vp-f-grip-wrap" aria-hidden="true"><span class="vp-f-grip"></span></div>';
 
 function ico(name, cls = '') {
   return typeof globalThis.gIco === 'function' ? globalThis.gIco(name, cls) : '';
@@ -31,9 +32,15 @@ function swRow(act, label, sub, checked) {
   '</button>';
 }
 
-function navRow(act, label, sub, iconName = '') {
+function navRow(act, label, sub, inlineVal = false) {
+  if (inlineVal) {
+    return '<button type="button" class="vp-acc-row vp-acc-nav-row" data-acc-act="' + act + '">' +
+      '<span class="vp-acc-row-txt"><b>' + escHtml(label) + '</b></span>' +
+      (sub ? '<span class="vp-acc-val">' + escHtml(sub) + '</span>' : '') +
+      '<span class="vp-acc-chev" aria-hidden="true">' + SVG_CHEV + '</span>' +
+    '</button>';
+  }
   return '<button type="button" class="vp-acc-row vp-acc-nav-row" data-acc-act="' + act + '">' +
-    (iconName ? '<span class="vp-acc-row-ico" aria-hidden="true">' + ico(iconName, 'sm') + '</span>' : '') +
     '<span class="vp-acc-row-txt"><b>' + escHtml(label) + '</b>' + (sub ? '<small>' + escHtml(sub) + '</small>' : '') + '</span>' +
     '<span class="vp-acc-chev" aria-hidden="true">' + SVG_CHEV + '</span>' +
   '</button>';
@@ -86,9 +93,13 @@ export function renderAccountMain(st) {
   const p = st.profile;
   const authUser = st.auth && st.auth.authenticated ? st.auth.user : null;
   const rawName = p.name || (authUser && (authUser.name || authUser.email)) || '';
-  const displayName = rawName ? escHtml(rawName) : escHtml(t('acc.localProfile'));
-  const statStr = t('acc.stats', { routes: st.tracksCount, markers: st.markersCount, offline: st.offlineCount });
-  const sosBadge = p.sosPhone ? '<span class="vp-acc-sos-ok">SOS ✓</span>' : '';
+  const displayName = rawName ? escHtml(rawName) : escHtml(t('acc.guestName'));
+  const syncBar = getCompactSyncSummary(st.auth);
+  const countsTxt = t('acc.barCounts', { routes: st.tracksCount, markers: st.markersCount });
+  const metaHtml = syncBar
+    ? '<span class="vp-f-dot ' + syncBar.dotCls + '" aria-hidden="true"></span><span>' + escHtml(syncBar.text + ' · ' + countsTxt) + '</span>'
+    : '<span>' + escHtml(t('acc.guestSub')) + '</span>';
+
   const layerName = (gLayers[uiState.gLayIdx] && gLayers[uiState.gLayIdx].name) || t('layer.alptopo.name');
   const isNight = uiState.gThemeId === 'night';
   const isSun = uiState.gDispMode === 1;
@@ -97,56 +108,49 @@ export function renderAccountMain(st) {
   const showInstall = !HikePlatform.isStandalone && !HikePlatform.isNative;
   const clearLbl = st.clearArmed ? t('acc.clearDrawConfirm') : t('acc.clearDraw');
   const langPref = st.langPref || 'auto';
-  const langName = st.lang === 'bs' ? t('acc.langNameBs') : t('acc.langNameEn');
-  const langSub = langPref === 'auto' ? t('acc.langSubAuto', { lang: langName }) : t('acc.langSubManual', { lang: langName });
 
   return (
-    '<div class="vp-acc-hd">' +
+    GRIP_HTML +
+    '<button type="button" class="vp-f-profbar" data-acc-act="open-account">' +
       renderAccountHeaderAvatar(p, st.auth) +
-      '<div class="vp-acc-id">' +
-        '<div class="vp-acc-name-row"><b class="vp-acc-name">' + displayName + '</b>' + sosBadge + '</div>' +
-        '<div class="vp-acc-stats">' + escHtml(statStr) + '</div>' +
-      '</div>' +
-      '<button type="button" class="vp-acc-edit-btn" data-acc-act="open-profile">' + escHtml(t('acc.edit')) + '</button>' +
-    '</div>' +
+      '<span class="vp-f-prof-txt">' +
+        '<span class="vp-f-prof-name">' + displayName + '</span>' +
+        '<span class="vp-f-prof-meta">' + metaHtml + '</span>' +
+      '</span>' +
+      '<span class="vp-acc-chev" aria-hidden="true">' + SVG_CHEV + '</span>' +
+    '</button>' +
     '<div class="vp-acc-body">' +
-      renderAccountAuthCard(st.auth) +
-      renderAccountSyncStrip(st.auth, isLogoutConfirmOpen()) +
-      '<button type="button" class="vp-acc-plan-pill" data-acc-act="open-plan">' +
-        '<span class="vp-acc-plan-dot" aria-hidden="true"></span>' +
-        '<span class="vp-acc-plan-pill-txt">' + escHtml(st.entitlement && !st.entitlement.earlyAccess ? t('acc.planPillPaid') : t('acc.planPillEarly')) + '</span>' +
-        '<span class="vp-acc-chev" aria-hidden="true">' + SVG_CHEV + '</span>' +
-      '</button>' +
       renderActiveStrip(st) +
-      '<div class="vp-acc-quick" role="group" aria-label="' + escHtml(t('acc.quickAria')) + '">' +
-        '<button type="button" class="vp-acc-qbtn' + (st.recInfo ? ' is-rec' : '') + '" data-acc-act="quick-rec">' +
-          '<span class="vp-acc-qico">' + ico(st.recInfo ? 'stop' : 'record') + '</span><span>' + escHtml(st.recInfo ? t('acc.quickRecording') : t('acc.quickRecord')) + '</span>' +
+      '<div class="vp-f-rec-wrap">' +
+        '<button type="button" class="vp-f-rec-btn' + (st.recInfo ? ' is-rec' : '') + '" data-acc-act="quick-rec">' +
+          '<span class="vp-f-rec-dot" aria-hidden="true"></span>' +
+          '<span class="vp-f-rec-lbl">' + escHtml(st.recInfo ? t('acc.quickRecording') : t('acc.quickRecord')) + '</span>' +
+          (st.recInfo ? '<span class="vp-f-rec-meta">' + escHtml(st.recInfo.meta) + '</span>' : '') +
         '</button>' +
-        '<button type="button" class="vp-acc-qbtn" data-acc-act="quick-sun">' +
-          '<span class="vp-acc-qico">' + ico('sunset') + '</span><span>' + escHtml(t('acc.quickSunset')) + '</span>' +
+      '</div>' +
+      '<div class="vp-f-split" role="group" aria-label="' + escHtml(t('acc.quickAria')) + '">' +
+        '<button type="button" class="vp-f-split-btn" data-acc-act="quick-sun">' +
+          ico('sunset') + '<span>' + escHtml(t('acc.quickSunset')) + '</span>' +
         '</button>' +
-        '<button type="button" class="vp-acc-qbtn is-sos" data-acc-act="quick-sos">' +
-          '<span class="vp-acc-qico">' + ico('alert') + '</span><span>' + escHtml(t('acc.quickSos')) + '</span>' +
+        '<button type="button" class="vp-f-split-btn is-sos" data-acc-act="quick-sos">' +
+          ico('alert') + '<span>' + escHtml(t('acc.quickSos')) + '</span>' +
         '</button>' +
       '</div>' +
 
       '<div class="vp-acc-sec">' + escHtml(t('acc.secDisplay')) + '</div>' +
       '<div class="vp-acc-group">' +
-        '<div class="vp-acc-seg-col">' +
-          '<div class="vp-acc-lbl-head"><span class="vp-acc-lbl">' + escHtml(t('acc.langLabel')) + '</span><small class="vp-acc-lbl-sub">' + escHtml(langSub) + '</small></div>' +
-          '<div class="vp-acc-segs vp-acc-segs-3">' +
-            langBtn('auto', t('acc.langAuto'), langPref === 'auto') +
-            langBtn('en', t('acc.langEn'), langPref === 'en') +
-            langBtn('bs', t('acc.langBs'), langPref === 'bs') +
-          '</div>' +
-        '</div>' +
+        navRow('open-layers', t('acc.layerLabel'), layerName, true) +
         '<div class="vp-acc-seg-row"><span class="vp-acc-lbl">' + escHtml(t('acc.themeLabel')) + '</span><div class="vp-acc-segs">' +
           segBtn('data-acc-theme', 'day', t('acc.themeDay'), !isNight) + segBtn('data-acc-theme', 'night', t('acc.themeNight'), isNight) +
         '</div></div>' +
         '<div class="vp-acc-seg-row"><span class="vp-acc-lbl">' + escHtml(t('acc.sunLabel')) + '</span><div class="vp-acc-segs">' +
           segBtn('data-acc-disp', '0', t('acc.sunStd'), !isSun) + segBtn('data-acc-disp', '1', t('acc.sunHigh'), isSun) +
         '</div></div>' +
-        navRow('open-layers', t('acc.layerLabel'), layerName) +
+        '<div class="vp-acc-seg-row"><span class="vp-acc-lbl">' + escHtml(t('acc.langLabel')) + '</span><div class="vp-acc-segs">' +
+          langBtn('auto', t('acc.langAuto'), langPref === 'auto') +
+          langBtn('en', t('acc.langEn'), langPref === 'en') +
+          langBtn('bs', t('acc.langBs'), langPref === 'bs') +
+        '</div></div>' +
         navRow('open-offline', t('acc.offlineLabel'), st.offSub) +
       '</div>' +
 
@@ -187,37 +191,36 @@ export function renderAccountMain(st) {
         navRow('open-privacy', t('acc.privacy'), t('acc.privacySub')) +
         (showInstall ? navRow('install-app', t('acc.install'), HikePlatform.canPrompt ? t('acc.installPrompt') : t('acc.installPwa')) : '') +
       '</div>' +
-      '<div class="vp-acc-foot">ViaPeak · v179 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
+      '<div class="vp-acc-foot">ViaPeak · v181 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
     '</div>'
   );
 }
 
-export function renderAccountProfileView(profile, savedNote = false) {
-  const back = escHtml(t('acc.back'));
-  return (
-    '<div class="vp-acc-subhd">' +
-      '<button type="button" class="vp-acc-back" data-acc-act="back-main" aria-label="' + back + '">' + SVG_BACK + '<span>' + back + '</span></button>' +
-      '<b>' + escHtml(t('acc.profTitle')) + '</b>' +
-    '</div>' +
-    '<div class="vp-acc-body">' +
-      '<form class="vp-acc-form" data-acc-form="profile" novalidate>' +
-        '<label class="vp-acc-field"><span>' + escHtml(t('acc.profName')) + '</span>' +
-          '<input id="vpAccName" name="name" type="text" maxlength="32" autocomplete="nickname" placeholder="' + escHtml(t('acc.profNamePh')) + '" value="' + escHtml(profile.name) + '"></label>' +
-        '<label class="vp-acc-field"><span>' + escHtml(t('acc.profSosName')) + '</span>' +
-          '<input id="vpAccSosName" name="sosName" type="text" maxlength="32" autocomplete="off" placeholder="' + escHtml(t('acc.profSosNamePh')) + '" value="' + escHtml(profile.sosName) + '"></label>' +
-        '<label class="vp-acc-field"><span>' + escHtml(t('acc.profSosPhone')) + '</span>' +
-          '<input id="vpAccSosPhone" name="sosPhone" type="tel" inputmode="tel" maxlength="24" autocomplete="tel" placeholder="' + escHtml(t('acc.profSosPhonePh')) + '" value="' + escHtml(profile.sosPhone) + '"></label>' +
-        '<p class="vp-acc-hint">' + escHtml(t('acc.profHint')) + '</p>' +
-        (savedNote ? '<div class="vp-acc-ok-note">' + escHtml(t('acc.profSaved')) + '</div>' : '') +
-        '<button type="submit" class="vp-acc-submit">' + escHtml(t('acc.profSaveBtn')) + '</button>' +
-      '</form>' +
-    '</div>'
-  );
+export function syncAccountRecordButton(sheetEl, recInfo) {
+  if (!sheetEl) return false;
+  const btn = sheetEl.querySelector('.vp-f-rec-btn');
+  if (!btn) return false;
+  btn.classList.toggle('is-rec', !!recInfo);
+  const lbl = btn.querySelector('.vp-f-rec-lbl');
+  if (lbl) lbl.textContent = recInfo ? t('acc.quickRecording') : t('acc.quickRecord');
+  let metaEl = btn.querySelector('.vp-f-rec-meta');
+  if (recInfo && recInfo.meta) {
+    if (!metaEl) {
+      metaEl = document.createElement('span');
+      metaEl.className = 'vp-f-rec-meta';
+      btn.appendChild(metaEl);
+    }
+    metaEl.textContent = recInfo.meta;
+  } else if (metaEl) {
+    metaEl.remove();
+  }
+  return true;
 }
 
 export function renderAccountPrivacyView(resetArmed = false, resetDone = false) {
   const back = escHtml(t('acc.back'));
   return (
+    GRIP_HTML +
     '<div class="vp-acc-subhd">' +
       '<button type="button" class="vp-acc-back" data-acc-act="back-main" aria-label="' + back + '">' + SVG_BACK + '<span>' + back + '</span></button>' +
       '<b>' + escHtml(t('acc.privTitle')) + '</b>' +
@@ -238,7 +241,7 @@ export function renderAccountPrivacyView(resetArmed = false, resetDone = false) 
       '<div class="vp-acc-reset-box">' +
         '<b>' + escHtml(t('acc.privResetTitle')) + '</b>' +
         '<p>' + escHtml(t('acc.privResetBody')) + '</p>' +
-        (resetDone ? '<div class="vp-acc-ok-note">' + escHtml(t('acc.privResetDone')) + '</div>' : '') +
+        (resetDone ? '<div class="vp-acc-ok-note" role="status">' + escHtml(t('acc.privResetDone')) + '</div>' : '') +
         '<button type="button" class="vp-acc-reset-btn' + (resetArmed ? ' is-armed' : '') + '" data-acc-act="reset-settings">' +
           escHtml(resetArmed ? t('acc.privResetConfirm') : t('acc.privResetBtn')) +
         '</button>' +

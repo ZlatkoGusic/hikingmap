@@ -57,7 +57,7 @@ const BS_ALL = Object.assign({}, ...PAIRS.map(([, , bs]) => bs));
 const IDENTICAL_ALLOWLIST = new Set([
   'shell.catParking', 'shell.catShop', 'disp.standard', 'hud.aimGpsB',
   'acc.langAuto', 'acc.langEn', 'acc.langBs', 'acc.langNameEn', 'acc.langNameBs',
-  'acc.sunStd', 'acc.paceAuto', 'acc.paceStd', 'acc.backup', 'acc.privSupportSub',
+  'acc.sunStd', 'acc.paceAuto', 'acc.paceStd', 'acc.backup', 'acc.privSupportSub', 'acc.statOffline',
   'plan.heroFounding', 'plan.heroPro', 'plan.badgePro',
   'nav.exportGpx', 'nav.altBadge', 'nav.carView2d', 'nav.carView3d',
   'mark.cat.park', 'mark.defaultName', 'nav.lblStatus', 'sos.utm', 'sos.sms',

@@ -1,0 +1,74 @@
+/* ==========================================================================
+   ViaPeak Field — Global Industrial Outdoor Design Tokens (90/8/2 Architecture)
+   Day: Matte Mineral | Night: Carbon Instrument | Sunlight: High-Contrast Field
+   ========================================================================== */
+
+:root,
+body,
+body[data-theme="day"] {
+  --vp-f-bg: #F2EFE9;
+  --vp-f-surface: #FAF8F4;
+  --vp-f-well: #E5E1D8;
+  --vp-f-border: #D2CCC0;
+  --vp-f-border-strong: #9E988C;
+  --vp-f-ink: #141615;
+  --vp-f-ink-muted: #5C625E;
+  --vp-f-accent: #163C32;
+  --vp-f-accent-ink: #FAF8F4;
+  --vp-f-rec-bg: #141615;
+  --vp-f-rec-ink: #FAF8F4;
+  --vp-f-btn-ink: #FAF8F4;
+  --vp-f-signal: #D94E1F;
+  --vp-f-danger: #B91C1C;
+  --vp-f-ok: #1E6B4B;
+  --vp-f-press: #EAE5DC;
+  --vp-f-bw: 1px;
+  --vp-f-bw-strong: 1.5px;
+  --vp-f-r-sheet: 12px;
+  --vp-f-r-ctrl: 4px;
+  --vp-f-r-btn: 4px;
+  --vp-f-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+}
+
+body[data-theme="night"],
+body.g-night {
+  --vp-f-bg: #101211;
+  --vp-f-surface: #1A1E1C;
+  --vp-f-well: #1C211E;
+  --vp-f-border: #2A302D;
+  --vp-f-border-strong: #434C48;
+  --vp-f-ink: #ECEAE4;
+  --vp-f-ink-muted: #929994;
+  --vp-f-accent: #2B7862;
+  --vp-f-accent-ink: #FAF8F4;
+  --vp-f-rec-bg: #2B7862;
+  --vp-f-rec-ink: #FAF8F4;
+  --vp-f-btn-ink: #FAF8F4;
+  --vp-f-signal: #EC6A3C;
+  --vp-f-danger: #EF4444;
+  --vp-f-ok: #39A37C;
+  --vp-f-press: #1C211F;
+  --vp-f-bw: 1px;
+  --vp-f-bw-strong: 1.5px;
+}
+
+body.g-sun {
+  --vp-f-bg: #FFFFFF;
+  --vp-f-surface: #FFFFFF;
+  --vp-f-well: #EBEBEB;
+  --vp-f-border: #111111;
+  --vp-f-border-strong: #000000;
+  --vp-f-ink: #000000;
+  --vp-f-ink-muted: #222222;
+  --vp-f-accent: #0B3D2E;
+  --vp-f-accent-ink: #FFFFFF;
+  --vp-f-rec-bg: #000000;
+  --vp-f-rec-ink: #FFFFFF;
+  --vp-f-btn-ink: #FFFFFF;
+  --vp-f-signal: #CC3300;
+  --vp-f-danger: #B00000;
+  --vp-f-ok: #0B5E38;
+  --vp-f-press: #E2E2E2;
+  --vp-f-bw: 1.5px;
+  --vp-f-bw-strong: 2px;
+}

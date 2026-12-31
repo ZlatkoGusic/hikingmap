@@ -1,15 +1,13 @@
-// ViaPeak — Account Auth Sub-View, Header Avatar, Compact Card, OTP Timer & Redirect Toast
+// ViaPeak — Account Auth Form Block, Avatar Renderer, OTP Timer & Redirect Toast
 import {
   GOOGLE_START_URL, getAuthState, isSafeAvatarUrl,
   logoutAuth, requestOtpCode, verifyOtpCode
 } from '../core/auth.js';
-import { clearSyncSessionForLogout, getSyncStatus, hasUnsyncedChanges } from '../core/sync.js';
+import { clearSyncSessionForLogout, hasUnsyncedChanges } from '../core/sync.js';
 import { t } from '../core/i18n.js';
 import { escHtml, getProfileInitials } from './account-profile.js';
-import { renderLogoutUnsyncedWarning } from './account-sync-view.js';
 
 const SVG_USER = '<svg class="uiIco" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.6"/><path d="M5 19.6a7 7 0 0 1 14 0"/></svg>';
-const SVG_BACK = '<svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>';
 const SVG_GOOGLE = '<svg class="vp-auth-g-ico" viewBox="0 0 24 24" aria-hidden="true">' +
   '<path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.5 5.5 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8Z"/>' +
   '<path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.2 0-5.8-2.1-6.8-5H1.2v3.1A12 12 0 0 0 12 24Z"/>' +
@@ -46,6 +44,10 @@ export function isLogoutConfirmOpen() {
   return Boolean(_ui.logoutConfirm);
 }
 
+export function isAuthBusy() {
+  return Boolean(_ui.busy);
+}
+
 export function renderAccountHeaderAvatar(profile, auth) {
   const user = auth && auth.authenticated ? auth.user : null;
   if (user && isSafeAvatarUrl(user.avatar_url)) {
@@ -53,27 +55,9 @@ export function renderAccountHeaderAvatar(profile, auth) {
       '<img src="' + escHtml(user.avatar_url) + '" alt="" referrerpolicy="no-referrer" loading="lazy">' +
     '</div>';
   }
-  const initials = getProfileInitials((user && (user.name || user.email)) || (profile && profile.name) || '');
+  const initials = getProfileInitials((profile && profile.name) || (user && (user.name || user.email)) || '');
   return '<div class="vp-acc-avatar' + (initials ? ' has-init' : '') + '" aria-hidden="true">' +
     (initials ? escHtml(initials) : SVG_USER) +
-  '</div>';
-}
-
-export function renderAccountAuthCard(auth) {
-  const st = auth || getAuthState();
-  if (st.authenticated && st.user) {
-    const label = st.user.name || st.user.email;
-    const sub = st.user.name ? st.user.email : t('auth.cardSignedIn');
-    return '<div class="vp-auth-card is-in">' +
-      '<div class="vp-auth-card-txt"><b>' + escHtml(label) + '</b><small>' + escHtml(sub) + '</small></div>' +
-      '<button type="button" class="vp-auth-cta" data-acc-act="auth-logout"' + (_ui.busy ? ' disabled' : '') + '>' +
-        escHtml(_ui.busy ? t('auth.signingOut') : t('auth.signOut')) + '</button>' +
-    '</div>';
-  }
-  const sub = st.online ? t('auth.cardSignInSub') : t('auth.cardOfflineSub');
-  return '<div class="vp-auth-card">' +
-    '<div class="vp-auth-card-txt"><b>' + escHtml(t('auth.cardSignIn')) + '</b><small>' + escHtml(sub) + '</small></div>' +
-    '<button type="button" class="vp-auth-cta is-primary" data-acc-act="open-auth">' + escHtml(t('auth.title')) + '</button>' +
   '</div>';
 }
 
@@ -90,26 +74,8 @@ function mapAuthError(res) {
   return t('auth.errGeneric');
 }
 
-export function renderAccountAuthView(auth) {
+export function renderAccountAuthFormBlock(auth) {
   const st = auth || getAuthState();
-  const back = escHtml(t('acc.back'));
-  const head = '<div class="vp-acc-subhd">' +
-    '<button type="button" class="vp-acc-back" data-acc-act="back-main" aria-label="' + back + '">' + SVG_BACK + '<span>' + back + '</span></button>' +
-    '<b>' + escHtml(t('auth.title')) + '</b></div>';
-
-  if (st.authenticated && st.user) {
-    const sub = st.user.name ? st.user.email : t('auth.cardSignedIn');
-    const pending = getSyncStatus().pendingCount;
-    const warnHtml = _ui.logoutConfirm && pending > 0 ? renderLogoutUnsyncedWarning(pending) : '';
-    return head + '<div class="vp-acc-body"><div class="vp-auth-signed-box">' +
-      '<div class="vp-auth-signed-top">' + renderAccountHeaderAvatar(null, st) +
-        '<div class="vp-auth-card-txt"><b>' + escHtml(st.user.name || st.user.email) + '</b><small>' + escHtml(sub) + '</small></div>' +
-      '</div>' +
-      (warnHtml || ('<button type="button" class="vp-acc-reset-btn" data-acc-act="auth-logout"' + (_ui.busy ? ' disabled' : '') + '>' +
-        escHtml(_ui.busy ? t('auth.signingOut') : t('auth.signOut')) + '</button>')) +
-    '</div></div>';
-  }
-
   const offline = !st.online;
   const resendSec = getResendSec();
   const noteCls = _ui.noteKind === 'err' ? ' is-err' : (_ui.noteKind === 'ok' ? ' is-ok' : '');
@@ -137,14 +103,12 @@ export function renderAccountAuthView(auth) {
           escHtml(_ui.busy ? t('auth.sending') : t('auth.sendCode')) + '</button>' +
       '</form>';
 
-  return head + '<div class="vp-acc-body">' +
+  return '<div class="vp-f-pad">' +
     '<p class="vp-acc-hint">' + escHtml(t('auth.optionalLead')) + '</p>' + offlineHtml +
     '<a class="vp-auth-google' + (offline ? ' is-disabled' : '') + '" href="' + GOOGLE_START_URL + '"' + (offline ? ' aria-disabled="true" tabindex="-1"' : '') + '>' +
       SVG_GOOGLE + '<span>' + escHtml(t('auth.continueGoogle')) + '</span></a>' +
     '<div class="vp-auth-sep"><span>' + escHtml(t('auth.orEmail')) + '</span></div>' +
     formHtml + noteHtml +
-    '<p class="vp-auth-legal">' + escHtml(t('auth.legalNote')) + ' <a href="/privacy" target="_blank" rel="noopener">' +
-      escHtml(t('acc.privPolicyLink')) + '</a> · <a href="/terms" target="_blank" rel="noopener">' + escHtml(t('acc.privTermsLink')) + '</a></p>' +
   '</div>';
 }
 

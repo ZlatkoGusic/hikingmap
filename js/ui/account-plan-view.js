@@ -28,8 +28,9 @@ export function renderAccountPlanView() {
   const heroSub = snap.earlyAccess ? t('plan.heroSubEarly') : t('plan.heroSubPaid');
 
   return (
+    '<div class="vp-f-grip-wrap" aria-hidden="true"><span class="vp-f-grip"></span></div>' +
     '<div class="vp-acc-subhd">' +
-      '<button type="button" class="vp-acc-back" data-acc-act="back-main" aria-label="' + back + '">' + SVG_BACK + '<span>' + back + '</span></button>' +
+      '<button type="button" class="vp-acc-back" data-acc-act="back-sub" aria-label="' + back + '">' + SVG_BACK + '<span>' + back + '</span></button>' +
       '<b>' + escHtml(t('plan.title')) + '</b>' +
     '</div>' +
     '<div class="vp-acc-body">' +
