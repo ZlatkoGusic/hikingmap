@@ -83,6 +83,10 @@ export function isAccountSheetOpen() {
   return !!uiState.gAccountOpen;
 }
 
+export function getAccountSheetView() {
+  return _view;
+}
+
 export function closeAccountSheet(syncHud = true) {
   if (!uiState.gAccountOpen) return false;
   uiState.gAccountOpen = false;
@@ -118,6 +122,7 @@ export function openAccountSheet() {
   if (typeof calOn !== 'undefined' && calOn && typeof calToggle === 'function') calToggle(false);
 
   uiState.gAccountOpen = true;
+  uiState.gReturnAccount = false;
   _view = 'main';
   _prevView = 'main';
   _resetDone = false;
@@ -155,6 +160,7 @@ function goBackView() {
   _profileSaved = false;
   clearTimers();
   renderAccountSheet(false);
+  gUpdateCross();
 }
 
 export function handleAccountSheetBack() {
@@ -173,16 +179,11 @@ function handleAction(btn) {
   if (!act) return;
   gBeep(true);
   if (act === 'open-account' || act === 'open-profile' || act === 'open-auth') {
-    _prevView = 'main';
-    _view = 'account';
-    _profileSaved = false;
-    clearTimers();
-    renderAccountSheet(false);
-    return;
+    _prevView = 'main'; _view = 'account'; _profileSaved = false; clearTimers(); renderAccountSheet(false); gUpdateCross(); return;
   }
-  if (act === 'open-privacy') { _prevView = _view; _view = 'privacy'; _resetDone = false; clearTimers(); renderAccountSheet(false); return; }
-  if (act === 'open-plan') { _prevView = _view; _view = 'plan'; clearTimers(); renderAccountSheet(false); return; }
-  if (act === 'open-lang') { _prevView = _view; _view = 'lang'; clearTimers(); renderAccountSheet(false); return; }
+  if (act === 'open-privacy') { _prevView = _view; _view = 'privacy'; _resetDone = false; clearTimers(); renderAccountSheet(false); gUpdateCross(); return; }
+  if (act === 'open-plan') { _prevView = _view; _view = 'plan'; clearTimers(); renderAccountSheet(false); gUpdateCross(); return; }
+  if (act === 'open-lang') { _prevView = _view; _view = 'lang'; clearTimers(); renderAccountSheet(false); gUpdateCross(); return; }
   if (act === 'back-main' || act === 'back-sub') { goBackView(); return; }
   if (act === 'auth-change-email' || act === 'auth-otp-resend' || act === 'auth-logout' || act === 'auth-logout-confirm' || act === 'auth-logout-cancel') {
     handleAccountAuthAction(act, (keep) => renderAccountSheet(keep));
@@ -193,8 +194,8 @@ function handleAction(btn) {
     return;
   }
   if (act === 'set-lang') { setLangPref(btn.dataset.lang || 'auto'); renderAccountSheet(true); return; }
-  if (act === 'quick-sun') { closeAccountSheet(true); sunOpen(0); return; }
-  if (act === 'quick-sos') { closeAccountSheet(true); sosOpen(); return; }
+  if (act === 'quick-sun') { closeAccountSheet(false); uiState.gReturnAccount = true; sunOpen(0); gUpdateCross(); return; }
+  if (act === 'quick-sos') { closeAccountSheet(false); uiState.gReturnAccount = true; sosOpen(); gUpdateCross(); return; }
   if (act === 'rec-stop') { closeAccountSheet(true); recAskStop(); return; }
   if (act === 'rec-pause') { recTogglePause(); renderAccountSheet(true); return; }
   if (act === 'rec-color') { recNextColor(); renderAccountSheet(true); return; }
@@ -210,11 +211,11 @@ function handleAction(btn) {
     closeAccountSheet(true);
     return;
   }
-  if (act === 'open-layers') { closeAccountSheet(false); _onOpenLayersMenu(); return; }
-  if (act === 'open-offline') { closeAccountSheet(true); offOpen(); return; }
-  if (act === 'open-cal') { closeAccountSheet(false); _onOpenCalRoot(); return; }
-  if (act === 'open-backup') { closeAccountSheet(true); backupOpen(); return; }
-  if (act === 'install-app') { closeAccountSheet(true); gOpenInstallApp(); return; }
+  if (act === 'open-layers') { closeAccountSheet(false); _onOpenLayersMenu(); uiState.gReturnAccount = true; gUpdateCross(); return; }
+  if (act === 'open-offline') { closeAccountSheet(false); uiState.gReturnAccount = true; offOpen(); gUpdateCross(); return; }
+  if (act === 'open-cal') { closeAccountSheet(false); _onOpenCalRoot(); uiState.gReturnAccount = true; gUpdateCross(); return; }
+  if (act === 'open-backup') { closeAccountSheet(false); uiState.gReturnAccount = true; backupOpen(); gUpdateCross(); return; }
+  if (act === 'install-app') { closeAccountSheet(false); uiState.gReturnAccount = true; gOpenInstallApp(); gUpdateCross(); return; }
   if (act === 'toggle-autozoom') { toggleAutoZoom(); renderAccountSheet(true); return; }
   if (act === 'toggle-navsound') { toggleNavSound(); renderAccountSheet(true); return; }
   if (act === 'toggle-travelplace') {

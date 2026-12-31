@@ -44,18 +44,12 @@
     }
   }
 
-  /* Single bottom red Back button for Offline overlays; Horizon uses unified #hzCloseBtn */
-  body.horiz-on #tBackBtn,
+  /* Horizon uses unified #hzCloseBtn; Offline Maps uses Variant B contextual bottom bar */
   body.horiz-on #gTouchBar,
   body.horiz-on #tLocBtn,
   body.horiz-on #tOkBtn,
   body.horiz-on #tMenuBtn,
-  body.off-ui-on #gTouchBar,
-  body.off-ui-on #tLocBtn,
-  body.off-ui-on #tOkBtn,
-  body.off-ui-on #tMenuBtn { display: none !important; }
-  body.g-touch #gOffHub .ohBody { padding-bottom: calc(82px + var(--safe-b)) !important; }
-  body.g-touch #gOffFrame.on { padding-bottom: calc(74px + var(--safe-b)) !important; }
+  body.off-ui-on #tLocBtn { display: none !important; }
 
   /* ==========================================================================
      ALPINE SLATE NIGHT MODE — WEATHER, HORIZON, OFFLINE HUB & CAR NAV PARITY

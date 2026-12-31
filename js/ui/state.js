@@ -123,7 +123,8 @@ export const uiState = {
   gLastMenuKey: '',
   gSlideHoverIdx: -1,
   gVpMovedSincePick: false,
-  gAccountOpen: false
+  gAccountOpen: false,
+  gReturnAccount: false
 };
 
 let persistedInitDone = false;

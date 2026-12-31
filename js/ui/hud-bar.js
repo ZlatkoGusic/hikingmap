@@ -8,12 +8,12 @@ import {
   gSheetHighlight,
   isIpOpen
 } from './state.js';
+import { syncBottomBarContext } from './bottom-bar-context.js';
 
 let _init = false;
 let _onRecQuickTap = () => {};
 
 export function gSyncTouchBar() {
-  const tb = $('gTouchBar');
   const accOpen = !!uiState.gAccountOpen;
   const menuOpen = $('gMenu').classList.contains('on');
   const anyMenuOpen = menuOpen || accOpen;
@@ -23,41 +23,7 @@ export function gSyncTouchBar() {
   const dockOpen = ipOpen && $('ip').classList.contains('route-dock');
   const offOpenNow = (typeof gOffHubOn !== 'undefined' && gOffHubOn) || (typeof gOffFrameOn !== 'undefined' && gOffFrameOn);
   const horizOpenNow = typeof gHorizOn !== 'undefined' && gHorizOn;
-  const hasInfo = !!info.textContent.trim();
-  const hasRz = Boolean(coreState.returnZoneApi && coreState.returnZoneApi.isActive());
-  const hasTool = !!(mode || pickCb || uiState.gMarkMode || uiState.gObjPick || calOn || hasRz || (typeof gIsMarkerToolActive === 'function' && gIsMarkerToolActive()) || (typeof gIsRoutePlanToolActive === 'function' && gIsRoutePlanToolActive()));
-  const hasDrawings = !!(tools.getLayers().length || trk.getLayers().length);
-  const menuCanPop = menuOpen && HikeMath.resolveMenuBackAction(uiState.gStack) === 'pop' && !(uiState.gStack.length === 1 && uiState.gStack[0].root);
   const lang = getLang();
-  const actSt = (typeof HikeMath !== 'undefined' && HikeMath.getTouchActionButtonState)
-    ? HikeMath.getTouchActionButtonState({
-        isMenuOpen: anyMenuOpen,
-        menuCanPop,
-        isSheetOpen: shOpen,
-        isSearchOpen: sbOpen,
-        isCalOn: calOn,
-        isObjPick: uiState.gObjPick,
-        isOffOpen: offOpenNow,
-        isHorizOpen: horizOpenNow,
-        hasInfo,
-        hasTool,
-        hasNav: !!navT,
-        hasDrawings,
-        lang
-      })
-    : { kind: menuOpen ? 'back' : 'hidden', label: t('hud.barBackClose') };
-  const backKind = (horizOpenNow || accOpen) ? 'hidden' : actSt.kind;
-  const backLbl = actSt.label || (backKind === 'back' ? t('hud.barBack') : (backKind === 'close' ? t('hud.barClose') : t('hud.barBackClose')));
-  const backBtn = $('tBackBtn');
-  if (backBtn) {
-    if (backBtn.dataset.state !== backKind) backBtn.dataset.state = backKind;
-    if (backBtn.getAttribute('aria-label') !== backLbl) {
-      backBtn.setAttribute('aria-label', backLbl);
-      backBtn.title = backLbl;
-    }
-  }
-  if (tb) tb.classList.toggle('has-back', backKind !== 'hidden');
-  document.body.classList.toggle('has-back-btn', backKind !== 'hidden');
   if (typeof updRotLabel === 'function') updRotLabel();
   const curMenuId = menuOpen && uiState.gStack.length ? uiState.gStack[0].id : '';
   const okBtn = $('tOkBtn');
@@ -87,11 +53,6 @@ export function gSyncTouchBar() {
       okBtn.setAttribute('aria-label', toolLbl);
       okBtn.title = toolLbl;
     }
-    const okLblEl = okBtn.querySelector('.vp-f-bar-lbl');
-    if (okLblEl) {
-      const shortLbl = toolSt.kind === 'plus' ? t('shell.barAdd') : (toolSt.kind === 'check' ? t('shell.barOk') : t('shell.barRoute'));
-      if (okLblEl.textContent !== shortLbl) okLblEl.textContent = shortLbl;
-    }
     okBtn.classList.toggle('active', toolSt.action === 'menu' && ((menuOpen && curMenuId === 'cross') || uiState.gNavRulerMode));
   }
   const recBtn = $('tRecBtn');
@@ -105,11 +66,6 @@ export function gSyncTouchBar() {
     if (recBtn.getAttribute('aria-label') !== recAria) {
       recBtn.setAttribute('aria-label', recAria);
       recBtn.title = recAria;
-    }
-    const recLblEl = recBtn.querySelector('.vp-f-bar-lbl');
-    if (recLblEl) {
-      const recLbl = t(recPaused ? 'shell.barRecPaused' : (recOn ? 'shell.barRecActive' : 'shell.barRec'));
-      if (recLblEl.textContent !== recLbl) recLblEl.textContent = recLbl;
     }
   }
   const menuBtn = $('tMenuBtn');
@@ -126,7 +82,6 @@ export function gSyncTouchBar() {
   }
   const st = $('gStatus');
   if (st) {
-    // Never duplicate #gStatExit red button in Touch Mode — #tBackBtn handles Back/Exit cleanly
     st.classList.remove('has-exit');
     if (gOverlayBlocksStatus() && Date.now() >= uiState.gSosHintUntil && Date.now() >= uiState.gRotHintUntil) st.style.display = 'none';
   }
@@ -147,6 +102,7 @@ export function gSyncTouchBar() {
     if (rzBlocked) navRzBtn.classList.remove('gFocus');
   }
   syncVpCardBodyClasses();
+  syncBottomBarContext();
 }
 
 function syncVpCardBodyClasses() {
@@ -298,6 +254,7 @@ export function initSheetObservers(opts = {}) {
   }).observe($('sheet'), { childList: true, attributes: true, attributeFilter: ['style'] });
   new MutationObserver(() => {
     syncVpCardBodyClasses();
+    syncBottomBarContext();
   }).observe(ipElRoot, { attributes: true, attributeFilter: ['class', 'style'] });
   new MutationObserver(() => {
     const ipEl = $('ip');
@@ -305,6 +262,7 @@ export function initSheetObservers(opts = {}) {
     if (isVpHost && !wasVpHost) uiState.gVpMovedSincePick = false;
     wasVpHost = isVpHost;
     syncVpCardBodyClasses();
+    syncBottomBarContext();
     if ($('sheet').style.display !== 'block' && $('sb').style.display !== 'block') {
       if (!isIpOpen(ipEl) || !info.children.length || info.querySelector('[data-vp-tool="route-to"], [data-vp-tool="marker"]')) return;
       const keep = gRouteKeepFocus;

@@ -8,7 +8,6 @@ import { getAccountLangValueText } from './account-lang-view.js';
 import { t } from '../core/i18n.js';
 
 const SVG_CHEV = '<svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
-const SVG_BACK = '<svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>';
 
 function ico(name, cls = '') {
   return typeof globalThis.gIco === 'function' ? globalThis.gIco(name, cls) : '';
@@ -173,16 +172,14 @@ export function renderAccountMain(st) {
         navRow('open-privacy', t('acc.privacy'), t('acc.privacySub')) +
         (showInstall ? navRow('install-app', t('acc.install'), HikePlatform.canPrompt ? t('acc.installPrompt') : t('acc.installPwa')) : '') +
       '</div>' +
-      '<div class="vp-acc-foot">ViaPeak · v182 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
+      '<div class="vp-acc-foot">ViaPeak · v183 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
     '</div>'
   );
 }
 
 export function renderAccountPrivacyView(resetArmed = false, resetDone = false) {
-  const back = escHtml(t('acc.back'));
   return (
     '<div class="vp-acc-subhd">' +
-      '<button type="button" class="vp-acc-back" data-acc-act="back-main" aria-label="' + back + '">' + SVG_BACK + '<span>' + back + '</span></button>' +
       '<b>' + escHtml(t('acc.privTitle')) + '</b>' +
     '</div>' +
     '<div class="vp-acc-body">' +

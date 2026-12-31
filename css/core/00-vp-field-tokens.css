@@ -27,7 +27,7 @@ body[data-theme="day"] {
   --vp-f-r-sheet: 12px;
   --vp-f-r-ctrl: 4px;
   --vp-f-r-btn: 4px;
-  --vp-f-bar-h: calc(56px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
+  --vp-f-bar-h: calc(48px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
   --vp-f-halo: rgba(255, 255, 255, 0.92);
   --vp-f-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
 }

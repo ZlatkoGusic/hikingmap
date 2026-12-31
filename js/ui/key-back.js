@@ -26,16 +26,19 @@ import {
   gCloseSearch
 } from './keyboards.js';
 import { gMenuRender } from './menu-core.js';
-import { handleAccountSheetBack } from './account-sheet.js';
+import { handleAccountSheetBack, openAccountSheet } from './account-sheet.js';
 
 export function handleBackKey(menuOpen) {
   gBeep(false);
   if (uiState.gAccountOpen && handleAccountSheetBack()) return;
   if (menuOpen) {
     if (HikeMath.resolveMenuBackAction(uiState.gStack) === 'pop' && !(uiState.gStack.length === 1 && uiState.gStack[0].root)) {
-      const p = uiState.gStack.pop(); uiState.gIdx = p.prevIdx || 0; gMenuRender();
+      const p = uiState.gStack.pop(); uiState.gIdx = p.prevIdx || 0; gMenuRender(); gUpdateCross();
     } else {
+      const returnAcc = !!uiState.gReturnAccount;
+      uiState.gReturnAccount = false;
       gMenuClose();
+      if (returnAcc && uiState.gTouchMode) openAccountSheet();
     }
     return;
   }
@@ -65,6 +68,9 @@ export function handleBackKey(menuOpen) {
     if (uiState.gReturnMenu) {
       uiState.gStack = uiState.gReturnMenu.stack; uiState.gIdx = uiState.gReturnMenu.idx; uiState.gReturnMenu = null;
       $('gMenu').classList.add('on'); gMenuRender(); gUpdateCross();
+    } else if (uiState.gReturnAccount && uiState.gTouchMode) {
+      uiState.gReturnAccount = false;
+      openAccountSheet();
     }
     return;
   }

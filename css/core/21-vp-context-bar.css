@@ -1,0 +1,101 @@
+/* ==========================================================================
+   ViaPeak Field — Variant B Contextual Bottom Bar, Backdrop & Swipe Safety
+   0 backdrop-filter | 0 shadows | 0 gradients | 1px Field borders
+   ========================================================================== */
+
+/* --- 1) Variant B Contextual Bar inside #gTouchBar --- */
+#gTouchBar[data-bar-mode]:not([data-bar-mode="idle"]) .vp-f-bar-grid { display: none !important; }
+#gTouchBar[data-bar-mode="idle"] .vp-f-ctx-bar,
+#gTouchBar:not([data-bar-mode]) .vp-f-ctx-bar { display: none !important; }
+
+.vp-f-ctx-bar {
+  width: 100%; height: 48px;
+  display: grid; grid-template-columns: 1fr; align-items: stretch;
+  background: var(--vp-f-bg);
+}
+.vp-f-ctx-bar.is-split { grid-template-columns: 1fr 1fr; }
+@media (min-width: 769px) {
+  .vp-f-ctx-bar { max-width: 520px; margin: 0 auto; }
+}
+
+.vp-ctx-btn {
+  position: relative; width: 100%; height: 100%; min-width: 0;
+  padding: 0 12px; margin: 0; border: 0; border-radius: 0;
+  background: transparent; color: var(--vp-f-ink);
+  font: 600 14px/1 var(--vp-f-font); letter-spacing: 0.01em;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: background 90ms ease;
+}
+.vp-ctx-btn + .vp-ctx-btn { border-left: var(--vp-f-bw) solid var(--vp-f-border); }
+.vp-ctx-btn:active { background: var(--vp-f-press); }
+.vp-ctx-btn:focus-visible { outline: 2px solid var(--vp-f-accent); outline-offset: -2px; }
+.vp-ctx-btn .vp-ctx-ico {
+  width: 18px; height: 18px; stroke-width: 1.75;
+  stroke-linecap: round; stroke-linejoin: round; flex: none; pointer-events: none;
+}
+.vp-ctx-btn.is-exit { color: var(--vp-f-danger); font-weight: 700; }
+body.g-sun .vp-ctx-btn { font-weight: 700; color: #000000; }
+body.g-sun .vp-ctx-btn.is-exit { color: var(--vp-f-danger); }
+body.g-sun .vp-ctx-btn:focus-visible { outline-color: #000000; }
+
+/* --- 2) Transparent Map Click-Catcher Backdrop (#vpSheetBackdrop) --- */
+#vpSheetBackdrop {
+  position: absolute; inset: 0; z-index: 1120;
+  background: transparent; pointer-events: auto;
+  touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+#vpSheetBackdrop[hidden],
+body.g-glove #vpSheetBackdrop { display: none !important; }
+
+/* --- 3) Swipe-Down Overscroll Containment & Touch Panel Cleanup --- */
+#vpAccountSheet,
+#vpAccountSheet .vp-acc-body,
+#gMenu,
+#gMenuList,
+#gScreen #sheet,
+#gScreen #sb,
+#gScreen #sb #sr,
+#gOffHub,
+#gOffHub .ohBody {
+  overscroll-behavior-y: contain;
+}
+
+/* Hide legacy Touch menu footer & sheet close buttons (replaced by Variant B + swipe/tap) */
+body.g-touch #gMenuFt { display: none !important; }
+body.g-touch #gScreen #sheet .sheetCloseBtn { display: none !important; }
+body.g-touch #gOffFrame #ofdBackBtn { display: none !important; }
+
+/* Ensure Search (#sb) & Sheet (#sheet) sit cleanly above 48px Variant B bar */
+body.g-touch #gScreen #sb {
+  bottom: calc(var(--vp-f-bar-h) + 8px) !important;
+}
+body.g-touch #gScreen #sheet {
+  max-height: calc(100% - var(--vp-f-bar-h) - 18px) !important;
+}
+
+/* Offline Maps sits directly above Variant B bottom bar so "← Nazad | Mapa" stays active */
+body.g-touch #gOffHub {
+  bottom: var(--vp-f-bar-h) !important;
+}
+body.g-touch #gOffHub .ohBody {
+  padding-bottom: 16px !important;
+}
+body.g-touch #gOffFrame.on {
+  bottom: var(--vp-f-bar-h) !important;
+  padding-bottom: 0 !important;
+}
+body.g-touch #gScreen #gTouchBar { z-index: 1260 !important; }
+
+/* --- 4) Hide Bottom-Right [+ / − / Kompas] Stack Whenever ANY Panel/Sheet Is Open --- */
+body.g-touch.vp-panel-open #gScreen #tZoomStack,
+body.g-touch.vp-panel-open #gScreen #tZoomStack.show,
+body.g-touch.off-ui-on #gScreen #tZoomStack,
+body.g-touch.off-ui-on #gScreen #tZoomStack.show,
+body.g-touch.vp-card-deep #gScreen #tZoomStack,
+body.g-touch.vp-card-deep #gScreen #tZoomStack.show {
+  display: none !important;
+  opacity: 0;
+  pointer-events: none;
+}

@@ -82,6 +82,7 @@ import {
   gKbdTap,
   gKbdRender,
   gOpenSearch,
+  gCloseSearch,
   initKeyboardObservers
 } from './ui/keyboards.js';
 import {
@@ -96,8 +97,11 @@ import { bindMenuItemsHandlers } from './ui/menu-items.js';
 import {
   bindAccountSheetHandlers,
   toggleAccountSheet,
-  closeAccountSheet
+  closeAccountSheet,
+  getAccountSheetView
 } from './ui/account-sheet.js';
+import { bindBottomBarHandlers, createContextActions } from './ui/bottom-bar-context.js';
+import { initSheetDismiss } from './ui/sheet-dismiss.js';
 import { showAuthRedirectToast } from './ui/account-auth-view.js';
 import {
   bindMenuCoreHandlers,
@@ -239,6 +243,31 @@ initSheetObservers({
     }
   }
 });
+const ctxActions = createContextActions({
+  closeAccountSheet,
+  gMenuClose,
+  gCloseSearch,
+  closePointInfo,
+  closeBearingCard,
+  hasBearingStart,
+  gMkKbdToggle,
+  gRenKbdToggle,
+  gSheetHighlight,
+  gUpdateCross,
+  gTickHud
+});
+bindBottomBarHandlers({
+  getAccountView: getAccountSheetView,
+  onBackOne: () => gKey('back'),
+  onGoToMap: ctxActions.goToCleanMap,
+  onToolUndo: ctxActions.handleToolUndo,
+  onToolExit: ctxActions.handleToolExit
+});
+initSheetDismiss({
+  onDismissTop: () => gKey('back'),
+  onDismissAll: ctxActions.goToCleanMap
+});
+
 initKeyboardObservers();
 initHudMapListeners();
 initTouchMode();

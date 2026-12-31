@@ -200,6 +200,7 @@ export function offHubRender() {
   if (typeof gTouchMode !== 'undefined' && !gTouchMode) {
     offHubHighlight(0, Math.min(offState.hubIdx, Math.max(0, offHubFocusItems().length - 1)));
   }
+  if (typeof gUpdateCross === 'function') gUpdateCross();
 }
 
 export function offHubSearch(v) {

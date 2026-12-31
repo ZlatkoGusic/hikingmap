@@ -19,6 +19,7 @@ export function bindMenuCoreHandlers({ onToggleTouchAccount, onCloseAccountSheet
 
 function prepMenuOpen(stashPlannedRoute = false) {
   if (uiState.gAccountOpen && _onCloseAccountSheet) _onCloseAccountSheet(false);
+  uiState.gReturnAccount = false;
   gClearMenuPin();
   uiState.gRotHintUntil = 0; uiState.gSosHintUntil = 0;
   uiState.gObjPick = false;
@@ -206,10 +207,8 @@ export function gMenuRender(resetScroll = false) {
   if ($('gMenuSub')) $('gMenuSub').textContent = m.sub || '';
   $('gMenuPos').textContent = (uiState.gIdx + 1) + '/' + m.items.length;
   if ($('gMenuBackBtn')) $('gMenuBackBtn').classList.toggle('hide', HikeMath.resolveMenuBackAction(uiState.gStack) !== 'pop');
-  if ($('gMenuFt')) {
-    $('gMenuFt').innerHTML = uiState.gTouchMode
-      ? '<span>' + t('shell.menuFootTouch') + '</span><span>' + t('shell.menuFootClose') + '</span>'
-      : '<span>' + t('shell.menuFootGlove') + '</span><span>' + t('shell.menuFootGloveExit') + '</span>';
+  if ($('gMenuFt') && !uiState.gTouchMode) {
+    $('gMenuFt').innerHTML = '<span>' + t('shell.menuFootGlove') + '</span><span>' + t('shell.menuFootGloveExit') + '</span>';
   }
   list.classList.remove('is-sliding');
   uiState.gSlideHoverIdx = -1;
@@ -281,7 +280,7 @@ export function gMenuActivate() {
   if (it.sub) {
     const titleKey = it.sub === 'theme' ? 'menu.titleTheme' : (it.titleKey || '');
     uiState.gStack.push({ id: it.sub, titleKey, title: titleKey ? t(titleKey) : it.t, prevIdx: uiState.gIdx });
-    uiState.gIdx = 0; gMenuRender(true);
+    uiState.gIdx = 0; gMenuRender(true); gUpdateCross();
   } else if (it.fn) it.fn();
 }
 

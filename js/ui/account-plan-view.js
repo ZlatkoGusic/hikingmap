@@ -3,8 +3,6 @@ import { escHtml } from './account-profile.js';
 import { getEntitlementSnapshot, getPlanCatalog } from '../core/entitlements.js';
 import { t } from '../core/i18n.js';
 
-const SVG_BACK = '<svg class="uiIco sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>';
-
 function renderPlanBlock(cls, title, badge, items) {
   const rows = items.map(item => '<li>' + escHtml(item) + '</li>').join('');
   return (
@@ -21,7 +19,6 @@ function renderPlanBlock(cls, title, badge, items) {
 export function renderAccountPlanView() {
   const snap = getEntitlementSnapshot();
   const cat = getPlanCatalog();
-  const back = escHtml(t('acc.back'));
   const heroTitle = snap.earlyAccess
     ? t('plan.heroEarly')
     : (snap.plan === 'founding' ? t('plan.heroFounding') : (snap.plan === 'pro' ? t('plan.heroPro') : t('plan.heroFree')));
@@ -29,7 +26,6 @@ export function renderAccountPlanView() {
 
   return (
     '<div class="vp-acc-subhd">' +
-      '<button type="button" class="vp-acc-back" data-acc-act="back-sub" aria-label="' + back + '">' + SVG_BACK + '<span>' + back + '</span></button>' +
       '<b>' + escHtml(t('plan.title')) + '</b>' +
     '</div>' +
     '<div class="vp-acc-body">' +

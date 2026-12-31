@@ -19,17 +19,17 @@ body.g-touch #vpAccountSheet {
   overflow: hidden;
   padding: 0;
   left: 0; right: 0; z-index: 1150;
-  bottom: var(--vp-f-bar-h, calc(56px + var(--safe-b, env(safe-area-inset-bottom, 0px))));
+  bottom: var(--vp-f-bar-h, calc(48px + var(--safe-b, env(safe-area-inset-bottom, 0px))));
   width: 100%; max-width: 100%;
-  max-height: min(calc(100dvh - 104px - var(--safe-t, 0px) - var(--safe-b, 0px)), 680px);
+  max-height: min(calc(100dvh - 96px - var(--safe-t, 0px) - var(--safe-b, 0px)), 680px);
 }
 
 @media (min-width: 640px) {
   body.g-touch #vpAccountSheet {
     left: auto; right: 14px;
-    bottom: calc(var(--vp-f-bar-h, calc(56px + var(--safe-b, 0px))) + 10px);
+    bottom: calc(var(--vp-f-bar-h, calc(48px + var(--safe-b, 0px))) + 10px);
     width: 420px; max-width: calc(100vw - 28px);
-    max-height: min(calc(100dvh - 122px), 740px);
+    max-height: min(calc(100dvh - 114px), 740px);
     border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
     border-radius: var(--vp-f-r-sheet) !important;
   }
@@ -75,12 +75,6 @@ body.g-sun #vpAccountSheet :is(button, a, input):focus-visible { outline-color: 
   background: var(--vp-f-bg); border-bottom: var(--vp-f-bw) solid var(--vp-f-border); flex: 0 0 auto;
 }
 #vpAccountSheet .vp-acc-subhd > b { font-size: 15px; font-weight: 700; color: var(--vp-f-ink); letter-spacing: -0.01em; }
-#vpAccountSheet .vp-acc-back {
-  display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px 0 0; margin: 0 0 0 -4px;
-  border: 0; border-radius: 0; background: transparent; color: var(--vp-f-ink);
-  font-size: 14px; font-weight: 600; cursor: pointer; touch-action: manipulation;
-}
-#vpAccountSheet .vp-acc-back:active { opacity: 0.65; }
 #vpAccountSheet .vp-acc-body {
   padding: 0 0 calc(16px + env(safe-area-inset-bottom, 0px));
   display: flex; flex-direction: column; gap: 0;

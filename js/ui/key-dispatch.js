@@ -36,6 +36,7 @@ import {
   gMenuActivate
 } from './menu-core.js';
 import { handleBackKey } from './key-back.js';
+import { openAccountSheet } from './account-sheet.js';
 import { isSpatialNavCardOpen, stepGloveSpatialNav } from './glove-spatial-nav.js';
 
 export function gTouchToolTap() {
@@ -77,7 +78,16 @@ export function gKey(k, fast = false) {
       if (gOffQuery) { gOffQuery = ''; gOffHubIdx = 0; offHubRender(); }
       else if (gOffCountry) { gOffCountry = null; gOffHubIdx = 2; offHubRender(); }
       else if (gOffCont) { gOffCont = null; gOffHubIdx = 2; offHubRender(); }
-      else offHubClose();
+      else {
+        offHubClose();
+        if (uiState.gReturnMenu) {
+          uiState.gStack = uiState.gReturnMenu.stack; uiState.gIdx = uiState.gReturnMenu.idx; uiState.gReturnMenu = null;
+          $('gMenu').classList.add('on'); gMenuRender(); gUpdateCross();
+        } else if (uiState.gReturnAccount && uiState.gTouchMode) {
+          uiState.gReturnAccount = false;
+          openAccountSheet();
+        }
+      }
       return;
     }
     if (k === 'up' || k === 'left') { gBeep(false); if (typeof offHubHighlight === 'function') offHubHighlight(-1); return; }

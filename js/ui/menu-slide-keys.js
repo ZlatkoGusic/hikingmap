@@ -71,8 +71,14 @@ export function initKeyboardShortcuts(gKey) {
       closeRadiusPanel({ trigger: 'escape' });
       return;
     }
+    if (e.key === 'Escape') {
+      if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+      e.preventDefault();
+      gKey('back');
+      return;
+    }
     if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
-    const mapKey = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', Escape: 'back', '+': 'zin', '=': 'zin', '-': 'zout', m: 'menu', M: 'menu' };
+    const mapKey = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', '+': 'zin', '=': 'zin', '-': 'zout', m: 'menu', M: 'menu' };
     if (mapKey[e.key]) { e.preventDefault(); gKey(mapKey[e.key]); }
   });
 }
