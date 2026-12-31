@@ -191,7 +191,7 @@ export function gSubItems(id) {
     const items = gLayers.map((lay, i) => ({
       ico: i === uiState.gLayIdx ? 'check' : 'layers',
       tone: i === uiState.gLayIdx ? 'green' : 'sky',
-      t: lay.name + (i === uiState.gLayIdx ? ' ✓' : ''),
+      t: lay.name + (!uiState.gTouchMode && i === uiState.gLayIdx ? ' ✓' : ''),
       s: lay.desc || t('layer.baseFallback'),
       cls: i === uiState.gLayIdx ? 'mkAct' : '',
       fn: () => { gSelectLayerById(lay.id, true); gMenuClose(); }

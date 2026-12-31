@@ -140,8 +140,8 @@ export async function sosOpen() {
     ? '<div class="kv" id="sContact"><small>' + esc(t('sos.contact')) + '</small><b>' +
       (prof.sosName ? esc(prof.sosName) + ' · ' : '') + esc(prof.sosPhone) + '</b></div>'
     : '';
-  sheet('<b class="warn">' + esc(t('sos.title')) + '</b>' + contactHtml + '<div id="sSt" class="kv"></div><div id="sMsg" class="kv" style="display:none"></div><div class="kv"><small>' + esc(t('sos.coordsWgs')) + '</small><div class="mono" id="sDD">—</div><span id="sDMS"></span></div><div class="kv"><small>' + esc(t('sos.utm')) + '</small><b id="sUTM">—</b></div><div class="kv" id="sMeta"></div><div class="kv" id="sNear"></div>' +
-    '<div class="row actRow"><button onclick="sosCopy()">' + esc(t('sos.copy')) + '</button><button class="gray" onclick="sosShare()">' + esc(t('sos.share')) + '</button><button class="gray" onclick="sosSms()">' + esc(t('sos.sms')) + '</button><button class="red" onclick="location.href=\'tel:112\'">' + esc(t('sos.call112')) + '</button></div><small>' + esc(t('sos.smsTip')) + '</small>');
+  sheet('<div data-vp-sheet="sos"><b class="warn">' + esc(t('sos.title')) + '</b>' + contactHtml + '<div id="sSt" class="kv"></div><div id="sMsg" class="kv" style="display:none"></div><div class="kv"><small>' + esc(t('sos.coordsWgs')) + '</small><div class="mono" id="sDD">—</div><span id="sDMS"></span></div><div class="kv"><small>' + esc(t('sos.utm')) + '</small><b id="sUTM">—</b></div><div class="kv" id="sMeta"></div><div class="kv" id="sNear"></div>' +
+    '<div class="row actRow"><button onclick="sosCopy()">' + esc(t('sos.copy')) + '</button><button class="gray" onclick="sosShare()">' + esc(t('sos.share')) + '</button><button class="gray" onclick="sosSms()">' + esc(t('sos.sms')) + '</button><button class="red" onclick="location.href=\'tel:112\'">' + esc(t('sos.call112')) + '</button></div><small>' + esc(t('sos.smsTip')) + '</small></div>');
   sosDraw();
 }
 

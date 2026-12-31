@@ -161,18 +161,49 @@ body.g-sun.g-touch #gScreen #tZoomStack #tLocBtn[data-state="follow-heading"] { 
 body.g-sun.g-touch #gScreen #tZoomStack #tLocBtn[data-state="follow-north"]::after,
 body.g-sun.g-touch #gScreen #tZoomStack #tLocBtn[data-state="follow-heading"]::after { width: 2.5px; background: #000000; }
 
-/* Keep [+ / − / Kompas] clear of bottom tool glance cards on narrow viewports */
-@media (max-width: 768px) {
-  body.g-touch.vp-card-open:not(.vp-card-deep) #gScreen #tZoomStack { top: 58px !important; bottom: auto !important; }
-  body.g-touch.nav-on.vp-card-open:not(.vp-card-deep) #gScreen #tZoomStack { top: 192px !important; bottom: auto !important; }
+/* Lock [+ / − / Kompas] in bottom-right thumb zone during active map tools (Measure/Bearing/Radius/Route Plan) */
+body.g-touch.vp-card-open:not(.vp-card-deep) #gScreen #tZoomStack,
+body.g-touch.nav-on.vp-card-open:not(.vp-card-deep) #gScreen #tZoomStack,
+body.g-touch.vp-card-open.vp-rp-glance-prof:not(.vp-card-deep) #gScreen #tZoomStack,
+body.g-touch.vp-card-open.vp-msr-glance-prof:not(.vp-card-deep) #gScreen #tZoomStack,
+body.g-touch.vp-card-open.vp-rt-glance-prof:not(.vp-card-deep) #gScreen #tZoomStack {
+  top: auto !important;
+  bottom: calc(var(--vp-f-bar-h) + 12px) !important;
+  right: 10px !important;
+  left: auto !important;
 }
 
-/* Overlays & MapLibre Attribution clearance above --vp-f-bar-h */
+/* Overlays, Active Nav Stop (■) & MapLibre Attribution clearance above --vp-f-bar-h */
 body.g-touch #gStatus, body[data-theme="night"].g-touch #gStatus {
-  bottom: calc(var(--vp-f-bar-h) + 10px) !important; left: 10px; right: 60px; transform: none;
+  bottom: calc(var(--vp-f-bar-h) + 10px) !important; left: 10px !important; right: 60px !important; transform: none !important;
   background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
   border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
   border-radius: var(--vp-f-r-ctrl) !important; box-shadow: none !important;
+  font-family: var(--vp-f-font) !important; font-variant-numeric: tabular-nums;
+}
+body.g-touch #gStatus.has-nav-stop {
+  padding: 0 0 0 10px !important; min-height: 44px; align-items: stretch !important; gap: 8px !important; overflow: hidden;
+}
+body.g-touch #gStatus.has-nav-stop #gStatTag { align-self: center; flex: none; }
+body.g-touch #gStatus.has-nav-stop #gStatTxt {
+  align-self: center; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+body.g-touch #gStatNavStop {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  min-width: 44px; min-height: 44px; width: 44px; padding: 0; margin: 0;
+  border: 0; border-left: var(--vp-f-bw) solid var(--vp-f-border); border-radius: 0;
+  background: transparent; color: var(--vp-f-danger);
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+body.g-touch #gStatNavStop[hidden], body.g-glove #gStatNavStop { display: none !important; }
+body.g-touch #gStatNavStop:active { background: var(--vp-f-press); }
+body.g-touch #gStatNavStop .vp-nav-stop-ico { width: 24px; height: 24px; display: block; pointer-events: none; }
+@media (max-width: 768px) {
+  body.g-touch #gScreen #ip.vp-host:not(.vp-expanded),
+  body.g-touch.nav-on #gScreen #ip.vp-host:not(.vp-expanded),
+  body.g-touch #gScreen #ip.route-dock {
+    left: 10px !important; right: 60px !important; width: auto !important; max-width: none !important; margin: 0 !important;
+  }
 }
 @media (min-width: 769px) {
   body.g-touch #gStatus {

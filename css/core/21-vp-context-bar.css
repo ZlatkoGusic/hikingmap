@@ -1,9 +1,9 @@
 /* ==========================================================================
-   ViaPeak Field — Variant B Contextual Bottom Bar, Backdrop & Swipe Safety
-   0 backdrop-filter | 0 shadows | 0 gradients | 1px Field borders
+   ViaPeak Field — Icon-Only Contextual Bottom Bar, Backdrop & Swipe Safety
+   0 text labels | 0 backdrop-filter | 0 shadows | 0 gradients | 1px borders
    ========================================================================== */
 
-/* --- 1) Variant B Contextual Bar inside #gTouchBar --- */
+/* --- 1) Icon-Only Contextual Bar inside #gTouchBar --- */
 #gTouchBar[data-bar-mode]:not([data-bar-mode="idle"]) .vp-f-bar-grid { display: none !important; }
 #gTouchBar[data-bar-mode="idle"] .vp-f-ctx-bar,
 #gTouchBar:not([data-bar-mode]) .vp-f-ctx-bar { display: none !important; }
@@ -14,36 +14,35 @@
   background: var(--vp-f-bg);
 }
 .vp-f-ctx-bar.is-split { grid-template-columns: 1fr 1fr; }
-.vp-f-ctx-bar.is-triple { grid-template-columns: 1.15fr 1fr 0.85fr; }
 @media (min-width: 769px) {
   .vp-f-ctx-bar { max-width: 520px; margin: 0 auto; }
 }
 
 .vp-ctx-btn {
   position: relative; width: 100%; height: 100%; min-width: 0;
-  padding: 0 8px; margin: 0; border: 0; border-radius: 0;
+  padding: 0; margin: 0; border: 0; border-radius: 0;
   background: transparent; color: var(--vp-f-ink);
-  font: 600 13.5px/1 var(--vp-f-font); letter-spacing: 0.01em;
-  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
-  transition: background 90ms ease;
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
+  transition: background 90ms ease, color 90ms ease;
 }
 .vp-ctx-btn + .vp-ctx-btn { border-left: var(--vp-f-bw) solid var(--vp-f-border); }
 .vp-ctx-btn:active { background: var(--vp-f-press); }
 .vp-ctx-btn:focus-visible { outline: 2px solid var(--vp-f-accent); outline-offset: -2px; }
 .vp-ctx-btn .vp-ctx-ico {
-  width: 17px; height: 17px; stroke-width: 1.85;
+  width: 20px; height: 20px; stroke-width: 1.75;
   stroke-linecap: round; stroke-linejoin: round; flex: none; pointer-events: none;
 }
 .vp-ctx-btn.is-primary {
-  background: var(--vp-f-accent); color: var(--vp-f-accent-ink); font-weight: 700;
+  background: var(--vp-f-accent); color: var(--vp-f-accent-ink);
 }
 .vp-ctx-btn.is-primary:active { filter: brightness(0.92); background: var(--vp-f-accent); }
-.vp-ctx-btn.is-exit { color: var(--vp-f-danger); font-weight: 700; }
-body.g-sun .vp-ctx-btn { font-weight: 700; color: #000000; }
+.vp-ctx-btn.is-exit-next { color: var(--vp-f-danger); }
+body.g-sun .vp-ctx-btn { color: #000000; }
 body.g-sun .vp-ctx-btn.is-primary { background: #000000; color: #FFFFFF; }
-body.g-sun .vp-ctx-btn.is-exit { color: var(--vp-f-danger); }
+body.g-sun .vp-ctx-btn.is-exit-next { color: var(--vp-f-danger); }
 body.g-sun .vp-ctx-btn:focus-visible { outline-color: #000000; }
 
 /* --- 2) Transparent Map Click-Catcher Backdrop (#vpSheetBackdrop) --- */
@@ -72,12 +71,12 @@ body.vp-tool-bar #vpSheetBackdrop {
   overscroll-behavior-y: contain;
 }
 
-/* Hide legacy Touch menu footer & sheet close buttons (replaced by Variant B + swipe/tap) */
+/* Hide legacy Touch menu footer & sheet close buttons (replaced by icon-only bar + swipe/tap) */
 body.g-touch #gMenuFt { display: none !important; }
 body.g-touch #gScreen #sheet .sheetCloseBtn { display: none !important; }
 body.g-touch #gOffFrame #ofdBackBtn { display: none !important; }
 
-/* Ensure Search (#sb) & Sheet (#sheet) sit cleanly above 48px Variant B bar */
+/* Ensure Search (#sb) & Sheet (#sheet) sit cleanly above 48px bar */
 body.g-touch #gScreen #sb {
   bottom: calc(var(--vp-f-bar-h) + 8px) !important;
 }
@@ -85,7 +84,7 @@ body.g-touch #gScreen #sheet {
   max-height: calc(100% - var(--vp-f-bar-h) - 18px) !important;
 }
 
-/* Offline Maps sits directly above Variant B bottom bar so "← Nazad | Mapa" stays active */
+/* Offline Maps sits directly above bottom bar so icon-only Back/Map stays active */
 body.g-touch #gOffHub {
   bottom: var(--vp-f-bar-h) !important;
 }
@@ -98,7 +97,7 @@ body.g-touch #gOffFrame.on {
 }
 body.g-touch #gScreen #gTouchBar { z-index: 1260 !important; }
 
-/* --- 4) Hide Bottom-Right [+ / − / Kompas] Stack Whenever ANY Panel/Sheet Is Open --- */
+/* --- 4) Hide Bottom-Right [+ / − / Kompas] Stack Whenever ANY Full Panel/Sheet Is Open --- */
 body.g-touch.vp-panel-open #gScreen #tZoomStack,
 body.g-touch.vp-panel-open #gScreen #tZoomStack.show,
 body.g-touch.off-ui-on #gScreen #tZoomStack,

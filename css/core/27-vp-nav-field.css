@@ -1,0 +1,262 @@
+/* ==========================================================================
+   ViaPeak Field — Active Navigation Banner (#nav) & Status Strip (#gStatus)
+   Strictly scoped to Touch mode (body.g-touch:not(.g-glove)); Glove untouched.
+   Uses higher specificity than css/views/01..04 (loaded after theme-core.css).
+   ========================================================================== */
+
+/* --- 1. Opaque Edge-to-Edge Banner Shell (Day / Night / Sunlight / Car) --- */
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car, .g-night.nav-car, .g-sun):not(.g-glove) #gScreen #nav.card:is(.card, .off-trail, .rerouting, .nav-approach, .nav-imminent) {
+  left: 0 !important; right: 0 !important; top: 0 !important; bottom: auto !important;
+  width: 100% !important; max-width: none !important; margin: 0 !important; transform: none !important;
+  padding: 0 !important; gap: 0 !important;
+  border: 0 !important; border-bottom: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  border-radius: 0 !important;
+  background-color: var(--vp-f-surface) !important; background-image: none !important;
+  color: var(--vp-f-ink) !important; box-shadow: none !important;
+  opacity: 1 !important; animation: none !important;
+  font-family: var(--vp-f-font) !important; font-variant-numeric: tabular-nums; box-sizing: border-box;
+}
+body.g-touch { --vp-nav-danger-bg: var(--vp-f-danger); }
+body[data-theme="night"].g-touch, body.g-night.g-touch { --vp-nav-danger-bg: #b91c1c; }
+html body.g-touch.nav-car:not(.g-glove) #gScreen #nav.card { top: var(--safe-t, 0px) !important; }
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card.off-trail {
+  border-bottom-color: var(--vp-f-danger) !important;
+}
+
+@media (min-width: 769px) {
+  html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car, .g-night.nav-car, .g-sun):not(.g-glove) #gScreen #nav.card:is(.card, .off-trail, .rerouting, .nav-approach, .nav-imminent) {
+    top: 0 !important; width: 100% !important; max-width: 460px !important; margin: 0 auto !important;
+    border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important; border-top: 0 !important;
+    border-radius: 0 0 8px 8px !important;
+  }
+}
+
+/* --- 2. Body Grid & Left Direction / Maneuver Block (#navA & #navTurn) --- */
+html body.g-touch:not(.g-glove) #gScreen #nav.card .navBody {
+  display: flex; align-items: stretch !important; gap: 0 !important; min-width: 0; width: 100%;
+}
+html body.g-touch:not(.g-glove) #gScreen #nav.card #navA {
+  width: 42px !important; height: 42px !important; margin: 10px 10px 10px 12px !important;
+  align-self: center !important; flex: none;
+}
+html body.g-touch:not(.g-glove) #gScreen #nav.card #navA circle { stroke: var(--vp-f-border-strong) !important; stroke-width: 1.8; }
+html body.g-touch:not(.g-glove) #gScreen #nav.card #navA path { fill: var(--vp-f-accent) !important; }
+html body.g-sun.g-touch:not(.g-glove) #gScreen #nav.card #navA circle { stroke: #000000 !important; }
+html body.g-sun.g-touch:not(.g-glove) #gScreen #nav.card #navA path { fill: #000000 !important; }
+html body.g-touch:not(.g-glove) #gScreen #nav.card #navA:not(.hide) ~ .navMain {
+  border-left: var(--vp-f-bw) solid var(--vp-f-border);
+}
+
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card .navTurn {
+  width: 72px !important; min-height: 74px !important; align-self: stretch !important;
+  padding: 8px 6px !important; gap: 4px !important; border-radius: 0 !important;
+  border: 0 !important; border-right: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  background-color: var(--vp-f-surface) !important; background-image: none !important;
+  color: var(--vp-f-accent) !important; box-shadow: none !important; box-sizing: border-box;
+}
+html body.g-touch.nav-car:not(.g-glove) #gScreen #nav.card .navTurn { width: 82px !important; min-height: 86px !important; }
+html body.g-sun.g-touch:is(.g-sun, .nav-car):not(.g-glove) #gScreen #nav.card .navTurn:not(.turn-approach):not(.turn-imminent):not(.turn-return):not(.turn-finish) {
+  color: #000000 !important;
+}
+html body.g-touch:is(.g-touch, .nav-car):not(.g-glove) #gScreen #nav.card .navTurn :is(*, .ntIco, .ntDist) { color: inherit !important; }
+html body.g-touch:not(.g-glove) #gScreen #nav.card .navTurn :is(.ntIco, .ntIco svg) { width: 34px !important; height: 34px !important; }
+html body.g-touch:not(.g-glove) #gScreen #nav.card .navTurn .ntDist {
+  font: 800 16px/1.05 var(--vp-f-font) !important; font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em; white-space: nowrap;
+}
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card .navTurn.turn-approach,
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card.nav-approach .navTurn {
+  background-color: var(--vp-f-signal) !important; background-image: none !important;
+  border-right-color: var(--vp-f-signal) !important; color: #ffffff !important; box-shadow: none !important;
+}
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card .navTurn:is(.turn-imminent, .turn-return),
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card:is(.nav-imminent, .off-trail) .navTurn {
+  background-color: var(--vp-nav-danger-bg) !important; background-image: none !important;
+  border-right-color: var(--vp-nav-danger-bg) !important; color: #ffffff !important;
+  box-shadow: none !important; border-radius: 0 !important;
+}
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card .navTurn.turn-finish,
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card.rerouting .navTurn {
+  background-color: var(--vp-f-accent) !important; background-image: none !important;
+  border-right-color: var(--vp-f-accent) !important; color: var(--vp-f-accent-ink) !important; box-shadow: none !important;
+}
+
+/* --- 3. Compact Telemetry Grid (.navMain, .navTop, .navMid, Badges) --- */
+html body.g-touch:not(.g-glove) #gScreen #nav.card .navMain {
+  flex: 1 1 auto; min-width: 0; gap: 0 !important; padding: 0 !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #nav.card .navTop {
+  padding: 8px 12px 4px !important; gap: 8px !important; border-top: 0 !important; box-sizing: border-box;
+}
+html body.g-touch:not(.g-glove) #gScreen #nav.card .navPri { gap: 8px !important; min-width: 0; }
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card .big {
+  font: 700 clamp(17px, 4.8vw, 20px)/1.08 var(--vp-f-font) !important;
+  color: var(--vp-f-ink) !important; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card :is(.navLbl, .navDurLbl) {
+  font: 700 10px/1.15 var(--vp-f-font) !important; letter-spacing: 0.06em;
+  color: var(--vp-f-ink-muted) !important; margin-top: 2px; text-transform: uppercase;
+}
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card .etaVal {
+  font: 700 clamp(15px, 4.3vw, 18px)/1.08 var(--vp-f-font) !important;
+  color: var(--vp-f-accent) !important; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+html body.g-sun.g-touch:is(.g-sun, .nav-car):not(.g-glove) #gScreen #nav.card :is(.etaVal, .navCarEta .ceTime) { color: #000000 !important; }
+html body.g-touch:not(.g-glove) #gScreen #nav.card .etaSub {
+  gap: 3px 5px !important; font: 600 11.5px/1.2 var(--vp-f-font) !important;
+  color: var(--vp-f-ink-muted) !important; margin-top: 3px !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #nav.card .etaSub .etaAt { color: var(--vp-f-ink-muted) !important; }
+html body.g-touch:not(.g-glove) #gScreen #nav.card .etaSub .etaAt b { color: var(--vp-f-ink) !important; font-weight: 700; }
+
+html body.g-touch:not(.g-glove) #gScreen #nav.card :is(.etaSub .navSun, .etaSub .navAlert, .navSlope) {
+  padding: 1.5px 6px !important; border-radius: var(--vp-f-r-ctrl) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  background-color: var(--vp-f-bg) !important; color: var(--vp-f-ink) !important;
+  font: 700 11px/1.2 var(--vp-f-font) !important; font-variant-numeric: tabular-nums; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #nav.card :is(.etaSub .tone-warn, .etaSub .sun-warn, .navSlope.slope-up) {
+  background-color: var(--vp-f-surface) !important; border-color: var(--vp-f-signal) !important; color: var(--vp-f-signal) !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #nav.card :is(.etaSub .tone-danger, .etaSub .sun-danger, .navSlope.slope-steep-up) {
+  background-color: var(--vp-nav-danger-bg) !important; border-color: var(--vp-nav-danger-bg) !important; color: #ffffff !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #nav.card :is(.etaSub .tone-safe, .navSlope.slope-down, .navSlope.slope-steep-down) {
+  background-color: var(--vp-f-bg) !important; border-color: var(--vp-f-accent) !important; color: var(--vp-f-accent) !important;
+}
+html body.g-sun.g-touch:not(.g-glove) #gScreen #nav.card :is(.etaSub .navSun, .etaSub .navAlert, .navSlope) {
+  background-color: #ffffff !important; border-color: #000000 !important; color: #000000 !important;
+}
+html body.g-sun.g-touch:not(.g-glove) #gScreen #nav.card :is(.etaSub .tone-danger, .etaSub .sun-danger) {
+  background-color: #b00000 !important; border-color: #b00000 !important; color: #ffffff !important;
+}
+
+html body.g-touch:not(.g-glove) #gScreen #nav.card .navMid {
+  padding: 0 12px 6px !important; gap: 6px !important; min-width: 0; flex-wrap: wrap;
+}
+html body.g-touch:not(.g-glove) #gScreen #nav.card :is(.navElev, .navPct) {
+  font: 600 11.5px/1.2 var(--vp-f-font) !important; color: var(--vp-f-ink-muted) !important; font-variant-numeric: tabular-nums;
+}
+html body.g-touch:not(.g-glove) #gScreen #nav.card .navElev .curAlt { color: var(--vp-f-ink) !important; font-weight: 700; }
+html body.g-touch.nav-car:not(.g-glove) #gScreen #nav.card .navMid {
+  border-top: var(--vp-f-bw) solid var(--vp-f-border) !important; padding: 6px 12px !important;
+}
+html body.g-touch.nav-car:not(.g-glove) #gScreen #nav.card .navCarEta .ceLbl { color: var(--vp-f-ink-muted) !important; }
+html body.g-touch.nav-car:not(.g-glove) #gScreen #nav.card .navCarEta .ceTime { color: var(--vp-f-accent) !important; font-weight: 800; }
+html body.g-touch.nav-car:not(.g-glove) #gScreen #nav.card .navCarEta .ceWarn { color: var(--vp-f-signal) !important; }
+html body.g-sun.g-touch.nav-car:not(.g-glove) #gScreen #nav.card .navCarEta .ceTime { color: #000000 !important; }
+
+/* --- 4. Footer Strip, Off-Route Strip, Lanes & 2px Progress Bar --- */
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card .navFoot {
+  padding: 5px 12px 7px !important; margin: 0 !important; border: 0 !important;
+  border-top: var(--vp-f-bw) solid var(--vp-f-border) !important; border-radius: 0 !important;
+  background-color: transparent !important; color: var(--vp-f-ink) !important;
+  font: 600 12.5px/1.25 var(--vp-f-font) !important; text-shadow: none !important;
+  box-shadow: none !important; font-variant-numeric: tabular-nums;
+}
+html body.g-touch:not(.g-glove) #gScreen #nav.card .navFoot:empty { display: none !important; }
+html body.g-touch.nav-car:not(.g-glove) #gScreen #nav.card .navFoot {
+  border-top: 0 !important; border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  padding: 7px 12px 6px !important; font: 700 14px/1.22 var(--vp-f-font) !important;
+}
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card:is(.off-trail, .nav-imminent) .navFoot {
+  padding: 6px 12px !important; border-top: var(--vp-f-bw) solid var(--vp-nav-danger-bg) !important;
+  border-bottom: 0 !important; border-radius: 0 !important;
+  background-color: var(--vp-nav-danger-bg) !important; color: #ffffff !important;
+  font: 700 12px/1.25 var(--vp-f-font) !important;
+}
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card.rerouting .navFoot {
+  padding: 6px 12px !important; border-top: var(--vp-f-bw) solid var(--vp-f-accent) !important;
+  border-bottom: 0 !important; border-radius: 0 !important;
+  background-color: var(--vp-f-accent) !important; color: var(--vp-f-accent-ink) !important;
+  font: 700 12px/1.25 var(--vp-f-font) !important;
+}
+
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card .navLanes {
+  border-radius: 0 !important; border: 0 !important; border-top: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  background-color: var(--vp-f-bg) !important; padding: 4px 8px !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #nav.card .laneCell { color: var(--vp-f-ink-muted) !important; border-right-color: var(--vp-f-border) !important; }
+html body.g-touch:not(.g-glove) #gScreen #nav.card .laneCell.active {
+  background-color: var(--vp-f-accent) !important; color: var(--vp-f-accent-ink) !important;
+  border-radius: var(--vp-f-r-ctrl) !important; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #nav.card .navLanes.lane-imminent .laneCell.active {
+  background-color: var(--vp-nav-danger-bg) !important; color: #ffffff !important;
+}
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card #navProg {
+  height: 2px !important; width: 100%; border-radius: 0 !important; background-color: var(--vp-f-border) !important;
+}
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card #navProg i {
+  background-color: var(--vp-f-accent) !important; border-radius: 0 !important;
+}
+html body.g-touch:is(.g-touch, .nav-car, [data-theme="night"].nav-car):not(.g-glove) #gScreen #nav.card.off-trail #navProg i {
+  background-color: var(--vp-nav-danger-bg) !important;
+}
+
+/* --- 5. Map Chrome Clearance Below Active Banner (#tLayersBtn & #gScaleBar) --- */
+html body.g-touch.nav-on:not(.g-glove) #gScreen :is(#tLayersBtn, #gScaleBar, #gOffBgPill) {
+  top: calc(var(--vp-nav-banner-h, 0px) + 10px) !important;
+}
+html body.g-touch.nav-on:not(.g-glove) #gScreen #gPlaceSign {
+  top: calc(var(--vp-nav-banner-h, 0px) + 54px) !important;
+}
+html body.g-touch.nav-on:not(.g-glove) #gScreen :is(#navRzBtn, #tCarViewBtn) {
+  right: 10px !important; width: 40px !important; height: 40px !important;
+  border-radius: var(--vp-f-r-ctrl) !important;
+  background-color: var(--vp-f-surface) !important; background-image: none !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  color: var(--vp-f-ink) !important; box-shadow: none !important;
+}
+html body.g-touch.nav-on:not(.g-glove) #gScreen #tCarViewBtn {
+  background-color: var(--vp-f-accent) !important; border-color: var(--vp-f-accent) !important;
+  color: var(--vp-f-accent-ink) !important;
+}
+html body.g-touch.nav-on:not(.g-glove) #gScreen #navRzBtn.is-on {
+  background-color: var(--vp-f-accent) !important; border-color: var(--vp-f-accent) !important;
+  color: var(--vp-f-accent-ink) !important;
+}
+
+/* --- 6. Active Navigation Bottom Status Strip (#gStatus + Tag + Stop ■) --- */
+html body.g-touch:not(.g-glove) #gScreen #gStatus.has-nav-stop,
+html body.g-touch.nav-on:not(.g-glove) #gScreen #gStatus {
+  bottom: calc(var(--vp-f-bar-h) + 12px) !important; left: 10px !important; right: 58px !important;
+  width: auto !important; max-width: none !important; transform: none !important;
+  min-height: 44px; padding: 0 0 0 10px !important; gap: 8px !important; align-items: stretch !important;
+  background-color: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  border-radius: var(--vp-f-r-ctrl) !important; box-shadow: none !important;
+  font-family: var(--vp-f-font) !important; font-variant-numeric: tabular-nums;
+}
+@media (min-width: 769px) {
+  html body.g-touch:not(.g-glove) #gScreen #gStatus.has-nav-stop,
+  html body.g-touch.nav-on:not(.g-glove) #gScreen #gStatus {
+    left: 50% !important; right: auto !important; transform: translateX(-50%) !important;
+    width: min(460px, calc(100% - 120px)) !important; max-width: 460px !important;
+  }
+}
+html body.g-touch:not(.g-glove) #gScreen #gStatus.has-nav-stop #gStatTag,
+html body.g-touch.nav-on:not(.g-glove) #gScreen #gStatus #gStatTag {
+  display: inline-flex; align-items: center; justify-content: center; align-self: center; flex: none;
+  padding: 3px 6px !important; border-radius: 2px !important;
+  font: 700 11px/1.1 var(--vp-f-font) !important; letter-spacing: 0.04em !important; text-transform: uppercase;
+  background-color: var(--vp-f-accent) !important; color: var(--vp-f-accent-ink) !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #gStatus.has-nav-stop.rec #gStatTag,
+html body.g-touch.nav-on:not(.g-glove) #gScreen #gStatus.rec #gStatTag {
+  background-color: var(--vp-f-signal) !important; color: #ffffff !important;
+}
+html body.g-sun.g-touch:not(.g-glove) #gScreen #gStatus.has-nav-stop #gStatTag,
+html body.g-sun.g-touch.nav-on:not(.g-glove) #gScreen #gStatus #gStatTag {
+  background-color: #000000 !important; color: #ffffff !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #gStatus.has-nav-stop #gStatTxt,
+html body.g-touch.nav-on:not(.g-glove) #gScreen #gStatus #gStatTxt {
+  align-self: center; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 600 13px/1.2 var(--vp-f-font) !important; color: var(--vp-f-ink) !important; font-variant-numeric: tabular-nums;
+}
+html body.g-touch:not(.g-glove) #gScreen #gStatus.has-nav-stop #gStatNavStop,
+html body.g-touch.nav-on:not(.g-glove) #gScreen #gStatus #gStatNavStop {
+  min-width: 44px; min-height: 44px; width: 44px;
+  border-left: var(--vp-f-bw) solid var(--vp-f-border-strong) !important; color: var(--vp-f-danger) !important;
+}

@@ -104,6 +104,8 @@ import {
 } from './ui/account-sheet.js';
 import { bindBottomBarHandlers, createContextActions } from './ui/bottom-bar-context.js';
 import { initSheetDismiss } from './ui/sheet-dismiss.js';
+import { initToolCardLayout } from './ui/tool-card-layout.js';
+import { initNavBannerLayout } from './ui/nav-banner-layout.js';
 import { showAuthRedirectToast } from './ui/account-auth-view.js';
 import { initTheme, gApplyTheme } from './ui/theme-controller.js';
 import {
@@ -264,13 +266,15 @@ bindBottomBarHandlers({
   onBackOne: () => gKey('back'),
   onGoToMap: ctxActions.goToCleanMap,
   onToolPrimary: ctxActions.handleToolPrimary,
-  onToolUndo: ctxActions.handleToolUndo,
+  onToolSmartBack: ctxActions.handleToolSmartBack,
   onToolExit: ctxActions.handleToolExit
 });
 initSheetDismiss({
   onDismissTop: () => gKey('back'),
   onDismissAll: ctxActions.goToCleanMap
 });
+initToolCardLayout();
+initNavBannerLayout();
 
 initKeyboardObservers();
 initHudMapListeners();

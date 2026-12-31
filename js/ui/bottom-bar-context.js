@@ -1,29 +1,44 @@
-// ViaPeak Field — Variant B Contextual Bottom Bar State Machine & Renderer (Level 3)
+// ViaPeak Field — Icon-Only Contextual Bottom Bar State Machine & Renderer (Level 3)
 import { uiState, gBeep, isIpOpen } from './state.js';
 import { t } from '../core/i18n.js';
 import {
   resolveActiveToolBar,
   collectToolRuntimeState,
   executeToolPrimary,
-  executeToolUndo,
+  executeToolSmartBack,
   executeToolExit
 } from './bottom-bar-tools.js';
 
 const SVG_BACK = '<svg class="uiIco vp-ctx-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg>';
+const SVG_MAP = '<svg class="uiIco vp-ctx-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21 3 6"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>';
 const SVG_UNDO = '<svg class="uiIco vp-ctx-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
 const SVG_PLUS = '<svg class="uiIco vp-ctx-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 const SVG_CHECK = '<svg class="uiIco vp-ctx-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.8 12.6l4.7 4.7L19.4 7.2"/></svg>';
 
+const LONG_PRESS_MS = 450;
+
 let _bound = false;
 let _lastKey = '';
+let _lpTimer = 0;
+let _lpFired = false;
+let _suppressClickUntil = 0;
+
 let _handlers = {
   getAccountView: () => 'main',
   onBackOne: () => {},
   onGoToMap: () => {},
   onToolPrimary: () => {},
-  onToolUndo: () => {},
+  onToolSmartBack: () => {},
   onToolExit: () => {}
 };
+
+function escAttr(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
 
 export function bindBottomBarHandlers(handlers = {}) {
   _handlers = { ..._handlers, ...handlers };
@@ -31,32 +46,35 @@ export function bindBottomBarHandlers(handlers = {}) {
 
 export function resolveBottomBarContext(s) {
   if (!s || !s.touchMode || s.horizOpen) {
-    return { mode: 'idle', panelOpen: false, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '' };
+    return { mode: 'idle', panelOpen: false, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
   }
   if (s.accountOpen) {
     const isSub = s.accountView && s.accountView !== 'main';
-    return { mode: isSub ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '' };
+    return { mode: isSub ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
   }
   if (s.offFrameOpen) {
-    return { mode: 'panel-l2', panelOpen: true, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '' };
+    return { mode: 'panel-l2', panelOpen: true, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
   }
   if (s.offHubOpen) {
     const isSub = Boolean(s.hasReturnParent || s.offDrill);
-    return { mode: isSub ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '' };
+    return { mode: isSub ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
   }
   if (s.searchOpen) {
-    return { mode: 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '' };
+    return { mode: 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
   }
   if (s.sheetOpen) {
-    return { mode: s.hasReturnParent ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '' };
+    return { mode: s.hasReturnParent ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
   }
   if (s.menuOpen) {
     const isSub = Boolean(s.menuDepth > 1 || s.hasReturnParent);
-    return { mode: isSub ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '' };
+    return { mode: isSub ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
+  }
+  if (s.ipExpanded && s.ipPointInfo) {
+    return { mode: s.hasReturnParent ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
   }
   const tool = s.toolBar || resolveActiveToolBar(s.toolState || null);
   if (s.calOn && (!tool || !tool.active)) {
-    return { mode: 'tool', panelOpen: true, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '' };
+    return { mode: 'tool', panelOpen: true, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
   }
   if (tool && tool.active) {
     return {
@@ -65,16 +83,17 @@ export function resolveBottomBarContext(s) {
       backdrop: false,
       canUndo: !!tool.canUndo,
       primaryAct: tool.primaryAct || null,
-      primaryKey: tool.primaryKey || ''
+      primaryKey: tool.primaryKey || '',
+      primaryIcon: tool.primaryIcon || (tool.primaryKey === 'shell.ctxConfirm' ? 'check' : (tool.primaryAct ? 'plus' : ''))
     };
   }
   if (s.toolActive) {
-    return { mode: 'tool', panelOpen: false, backdrop: false, canUndo: !!s.toolCanUndo, primaryAct: null, primaryKey: '' };
+    return { mode: 'tool', panelOpen: false, backdrop: false, canUndo: !!s.toolCanUndo, primaryAct: null, primaryKey: '', primaryIcon: '' };
   }
   if (s.ipOpen) {
-    return { mode: s.hasReturnParent ? 'panel-l2' : 'panel-l1', panelOpen: false, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '' };
+    return { mode: s.hasReturnParent ? 'panel-l2' : 'panel-l1', panelOpen: false, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
   }
-  return { mode: 'idle', panelOpen: false, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '' };
+  return { mode: 'idle', panelOpen: false, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
 }
 
 function collectRuntimeState() {
@@ -94,6 +113,8 @@ function collectRuntimeState() {
     isIpOpen(ipEl) &&
     ipEl && (ipEl.classList.contains('vp-host') || ipEl.classList.contains('route-dock') || ipEl.classList.contains('rad-panel'))
   );
+  const ipExpanded = Boolean(ipOpen && ipEl && (ipEl.classList.contains('vp-expanded') || ipEl.querySelector('.vp-card.is-expanded')));
+  const ipPointInfo = Boolean(ipOpen && ipEl && ipEl.querySelector('[data-vp-tool="point-info"]'));
   const toolState = collectToolRuntimeState();
   const toolBar = resolveActiveToolBar(toolState);
   const offDrill = Boolean(
@@ -122,47 +143,51 @@ function collectRuntimeState() {
     toolActive: toolBar.active,
     toolCanUndo: toolBar.canUndo,
     ipOpen,
+    ipExpanded,
+    ipPointInfo,
     hasReturnParent
   };
 }
 
 function buildCtxHtml(ctx) {
-  const backTxt = t('shell.ctxBack');
-  const mapTxt = t('shell.ctxMap');
-  const undoTxt = t('shell.ctxUndo');
-  const exitTxt = t('shell.ctxExit');
+  const backAria = escAttr(t('shell.ctxBack'));
+  const mapAria = escAttr(t('shell.ctxMap'));
   if (ctx.mode === 'panel-l1') {
-    return '<button type="button" class="vp-ctx-btn is-full" data-ctx-act="back">' +
-      SVG_BACK + '<span>' + backTxt + '</span></button>';
+    return '<button type="button" class="vp-ctx-btn is-full" data-ctx-act="back" aria-label="' + backAria + '" title="' + backAria + '">' +
+      SVG_BACK + '</button>';
   }
   if (ctx.mode === 'panel-l2') {
-    return '<button type="button" class="vp-ctx-btn" data-ctx-act="back">' +
-      SVG_BACK + '<span>' + backTxt + '</span></button>' +
-      '<button type="button" class="vp-ctx-btn" data-ctx-act="map">' +
-      '<span>' + mapTxt + '</span></button>';
+    return '<button type="button" class="vp-ctx-btn" data-ctx-act="back" aria-label="' + backAria + '" title="' + backAria + '">' +
+      SVG_BACK + '</button>' +
+      '<button type="button" class="vp-ctx-btn" data-ctx-act="map" aria-label="' + mapAria + '" title="' + mapAria + '">' +
+      SVG_MAP + '</button>';
   }
   if (ctx.mode === 'tool') {
     const cells = [];
     if (ctx.primaryAct && ctx.primaryKey) {
-      const ico = ctx.primaryKey === 'shell.ctxConfirm' ? SVG_CHECK : SVG_PLUS;
+      const ico = ctx.primaryIcon === 'check' ? SVG_CHECK : SVG_PLUS;
+      const priAria = escAttr(t(ctx.primaryKey));
       cells.push(
-        '<button type="button" class="vp-ctx-btn is-primary" data-ctx-act="primary">' +
-        ico + '<span>' + t(ctx.primaryKey) + '</span></button>'
+        '<button type="button" class="vp-ctx-btn is-primary" data-ctx-act="primary" aria-label="' + priAria + '" title="' + priAria + '">' +
+        ico + '</button>'
       );
     }
-    if (ctx.canUndo) {
-      cells.push(
-        '<button type="button" class="vp-ctx-btn" data-ctx-act="undo">' +
-        SVG_UNDO + '<span>' + undoTxt + '</span></button>'
-      );
-    }
+    const smartAria = escAttr(ctx.canUndo ? t('shell.ctxUndoHoldExit') : t('shell.ctxExit'));
+    const smartCls = 'vp-ctx-btn is-smart-undo' + (ctx.canUndo ? '' : ' is-exit-next') + (cells.length === 0 ? ' is-full' : '');
     cells.push(
-      '<button type="button" class="vp-ctx-btn is-exit' + (cells.length === 0 ? ' is-full' : '') + '" data-ctx-act="exit">' +
-      '<span>' + exitTxt + '</span></button>'
+      '<button type="button" class="' + smartCls + '" data-ctx-act="smart-undo" data-can-undo="' + (ctx.canUndo ? '1' : '0') + '" aria-label="' + smartAria + '" title="' + smartAria + '">' +
+      SVG_UNDO + '</button>'
     );
     return cells.join('');
   }
   return '';
+}
+
+function clearLongPress() {
+  if (_lpTimer) {
+    clearTimeout(_lpTimer);
+    _lpTimer = 0;
+  }
 }
 
 function bindCtxClicksOnce() {
@@ -170,15 +195,51 @@ function bindCtxClicksOnce() {
   const ctxEl = $('vpCtxBar');
   if (!ctxEl) return;
   _bound = true;
+
+  ctxEl.addEventListener('contextmenu', (e) => {
+    if (e.target && e.target.closest && e.target.closest('button[data-ctx-act]')) {
+      e.preventDefault();
+    }
+  });
+
+  ctxEl.addEventListener('pointerdown', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('button[data-ctx-act="smart-undo"]') : null;
+    if (!btn) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    clearLongPress();
+    _lpFired = false;
+    _lpTimer = setTimeout(() => {
+      _lpTimer = 0;
+      _lpFired = true;
+      _suppressClickUntil = Date.now() + 650;
+      gBeep(false);
+      _handlers.onToolExit();
+    }, LONG_PRESS_MS);
+  });
+
+  ctxEl.addEventListener('pointerup', clearLongPress);
+  ctxEl.addEventListener('pointercancel', clearLongPress);
+  ctxEl.addEventListener('pointerleave', clearLongPress);
+
   ctxEl.addEventListener('click', (e) => {
     const btn = e.target && e.target.closest ? e.target.closest('button[data-ctx-act]') : null;
     if (!btn) return;
     const act = btn.dataset.ctxAct;
+    if (act === 'smart-undo') {
+      clearLongPress();
+      if (_lpFired || Date.now() < _suppressClickUntil) {
+        _lpFired = false;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      gBeep(false);
+      _handlers.onToolSmartBack();
+      return;
+    }
     if (act === 'back') { _handlers.onBackOne(); return; }
     if (act === 'map') { gBeep(false); _handlers.onGoToMap(); return; }
-    if (act === 'primary') { gBeep(true); _handlers.onToolPrimary(); return; }
-    if (act === 'undo') { gBeep(false); _handlers.onToolUndo(); return; }
-    if (act === 'exit') { gBeep(false); _handlers.onToolExit(); }
+    if (act === 'primary') { gBeep(true); _handlers.onToolPrimary(); }
   });
 }
 
@@ -192,13 +253,14 @@ export function syncBottomBarContext() {
   const isIdle = ctx.mode === 'idle';
   if (tb.dataset.barMode !== ctx.mode) tb.dataset.barMode = ctx.mode;
   ctxEl.hidden = isIdle;
-  const toolCells = ctx.mode === 'tool' ? (1 + (ctx.primaryAct ? 1 : 0) + (ctx.canUndo ? 1 : 0)) : 0;
+  const toolCells = ctx.mode === 'tool' ? (1 + (ctx.primaryAct ? 1 : 0)) : 0;
   ctxEl.classList.toggle('is-split', ctx.mode === 'panel-l2' || toolCells === 2);
-  ctxEl.classList.toggle('is-triple', toolCells === 3);
+  ctxEl.classList.remove('is-triple');
   const priLbl = ctx.primaryKey ? t(ctx.primaryKey) : '';
-  const renderKey = ctx.mode + '|' + (ctx.canUndo ? '1' : '0') + '|' + priLbl + '|' + t('shell.ctxBack') + '|' + t('shell.ctxExit');
+  const renderKey = ctx.mode + '|' + (ctx.canUndo ? '1' : '0') + '|' + ctx.primaryIcon + '|' + priLbl + '|' + t('shell.ctxBack') + '|' + t('shell.ctxMap') + '|' + t('shell.ctxExit');
   if (renderKey !== _lastKey) {
     _lastKey = renderKey;
+    clearLongPress();
     ctxEl.innerHTML = isIdle ? '' : buildCtxHtml(ctx);
   }
   document.body.classList.toggle('vp-panel-open', !!ctx.panelOpen);
@@ -247,8 +309,8 @@ export function createContextActions(deps) {
   };
 
   const handleToolPrimary = () => executeToolPrimary(deps);
-  const handleToolUndo = () => executeToolUndo(deps);
+  const handleToolSmartBack = () => executeToolSmartBack(deps, clearInfoPanel);
   const handleToolExit = () => executeToolExit(deps, clearInfoPanel);
 
-  return { goToCleanMap, handleToolPrimary, handleToolUndo, handleToolExit };
+  return { goToCleanMap, handleToolPrimary, handleToolSmartBack, handleToolExit };
 }

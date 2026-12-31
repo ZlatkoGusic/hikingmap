@@ -1,0 +1,235 @@
+/* ==========================================================================
+   ViaPeak Field — Step 3/4: Map Layers & Offline Maps Hub/Frame
+   Flush bottom sheets above --vp-f-bar-h | 1px flat rows | 3px progress bar
+   0 pills | 0 backdrop-filter | 0 blur shadows | 0 gradients | Touch Mode ONLY
+   ========================================================================== */
+
+/* --- 1) Map Layers (#gMenu[data-menu-id="layers"] — Map & Account entry) --- */
+body.g-touch #gMenu[data-menu-id="layers"] .gItem,
+body[data-theme="night"].g-touch #gMenu[data-menu-id="layers"] .gItem,
+body.g-night.g-touch #gMenu[data-menu-id="layers"] .gItem {
+  position: relative; min-height: 56px !important; padding: 11px 18px !important;
+}
+body.g-touch #gMenu[data-menu-id="layers"] .gItem.mkAct,
+body[data-theme="night"].g-touch #gMenu[data-menu-id="layers"] .gItem.mkAct,
+body.g-night.g-touch #gMenu[data-menu-id="layers"] .gItem.mkAct {
+  background: var(--vp-f-surface) !important;
+  box-shadow: inset 2.5px 0 0 var(--vp-f-accent) !important;
+}
+body.g-touch #gMenu[data-menu-id="layers"] .gItem.mkAct .mIco,
+body[data-theme="night"].g-touch #gMenu[data-menu-id="layers"] .gItem.mkAct .mIco,
+body.g-night.g-touch #gMenu[data-menu-id="layers"] .gItem.mkAct .mIco {
+  color: var(--vp-f-accent) !important;
+}
+body.g-sun.g-touch #gMenu[data-menu-id="layers"] .gItem.mkAct {
+  box-shadow: inset 3px 0 0 #000000 !important;
+}
+body.g-sun.g-touch #gMenu[data-menu-id="layers"] .gItem.mkAct .mIco {
+  color: #000000 !important;
+}
+
+/* --- 2) Offline Maps Hub (#gOffHub — Folder & Account entry) --- */
+body.g-touch #gScreen #gOffHub,
+body:not([data-theme="night"]).g-touch #gScreen #gOffHub,
+body[data-theme="night"].g-touch #gScreen #gOffHub,
+body.g-night.g-touch #gScreen #gOffHub {
+  position: fixed !important; inset: auto 0 var(--vp-f-bar-h) 0 !important;
+  width: 100% !important; max-width: 100% !important; margin: 0 !important; padding: 0 !important;
+  max-height: min(calc(100dvh - 84px - var(--safe-t, 0px) - var(--safe-b, 0px)), 640px) !important;
+  background: var(--vp-f-bg) !important; color: var(--vp-f-ink) !important;
+  border: 0 !important; border-top: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  border-radius: var(--vp-f-r-sheet) var(--vp-f-r-sheet) 0 0 !important;
+  box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  font-family: var(--vp-f-font) !important; overflow: hidden !important; z-index: 1150 !important;
+}
+@media (min-width: 769px) {
+  body.g-touch #gScreen #gOffHub,
+  body:not([data-theme="night"]).g-touch #gScreen #gOffHub,
+  body[data-theme="night"].g-touch #gScreen #gOffHub,
+  body.g-night.g-touch #gScreen #gOffHub {
+    max-width: 460px !important; margin: 0 auto !important;
+    border-left: var(--vp-f-bw) solid var(--vp-f-border) !important;
+    border-right: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  }
+}
+
+body.g-touch #gScreen #gOffHub .ohHd {
+  padding: 14px 18px 11px !important; background: var(--vp-f-bg) !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #gOffHub .ohTitle {
+  font: 800 12px/1.2 var(--vp-f-font) !important; letter-spacing: 0.08em !important;
+  color: var(--vp-f-ink) !important;
+}
+body.g-touch #gScreen #gOffHub .ohTitle .uiIco { display: none !important; }
+body.g-touch #gScreen #gOffHub .ohTitle small {
+  margin-top: 3px !important; font: 500 11.5px/1.25 var(--vp-f-font) !important;
+  font-variant-numeric: tabular-nums; color: var(--vp-f-ink-muted) !important; letter-spacing: 0 !important;
+}
+
+/* Flat underlined tabs (0 pills) */
+body.g-touch #gScreen #gOffHub .ohTabs {
+  display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 0 !important;
+  padding: 0 !important; background: var(--vp-f-bg) !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #gOffHub .ohTab,
+body:not([data-theme="night"]).g-touch #gScreen #gOffHub .ohTab {
+  min-height: 44px !important; padding: 0 10px !important; border: 0 !important; border-radius: 0 !important;
+  border-bottom: 2px solid transparent !important; box-shadow: none !important;
+  background: var(--vp-f-bg) !important; color: var(--vp-f-ink-muted) !important;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font: 700 12.5px/1 var(--vp-f-font) !important;
+}
+body.g-touch #gScreen #gOffHub .ohTab + .ohTab {
+  border-left: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #gOffHub .ohTab.on,
+body:not([data-theme="night"]).g-touch #gScreen #gOffHub .ohTab.on {
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  border-bottom: 2px solid var(--vp-f-accent) !important;
+}
+body.g-touch #gScreen #gOffHub .ohTab.on * { color: var(--vp-f-ink) !important; }
+body.g-sun.g-touch #gScreen #gOffHub .ohTab.on { border-bottom: 2.5px solid #000000 !important; }
+
+/* Body, Search & Flat Region/Country Rows */
+body.g-touch #gScreen #gOffHub .ohBody {
+  padding: 0 !important; gap: 0 !important; background: var(--vp-f-bg) !important;
+  overscroll-behavior-y: contain;
+}
+body.g-touch #gScreen #gOffHub .ohSearch {
+  flex: 0 0 auto !important; box-sizing: border-box !important;
+  width: 100% !important; height: 46px !important; min-height: 46px !important; padding: 0 18px !important; margin: 0 !important;
+  border: 0 !important; border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  border-radius: 0 !important; background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  font: 500 14px/1.2 var(--vp-f-font) !important; box-shadow: none !important;
+}
+body.g-touch #gScreen #gOffHub .ohSecTitle {
+  margin: 0 !important; padding: 12px 18px 6px !important; background: var(--vp-f-bg) !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  font: 700 10.5px/1.2 var(--vp-f-font) !important; letter-spacing: 0.08em; color: var(--vp-f-ink-muted) !important;
+}
+body.g-touch #gScreen #gOffHub .ohSecTitle.ohRecLbl {
+  padding: 0 0 6px !important; background: transparent !important; border-bottom: 0 !important;
+  color: var(--vp-f-accent) !important;
+}
+body.g-touch #gScreen #gOffHub .ohList { gap: 0 !important; }
+body.g-touch #gScreen #gOffHub .ohCard,
+body.g-touch #gScreen #gOffHub .ohCard.rec,
+body.g-touch #gScreen #gOffHub .ohContBtn {
+  margin: 0 !important; padding: 13px 18px !important; border: 0 !important; border-radius: 0 !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important; box-shadow: none !important;
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  font-variant-numeric: tabular-nums;
+}
+body.g-touch #gScreen #gOffHub .ohCard.rec {
+  box-shadow: inset 2.5px 0 0 var(--vp-f-accent) !important;
+}
+body.g-touch #gScreen #gOffHub .ohContBtn { min-height: 52px !important; }
+body.g-touch #gScreen #gOffHub .ohContBtn:active { background: var(--vp-f-press) !important; }
+body.g-touch #gScreen #gOffHub .ohName {
+  font: 700 14px/1.25 var(--vp-f-font) !important; color: var(--vp-f-ink) !important;
+}
+body.g-touch #gScreen #gOffHub .ohMeta,
+body.g-touch #gScreen #gOffHub .ohDesc,
+body.g-touch #gScreen #gOffHub .ohHint {
+  font: 500 12px/1.35 var(--vp-f-font) !important; font-variant-numeric: tabular-nums;
+  color: var(--vp-f-ink-muted) !important;
+}
+body.g-touch #gScreen #gOffHub .ohHint { padding: 10px 18px !important; border-bottom: var(--vp-f-bw) solid var(--vp-f-border); }
+body.g-touch #gScreen #gOffHub .ohBackRow { padding: 8px 18px !important; border-bottom: var(--vp-f-bw) solid var(--vp-f-border); }
+
+/* Flat status badges & 3px progress bar (0 rounded pills, 0 gradients) */
+body.g-touch #gScreen #gOffHub .ohBadge,
+body:not([data-theme="night"]).g-touch #gScreen #gOffHub .ohBadge {
+  padding: 2px 6px !important; border-radius: 3px !important; font: 700 10px/1.15 var(--vp-f-font) !important;
+  font-variant-numeric: tabular-nums; letter-spacing: 0.03em;
+}
+body.g-touch #gScreen #gOffHub .ohBadge.ok,
+body:not([data-theme="night"]).g-touch #gScreen #gOffHub .ohBadge.ok {
+  background: var(--vp-f-well) !important; border: var(--vp-f-bw) solid var(--vp-f-accent) !important;
+  color: var(--vp-f-accent) !important;
+}
+body.g-touch #gScreen #gOffHub .ohBadge.upd,
+body:not([data-theme="night"]).g-touch #gScreen #gOffHub .ohBadge.upd {
+  background: var(--vp-f-well) !important; border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  color: var(--vp-f-ink) !important;
+}
+body.g-touch #gScreen #gOffHub .ohProg,
+body:not([data-theme="night"]).g-touch #gScreen #gOffHub .ohProg {
+  margin-top: 8px !important; padding: 8px 10px !important; border-radius: var(--vp-f-r-ctrl) !important;
+  background: var(--vp-f-bg) !important; border: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #gOffHub .ohBar,
+body.g-touch #gScreen #gOffFrame .ohBar {
+  height: 3px !important; border-radius: 0 !important; background: var(--vp-f-border) !important; margin-top: 6px !important;
+}
+body.g-touch #gScreen #gOffHub .ohBar > i,
+body.g-touch #gScreen #gOffFrame .ohBar > i {
+  background: var(--vp-f-accent) !important; border-radius: 0 !important;
+}
+body.g-touch #gScreen #gOffHub .ohNotice,
+body:not([data-theme="night"]).g-touch #gScreen #gOffHub .ohNotice {
+  margin: 0 !important; padding: 12px 18px !important; border: 0 !important; border-radius: 0 !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  background: var(--vp-f-well) !important; color: var(--vp-f-ink) !important;
+}
+body.g-touch #gScreen #gOffHub .ohNoticeBtn,
+body:not([data-theme="night"]).g-touch #gScreen #gOffHub .ohNoticeBtn {
+  border-radius: var(--vp-f-r-ctrl) !important; background: var(--vp-f-surface) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important; color: var(--vp-f-ink) !important;
+}
+
+/* Crisp 1px Action Buttons */
+body.g-touch #gScreen #gOffHub .ohActs { gap: 8px !important; margin-top: 10px !important; }
+body.g-touch #gScreen #gOffHub .ohBtn,
+body.g-touch #gScreen #gOffFrame .ohBtn {
+  min-height: 36px !important; padding: 0 12px !important; border-radius: var(--vp-f-r-ctrl) !important;
+  background: var(--vp-f-accent) !important; border: var(--vp-f-bw) solid var(--vp-f-accent) !important;
+  color: var(--vp-f-accent-ink) !important; box-shadow: none !important;
+  font: 700 12px/1 var(--vp-f-font) !important; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+}
+body.g-touch #gScreen #gOffHub .ohBtn *,
+body.g-touch #gScreen #gOffFrame .ohBtn * { color: var(--vp-f-accent-ink) !important; }
+body.g-touch #gScreen #gOffHub .ohBtn.sec,
+body.g-touch #gScreen #gOffFrame .ohBtn.sec {
+  background: var(--vp-f-bg) !important; border-color: var(--vp-f-border-strong) !important;
+  color: var(--vp-f-ink) !important;
+}
+body.g-touch #gScreen #gOffHub .ohBtn.sec *,
+body.g-touch #gScreen #gOffFrame .ohBtn.sec * { color: var(--vp-f-ink) !important; }
+body.g-touch #gScreen #gOffHub .ohBtn.upd {
+  background: var(--vp-f-surface) !important; border-color: var(--vp-f-accent) !important;
+  color: var(--vp-f-accent) !important;
+}
+body.g-touch #gScreen #gOffHub .ohBtn.upd * { color: var(--vp-f-accent) !important; }
+body.g-touch #gScreen #gOffHub .ohBtn.red {
+  background: transparent !important; border-color: var(--vp-f-danger) !important;
+  color: var(--vp-f-danger) !important;
+}
+body.g-touch #gScreen #gOffHub .ohBtn.red * { color: var(--vp-f-danger) !important; }
+
+/* --- 3) Offline Topo Frame Dock (#gOffFrame) --- */
+body.g-touch #gScreen #gOffFrameTop,
+body.g-touch #gScreen #gOffFrameDock {
+  background: var(--vp-f-bg) !important; color: var(--vp-f-ink) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  border-radius: var(--vp-f-r-ctrl) !important; box-shadow: none !important;
+}
+body.g-touch #gScreen #gOffFrameDock .ofdNameIn {
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important; border-radius: var(--vp-f-r-ctrl) !important;
+}
+body.g-touch #gScreen #gOffFrameDock .ofdChip {
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important; border-radius: var(--vp-f-r-ctrl) !important;
+}
+body.g-touch #gScreen #gOffFrameDock .ofdChip.on {
+  background: var(--vp-f-accent) !important; border-color: var(--vp-f-accent) !important;
+  color: var(--vp-f-accent-ink) !important;
+}
+body.g-touch #gScreen #gOffFrameDock .ofdZoom {
+  width: 40px !important; height: 40px !important; border-radius: var(--vp-f-r-ctrl) !important;
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+}

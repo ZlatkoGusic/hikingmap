@@ -200,7 +200,6 @@ function handleAction(btn) {
   if (act === 'rec-pause') { recTogglePause(); renderAccountSheet(true); return; }
   if (act === 'rec-color') { recNextColor(); renderAccountSheet(true); return; }
   if (act === 'rec-discard') { closeAccountSheet(true); recAskDiscard(); return; }
-  if (act === 'nav-stop') { closeAccountSheet(true); navAskStop(); return; }
   if (act === 'tool-exit') {
     if (uiState.gMarkMode) { uiState.gMarkMode = false; uiState.gMarkDraftPaused = false; if (typeof mkDraft !== 'undefined') mkDraft = null; }
     if (typeof mode !== 'undefined') mode = null;

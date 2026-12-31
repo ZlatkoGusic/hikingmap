@@ -54,13 +54,17 @@ export function syncHudTopBar(clk, altText, hdgText, bars, gpsText) {
   }
 }
 
-export function syncHudStatusStrip(st, tag, txt, { visible, recClass, tagText, tagKey, bodyText }) {
+export function syncHudStatusStrip(st, tag, txt, { visible, recClass, navStopVisible, tagText, tagKey, bodyText }) {
   if (!st) return;
   const disp = visible ? 'flex' : 'none';
   if (disp !== _lastStDisplay || st.style.display !== disp) {
     _lastStDisplay = disp;
     st.style.display = disp;
   }
+  const stopBtn = $('gStatNavStop');
+  const showStop = Boolean(visible && navStopVisible);
+  if (stopBtn && stopBtn.hidden !== !showStop) stopBtn.hidden = !showStop;
+  st.classList.toggle('has-nav-stop', showStop);
   if (!visible) return;
   const isRec = !!recClass;
   if (isRec !== _lastStRec) {

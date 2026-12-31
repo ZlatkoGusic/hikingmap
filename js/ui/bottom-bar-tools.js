@@ -3,9 +3,9 @@ import { coreState, dist } from '../core/state.js';
 import { uiState, gCrossLatLng } from './state.js';
 
 export function resolveActiveToolBar(s) {
-  if (!s) return { active: false, kind: '', primaryAct: null, primaryKey: '', canUndo: false, exitKey: 'shell.ctxExit' };
+  if (!s) return { active: false, kind: '', primaryAct: null, primaryKey: '', primaryIcon: '', canUndo: false, exitKey: 'shell.ctxExit' };
   if (s.mode === 'measure' || s.msActive) {
-    return { active: true, kind: 'measure', primaryAct: 'primary', primaryKey: 'shell.ctxAddPt', canUndo: Number(s.msPts) > 0, exitKey: 'shell.ctxExit' };
+    return { active: true, kind: 'measure', primaryAct: 'primary', primaryKey: 'shell.ctxAddPt', primaryIcon: 'plus', canUndo: Number(s.msPts) >= 2, exitKey: 'shell.ctxExit' };
   }
   if (s.mode === 'bearing' || s.brgActive) {
     return {
@@ -13,44 +13,53 @@ export function resolveActiveToolBar(s) {
       kind: 'bearing',
       primaryAct: 'primary',
       primaryKey: s.brgHasStart ? 'shell.ctxAddTarget' : 'shell.ctxAddPt',
-      canUndo: Boolean(s.brgHasStart || s.brgHasEnd),
+      primaryIcon: 'plus',
+      canUndo: Boolean(s.brgHasEnd),
       exitKey: 'shell.ctxExit'
     };
   }
   if (s.mode === 'radius' || s.radActive) {
     if (s.radPickCenter) {
-      return { active: true, kind: 'radius-center', primaryAct: 'primary', primaryKey: 'shell.ctxSetCenter', canUndo: true, exitKey: 'shell.ctxExit' };
+      return { active: true, kind: 'radius-center', primaryAct: 'primary', primaryKey: 'shell.ctxSetCenter', primaryIcon: 'check', canUndo: true, exitKey: 'shell.ctxExit' };
     }
-    return { active: true, kind: 'radius', primaryAct: 'primary', primaryKey: 'shell.ctxSetEdge', canUndo: false, exitKey: 'shell.ctxExit' };
+    return { active: true, kind: 'radius', primaryAct: 'primary', primaryKey: 'shell.ctxSetEdge', primaryIcon: 'plus', canUndo: false, exitKey: 'shell.ctxExit' };
   }
   if (s.mode === 'routeplan' || s.rpActive) {
-    return { active: true, kind: 'routeplan', primaryAct: 'primary', primaryKey: 'shell.ctxAddPt', canUndo: Number(s.rpPts) > 0, exitKey: 'shell.ctxExit' };
+    return { active: true, kind: 'routeplan', primaryAct: 'primary', primaryKey: 'shell.ctxAddPt', primaryIcon: 'plus', canUndo: Number(s.rpPts) >= 2, exitKey: 'shell.ctxExit' };
   }
   if (s.mode === 'route') {
-    return { active: true, kind: 'route', primaryAct: 'primary', primaryKey: 'shell.ctxAddPt', canUndo: Number(s.rtPts) > 0, exitKey: 'shell.ctxExit' };
+    return { active: true, kind: 'route', primaryAct: 'primary', primaryKey: 'shell.ctxAddPt', primaryIcon: 'plus', canUndo: Number(s.rtPts) >= 2, exitKey: 'shell.ctxExit' };
   }
   if (s.mkRelocating) {
-    return { active: true, kind: 'marker-reloc', primaryAct: 'primary', primaryKey: 'shell.ctxConfirm', canUndo: false, exitKey: 'shell.ctxExit' };
+    return { active: true, kind: 'marker-reloc', primaryAct: 'primary', primaryKey: 'shell.ctxConfirm', primaryIcon: 'check', canUndo: false, exitKey: 'shell.ctxExit' };
   }
   if (s.rzPickingBase) {
-    return { active: true, kind: 'rz-pick', primaryAct: 'primary', primaryKey: 'shell.ctxConfirm', canUndo: false, exitKey: 'shell.ctxExit' };
+    return { active: true, kind: 'rz-pick', primaryAct: 'primary', primaryKey: 'shell.ctxConfirm', primaryIcon: 'check', canUndo: false, exitKey: 'shell.ctxExit' };
   }
   if (s.objPick) {
-    return { active: true, kind: 'cal-obj', primaryAct: 'primary', primaryKey: 'shell.ctxConfirm', canUndo: false, exitKey: 'shell.ctxExit' };
+    return { active: true, kind: 'cal-obj', primaryAct: 'primary', primaryKey: 'shell.ctxConfirm', primaryIcon: 'check', canUndo: false, exitKey: 'shell.ctxExit' };
   }
   if (s.hasPickCb || s.markMode) {
-    return { active: true, kind: 'pick', primaryAct: 'primary', primaryKey: s.markMode ? 'shell.ctxAddPt' : 'shell.ctxConfirm', canUndo: false, exitKey: 'shell.ctxExit' };
+    return {
+      active: true,
+      kind: 'pick',
+      primaryAct: 'primary',
+      primaryKey: s.markMode ? 'shell.ctxAddPt' : 'shell.ctxConfirm',
+      primaryIcon: s.markMode ? 'plus' : 'check',
+      canUndo: false,
+      exitKey: 'shell.ctxExit'
+    };
   }
   if (s.mode === 'elev') {
-    return { active: true, kind: 'elev', primaryAct: 'primary', primaryKey: 'shell.ctxConfirm', canUndo: false, exitKey: 'shell.ctxExit' };
+    return { active: true, kind: 'elev', primaryAct: 'primary', primaryKey: 'shell.ctxConfirm', primaryIcon: 'check', canUndo: false, exitKey: 'shell.ctxExit' };
   }
   if (s.calOn) {
-    return { active: true, kind: 'cal', primaryAct: null, primaryKey: '', canUndo: false, exitKey: 'shell.ctxExit' };
+    return { active: true, kind: 'cal', primaryAct: null, primaryKey: '', primaryIcon: '', canUndo: false, exitKey: 'shell.ctxExit' };
   }
   if (s.rzActive) {
-    return { active: true, kind: 'rz', primaryAct: null, primaryKey: '', canUndo: false, exitKey: 'shell.ctxExit' };
+    return { active: true, kind: 'rz', primaryAct: null, primaryKey: '', primaryIcon: '', canUndo: false, exitKey: 'shell.ctxExit' };
   }
-  return { active: false, kind: '', primaryAct: null, primaryKey: '', canUndo: false, exitKey: 'shell.ctxExit' };
+  return { active: false, kind: '', primaryAct: null, primaryKey: '', primaryIcon: '', canUndo: false, exitKey: 'shell.ctxExit' };
 }
 
 export function collectToolRuntimeState() {
@@ -147,6 +156,15 @@ export function executeToolUndo(deps) {
   }
   deps.gUpdateCross();
   deps.gTickHud();
+  return true;
+}
+
+export function executeToolSmartBack(deps, clearInfoPanel) {
+  const tool = resolveActiveToolBar(collectToolRuntimeState());
+  if (tool.active && tool.canUndo) {
+    return executeToolUndo(deps);
+  }
+  executeToolExit(deps, clearInfoPanel);
   return true;
 }
 

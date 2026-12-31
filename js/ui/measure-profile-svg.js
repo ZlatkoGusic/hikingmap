@@ -94,7 +94,7 @@ export function buildMeasureProfileSvg(samples, opts = {}) {
   const startLblY = Math.max(lblMinY, +(first.y - 6).toFixed(1));
   const endLblY = Math.max(lblMinY, +(last.y - 6).toFixed(1));
   const peakLblX = showPeak
-    ? +Math.max(geom.plotLeft + 34, Math.min(geom.plotRight - 34, peakPt.x)).toFixed(1)
+    ? +Math.max(geom.plotLeft + 54, Math.min(geom.plotRight - 54, peakPt.x)).toFixed(1)
     : 0;
   const peakLblY = showPeak ? Math.max(lblMinY, +(peakPt.y - 6).toFixed(1)) : 0;
 
@@ -102,7 +102,7 @@ export function buildMeasureProfileSvg(samples, opts = {}) {
     '<circle class="vp-m-dot-start" cx="' + first.x + '" cy="' + first.y + '" r="3"/>' +
     '<text class="vp-m-lbl vp-m-lbl-start" data-vp-prof-lbl="start" x="' + geom.plotLeft + '" y="' + startLblY + '" text-anchor="start">' + Math.round(first.elevM) + 'm</text>' +
     (showPeak
-      ? '<circle class="vp-m-dot-peak" cx="' + peakPt.x + '" cy="' + peakPt.y + '" r="3.2"/>' +
+      ? '<circle class="vp-m-dot-peak" cx="' + peakPt.x + '" cy="' + peakPt.y + '" r="3"/>' +
         '<text class="vp-m-lbl vp-m-lbl-peak" data-vp-prof-lbl="peak" x="' + peakLblX + '" y="' + peakLblY + '" text-anchor="middle">' + Math.round(peakPt.elevM) + 'm</text>'
       : '') +
     '<circle class="vp-m-dot-end" cx="' + last.x + '" cy="' + last.y + '" r="3"/>' +

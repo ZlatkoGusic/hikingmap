@@ -186,7 +186,6 @@ export function collectAccountMainState(tracksCount, clearArmed, uiState) {
   const calActive = typeof calOn !== 'undefined' && !!calOn;
   const actTool = (calActive || uiState.gObjPick) ? t('tool.name.cal')
     : (pickOn ? t('tool.name.pick') : (mVal ? (t('tool.name.' + mVal) !== 'tool.name.' + mVal ? t('tool.name.' + mVal) : mVal) : ''));
-  const hasNav = typeof navT !== 'undefined' && !!navT;
   const offSub = typeof offMenuSubtitle === 'function' ? offMenuSubtitle() : t('layer.alptopo.name');
   const compassSub = (typeof mapRot !== 'undefined' && mapRot ? t('acc.compassHeading') : t('acc.compassNorth')) +
     (typeof hdgOff !== 'undefined' && hdgOff && typeof fmtSign === 'function' ? ' · ' + fmtSign(hdgOff) : '');
@@ -196,7 +195,6 @@ export function collectAccountMainState(tracksCount, clearArmed, uiState) {
     markersCount: statsSync.markers,
     offlineCount: statsSync.offline,
     recInfo,
-    navTitle: hasNav ? (navT.name || t('acc.navActiveFallback')) : '',
     toolLabel: uiState.gMarkMode ? t('acc.toolAddingPin') : (actTool || ''),
     offSub,
     compassSub,

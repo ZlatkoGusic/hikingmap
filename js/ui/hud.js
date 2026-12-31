@@ -210,14 +210,14 @@ function resolveHudStatus(nowMs) {
     const c = gCrossLatLng();
     return { visible: true, recClass: false, tagText: t('hud.aimCross'), bodyText: (me ? fmtD(dist(me, c)) + ' · ' + brg(bearing(me, c)) : c.lat.toFixed(4) + ', ' + c.lng.toFixed(4)) + t('hud.crossHoldLoc') };
   }
-  if (rec) return { visible: true, recClass: true, tagText: rec.paused ? t('hud.recPauseTag') : t('hud.recActiveTag'), bodyText: fmtD(stats(rec.pts).d) + ' · ' + fmtT(recElapsed()) + t('hud.recMenuHint') };
+  if (rec) return { visible: true, recClass: true, navStopVisible: Boolean(navT && uiState.gTouchMode), tagText: rec.paused ? t('hud.recPauseTag') : t('hud.recActiveTag'), bodyText: fmtD(stats(rec.pts).d) + ' · ' + fmtT(recElapsed()) + t('hud.recMenuHint') };
   if (navT) {
-    if (HikeMath.shouldHideCarNavStatusStrip({ navActive: true, navProfile: navT.rt ? (navT.prof || 'trail') : 'marker', hasTransientToast: false, hasActiveTool: false, isRecording: false, hasSnap: false })) {
+    if (!uiState.gTouchMode && HikeMath.shouldHideCarNavStatusStrip({ navActive: true, navProfile: navT.rt ? (navT.prof || 'trail') : 'marker', hasTransientToast: false, hasActiveTool: false, isRecording: false, hasSnap: false })) {
       return { visible: false };
     }
     const navMainTxt = $('navD').textContent || '—';
     const navSubNm = navT.name && navT.name.trim().toLowerCase() !== 'cilj' ? navT.name.trim() : '';
-    return { visible: true, recClass: false, tagText: navT.rt ? t('hud.routeTag') : t('hud.aimMarker'), bodyText: navMainTxt + (navSubNm ? ' · ' + navSubNm : '') + (uiState.gTouchMode ? '' : t('hud.navBackExit')) };
+    return { visible: true, recClass: false, navStopVisible: !!uiState.gTouchMode, tagText: navT.rt ? t('hud.routeTag') : t('hud.aimMarker'), bodyText: navMainTxt + (navSubNm ? ' · ' + navSubNm : '') + (uiState.gTouchMode ? '' : t('hud.navBackExit')) };
   }
   if (typeof gRadProt !== 'undefined' && gRadProt && !info.querySelector('.radPanel')) {
     return { visible: true, recClass: false, tagKey: 'radius', tagText: t('hud.radTag'), bodyText: t('hud.radTapEdit', { dist: fmtD(gRadProt.radiusM) }) };

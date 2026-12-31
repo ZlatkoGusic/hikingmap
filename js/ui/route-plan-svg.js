@@ -70,7 +70,7 @@ export function buildRouteProfileSvg(analysis, projectedMarkers, opts = {}) {
   const startLblY = Math.max(lblMinY, +(first.y - 6).toFixed(1));
   const endLblY = Math.max(lblMinY, +(last.y - 6).toFixed(1));
   const peakLblX = showPeak
-    ? +Math.max(geom.plotLeft + 34, Math.min(geom.plotRight - 34, peakPt.x)).toFixed(1)
+    ? +Math.max(geom.plotLeft + 54, Math.min(geom.plotRight - 54, peakPt.x)).toFixed(1)
     : 0;
   const peakLblY = showPeak ? Math.max(lblMinY, +(peakPt.y - 6).toFixed(1)) : 0;
 
@@ -78,7 +78,7 @@ export function buildRouteProfileSvg(analysis, projectedMarkers, opts = {}) {
     '<circle class="vp-rp-dot-start" cx="' + first.x + '" cy="' + first.y + '" r="3"/>' +
     '<text class="vp-rp-lbl vp-rp-lbl-start" data-rp-lbl="start" x="' + geom.plotLeft + '" y="' + startLblY + '" text-anchor="start">' + Math.round(first.elevM) + 'm</text>' +
     (showPeak
-      ? '<circle class="vp-rp-dot-peak" cx="' + peakPt.x + '" cy="' + peakPt.y + '" r="3.2"/>' +
+      ? '<circle class="vp-rp-dot-peak" cx="' + peakPt.x + '" cy="' + peakPt.y + '" r="3"/>' +
         '<text class="vp-rp-lbl vp-rp-lbl-peak" data-rp-lbl="peak" x="' + peakLblX + '" y="' + peakLblY + '" text-anchor="middle">' + Math.round(peakPt.elevM) + 'm</text>'
       : '') +
     '<circle class="vp-rp-dot-end" cx="' + last.x + '" cy="' + last.y + '" r="3"/>' +

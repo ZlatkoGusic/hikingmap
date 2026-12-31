@@ -64,14 +64,6 @@ function renderActiveStrip(st) {
       '</div>'
     );
   }
-  if (st.navTitle) {
-    blocks.push(
-      '<div class="vp-acc-act-card is-nav">' +
-        '<div class="vp-acc-act-head"><b>' + escHtml(t('acc.navPrefix', { title: st.navTitle })) + '</b></div>' +
-        '<button type="button" class="vp-acc-pill is-danger" data-acc-act="nav-stop">' + escHtml(t('acc.navStop')) + '</button>' +
-      '</div>'
-    );
-  }
   if (st.toolLabel) {
     blocks.push(
       '<div class="vp-acc-act-card is-tool">' +
@@ -172,7 +164,7 @@ export function renderAccountMain(st) {
         navRow('open-privacy', t('acc.privacy'), t('acc.privacySub')) +
         (showInstall ? navRow('install-app', t('acc.install'), HikePlatform.canPrompt ? t('acc.installPrompt') : t('acc.installPwa')) : '') +
       '</div>' +
-      '<div class="vp-acc-foot">ViaPeak · v184 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
+      '<div class="vp-acc-foot">ViaPeak · v187 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
     '</div>'
   );
 }

@@ -1,0 +1,301 @@
+/* ==========================================================================
+   ViaPeak Field — Step 3/4: Point Info / Weather, Sunset & Emergency SOS
+   Flush bottom sheets above --vp-f-bar-h | 1px instrument tables | 0 pills
+   0 backdrop-filter | 0 blur shadows | 0 gradients | Touch Mode ONLY
+   ========================================================================== */
+
+/* --- 1) Weather Forecast Sheet (#sheet.wx-sheet: Prosjek / ICON / ECMWF / ALADIN) --- */
+body.g-touch #gScreen #sheet.wx-sheet,
+body:not([data-theme="night"]).g-touch #gScreen #sheet.wx-sheet,
+body[data-theme="night"].g-touch #gScreen #sheet.wx-sheet,
+body.g-night.g-touch #gScreen #sheet.wx-sheet {
+  position: fixed !important; top: auto !important; left: 0 !important; right: 0 !important;
+  bottom: var(--vp-f-bar-h) !important; width: 100% !important; max-width: 100% !important;
+  margin: 0 !important; padding: 0 !important; transform: none !important; box-sizing: border-box !important;
+  max-height: min(calc(100dvh - 80px - var(--safe-t, 0px) - var(--safe-b, 0px)), 640px) !important;
+  background: var(--vp-f-bg) !important; color: var(--vp-f-ink) !important;
+  border: 0 !important; border-top: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  border-radius: var(--vp-f-r-sheet) var(--vp-f-r-sheet) 0 0 !important;
+  box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  font-family: var(--vp-f-font) !important; overflow-y: auto !important; z-index: 1150 !important;
+}
+@media (min-width: 769px) {
+  body.g-touch #gScreen #sheet.wx-sheet,
+  body:not([data-theme="night"]).g-touch #gScreen #sheet.wx-sheet,
+  body[data-theme="night"].g-touch #gScreen #sheet.wx-sheet,
+  body.g-night.g-touch #gScreen #sheet.wx-sheet {
+    max-width: 460px !important; margin: 0 auto !important;
+    border-left: var(--vp-f-bw) solid var(--vp-f-border) !important;
+    border-right: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  }
+}
+
+body.g-touch #gScreen #sheet.wx-sheet .wxSearchBox {
+  margin: 0 !important; padding: 12px 16px 10px !important; gap: 8px !important;
+  background: var(--vp-f-bg) !important; border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #sheet.wx-sheet .wxSearchInput,
+body:not([data-theme="night"]).g-touch #gScreen #sheet.wx-sheet .wxSearchInput {
+  height: 38px !important; padding: 0 30px 0 10px !important; border-radius: var(--vp-f-r-ctrl) !important;
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important; box-shadow: none !important;
+  font: 500 13.5px/1.2 var(--vp-f-font) !important;
+}
+body.g-touch #gScreen #sheet.wx-sheet .wxSearchInput:focus { border-color: var(--vp-f-accent) !important; box-shadow: none !important; }
+body.g-touch #gScreen #sheet.wx-sheet .wxSearchInput::placeholder { color: var(--vp-f-ink-muted) !important; }
+body.g-touch #gScreen #sheet.wx-sheet .wxSearchClr { color: var(--vp-f-ink-muted) !important; }
+body.g-touch #gScreen #sheet.wx-sheet .wxSearchMyBtn,
+body:not([data-theme="night"]).g-touch #gScreen #sheet.wx-sheet .wxSearchMyBtn {
+  width: 38px !important; height: 38px !important; border-radius: var(--vp-f-r-ctrl) !important;
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important; box-shadow: none !important;
+}
+body.g-touch #gScreen #sheet.wx-sheet .wxRes,
+body:not([data-theme="night"]).g-touch #gScreen #sheet.wx-sheet .wxRes {
+  background: var(--vp-f-surface) !important; border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  border-radius: var(--vp-f-r-ctrl) !important; box-shadow: none !important;
+}
+body.g-touch #gScreen #sheet.wx-sheet .wxResItem,
+body:not([data-theme="night"]).g-touch #gScreen #sheet.wx-sheet .wxResItem {
+  color: var(--vp-f-ink) !important; border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #sheet.wx-sheet .wxResNm { color: var(--vp-f-ink) !important; }
+body.g-touch #gScreen #sheet.wx-sheet .wxResSub,
+body.g-touch #gScreen #sheet.wx-sheet .wxResEmpty { color: var(--vp-f-ink-muted) !important; }
+body.g-touch #gScreen #sheet.wx-sheet .wxResEle {
+  background: var(--vp-f-well) !important; border-color: var(--vp-f-border) !important; color: var(--vp-f-ink) !important;
+  border-radius: 3px !important; font-variant-numeric: tabular-nums;
+}
+
+body.g-touch #gScreen #sheet.wx-sheet .wxTopBar {
+  height: auto !important; min-height: 36px !important; margin: 0 !important; padding: 8px 16px !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important; background: var(--vp-f-surface) !important;
+}
+body.g-touch #gScreen #sheet.wx-sheet .wxLoc {
+  font: 700 12px/1.25 var(--vp-f-font) !important; letter-spacing: 0.03em; color: var(--vp-f-ink-muted) !important;
+}
+body.g-touch #gScreen #sheet.wx-sheet .wxResetBtn,
+body:not([data-theme="night"]).g-touch #gScreen #sheet.wx-sheet .wxResetBtn {
+  height: 28px !important; padding: 0 10px !important; width: auto !important; border-radius: var(--vp-f-r-ctrl) !important;
+  background: var(--vp-f-bg) !important; color: var(--vp-f-accent) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-accent) !important; box-shadow: none !important;
+}
+body.g-touch #gScreen #sheet.wx-sheet .wxHero {
+  margin: 0 !important; padding: 12px 16px 10px !important; background: var(--vp-f-surface) !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #sheet.wx-sheet .wxSubTitle {
+  color: var(--vp-f-ink-muted) !important; font: 700 11px/1.3 var(--vp-f-font) !important;
+  letter-spacing: 0.06em; font-variant-numeric: tabular-nums;
+}
+body.g-touch #gScreen #sheet.wx-sheet .wxTempVal {
+  color: var(--vp-f-ink) !important; font: 800 32px/1.05 var(--vp-f-font) !important; font-variant-numeric: tabular-nums;
+}
+
+/* Preserved horizontal scroll & drag scrub chart */
+body.g-touch #gScreen #sheet.wx-sheet .wxWrap,
+body:not([data-theme="night"]).g-touch #gScreen #sheet.wx-sheet .wxWrap {
+  background: var(--vp-f-surface) !important; border: 0 !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important; border-radius: 0 !important;
+  box-shadow: none !important;
+}
+body.g-touch #gScreen #sheet.wx-sheet .wxHorizon { stroke: var(--vp-f-border-strong) !important; }
+body.g-touch #gScreen #sheet.wx-sheet .wxNotice {
+  margin: 0 !important; padding: 8px 16px !important; border: 0 !important; border-radius: 0 !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  background: var(--vp-f-bg) !important; color: var(--vp-f-ink-muted) !important;
+}
+body.g-touch #gScreen #sheet.wx-sheet .wxNotice.err { color: var(--vp-f-danger) !important; }
+
+/* Single-line typographic weather model tabs (Prosjek / ICON / ECMWF / ALADIN) — 0 pills */
+body.g-touch #gScreen #sheet.wx-sheet .wxModels {
+  display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 0 !important; margin: 0 !important; padding: 0 !important;
+  background: var(--vp-f-bg) !important; border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #sheet.wx-sheet .wxModBtn,
+body:not([data-theme="night"]).g-touch #gScreen #sheet.wx-sheet .wxModBtn,
+body[data-theme="night"].g-touch #gScreen #sheet.wx-sheet .wxModBtn {
+  position: relative; min-height: 44px !important; padding: 0 4px !important; margin: 0 !important;
+  border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important;
+  background: transparent !important; color: var(--vp-f-ink-muted) !important; box-shadow: none !important;
+  font: 700 12px/1 var(--vp-f-font) !important; letter-spacing: 0.02em;
+  white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis;
+}
+body.g-touch #gScreen #sheet.wx-sheet .wxModBtn + .wxModBtn {
+  border-left: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #sheet.wx-sheet .wxModBtn.active,
+body:not([data-theme="night"]).g-touch #gScreen #sheet.wx-sheet .wxModBtn.active,
+body[data-theme="night"].g-touch #gScreen #sheet.wx-sheet .wxModBtn.active {
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  border-bottom: 2px solid var(--vp-f-accent) !important;
+}
+body.g-sun.g-touch #gScreen #sheet.wx-sheet .wxModBtn.active {
+  color: #000000 !important; border-bottom: 2.5px solid #000000 !important;
+}
+
+/* --- 2) Expanded Point Info Sheet (#ip.vp-host.vp-expanded[data-vp-tool="point-info"]) --- */
+body.g-touch #gScreen #ip.vp-host.vp-expanded[data-vp-tool="point-info"],
+body.g-touch.nav-on #gScreen #ip.vp-host.vp-expanded[data-vp-tool="point-info"] {
+  position: fixed !important; left: 0 !important; right: 0 !important; top: auto !important;
+  bottom: var(--vp-f-bar-h) !important; width: 100% !important; max-width: 100% !important;
+  margin: 0 !important; padding: 0 !important; z-index: 1150 !important;
+  max-height: min(calc(100dvh - 88px - var(--safe-t, 0px) - var(--safe-b, 0px)), 580px) !important;
+}
+@media (min-width: 769px) {
+  body.g-touch #gScreen #ip.vp-host.vp-expanded[data-vp-tool="point-info"] {
+    max-width: 460px !important; margin: 0 auto !important;
+  }
+}
+body.g-touch #gScreen #ip.vp-host.vp-expanded .vp-card[data-vp-tool="point-info"] {
+  padding: 0 !important; gap: 0 !important; box-shadow: none !important;
+  background: var(--vp-f-bg) !important; color: var(--vp-f-ink) !important;
+  border: 0 !important; border-top: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  border-radius: var(--vp-f-r-sheet) var(--vp-f-r-sheet) 0 0 !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+}
+@media (min-width: 769px) {
+  body.g-touch #gScreen #ip.vp-host.vp-expanded .vp-card[data-vp-tool="point-info"] {
+    border-left: var(--vp-f-bw) solid var(--vp-f-border) !important;
+    border-right: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  }
+}
+body.g-touch #gScreen #ip.vp-host.vp-expanded .vp-card[data-vp-tool="point-info"] .vp-grab { display: none !important; }
+body.g-touch #gScreen #ip.vp-host.vp-expanded .vp-card[data-vp-tool="point-info"] .vp-head-row {
+  padding: 13px 16px 11px !important; background: var(--vp-f-bg) !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #ip.vp-host.vp-expanded .vp-card[data-vp-tool="point-info"] .vp-body {
+  padding: 0 !important; gap: 0 !important; background: var(--vp-f-surface) !important;
+}
+body.g-touch #gScreen #ip.vp-host.vp-expanded .vp-card[data-vp-tool="point-info"] .vp-sec,
+body.g-touch #gScreen #ip.vp-host.vp-expanded .vp-card[data-vp-tool="point-info"] .vp-coords {
+  margin: 0 !important; padding: 10px 16px !important; border: 0 !important; border-radius: 0 !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  background: var(--vp-f-surface) !important; font-variant-numeric: tabular-nums;
+}
+body.g-touch #gScreen #ip.vp-host.vp-expanded .vp-card[data-vp-tool="point-info"] .vp-grid {
+  gap: 0 !important; border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #ip.vp-host.vp-expanded .vp-card[data-vp-tool="point-info"] .vp-cell {
+  border: 0 !important; border-radius: 0 !important; padding: 10px 12px !important;
+  background: var(--vp-f-surface) !important; font-variant-numeric: tabular-nums;
+}
+body.g-touch #gScreen #ip.vp-host.vp-expanded .vp-card[data-vp-tool="point-info"] .vp-cell + .vp-cell {
+  border-left: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #ip.vp-host.vp-expanded .vp-card[data-vp-tool="point-info"] .vp-acts {
+  gap: 0 !important; padding: 0 !important; background: var(--vp-f-bg) !important;
+}
+body.g-touch #gScreen #ip.vp-host.vp-expanded .vp-card[data-vp-tool="point-info"] button.vp-act {
+  border: 0 !important; border-radius: 0 !important; min-height: 52px !important;
+  background: var(--vp-f-bg) !important; color: var(--vp-f-ink) !important; box-shadow: none !important;
+}
+body.g-touch #gScreen #ip.vp-host.vp-expanded .vp-card[data-vp-tool="point-info"] button.vp-act + button.vp-act {
+  border-left: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #ip.vp-host.vp-expanded .vp-card[data-vp-tool="point-info"] button.vp-act:active {
+  background: var(--vp-f-press) !important;
+}
+
+/* --- 3) Sunset & Daylight Sheet ([data-vp-sheet="sun"]) --- */
+body.g-touch #gScreen #sheet [data-vp-sheet="sun"] > b:first-of-type {
+  display: block; margin: 0 !important; padding: 14px 18px 4px !important;
+  font: 800 12px/1.2 var(--vp-f-font) !important; letter-spacing: 0.08em !important;
+  text-transform: uppercase !important; color: var(--vp-f-ink) !important;
+  background: var(--vp-f-bg) !important; border-bottom: 0 !important;
+}
+body.g-touch #gScreen #sheet [data-vp-sheet="sun"] > small:first-of-type {
+  display: block; padding: 0 18px 12px !important; margin: 0 !important;
+  font: 500 12px/1.25 var(--vp-f-font) !important; font-variant-numeric: tabular-nums;
+  color: var(--vp-f-ink-muted) !important; background: var(--vp-f-bg) !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #sheet [data-vp-sheet="sun"] .kv {
+  margin: 0 !important; padding: 12px 18px !important; border: 0 !important; border-radius: 0 !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  font: 500 13.5px/1.4 var(--vp-f-font) !important; font-variant-numeric: tabular-nums;
+}
+body.g-touch #gScreen #sheet [data-vp-sheet="sun"] .kv b { font-weight: 800; color: var(--vp-f-ink) !important; }
+body.g-touch #gScreen #sheet [data-vp-sheet="sun"] .kv small {
+  display: block; margin-top: 4px; color: var(--vp-f-ink-muted) !important; font-size: 12px !important;
+}
+body.g-touch #gScreen #sheet [data-vp-sheet="sun"] .okc { color: var(--vp-f-accent) !important; font-weight: 800; }
+body.g-touch #gScreen #sheet [data-vp-sheet="sun"] .warn { color: var(--vp-f-danger) !important; font-weight: 800; }
+body.g-touch #gScreen #sheet [data-vp-sheet="sun"] .actRow {
+  display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 0 !important; padding: 0 !important; margin: 0 !important; background: var(--vp-f-bg) !important;
+}
+body.g-touch #gScreen #sheet#sheet [data-vp-sheet="sun"] .actRow button,
+body.g-touch #gScreen #sheet#sheet [data-vp-sheet="sun"] .actRow button.gray {
+  min-height: 46px !important; margin: 0 !important; padding: 0 8px !important; width: 100% !important;
+  border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  background: var(--vp-f-bg) !important; background-image: none !important; color: var(--vp-f-ink) !important;
+  font: 700 12.5px/1 var(--vp-f-font) !important;
+}
+body.g-touch #gScreen #sheet#sheet [data-vp-sheet="sun"] .actRow button + button {
+  border-left: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #sheet#sheet [data-vp-sheet="sun"] .actRow button:not(.gray) {
+  color: var(--vp-f-accent) !important; background: var(--vp-f-surface) !important; background-image: none !important;
+}
+
+/* --- 4) Emergency SOS Sheet ([data-vp-sheet="sos"]) --- */
+body.g-touch #gScreen #sheet [data-vp-sheet="sos"] > b.warn {
+  display: block; margin: 0 !important; padding: 14px 18px 12px !important;
+  font: 800 12.5px/1.2 var(--vp-f-font) !important; letter-spacing: 0.08em !important;
+  text-transform: uppercase !important; color: var(--vp-f-danger) !important;
+  background: var(--vp-f-bg) !important; border-bottom: 2px solid var(--vp-f-danger) !important;
+}
+body.g-touch #gScreen #sheet [data-vp-sheet="sos"] .kv {
+  margin: 0 !important; padding: 11px 18px !important; border: 0 !important; border-radius: 0 !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  font: 500 13px/1.38 var(--vp-f-font) !important; font-variant-numeric: tabular-nums; box-shadow: none !important;
+}
+body.g-touch #gScreen #sheet [data-vp-sheet="sos"] .kv small {
+  display: block; font: 700 10.5px/1.2 var(--vp-f-font) !important; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--vp-f-ink-muted) !important; margin-bottom: 3px;
+}
+body.g-touch #gScreen #sheet [data-vp-sheet="sos"] #sDD,
+body.g-touch #gScreen #sheet [data-vp-sheet="sos"] #sUTM {
+  font: 800 17px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  font-variant-numeric: tabular-nums; color: var(--vp-f-ink) !important; letter-spacing: 0.01em;
+}
+body.g-touch #gScreen #sheet [data-vp-sheet="sos"] #sDMS {
+  display: block; margin-top: 2px; font: 600 12.5px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums; color: var(--vp-f-ink-muted) !important;
+}
+body.g-touch #gScreen #sheet [data-vp-sheet="sos"] .okc { color: var(--vp-f-accent) !important; font-weight: 700; }
+body.g-touch #gScreen #sheet [data-vp-sheet="sos"] .warn { color: var(--vp-f-danger) !important; font-weight: 700; }
+body.g-touch #gScreen #sheet [data-vp-sheet="sos"] .actRow {
+  display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 0 !important; padding: 0 !important; margin: 0 !important; background: var(--vp-f-bg) !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #sheet#sheet [data-vp-sheet="sos"] .actRow button {
+  min-height: 48px !important; margin: 0 !important; padding: 0 12px !important; width: 100% !important;
+  border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  background: var(--vp-f-accent) !important; background-image: none !important; color: var(--vp-f-accent-ink) !important;
+  font: 700 13px/1 var(--vp-f-font) !important;
+}
+body.g-touch #gScreen #sheet#sheet [data-vp-sheet="sos"] .actRow button.gray {
+  background: var(--vp-f-surface) !important; background-image: none !important; color: var(--vp-f-ink) !important;
+}
+body.g-touch #gScreen #sheet#sheet [data-vp-sheet="sos"] .actRow button:nth-child(even) {
+  border-left: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #sheet#sheet [data-vp-sheet="sos"] .actRow button:nth-last-child(-n+2) {
+  border-bottom: 0 !important;
+}
+body.g-touch #gScreen #sheet#sheet [data-vp-sheet="sos"] .actRow button.red {
+  background: var(--vp-f-danger) !important; background-image: none !important; color: #FFFFFF !important;
+}
+body.g-touch #gScreen #sheet [data-vp-sheet="sos"] > small:last-of-type {
+  display: block; padding: 10px 18px 12px !important; margin: 0 !important;
+  font: 500 11.5px/1.35 var(--vp-f-font) !important; color: var(--vp-f-ink-muted) !important;
+  background: var(--vp-f-bg) !important;
+}

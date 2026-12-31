@@ -1,0 +1,209 @@
+/* ==========================================================================
+   ViaPeak Field — Docked Tool Cards, Alpine Elevation Charts & Sharp Map Labels
+   Strictly scoped to 4 active tools: Measure, Bearing, Radius, Route Plan
+   (body.g-touch:not(.g-glove) only — 0 impact on Point Info, Weather, Marker, Glove)
+   ========================================================================== */
+
+body.g-touch { --vp-prof-line: var(--vp-f-accent); }
+body[data-theme="night"].g-touch, body.g-night.g-touch { --vp-prof-line: #58B89C; }
+body.g-sun.g-touch { --vp-prof-line: #000000; }
+
+/* 1. Docked Host Positioning: Mobile edge-to-edge flush, Desktop centered 460px */
+@media (max-width: 768px) {
+  body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock,
+  body.g-touch.nav-on:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock,
+  body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock:not(.vp-expanded),
+  body.g-touch.nav-on:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock:not(.vp-expanded) {
+    left: 0 !important; right: 0 !important; bottom: var(--vp-f-bar-h) !important;
+    width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important;
+    border-radius: 12px 12px 0 0 !important; box-shadow: none !important;
+  }
+  body.g-touch.vp-tool-dock-on:not(.vp-tool-zoom-hide):not(.g-glove) #gScreen #tZoomStack,
+  body.g-touch.vp-tool-dock-on:not(.vp-tool-zoom-hide):not(.g-glove) #gScreen #tZoomStack.show,
+  body.g-touch.vp-tool-dock-on.vp-card-open:not(.vp-tool-zoom-hide):not(.g-glove) #gScreen #tZoomStack,
+  body.g-touch.nav-on.vp-tool-dock-on.vp-card-open:not(.vp-tool-zoom-hide):not(.g-glove) #gScreen #tZoomStack,
+  body.g-touch.vp-tool-dock-on.vp-card-open.vp-msr-glance-prof:not(.vp-tool-zoom-hide):not(.g-glove) #gScreen #tZoomStack,
+  body.g-touch.vp-tool-dock-on.vp-card-open.vp-rp-glance-prof:not(.vp-tool-zoom-hide):not(.g-glove) #gScreen #tZoomStack,
+  body.g-touch.vp-tool-dock-on.vp-card-deep:not(.vp-tool-zoom-hide):not(.g-glove) #gScreen #tZoomStack,
+  body.g-touch.vp-tool-dock-on.vp-card-deep:not(.vp-tool-zoom-hide):not(.g-glove) #gScreen #tZoomStack.show,
+  body.g-touch.nav-on.vp-tool-dock-on.vp-card-deep:not(.vp-tool-zoom-hide):not(.g-glove) #gScreen #tZoomStack {
+    display: flex !important; opacity: 1 !important; pointer-events: auto !important;
+    top: auto !important; bottom: calc(var(--vp-f-bar-h) + var(--vp-tool-card-h, 0px) + 10px) !important;
+    right: 10px !important; left: auto !important;
+  }
+  body.g-touch.vp-tool-dock-on.vp-tool-zoom-hide:not(.g-glove) #gScreen #tZoomStack,
+  body.g-touch.vp-tool-dock-on.vp-tool-zoom-hide:not(.g-glove) #gScreen #tZoomStack.show,
+  body.g-touch.vp-tool-dock-on.vp-tool-zoom-hide.vp-card-open:not(.g-glove) #gScreen #tZoomStack,
+  body.g-touch.vp-tool-dock-on.vp-tool-zoom-hide.vp-card-deep:not(.g-glove) #gScreen #tZoomStack,
+  body.g-touch.vp-tool-dock-on.vp-tool-zoom-hide.vp-card-deep:not(.g-glove) #gScreen #tZoomStack.show {
+    display: none !important; opacity: 0 !important; pointer-events: none !important;
+  }
+}
+
+@media (min-width: 769px) {
+  body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock,
+  body.g-touch.nav-on:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock {
+    left: 0 !important; right: 0 !important; bottom: var(--vp-f-bar-h) !important;
+    width: 100% !important; max-width: 460px !important; margin: 0 auto !important; padding: 0 !important;
+    border-radius: 12px 12px 0 0 !important; box-shadow: none !important;
+  }
+  body.g-touch.vp-tool-dock-on:not(.g-glove) #gScreen #tZoomStack,
+  body.g-touch.vp-tool-dock-on:not(.g-glove) #gScreen #tZoomStack.show,
+  body.g-touch.vp-tool-dock-on.vp-card-open:not(.g-glove) #gScreen #tZoomStack,
+  body.g-touch.vp-tool-dock-on.vp-card-open.vp-msr-glance-prof:not(.g-glove) #gScreen #tZoomStack,
+  body.g-touch.vp-tool-dock-on.vp-card-open.vp-rp-glance-prof:not(.g-glove) #gScreen #tZoomStack,
+  body.g-touch.vp-tool-dock-on.vp-card-deep:not(.g-glove) #gScreen #tZoomStack,
+  body.g-touch.vp-tool-dock-on.vp-card-deep:not(.g-glove) #gScreen #tZoomStack.show {
+    display: flex !important; opacity: 1 !important; pointer-events: auto !important;
+    top: auto !important; bottom: calc(var(--vp-f-bar-h) + 12px) !important;
+    right: 10px !important; left: auto !important;
+  }
+}
+
+/* 2. Field Surface, Zero Shadow/Blur, Zero Fake Drag-Handle, Compact Typography */
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card {
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  border: 0 !important; border-top: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  border-radius: 12px 12px 0 0 !important; box-shadow: none !important;
+  padding: 0 !important; gap: 0 !important;
+  font-family: var(--vp-f-font) !important; font-variant-numeric: tabular-nums;
+}
+@media (min-width: 769px) {
+  body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card {
+    border-left: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+    border-right: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  }
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card .vp-grab { display: none !important; }
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card .vp-head-row {
+  padding: 12px 16px 10px !important; min-height: 0 !important; gap: 8px !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card > .vp-sub,
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card > .vp-m-sub,
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card > .vp-brg-sub {
+  margin-top: -6px !important; padding: 0 16px 11px !important;
+  color: var(--vp-f-ink-muted) !important; font-size: 12px !important; font-weight: 600 !important;
+  font-variant-numeric: tabular-nums;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-hero, .vp-hero-msr, .vp-hero-brg, .vp-hero-rad, .vp-v) {
+  color: var(--vp-f-ink) !important; font-variant-numeric: tabular-nums;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-rp-head-sub, .vp-rp-dur, .vp-rp-meta, .vp-rp-status, .vp-k, .vp-m) {
+  color: var(--vp-f-ink-muted) !important; font-variant-numeric: tabular-nums;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-badge, .vp-rp-diff, .vp-los-tag) {
+  border-radius: var(--vp-f-r-ctrl) !important; font-variant-numeric: tabular-nums;
+}
+
+/* 3. Deep Body, Telemetry Cells & Crisp Flat 1px Field Controls */
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card .vp-body {
+  margin: 0 !important; padding: 10px 16px 12px !important;
+  border-top: var(--vp-f-bw) solid var(--vp-f-border); gap: 8px !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-cell, .vp-m-cell, .vp-brg-cell, .vp-brg-strip, .vp-rad-peak-row) {
+  background: var(--vp-f-bg) !important; border: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  border-radius: var(--vp-f-r-ctrl) !important; box-shadow: none !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock button:is(.vp-act, .vp-rp-tool, .vp-rp-seg, .vp-rp-pace, .vp-rad-ctl, .vp-rad-peak-btn),
+body[data-theme="night"].g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock button:is(.vp-act, .vp-rp-tool, .vp-rp-seg, .vp-rp-pace, .vp-rad-ctl, .vp-rad-peak-btn) {
+  background: var(--vp-f-bg) !important; border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  border-radius: var(--vp-f-r-btn) !important; color: var(--vp-f-ink) !important; box-shadow: none !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool] button:is(.is-primary, .is-active, .is-rz-on),
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool] .vp-acts button.vp-act.is-primary,
+body[data-theme="night"].g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool] .vp-acts button.vp-act.is-primary,
+body[data-theme="night"].g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool] button:is(.is-primary, .is-active, .is-rz-on),
+body.sat-on:not([data-theme="night"]):not(.g-night).g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool] .vp-acts button.vp-act.is-primary,
+body.sat-on:not([data-theme="night"]):not(.g-night).g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool] button:is(.is-primary, .is-active, .is-rz-on) {
+  background: var(--vp-f-accent) !important; border-color: var(--vp-f-accent) !important;
+  color: var(--vp-f-accent-ink) !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock button:is(.is-danger, .vp-act-danger),
+body[data-theme="night"].g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock button:is(.is-danger, .vp-act-danger) {
+  background: transparent !important; border-color: var(--vp-f-danger) !important; color: var(--vp-f-danger) !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock button.is-ok,
+body[data-theme="night"].g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock button.is-ok {
+  border-color: var(--vp-f-ok) !important; color: var(--vp-f-ok) !important;
+}
+
+/* 4. Alpine Instrument Elevation Charts (Full-Width, 0 Rounded Box, 0 Rainbow) */
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-prof-box, .vp-rp-prof-box) {
+  padding: 8px 16px 12px !important; border-radius: 0 !important; background: transparent !important;
+  border: 0 !important; border-top: var(--vp-f-bw) solid var(--vp-f-border) !important; gap: 4px !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-body .vp-rp-prof-box {
+  margin: 0 -16px !important; border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  padding-bottom: 10px !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-prof-empty, .vp-rp-prof-empty) {
+  padding: 8px 16px 10px !important; border-radius: 0 !important; background: transparent !important;
+  border: 0 !important; border-top: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  color: var(--vp-f-ink-muted) !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-prof-hd, .vp-rp-prof-hd) {
+  color: var(--vp-f-ink-muted) !important; font-size: 10.5px !important; font-weight: 700 !important;
+  letter-spacing: 0.01em !important; text-transform: none !important; font-variant-numeric: tabular-nums;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-prof-hd, .vp-rp-prof-hd).is-scrub {
+  color: var(--vp-f-ink) !important; font-weight: 800 !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-rp-svg-glance { height: auto !important; aspect-ratio: 340 / 64; }
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-rp-svg-deep { height: auto !important; aspect-ratio: 340 / 88; }
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-st-steep-up, .vp-m-st-up, .vp-m-st-flat, .vp-m-st-down, .vp-m-st-steep-down, .vp-rp-st-steep-up, .vp-rp-st-up, .vp-rp-st-flat, .vp-rp-st-down, .vp-rp-st-steep-down) {
+  stop-color: var(--vp-prof-line) !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-curve, .vp-rp-curve) {
+  stroke: var(--vp-prof-line) !important; stroke-width: 2 !important;
+  stroke-linecap: round !important; stroke-linejoin: round !important; fill: none !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-area, .vp-rp-area) {
+  fill: var(--vp-prof-line) !important; stroke: none !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-fade-top, .vp-rp-fade-top) {
+  stop-color: #ffffff; stop-opacity: 0.16 !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-fade-bot, .vp-rp-fade-bot) {
+  stop-color: #ffffff; stop-opacity: 0.02 !important;
+}
+body.g-sun.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-fade-top, .vp-rp-fade-top) { stop-opacity: 0.08 !important; }
+body.g-sun.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-fade-bot, .vp-rp-fade-bot) { stop-opacity: 0.01 !important; }
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-gridline, .vp-rp-grid) {
+  stroke: var(--vp-f-border) !important; stroke-width: 1 !important; stroke-dasharray: 2 3 !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-dot-start, .vp-m-dot-end, .vp-rp-dot-start, .vp-rp-dot-end) {
+  fill: var(--vp-prof-line) !important; stroke: var(--vp-f-surface) !important; stroke-width: 1.5 !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-dot-peak, .vp-rp-dot-peak) {
+  fill: var(--vp-f-ink) !important; stroke: var(--vp-f-surface) !important; stroke-width: 1.5 !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-lbl, .vp-rp-lbl) {
+  fill: var(--vp-f-ink-muted) !important; font: 700 10px/1 var(--vp-f-font) !important;
+  font-variant-numeric: tabular-nums; stroke: var(--vp-f-surface) !important;
+  stroke-width: 2.8px !important; paint-order: stroke;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-lbl-peak, .vp-rp-lbl-peak) {
+  fill: var(--vp-f-ink) !important; font-weight: 800 !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-scrub-line, .vp-rp-scrub-line) {
+  stroke: var(--vp-f-ink) !important; stroke-width: 1 !important; stroke-dasharray: none !important;
+}
+body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock :is(.vp-m-scrub-dot, .vp-rp-scrub-dot) {
+  fill: var(--vp-prof-line) !important; stroke: var(--vp-f-surface) !important; stroke-width: 1.8 !important;
+}
+
+/* 5. Sharp 1px Field Map Labels (Measure, Bearing, Radius — 0 pills, 0 shadows) */
+body.g-touch:not(.g-glove) :is(.vp-m-pill, .vp-brg-mid, .vp-r-pill, .vp-r-half-lbl, .vp-r-peak-btn),
+body.sat-on:not([data-theme="night"]):not(.g-night).g-touch:not(.g-glove) :is(.vp-m-pill, .vp-brg-mid, .vp-r-pill, .vp-r-half-lbl, .vp-r-peak-btn),
+body[data-theme="night"].g-touch:not(.g-glove) :is(.vp-m-pill, .vp-brg-mid, .vp-r-pill, .vp-r-half-lbl, .vp-r-peak-btn),
+body.g-night.g-touch:not(.g-glove) :is(.vp-m-pill, .vp-brg-mid, .vp-r-pill, .vp-r-half-lbl, .vp-r-peak-btn) {
+  border-radius: 4px !important; background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important; box-shadow: none !important;
+  font-family: var(--vp-f-font) !important; font-variant-numeric: tabular-nums !important;
+}
+body.g-touch:not(.g-glove) :is(.vp-m-pill, .vp-brg-mid, .vp-r-pill) {
+  padding: 3px 7px !important; font-size: 11px !important; font-weight: 800 !important; line-height: 1.2 !important;
+}
+body.g-touch:not(.g-glove) .vp-r-drag-handle { padding: 4px 8px !important; min-height: 26px !important; }
+body.g-touch:not(.g-glove) .vp-r-half-lbl { padding: 2px 6px !important; font-size: 10px !important; font-weight: 700 !important; }
+body.g-touch:not(.g-glove) .vp-r-peak-btn { padding: 3px 7px !important; min-height: 22px !important; font-size: 10.5px !important; font-weight: 800 !important; }
