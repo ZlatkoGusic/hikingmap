@@ -51,7 +51,6 @@ export function renderAccountHubView(st, savedNote = false) {
   }
 
   return (
-    '<div class="vp-f-grip-wrap" aria-hidden="true"><span class="vp-f-grip"></span></div>' +
     '<div class="vp-acc-subhd">' +
       '<button type="button" class="vp-acc-back" data-acc-act="back-main" aria-label="' + back + '">' + SVG_BACK + '<span>' + back + '</span></button>' +
       '<b>' + escHtml(t('acc.hubTitle')) + '</b>' +

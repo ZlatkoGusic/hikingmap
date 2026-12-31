@@ -101,8 +101,16 @@ export function resolveAppTheme(id) {
   return APP_THEMES.find(t => t.id === key) || APP_THEMES[0];
 }
 
-export function resolveInitialThemeId(savedThemeVal) {
-  return String(savedThemeVal ?? '').trim().toLowerCase() === 'night' ? 'night' : 'day';
+export function resolveThemePref(savedThemeVal) {
+  const key = String(savedThemeVal ?? '').trim().toLowerCase();
+  if (key === 'auto' || key === 'night' || key === 'day') return key;
+  return 'day';
+}
+
+export function resolveInitialThemeId(savedThemeVal, prefersDark = false) {
+  const pref = resolveThemePref(savedThemeVal);
+  if (pref === 'auto') return prefersDark ? 'night' : 'day';
+  return pref;
 }
 
 export function nextAppTheme(id) {

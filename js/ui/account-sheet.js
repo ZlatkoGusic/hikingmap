@@ -17,6 +17,7 @@ import {
 import { renderAccountMain, renderAccountPrivacyView } from './account-views.js';
 import { renderAccountHubView } from './account-hub-view.js';
 import { renderAccountPlanView } from './account-plan-view.js';
+import { renderAccountLangView } from './account-lang-view.js';
 import {
   resetAuthUiState,
   handleAccountAuthAction,
@@ -67,6 +68,7 @@ export function renderAccountSheet(preserveScroll = true) {
   if (_view === 'account') el.innerHTML = renderAccountHubView(collectAccountMainState(_tracksCount, _clearArmed, uiState), _profileSaved);
   else if (_view === 'privacy') el.innerHTML = renderAccountPrivacyView(_resetArmed, _resetDone);
   else if (_view === 'plan') el.innerHTML = renderAccountPlanView();
+  else if (_view === 'lang') el.innerHTML = renderAccountLangView();
   else el.innerHTML = renderAccountMain(collectAccountMainState(_tracksCount, _clearArmed, uiState));
 
   el.querySelectorAll('.vp-acc-sw-dot[data-rec-hex]').forEach(dot => {
@@ -180,6 +182,7 @@ function handleAction(btn) {
   }
   if (act === 'open-privacy') { _prevView = _view; _view = 'privacy'; _resetDone = false; clearTimers(); renderAccountSheet(false); return; }
   if (act === 'open-plan') { _prevView = _view; _view = 'plan'; clearTimers(); renderAccountSheet(false); return; }
+  if (act === 'open-lang') { _prevView = _view; _view = 'lang'; clearTimers(); renderAccountSheet(false); return; }
   if (act === 'back-main' || act === 'back-sub') { goBackView(); return; }
   if (act === 'auth-change-email' || act === 'auth-otp-resend' || act === 'auth-logout' || act === 'auth-logout-confirm' || act === 'auth-logout-cancel') {
     handleAccountAuthAction(act, (keep) => renderAccountSheet(keep));
@@ -190,7 +193,6 @@ function handleAction(btn) {
     return;
   }
   if (act === 'set-lang') { setLangPref(btn.dataset.lang || 'auto'); renderAccountSheet(true); return; }
-  if (act === 'quick-rec') { closeAccountSheet(true); if (typeof rec !== 'undefined' && rec) recAskStop(); else recAskStart(); return; }
   if (act === 'quick-sun') { closeAccountSheet(true); sunOpen(0); return; }
   if (act === 'quick-sos') { closeAccountSheet(true); sosOpen(); return; }
   if (act === 'rec-stop') { closeAccountSheet(true); recAskStop(); return; }
@@ -222,7 +224,6 @@ function handleAction(btn) {
     return;
   }
   if (act === 'toggle-awake') { toggleKeepAwake(); renderAccountSheet(true); return; }
-  if (act === 'toggle-fs') { if (typeof gToggleFs === 'function') gToggleFs(); setTimeout(() => renderAccountSheet(true), 80); return; }
   if (act === 'clear-drawings') {
     if (!_clearArmed) {
       _clearArmed = true;

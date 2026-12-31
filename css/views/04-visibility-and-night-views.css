@@ -3,10 +3,7 @@
   body.nav-car #gScreen { margin-top: 0 !important; }
   body.nav-car #gScreen #nav,
   body.g-touch.nav-car #gScreen #nav { top: calc(4px + var(--safe-t)) !important; }
-  body.nav-on #tSearchBtn,
-  body.nav-on #tFolderBtn,
   body.nav-on #tZoomStack .tSideSep { display: none !important; }
-  body.nav-car #tOkBtn,
   body.nav-car #tZinBtn,
   body.nav-car #tZoutBtn { display: none !important; }
   body.nav-ruler-aim #gScreen #nav { display: none !important; }
@@ -53,6 +50,7 @@
   body.horiz-on #tLocBtn,
   body.horiz-on #tOkBtn,
   body.horiz-on #tMenuBtn,
+  body.off-ui-on #gTouchBar,
   body.off-ui-on #tLocBtn,
   body.off-ui-on #tOkBtn,
   body.off-ui-on #tMenuBtn { display: none !important; }

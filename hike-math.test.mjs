@@ -7075,6 +7075,14 @@ test('Global local-first Latin naming & international sea atlas labels (hike-v15
 });
 
 test('Alpine Slate Night Mode: persisted theme resolver and night Alpska Topo style contract', () => {
+  assert.equal(HikeMath.resolveThemePref('auto'), 'auto');
+  assert.equal(HikeMath.resolveThemePref(' AUTO '), 'auto');
+  assert.equal(HikeMath.resolveThemePref('night'), 'night');
+  assert.equal(HikeMath.resolveThemePref('day'), 'day');
+  assert.equal(HikeMath.resolveThemePref(null), 'day');
+  assert.equal(HikeMath.resolveThemePref('invalid'), 'day');
+  assert.equal(HikeMath.resolveInitialThemeId('auto', true), 'night');
+  assert.equal(HikeMath.resolveInitialThemeId('auto', false), 'day');
   assert.equal(HikeMath.resolveInitialThemeId('night'), 'night');
   assert.equal(HikeMath.resolveInitialThemeId(' NIGHT '), 'night');
   assert.equal(HikeMath.resolveInitialThemeId('day'), 'day');

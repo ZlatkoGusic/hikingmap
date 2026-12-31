@@ -55,8 +55,9 @@ const EN_ALL = Object.assign({}, ...PAIRS.map(([, en]) => en));
 const BS_ALL = Object.assign({}, ...PAIRS.map(([, , bs]) => bs));
 
 const IDENTICAL_ALLOWLIST = new Set([
-  'shell.catParking', 'shell.catShop', 'disp.standard', 'hud.aimGpsB',
+  'shell.catParking', 'shell.catShop', 'shell.barOk', 'disp.standard', 'hud.aimGpsB',
   'acc.langAuto', 'acc.langEn', 'acc.langBs', 'acc.langNameEn', 'acc.langNameBs',
+  'acc.themeAuto', 'acc.langAutoVal', 'acc.langNativeEn', 'acc.langNativeBs',
   'acc.sunStd', 'acc.paceAuto', 'acc.paceStd', 'acc.backup', 'acc.privSupportSub', 'acc.statOffline',
   'plan.heroFounding', 'plan.heroPro', 'plan.badgePro',
   'nav.exportGpx', 'nav.altBadge', 'nav.carView2d', 'nav.carView3d',

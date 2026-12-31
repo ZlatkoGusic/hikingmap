@@ -10,6 +10,7 @@ import {
 } from './state.js';
 
 let _init = false;
+let _onRecQuickTap = () => {};
 
 export function gSyncTouchBar() {
   const tb = $('gTouchBar');
@@ -45,7 +46,7 @@ export function gSyncTouchBar() {
         lang
       })
     : { kind: menuOpen ? 'back' : 'hidden', label: t('hud.barBackClose') };
-  const backKind = horizOpenNow ? 'hidden' : actSt.kind;
+  const backKind = (horizOpenNow || accOpen) ? 'hidden' : actSt.kind;
   const backLbl = actSt.label || (backKind === 'back' ? t('hud.barBack') : (backKind === 'close' ? t('hud.barClose') : t('hud.barBackClose')));
   const backBtn = $('tBackBtn');
   if (backBtn) {
@@ -56,6 +57,7 @@ export function gSyncTouchBar() {
     }
   }
   if (tb) tb.classList.toggle('has-back', backKind !== 'hidden');
+  document.body.classList.toggle('has-back-btn', backKind !== 'hidden');
   if (typeof updRotLabel === 'function') updRotLabel();
   const curMenuId = menuOpen && uiState.gStack.length ? uiState.gStack[0].id : '';
   const okBtn = $('tOkBtn');
@@ -85,7 +87,30 @@ export function gSyncTouchBar() {
       okBtn.setAttribute('aria-label', toolLbl);
       okBtn.title = toolLbl;
     }
+    const okLblEl = okBtn.querySelector('.vp-f-bar-lbl');
+    if (okLblEl) {
+      const shortLbl = toolSt.kind === 'plus' ? t('shell.barAdd') : (toolSt.kind === 'check' ? t('shell.barOk') : t('shell.barRoute'));
+      if (okLblEl.textContent !== shortLbl) okLblEl.textContent = shortLbl;
+    }
     okBtn.classList.toggle('active', toolSt.action === 'menu' && ((menuOpen && curMenuId === 'cross') || uiState.gNavRulerMode));
+  }
+  const recBtn = $('tRecBtn');
+  if (recBtn) {
+    const recOn = typeof rec !== 'undefined' && !!rec;
+    const recPaused = Boolean(recOn && rec.paused);
+    recBtn.classList.toggle('is-rec', recOn);
+    recBtn.classList.toggle('is-paused', recPaused);
+    recBtn.setAttribute('aria-pressed', recOn ? 'true' : 'false');
+    const recAria = t(recOn ? 'shell.barRecStopAria' : 'shell.barRecAria');
+    if (recBtn.getAttribute('aria-label') !== recAria) {
+      recBtn.setAttribute('aria-label', recAria);
+      recBtn.title = recAria;
+    }
+    const recLblEl = recBtn.querySelector('.vp-f-bar-lbl');
+    if (recLblEl) {
+      const recLbl = t(recPaused ? 'shell.barRecPaused' : (recOn ? 'shell.barRecActive' : 'shell.barRec'));
+      if (recLblEl.textContent !== recLbl) recLblEl.textContent = recLbl;
+    }
   }
   const menuBtn = $('tMenuBtn');
   if (menuBtn) menuBtn.classList.toggle('active', accOpen || (menuOpen && curMenuId !== 'cross' && curMenuId !== 'folder' && curMenuId !== 'layers'));
@@ -253,9 +278,12 @@ function attachVpSwipe(ipEl) {
   window.addEventListener('pointercancel', (ev) => finishSwipe(ev, true));
 }
 
-export function initSheetObservers() {
+export function initSheetObservers(opts = {}) {
+  if (typeof opts.onRecQuickTap === 'function') _onRecQuickTap = opts.onRecQuickTap;
   if (_init) return;
   _init = true;
+  const recBtn = $('tRecBtn');
+  if (recBtn) recBtn.addEventListener('click', () => { _onRecQuickTap(); });
   let wasVpHost = false;
   const ipElRoot = $('ip');
   syncVpCardBodyClasses();

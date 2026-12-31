@@ -224,7 +224,21 @@ bindMenuItemsHandlers({
 });
 initPlatform({ onMenuRender: () => gMenuRender() });
 initUiLayers();
-initSheetObservers();
+initSheetObservers({
+  onRecQuickTap: () => {
+    closeAccountSheet(false);
+    const menuEl = $('gMenu');
+    if (menuEl && menuEl.classList.contains('on')) gMenuClose(false);
+    const sbEl = $('sb');
+    if (sbEl && (sbEl.classList.contains('g-open') || sbEl.style.display === 'flex' || sbEl.style.display === 'block')) gKey('back');
+    gBeep(true);
+    if (typeof rec !== 'undefined' && rec) {
+      if (typeof recAskStop === 'function') recAskStop();
+    } else if (typeof recAskStart === 'function') {
+      recAskStart();
+    }
+  }
+});
 initKeyboardObservers();
 initHudMapListeners();
 initTouchMode();

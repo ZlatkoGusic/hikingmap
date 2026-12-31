@@ -111,6 +111,7 @@ export const uiState = {
   gWxLastLL: null,
   gWxLastFetchMs: 0,
   gThemeId: 'day',
+  gThemePref: 'day',
   gMarkMode: false,
   gMarkDraftPaused: false,
   gMenuSlideBlockUntil: 0,
@@ -133,14 +134,19 @@ export function initUiPersistedState() {
   try {
     const hm = globalThis.HikeMath;
     const savedTheme = localStorage.getItem('hike_theme');
+    const prefersDark = Boolean(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    uiState.gThemePref = (hm && typeof hm.resolveThemePref === 'function')
+      ? hm.resolveThemePref(savedTheme)
+      : (savedTheme === 'auto' || savedTheme === 'night' ? savedTheme : 'day');
     uiState.gThemeId = (hm && typeof hm.resolveInitialThemeId === 'function')
-      ? hm.resolveInitialThemeId(savedTheme)
-      : (savedTheme === 'night' ? 'night' : 'day');
+      ? hm.resolveInitialThemeId(savedTheme, prefersDark)
+      : (uiState.gThemePref === 'auto' ? (prefersDark ? 'night' : 'day') : uiState.gThemePref);
     const savedTouch = localStorage.getItem('hike_touch');
     uiState.gTouchMode = (hm && typeof hm.resolveInitialGloveMode === 'function')
       ? !hm.resolveInitialGloveMode(savedTouch)
       : savedTouch !== '0';
   } catch (e) {
+    uiState.gThemePref = 'day';
     uiState.gThemeId = 'day';
   }
 }

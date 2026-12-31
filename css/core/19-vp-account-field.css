@@ -18,18 +18,18 @@ body.g-touch #vpAccountSheet {
   font-family: var(--vp-f-font);
   overflow: hidden;
   padding: 0;
-  left: 0; right: 0;
-  bottom: calc(70px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
+  left: 0; right: 0; z-index: 1150;
+  bottom: var(--vp-f-bar-h, calc(56px + var(--safe-b, env(safe-area-inset-bottom, 0px))));
   width: 100%; max-width: 100%;
-  max-height: min(calc(100dvh - 122px - var(--safe-t, 0px) - var(--safe-b, 0px)), 660px);
+  max-height: min(calc(100dvh - 104px - var(--safe-t, 0px) - var(--safe-b, 0px)), 680px);
 }
 
 @media (min-width: 640px) {
   body.g-touch #vpAccountSheet {
     left: auto; right: 14px;
-    bottom: calc(74px + var(--safe-b, 0px));
+    bottom: calc(var(--vp-f-bar-h, calc(56px + var(--safe-b, 0px))) + 10px);
     width: 420px; max-width: calc(100vw - 28px);
-    max-height: min(calc(100dvh - 130px), 740px);
+    max-height: min(calc(100dvh - 122px), 740px);
     border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
     border-radius: var(--vp-f-r-sheet) !important;
   }
@@ -37,13 +37,11 @@ body.g-touch #vpAccountSheet {
 
 #vpAccountSheet :is(button, a, input):focus-visible { outline: 2px solid var(--vp-f-accent); outline-offset: -2px; }
 body.g-sun #vpAccountSheet :is(button, a, input):focus-visible { outline-color: #000000; }
-#vpAccountSheet .vp-f-grip-wrap { display: flex; justify-content: center; padding: 8px 0 2px; background: var(--vp-f-bg); flex: 0 0 auto; }
-#vpAccountSheet .vp-f-grip { width: 32px; height: 3px; border-radius: 2px; background: var(--vp-f-border-strong); }
 
-/* --- Top Profile Bar (Borderless 40x40px 4px-radius Avatar, 1px Bottom Rule) --- */
+/* --- Top Profile Bar (Balanced Top Padding, 40x40px 4px-radius Avatar, 1px Bottom Rule) --- */
 #vpAccountSheet .vp-f-profbar {
-  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px;
-  padding: 10px 18px 14px; margin: 0; border: 0; border-radius: 0;
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px;
+  padding: 16px 18px 14px; margin: 0; border: 0; border-radius: 0;
   border-bottom: var(--vp-f-bw) solid var(--vp-f-border);
   background: transparent; color: var(--vp-f-ink);
   text-align: left; cursor: pointer; flex: 0 0 auto; transition: background 90ms ease;
@@ -89,25 +87,10 @@ body.g-sun #vpAccountSheet :is(button, a, input):focus-visible { outline-color: 
   overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; background: var(--vp-f-bg);
 }
 
-/* --- Action Zone: Single Primary 4px Record CTA + Flat 50/50 Split Row --- */
-#vpAccountSheet .vp-f-rec-wrap { padding: 12px 18px; }
-#vpAccountSheet .vp-f-rec-btn {
-  width: 100%; min-height: 50px; padding: 0 16px; border: 0; border-radius: 4px;
-  background: var(--vp-f-rec-bg); color: var(--vp-f-rec-ink);
-  display: flex; align-items: center; justify-content: flex-start; gap: 10px;
-  font-size: 15px; font-weight: 700; letter-spacing: 0.01em;
-  cursor: pointer; touch-action: manipulation; transition: opacity 80ms ease;
-}
-#vpAccountSheet .vp-f-rec-btn:active { opacity: 0.88; }
-#vpAccountSheet .vp-f-rec-btn.is-rec { background: var(--vp-f-signal); color: #FFFFFF; }
-#vpAccountSheet .vp-f-rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--vp-f-signal); flex: 0 0 8px; }
-#vpAccountSheet .vp-f-rec-btn.is-rec .vp-f-rec-dot { border-radius: 2px; background: #FFFFFF; }
-#vpAccountSheet .vp-f-rec-lbl { white-space: nowrap; }
-#vpAccountSheet .vp-f-rec-meta { margin-left: auto; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0.92; }
-
+/* --- Action Zone: Flat 50/50 Split Row Directly Under Profile Bar (Single 1px Divider) --- */
 #vpAccountSheet .vp-f-split {
   display: grid; grid-template-columns: 1fr 1fr; width: 100%; background: transparent;
-  border-top: var(--vp-f-bw) solid var(--vp-f-border); border-bottom: var(--vp-f-bw) solid var(--vp-f-border);
+  border-top: 0; border-bottom: var(--vp-f-bw) solid var(--vp-f-border);
 }
 #vpAccountSheet .vp-f-split-btn {
   min-height: 50px; padding: 0 18px; margin: 0; border: 0; border-radius: 0;
@@ -120,6 +103,18 @@ body.g-sun #vpAccountSheet :is(button, a, input):focus-visible { outline-color: 
 #vpAccountSheet .vp-f-split-btn:active { background: var(--vp-f-press); }
 #vpAccountSheet .vp-f-split-btn svg { width: 17px; height: 17px; stroke-width: 1.75; flex: 0 0 17px; }
 #vpAccountSheet .vp-f-split-btn.is-sos { color: var(--vp-f-danger); font-weight: 700; }
+
+/* --- Scalable Flat Language Sub-Screen --- */
+#vpAccountSheet .vp-f-lang-list { border-top: 0; }
+#vpAccountSheet .vp-f-lang-row.is-on .vp-acc-row-txt b { color: var(--vp-f-accent); font-weight: 700; }
+body.g-sun #vpAccountSheet .vp-f-lang-row.is-on .vp-acc-row-txt b { color: #000000; }
+#vpAccountSheet .vp-f-lang-chk {
+  width: 20px; height: 20px; flex: 0 0 20px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--vp-f-accent);
+}
+body.g-sun #vpAccountSheet .vp-f-lang-chk { color: #000000; }
+#vpAccountSheet .vp-f-lang-chk svg { width: 18px; height: 18px; stroke-width: 2.2; }
 
 /* --- Active Strip (Recording / Nav / Tool) --- */
 #vpAccountSheet .vp-acc-active { display: flex; flex-direction: column; border-bottom: var(--vp-f-bw) solid var(--vp-f-border); }

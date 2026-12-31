@@ -1,0 +1,238 @@
+/* ==========================================================================
+   ViaPeak Field — Option A Home Screen Chrome, Thin Bottom Bar & Glove Mode
+   100% --vp-f-* tokens | 0 backdrop-filter | 0 blur shadows | 0 gradients
+   ========================================================================== */
+
+html, body, body.g-touch { background: var(--vp-f-bg) !important; color: var(--vp-f-ink); }
+
+/* --- A) Top Telemetry HUD (#gTop) --- */
+#gTop {
+  padding: calc(7px + var(--safe-t)) 14px 7px !important;
+  background: var(--vp-f-bg) !important; color: var(--vp-f-ink) !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  box-shadow: none !important; font-family: var(--vp-f-font) !important;
+  font-variant-numeric: tabular-nums;
+}
+#gTop .altL, #gTop .mid, #gTop .gpsR { color: var(--vp-f-ink) !important; font-variant-numeric: tabular-nums; }
+#gTop .altL { font-size: 12.5px; font-weight: 700; letter-spacing: 0.01em; }
+#gTop .mid { font-size: 13px; font-weight: 800; letter-spacing: 0.02em; }
+#gTop .gpsR { font-size: 12px; font-weight: 700; color: var(--vp-f-ink-muted) !important; }
+#gTop .sig i { background: var(--vp-f-border) !important; border-radius: 1px; }
+#gTop .sig i.on, body:not([data-theme="night"]) #gTop .sig i.on { background: var(--vp-f-accent) !important; }
+body.g-sun #gTop .sig i.on { background: #000000 !important; }
+
+/* --- B) Borderless Cartographic Scale Bar (#gScaleBar) --- */
+#gScaleBar, body[data-theme="night"] #gScaleBar {
+  left: 12px !important; top: 10px !important; padding: 0 !important;
+  background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  color: var(--vp-f-ink) !important; pointer-events: none !important;
+  font: 700 11px/1.15 ui-monospace, SFMono-Regular, Menlo, monospace !important; letter-spacing: 0.02em;
+  text-shadow: 1px 0 0 var(--vp-f-halo), -1px 0 0 var(--vp-f-halo), 0 1px 0 var(--vp-f-halo), 0 -1px 0 var(--vp-f-halo) !important;
+}
+#gScaleBar .scLine {
+  border-color: var(--vp-f-ink) !important;
+  border-bottom-width: 1.5px !important; border-left-width: 1.5px !important; border-right-width: 1.5px !important;
+  box-shadow: 0 1px 0 var(--vp-f-halo), 0 -1px 0 var(--vp-f-halo) !important;
+}
+body.g-sun #gScaleBar .scLine {
+  border-bottom-width: 2px !important; border-left-width: 2px !important; border-right-width: 2px !important;
+}
+
+/* --- C) Thin Bottom ViaPeak Field Bar (#gTouchBar) --- */
+body.g-touch #gScreen #gTouchBar {
+  position: absolute !important; left: 0 !important; right: 0 !important; bottom: 0 !important; z-index: 1200;
+  display: flex !important; justify-content: center; align-items: stretch; gap: 0 !important;
+  height: var(--vp-f-bar-h); padding: 0 0 var(--safe-b, env(safe-area-inset-bottom, 0px)) 0; box-sizing: border-box;
+  background: var(--vp-f-bg) !important; border-top: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  box-shadow: none !important; pointer-events: auto !important;
+}
+.vp-f-bar-grid {
+  width: 100%; height: 56px;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: stretch;
+}
+@media (min-width: 769px) { .vp-f-bar-grid { max-width: 520px; margin: 0 auto; } }
+#gTouchBar .vp-f-bar-btn {
+  position: relative; width: 100% !important; height: 100% !important; min-width: 0;
+  padding: 6px 2px 5px !important; margin: 0;
+  display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  color: var(--vp-f-ink-muted) !important; font-family: var(--vp-f-font);
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: color 120ms ease, background 120ms ease;
+}
+#gTouchBar .vp-f-bar-btn:active { background: var(--vp-f-press) !important; transform: none !important; }
+#gTouchBar .vp-f-bar-btn .uiIco { width: 20px !important; height: 20px !important; stroke-width: 1.9 !important; flex: none; pointer-events: none; }
+#gTouchBar .vp-f-bar-btn.okBtn .uiIco { display: none; }
+#gTouchBar .vp-f-bar-btn.okBtn[data-kind="ruler"] .toolRuler,
+#gTouchBar .vp-f-bar-btn.okBtn:not([data-kind]) .toolRuler { display: block; }
+#gTouchBar .vp-f-bar-btn.okBtn[data-kind="plus"] .toolPlus,
+#gTouchBar .vp-f-bar-btn.okBtn[data-kind="check"] .toolCheck { display: block; stroke-width: 2.3 !important; }
+.vp-f-bar-lbl {
+  display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 600 10.5px/1.1 var(--vp-f-font); letter-spacing: 0.01em; color: inherit; pointer-events: none;
+}
+#gTouchBar .vp-f-bar-btn.active,
+#gTouchBar .vp-f-bar-btn.okBtn[data-kind="plus"],
+#gTouchBar .vp-f-bar-btn.okBtn[data-kind="check"] {
+  color: var(--vp-f-ink) !important; background: transparent !important; box-shadow: none !important;
+}
+#gTouchBar .vp-f-bar-btn.active::before,
+#gTouchBar .vp-f-bar-btn.okBtn[data-kind="plus"]::before,
+#gTouchBar .vp-f-bar-btn.okBtn[data-kind="check"]::before {
+  content: ''; position: absolute; top: 0; left: 16%; right: 16%; height: 2px; background: var(--vp-f-accent);
+}
+#gTouchBar .vp-f-bar-btn.okBtn[data-kind="plus"],
+#gTouchBar .vp-f-bar-btn.okBtn[data-kind="check"] { color: var(--vp-f-accent) !important; }
+#gTouchBar .vp-f-bar-btn.active .vp-f-bar-lbl,
+#gTouchBar .vp-f-bar-btn.okBtn[data-kind="plus"] .vp-f-bar-lbl,
+#gTouchBar .vp-f-bar-btn.okBtn[data-kind="check"] .vp-f-bar-lbl { font-weight: 700; }
+
+/* Center Record button */
+.vp-f-rec-ring {
+  width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--vp-f-border-strong);
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: none; pointer-events: none;
+}
+.vp-f-rec-dot {
+  width: 10px; height: 10px; border-radius: 50%; background: var(--vp-f-signal); display: block;
+  transition: width 140ms ease, height 140ms ease, border-radius 140ms ease;
+}
+#gTouchBar #tRecBtn.is-rec { color: var(--vp-f-ink) !important; }
+#gTouchBar #tRecBtn.is-rec::before {
+  content: ''; position: absolute; top: 0; left: 16%; right: 16%; height: 2px; background: var(--vp-f-signal);
+}
+#gTouchBar #tRecBtn.is-rec .vp-f-rec-ring { border-color: var(--vp-f-signal); }
+#gTouchBar #tRecBtn.is-rec .vp-f-rec-dot { width: 8px; height: 8px; border-radius: 1.5px; }
+#gTouchBar #tRecBtn.is-rec.is-paused .vp-f-rec-ring { border-style: dashed; }
+body.g-sun #gTouchBar .vp-f-bar-btn.active::before,
+body.g-sun #gTouchBar .vp-f-bar-btn.okBtn[data-kind="plus"]::before,
+body.g-sun #gTouchBar .vp-f-bar-btn.okBtn[data-kind="check"]::before,
+body.g-sun #gTouchBar #tRecBtn.is-rec::before { height: 2.5px; background: #000000; }
+
+/* --- D) Uncluttered Map Controls (#tLayersBtn, #tLocBtn, Desktop #tZoomStack, #tBackBtn) --- */
+#tLayersBtn, body[data-theme="night"] #tLayersBtn,
+#gScreen #tLocBtn, body[data-theme="night"] #gScreen #tLocBtn,
+#gScreen #tBackBtn, body[data-theme="night"] #gScreen #tBackBtn {
+  width: 44px !important; height: 44px !important; padding: 0 !important;
+  border-radius: var(--vp-f-r-ctrl) !important; background: var(--vp-f-surface) !important;
+  color: var(--vp-f-ink) !important; border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  box-shadow: none !important;
+}
+#tLayersBtn:active, #gScreen #tLocBtn:active, #gScreen #tBackBtn:active {
+  background: var(--vp-f-press) !important; transform: none !important;
+}
+#tLayersBtn { top: 10px !important; right: 12px !important; z-index: 950; }
+#tLayersBtn.active, body[data-theme="night"] #tLayersBtn.active,
+#gScreen #tLocBtn[data-state="follow-north"], #gScreen #tLocBtn[data-state="follow-heading"],
+body[data-theme="night"] #gScreen #tLocBtn[data-state="follow-north"],
+body[data-theme="night"] #gScreen #tLocBtn[data-state="follow-heading"] {
+  background: var(--vp-f-accent) !important; color: var(--vp-f-accent-ink) !important;
+  border-color: var(--vp-f-accent) !important;
+}
+#gScreen #tLocBtn {
+  position: absolute !important; right: 12px !important;
+  bottom: calc(var(--vp-f-bar-h) + 12px) !important; z-index: 960; display: none;
+}
+body.g-touch #gScreen #tLocBtn { display: inline-flex !important; }
+body.g-touch #gScreen #tLocBtn .tLocSvg { width: 22px; height: 22px; }
+@media (max-width: 768px) {
+  body.g-touch.vp-card-open #gScreen #tLocBtn { top: 62px !important; bottom: auto !important; }
+  body.g-touch.nav-on.vp-card-open #gScreen #tLocBtn { top: 192px !important; bottom: auto !important; }
+  body.g-touch #gScreen #tZoomStack, body.g-touch #gScreen #tZoomStack.show { display: none !important; }
+}
+@media (min-width: 769px) {
+  body.g-touch #gScreen #tZoomStack,
+  body.g-touch.vp-card-open:not(.vp-card-deep) #gScreen #tZoomStack {
+    right: 12px !important; top: auto !important; bottom: calc(var(--vp-f-bar-h) + 66px) !important;
+    gap: 0 !important; border: var(--vp-f-bw) solid var(--vp-f-border-strong);
+    border-radius: var(--vp-f-r-ctrl); overflow: hidden; background: var(--vp-f-surface);
+  }
+  body.g-touch #gScreen #tZoomStack button,
+  body[data-theme="night"].g-touch #gScreen #tZoomStack button {
+    width: 42px !important; height: 42px !important; border: 0 !important; border-radius: 0 !important;
+    background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important; box-shadow: none !important;
+  }
+  body.g-touch #gScreen #tZoomStack #tZoutBtn { border-top: var(--vp-f-bw) solid var(--vp-f-border) !important; }
+  body.g-touch #gScreen #tZoomStack button:active { background: var(--vp-f-press) !important; transform: none !important; }
+  body.g-touch #gScreen #tZoomStack button .zIco { width: 20px; height: 20px; stroke-width: 2.1; }
+}
+
+/* Contextual Back / Undo button */
+#gScreen #tBackBtn { position: absolute !important; left: 12px; bottom: calc(var(--vp-f-bar-h) + 12px); z-index: 1180; display: none; }
+body.g-touch #gScreen #tBackBtn[data-state="back"],
+body.g-touch #gScreen #tBackBtn[data-state="close"],
+body[data-theme="night"].g-touch #gScreen #tBackBtn[data-state="back"],
+body[data-theme="night"].g-touch #gScreen #tBackBtn[data-state="close"] {
+  display: inline-flex !important; background: var(--vp-f-surface) !important;
+  color: var(--vp-f-danger) !important; border: var(--vp-f-bw-strong) solid var(--vp-f-danger) !important;
+}
+body.g-touch.vp-card-open #gScreen #tBackBtn { top: 44px; bottom: auto; }
+body.g-touch.nav-on.vp-card-open #gScreen #tBackBtn { top: 152px; bottom: auto; }
+body.g-touch.off-ui-on #gScreen #tBackBtn { bottom: calc(14px + var(--safe-b, 0px)); top: auto; }
+
+/* Overlays & MapLibre Attribution clearance above --vp-f-bar-h */
+body.g-touch #gStatus, body[data-theme="night"].g-touch #gStatus {
+  bottom: calc(var(--vp-f-bar-h) + 10px) !important; left: 12px; right: 64px; transform: none;
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  border-radius: var(--vp-f-r-ctrl) !important; box-shadow: none !important;
+}
+body.g-touch.has-back-btn:not(.vp-card-open) #gStatus { left: 64px; }
+@media (min-width: 769px) {
+  body.g-touch #gStatus, body.g-touch.has-back-btn:not(.vp-card-open) #gStatus {
+    left: 50% !important; right: auto !important; transform: translateX(-50%) !important;
+    max-width: 520px; width: auto;
+  }
+}
+body.g-touch #gScreen #ip.vp-host, body.g-touch #gScreen #ip.route-dock { bottom: calc(var(--vp-f-bar-h) + 8px) !important; }
+body.g-touch #gMenu { bottom: calc(var(--vp-f-bar-h) + 8px) !important; max-height: calc(100% - var(--vp-f-bar-h) - 18px) !important; }
+body.g-touch #gScreen #calBar { bottom: calc(var(--vp-f-bar-h) + 10px) !important; }
+body.g-touch #tCarViewBtn, body.g-touch #navRzBtn { bottom: calc(var(--vp-f-bar-h) + 64px) !important; }
+body.g-touch .maplibregl-ctrl-bottom-left,
+body.g-touch .maplibregl-ctrl-bottom-right { bottom: calc(var(--vp-f-bar-h) + 4px) !important; }
+body.g-touch .maplibregl-ctrl-bottom-right { right: 62px !important; }
+.maplibregl-ctrl-attrib, body[data-theme="night"] .maplibregl-ctrl-attrib {
+  background: transparent !important; color: var(--vp-f-ink-muted) !important; box-shadow: none !important;
+  text-shadow: 1px 0 0 var(--vp-f-halo), -1px 0 0 var(--vp-f-halo), 0 1px 0 var(--vp-f-halo), 0 -1px 0 var(--vp-f-halo);
+}
+.maplibregl-ctrl-attrib a, body[data-theme="night"] .maplibregl-ctrl-attrib a { color: var(--vp-f-ink) !important; }
+
+/* --- E) Glove Mode (body.g-glove): Hide Touch Bar, Field Surfaces on #gDeck --- */
+body.g-glove #gScreen #gTouchBar, body.g-glove #gScreen #tLayersBtn,
+body.g-glove #gScreen #tLocBtn, body.g-glove #gScreen #tZoomStack,
+body.g-glove #gScreen #tZoomStack.show, body.g-glove #gScreen #tBackBtn { display: none !important; }
+body.g-glove #gScreen {
+  margin: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-glove #gDeck, body.g-glove[data-theme="night"] #gDeck {
+  background: var(--vp-f-bg) !important; background-image: none !important;
+  border-top: var(--vp-f-bw) solid var(--vp-f-border) !important; box-shadow: none !important;
+}
+body.g-glove #gDeck::before, body.g-glove #gDeck::after { display: none !important; }
+body.g-glove #gDeck .gWell, body.g-glove #gDeck .gRightPod,
+body.g-glove #gDeck .gPad::before, body.g-glove #gDeck .gPad::after {
+  background: var(--vp-f-well) !important; border-radius: 6px !important; box-shadow: none !important;
+}
+body.g-glove #gDeck .gNotch { background: var(--vp-f-border) !important; box-shadow: none !important; }
+body.g-glove #gDeck .gPadCore { background: var(--vp-f-surface) !important; }
+body.g-glove #gDeck .gBtn, body.g-glove #gDeck .gDir, body.g-glove #gDeck .gZoom,
+body.g-glove[data-theme="night"] #gDeck .gBtn, body.g-glove[data-theme="night"] #gDeck .gDir,
+body.g-glove[data-theme="night"] #gDeck .gZoom {
+  background: var(--vp-f-surface) !important; background-image: none !important; color: var(--vp-f-ink) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  border-radius: var(--vp-f-r-ctrl) !important; box-shadow: none !important;
+}
+body.g-glove #gDeck .gZoom button, body.g-glove[data-theme="night"] #gDeck .gZoom button {
+  background: transparent !important; color: var(--vp-f-ink) !important; border: 0 !important;
+}
+body.g-glove #gDeck .gZoom .zDiv { background: var(--vp-f-border) !important; height: 1px; box-shadow: none !important; }
+body.g-glove #gDeck .gBtn:active, body.g-glove #gDeck .gDir:active { background: var(--vp-f-press) !important; }
+body.g-glove #gDeck .gOk, body.g-glove[data-theme="night"] #gDeck .gOk {
+  background: var(--vp-f-accent) !important; background-image: none !important; color: var(--vp-f-accent-ink) !important;
+  border: var(--vp-f-bw-strong) solid var(--vp-f-accent) !important; box-shadow: 0 0 0 3px var(--vp-f-bg) !important;
+}
+body.g-glove #gDeck .gSos, body.g-glove[data-theme="night"] #gDeck .gSos {
+  background: var(--vp-f-signal) !important; background-image: none !important; color: #FFFFFF !important;
+  border: var(--vp-f-bw) solid var(--vp-f-signal) !important;
+  border-radius: var(--vp-f-r-ctrl) !important; box-shadow: none !important;
+}

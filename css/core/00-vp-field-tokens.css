@@ -27,6 +27,8 @@ body[data-theme="day"] {
   --vp-f-r-sheet: 12px;
   --vp-f-r-ctrl: 4px;
   --vp-f-r-btn: 4px;
+  --vp-f-bar-h: calc(56px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
+  --vp-f-halo: rgba(255, 255, 255, 0.92);
   --vp-f-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
 }
 
@@ -50,6 +52,7 @@ body.g-night {
   --vp-f-press: #1C211F;
   --vp-f-bw: 1px;
   --vp-f-bw-strong: 1.5px;
+  --vp-f-halo: rgba(16, 18, 17, 0.92);
 }
 
 body.g-sun {
@@ -71,4 +74,5 @@ body.g-sun {
   --vp-f-press: #E2E2E2;
   --vp-f-bw: 1.5px;
   --vp-f-bw-strong: 2px;
+  --vp-f-halo: #FFFFFF;
 }

@@ -36,22 +36,49 @@ function prepMenuOpen(stashPlannedRoute = false) {
   if (calOn) calToggle(false);
 }
 
+function getSystemPrefersDark() {
+  return Boolean(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+}
+
 export function initTheme() {
   if (themeInitDone) return;
   themeInitDone = true;
   try {
     const saved = localStorage.getItem('hike_theme');
-    const id = (typeof HikeMath !== 'undefined' && typeof HikeMath.resolveInitialThemeId === 'function')
-      ? HikeMath.resolveInitialThemeId(saved)
-      : (saved === 'night' ? 'night' : 'day');
-    uiState.gThemeId = id;
+    const pref = (typeof HikeMath !== 'undefined' && typeof HikeMath.resolveThemePref === 'function')
+      ? HikeMath.resolveThemePref(saved)
+      : (saved === 'auto' || saved === 'night' ? saved : 'day');
+    uiState.gThemePref = pref;
+    uiState.gThemeId = (typeof HikeMath !== 'undefined' && typeof HikeMath.resolveInitialThemeId === 'function')
+      ? HikeMath.resolveInitialThemeId(saved, getSystemPrefersDark())
+      : (pref === 'auto' ? (getSystemPrefersDark() ? 'night' : 'day') : pref);
   } catch (e) {
+    uiState.gThemePref = 'day';
     uiState.gThemeId = 'day';
   }
+  try {
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      const onSysChange = () => {
+        if (uiState.gThemePref === 'auto') gApplyTheme('auto', false);
+      };
+      if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onSysChange);
+      else if (typeof mq.addListener === 'function') mq.addListener(onSysChange);
+    }
+  } catch (e) {}
 }
 
 export function gApplyTheme(id, save = true) {
-  const th = HikeMath.resolveAppTheme(id);
+  const raw = String(id ?? '').trim().toLowerCase();
+  let pref = uiState.gThemePref || 'day';
+  if (save || raw === 'auto') {
+    pref = (raw === 'auto' || raw === 'night' || raw === 'day') ? raw : 'day';
+    uiState.gThemePref = pref;
+  }
+  const effectiveId = pref === 'auto'
+    ? (getSystemPrefersDark() ? 'night' : 'day')
+    : (save ? pref : (raw === 'night' || raw === 'day' ? raw : pref));
+  const th = HikeMath.resolveAppTheme(effectiveId);
   uiState.gThemeId = th.id;
   document.body.dataset.theme = th.id;
   document.body.classList.toggle('g-night', th.id === 'night');
@@ -59,7 +86,7 @@ export function gApplyTheme(id, save = true) {
   if (meta) meta.setAttribute('content', th.themeColor);
   const iosMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
   if (iosMeta) iosMeta.setAttribute('content', th.id === 'night' ? 'black-translucent' : 'default');
-  if (save) { try { localStorage.setItem('hike_theme', th.id); } catch (e) {} }
+  if (save) { try { localStorage.setItem('hike_theme', pref); } catch (e) {} }
   if (typeof map !== 'undefined' && map && typeof map.setTheme === 'function') {
     map.setTheme(th.id);
   }
