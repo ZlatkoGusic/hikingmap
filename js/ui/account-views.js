@@ -172,7 +172,7 @@ export function renderAccountMain(st) {
         navRow('open-privacy', t('acc.privacy'), t('acc.privacySub')) +
         (showInstall ? navRow('install-app', t('acc.install'), HikePlatform.canPrompt ? t('acc.installPrompt') : t('acc.installPwa')) : '') +
       '</div>' +
-      '<div class="vp-acc-foot">ViaPeak · v183 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
+      '<div class="vp-acc-foot">ViaPeak · v184 · ' + escHtml(t('acc.earlyAccessShort')) + '</div>' +
     '</div>'
   );
 }

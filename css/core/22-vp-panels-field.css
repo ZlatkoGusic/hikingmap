@@ -1,0 +1,220 @@
+/* ==========================================================================
+   ViaPeak Field — Main Panels Redesign (Moja fascikla, Tačka na karti, #sheet)
+   Shared bottom-anchored sheet geometry | 1px edge-to-edge grids | 0 pills
+   0 backdrop-filter | 0 blur shadows | 0 gradients | Touch Mode ONLY
+   ========================================================================== */
+
+/* --- 1) Shared Bottom-Anchored Field Sheet Geometry (#gMenu & #sheet) --- */
+body.g-touch #gMenu,
+body[data-theme="night"].g-touch #gMenu,
+body.g-night.g-touch #gMenu,
+body.g-touch #gMenu.cross-menu,
+body[data-theme="night"].g-touch #gMenu.cross-menu,
+body.g-night.g-touch #gMenu.cross-menu,
+body.g-touch #gScreen #sheet:not(.wx-sheet),
+body[data-theme="night"].g-touch #gScreen #sheet:not(.wx-sheet),
+body.g-night.g-touch #gScreen #sheet:not(.wx-sheet) {
+  position: fixed !important; top: auto !important; left: 0 !important; right: 0 !important;
+  bottom: var(--vp-f-bar-h) !important; width: 100% !important; max-width: 100% !important;
+  margin: 0 !important; padding: 0 !important; transform: none !important; box-sizing: border-box !important;
+  background: var(--vp-f-bg) !important; color: var(--vp-f-ink) !important;
+  border: 0 !important; border-top: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  border-radius: var(--vp-f-r-sheet) var(--vp-f-r-sheet) 0 0 !important;
+  box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  font-family: var(--vp-f-font) !important; z-index: 1150 !important;
+}
+body.g-touch #gMenu,
+body.g-touch #gScreen #sheet:not(.wx-sheet) {
+  max-height: min(calc(100dvh - 96px - var(--safe-t, 0px) - var(--safe-b, 0px)), 620px) !important;
+}
+body.g-touch #gMenu.cross-menu,
+body[data-theme="night"].g-touch #gMenu.cross-menu,
+body.g-night.g-touch #gMenu.cross-menu {
+  max-height: min(calc(100dvh - 96px - var(--safe-t, 0px) - var(--safe-b, 0px)), 470px) !important;
+}
+@media (min-width: 769px) {
+  body.g-touch #gMenu,
+  body[data-theme="night"].g-touch #gMenu,
+  body.g-night.g-touch #gMenu,
+  body.g-touch #gMenu.cross-menu,
+  body[data-theme="night"].g-touch #gMenu.cross-menu,
+  body.g-night.g-touch #gMenu.cross-menu,
+  body.g-touch #gScreen #sheet:not(.wx-sheet),
+  body[data-theme="night"].g-touch #gScreen #sheet:not(.wx-sheet),
+  body.g-night.g-touch #gScreen #sheet:not(.wx-sheet) {
+    max-width: 460px !important; margin: 0 auto !important;
+    border-left: var(--vp-f-bw) solid var(--vp-f-border) !important;
+    border-right: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  }
+}
+
+/* --- 2) Panel A: Moja fascikla & Flat Menu Sheets (#gMenu:not(.cross-menu)) --- */
+body.g-touch #gMenu #gMenuHd {
+  padding: 14px 18px 12px !important; margin: 0 !important;
+  background: var(--vp-f-bg) !important; color: var(--vp-f-ink) !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+body.g-touch #gMenu #gMenuTitle {
+  font: 800 12px/1.2 var(--vp-f-font) !important; letter-spacing: 0.08em !important;
+  text-transform: uppercase !important; color: var(--vp-f-ink) !important;
+}
+body.g-touch #gMenu #gMenuPos,
+body.g-touch #gMenu #gMenuHd .gMenuHdEnd { display: none !important; }
+
+body.g-touch #gMenu:not(.cross-menu) #gMenuList {
+  padding: 0 !important; margin: 0 !important; gap: 0 !important;
+  display: flex !important; flex-direction: column !important; background: var(--vp-f-surface) !important;
+}
+body.g-touch #gMenu:not(.cross-menu) .gItem,
+body[data-theme="night"].g-touch #gMenu:not(.cross-menu) .gItem,
+body.g-night.g-touch #gMenu:not(.cross-menu) .gItem,
+body[data-theme="night"].g-touch #gMenu:not(.cross-menu) .gItem.mkAct,
+body.g-night.g-touch #gMenu:not(.cross-menu) .gItem.mkAct {
+  margin: 0 !important; min-height: 60px !important; padding: 12px 18px !important; gap: 14px !important;
+  border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  transition: background 90ms ease;
+}
+body.g-touch #gMenu:not(.cross-menu) .gItem + .gItem { border-top: var(--vp-f-bw) solid var(--vp-f-border) !important; }
+body.g-touch #gMenu:not(.cross-menu) .gItem::before,
+body.g-touch #gMenu:not(.cross-menu) .gItem::after { display: none !important; content: none !important; }
+body.g-touch #gMenu:not(.cross-menu) .gItem.slide-hot,
+body.g-touch #gMenu:not(.cross-menu) #gMenuList:not(.is-sliding) .gItem:active {
+  background: var(--vp-f-press) !important; border-color: var(--vp-f-border) !important;
+}
+body.g-touch #gMenu:not(.cross-menu) .gItem .mIco,
+body[data-theme="night"].g-touch #gMenu:not(.cross-menu) .gItem.mkAct .mIco,
+body.g-night.g-touch #gMenu:not(.cross-menu) .gItem.mkAct .mIco {
+  width: 22px !important; height: 22px !important; color: var(--vp-f-ink) !important;
+}
+body.g-touch #gMenu:not(.cross-menu) .gItem .mIco .uiIco { width: 20px !important; height: 20px !important; stroke-width: 1.75 !important; }
+body.g-touch #gMenu:not(.cross-menu) .gItem .gItemTxt { gap: 2px !important; }
+body.g-touch #gMenu:not(.cross-menu) .gItem .gItemTxt > span { font: 700 14.5px/1.25 var(--vp-f-font) !important; color: var(--vp-f-ink) !important; }
+body.g-touch #gMenu:not(.cross-menu) .gItem .gItemTxt > small { font: 500 12px/1.25 var(--vp-f-font) !important; color: var(--vp-f-ink-muted) !important; font-variant-numeric: tabular-nums; }
+body.g-touch #gMenu:not(.cross-menu) .gItem .mArr { color: var(--vp-f-ink-muted) !important; width: 18px; height: 18px; }
+body.g-touch #gMenu:not(.cross-menu) .gItem .mArr .uiIco { width: 16px !important; height: 16px !important; stroke-width: 1.85 !important; }
+
+/* --- 3) Panel B: Tačka na karti (body.g-touch #gMenu.cross-menu) --- */
+body.g-touch #gMenu.cross-menu #gMenuHd { padding: 13px 18px 11px !important; }
+body.g-touch #gMenu.cross-menu #gMenuSub {
+  display: block !important; margin-top: 2px !important;
+  font: 500 12px/1.2 var(--vp-f-font) !important; font-variant-numeric: tabular-nums !important;
+  color: var(--vp-f-ink-muted) !important;
+}
+body.g-touch #gMenu.cross-menu #gMenuList {
+  display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  gap: 0 !important; padding: 0 !important; background: var(--vp-f-bg) !important;
+}
+body.g-touch #gMenu.cross-menu .cm-grp {
+  grid-column: 1 / -1 !important; margin: 0 !important; padding: 11px 18px 6px !important;
+  font: 700 11px/1.2 var(--vp-f-font) !important; letter-spacing: 0.06em !important;
+  text-transform: uppercase !important; color: var(--vp-f-ink-muted) !important;
+  background: var(--vp-f-bg) !important; border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gMenu.cross-menu .gItem,
+body[data-theme="night"].g-touch #gMenu.cross-menu .gItem,
+body.g-night.g-touch #gMenu.cross-menu .gItem,
+body[data-theme="night"].g-touch #gMenu.cross-menu .gItem.mkAct,
+body.g-night.g-touch #gMenu.cross-menu .gItem.mkAct {
+  margin: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  border-right: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  transition: background 90ms ease;
+}
+body.g-touch #gMenu.cross-menu #gMenuList > :nth-child(4),
+body.g-touch #gMenu.cross-menu #gMenuList > :nth-child(8),
+body.g-touch #gMenu.cross-menu #gMenuList > :nth-child(11),
+body.g-touch #gMenu.cross-menu #gMenuList > :nth-child(13) { border-right: 0 !important; }
+body.g-touch #gMenu.cross-menu #gMenuList > :nth-child(12),
+body.g-touch #gMenu.cross-menu #gMenuList > :nth-child(13) { border-bottom: 0 !important; }
+body.g-touch #gMenu.cross-menu .gItem .mIco,
+body[data-theme="night"].g-touch #gMenu.cross-menu .gItem.mkAct .mIco,
+body.g-night.g-touch #gMenu.cross-menu .gItem.mkAct .mIco { width: 20px !important; height: 20px !important; color: var(--vp-f-ink) !important; }
+body.g-touch #gMenu.cross-menu .gItem .mIco .uiIco { width: 19px !important; height: 19px !important; stroke-width: 1.75 !important; }
+body.g-touch #gMenu.cross-menu .gItem.cm-s2 { min-height: 62px !important; padding: 8px 6px !important; gap: 5px !important; font: 600 12.5px/1.15 var(--vp-f-font) !important; }
+body.g-touch #gMenu.cross-menu .gItem.cm-s3 { min-height: 52px !important; padding: 0 16px !important; gap: 10px !important; font: 600 13.5px/1.15 var(--vp-f-font) !important; }
+body.g-touch #gMenu.cross-menu .gItem.cm-pri,
+body.g-touch #gMenu.cross-menu .gItem.cm-hi { min-height: 54px !important; font-weight: 700 !important; }
+body.g-touch #gMenu.cross-menu .gItem.slide-hot,
+body.g-touch #gMenu.cross-menu #gMenuList:not(.is-sliding) .gItem:active {
+  background: var(--vp-f-press) !important; color: var(--vp-f-ink) !important; border-color: var(--vp-f-border) !important;
+}
+body.g-touch #gMenu.cross-menu .gItem.cm-pri,
+body[data-theme="night"].g-touch #gMenu.cross-menu .gItem.cm-pri,
+body.g-night.g-touch #gMenu.cross-menu .gItem.cm-pri {
+  background: var(--vp-f-accent) !important; color: var(--vp-f-accent-ink) !important;
+  border-right-color: var(--vp-f-border) !important;
+}
+body.g-touch #gMenu.cross-menu .gItem.cm-pri .mIco,
+body.g-touch #gMenu.cross-menu .gItem.cm-pri span { color: var(--vp-f-accent-ink) !important; }
+body.g-sun.g-touch #gMenu.cross-menu .gItem.cm-pri { background: #000000 !important; color: #FFFFFF !important; }
+body.g-sun.g-touch #gMenu.cross-menu .gItem.cm-pri .mIco,
+body.g-sun.g-touch #gMenu.cross-menu .gItem.cm-pri span { color: #FFFFFF !important; }
+body.g-touch #gMenu.cross-menu .gItem.cm-hi,
+body[data-theme="night"].g-touch #gMenu.cross-menu .gItem.cm-hi,
+body.g-night.g-touch #gMenu.cross-menu .gItem.cm-hi {
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+}
+body.g-touch #gMenu.cross-menu .gItem.cm-hi .mIco,
+body[data-theme="night"].g-touch #gMenu.cross-menu .gItem.cm-hi .mIco,
+body.g-night.g-touch #gMenu.cross-menu .gItem.cm-hi .mIco { color: var(--vp-f-ink) !important; }
+
+/* --- 4) Folder Sub-Lists Inside #sheet (Markers & Saved Routes) --- */
+body.g-touch #gScreen #sheet:not(.wx-sheet) .sheetTopBar { display: none !important; }
+body.g-touch #gScreen #sheet:not(.wx-sheet) > b:first-of-type,
+body.g-touch #gScreen #sheet:not(.wx-sheet) [data-vp-sheet="marks"] > b:first-of-type {
+  display: block; margin: 0 !important; padding: 14px 18px 12px !important;
+  font: 800 12px/1.2 var(--vp-f-font) !important; letter-spacing: 0.08em !important;
+  text-transform: uppercase !important; color: var(--vp-f-ink) !important;
+  background: var(--vp-f-bg) !important; border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #sheet:not(.wx-sheet) .sheetEmpty { padding: 18px !important; margin: 0 !important; color: var(--vp-f-ink-muted) !important; }
+body.g-touch #gScreen #sheet .vp-ml-chips {
+  padding: 10px 18px !important; gap: 6px !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border); background: var(--vp-f-bg);
+}
+body.g-touch #gScreen #sheet button.vp-ml-chip,
+body[data-theme="night"].g-touch #gScreen #sheet button.vp-ml-chip {
+  border-radius: 4px !important; border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important; font: 600 12px/1 var(--vp-f-font) !important;
+}
+body.g-touch #gScreen #sheet button.vp-ml-chip.is-active,
+body[data-theme="night"].g-touch #gScreen #sheet button.vp-ml-chip.is-active,
+body.g-night.g-touch #gScreen #sheet button.vp-ml-chip.is-active {
+  background: var(--vp-f-accent) !important; border-color: var(--vp-f-accent) !important; color: var(--vp-f-accent-ink) !important;
+}
+body.g-touch #gScreen #sheet .vp-ml-list { gap: 0 !important; }
+body.g-touch #gScreen #sheet button.vp-ml-main,
+body[data-theme="night"].g-touch #gScreen #sheet button.vp-ml-main {
+  min-height: 58px !important; padding: 10px 18px !important; border: 0 !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important; border-radius: 0 !important;
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+}
+body.g-touch #gScreen #sheet button.vp-ml-main:active { background: var(--vp-f-press) !important; }
+body.g-touch #gScreen #sheet .vp-ml-name { color: var(--vp-f-ink) !important; font: 700 14px/1.25 var(--vp-f-font) !important; }
+body.g-touch #gScreen #sheet .vp-ml-meta { color: var(--vp-f-ink-muted) !important; font: 500 12px/1.25 var(--vp-f-font) !important; }
+body.g-touch #gScreen #sheet .vp-ml-dist { color: var(--vp-f-ink) !important; font: 700 12.5px/1 var(--vp-f-font) !important; }
+body.g-touch #gScreen #sheet .vp-ml-foot,
+body.g-touch #gScreen #sheet:not(.wx-sheet) .actRow { padding: 12px 18px !important; margin: 0 !important; background: var(--vp-f-bg) !important; }
+body.g-touch #gScreen #sheet .trkRow {
+  padding: 12px 18px !important; background: var(--vp-f-surface) !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+body.g-touch #gScreen #sheet .trkRow .trkTop b { color: var(--vp-f-ink) !important; font: 700 14.5px/1.25 var(--vp-f-font) !important; }
+body.g-touch #gScreen #sheet .trkRow .trkTop small { color: var(--vp-f-ink-muted) !important; font: 500 12px/1.25 var(--vp-f-font) !important; font-variant-numeric: tabular-nums; }
+body.g-touch #gScreen #sheet .trkRow .trkAct button,
+body[data-theme="night"].g-touch #gScreen #sheet .trkRow .trkAct button {
+  min-height: 36px !important; padding: 0 11px !important; border-radius: 4px !important; box-shadow: none !important;
+  background: var(--vp-f-accent) !important; border: var(--vp-f-bw) solid var(--vp-f-accent) !important;
+  color: var(--vp-f-accent-ink) !important; font: 700 12px/1 var(--vp-f-font) !important;
+}
+body.g-touch #gScreen #sheet .trkRow .trkAct button.gray,
+body[data-theme="night"].g-touch #gScreen #sheet .trkRow .trkAct button.gray {
+  background: var(--vp-f-surface) !important; border-color: var(--vp-f-border-strong) !important; color: var(--vp-f-ink) !important;
+}
+body.g-touch #gScreen #sheet .trkRow .trkAct button.red,
+body[data-theme="night"].g-touch #gScreen #sheet .trkRow .trkAct button.red {
+  background: transparent !important; border-color: var(--vp-f-danger) !important; color: var(--vp-f-danger) !important;
+}

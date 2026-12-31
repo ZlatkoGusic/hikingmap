@@ -259,6 +259,23 @@ export function handleBearingBack() {
   return true;
 }
 
+export function undoBearingPoint() {
+  if (ptB) {
+    const myReq = ++reqId;
+    ptB = null; elevB = srcB = losRes = metrics = null; expanded = false; loading = false; copiedOn = false;
+    resetGloveSpatialAnchor(); redrawBearingOverlay(); renderCard();
+    if (ptA) resolveOriginOnlyAsync(myReq);
+    if (typeof gUpdateCross === 'function') gUpdateCross();
+    return true;
+  }
+  if (ptA) {
+    reqId++; resetState('manual'); resetGloveSpatialAnchor(); redrawBearingOverlay(); renderCard();
+    if (typeof gUpdateCross === 'function') gUpdateCross();
+    return true;
+  }
+  return false;
+}
+
 export const hasBearingStart = () => Boolean(ptA);
 export function refreshBearingCardLang() {
   const { info } = getEls();

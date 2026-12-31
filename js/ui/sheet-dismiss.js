@@ -31,7 +31,7 @@ function isPanelHeader(panel, target) {
   if (!target || !target.closest) return false;
   if (panel.id === 'vpAccountSheet') return Boolean(target.closest('.vp-f-profbar, .vp-acc-subhd'));
   if (panel.id === 'gMenu') return Boolean(target.closest('#gMenuHd'));
-  if (panel.id === 'sheet') return Boolean(target.closest('.sheetTopBar, > b:first-of-type'));
+  if (panel.id === 'sheet') return Boolean(target.closest('.sheetTopBar') || (target.tagName === 'B' && target.parentElement === panel));
   if (panel.id === 'sb') return Boolean(target.closest('.row, .qWrap'));
   if (panel.id === 'gOffHub') return Boolean(target.closest('.ohHd'));
   return false;

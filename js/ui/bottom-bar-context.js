@@ -1,10 +1,18 @@
-// ViaPeak Field — Variant B Contextual Bottom Bar State Machine & Renderer (Level 2)
-import { coreState } from '../core/state.js';
+// ViaPeak Field — Variant B Contextual Bottom Bar State Machine & Renderer (Level 3)
 import { uiState, gBeep, isIpOpen } from './state.js';
 import { t } from '../core/i18n.js';
+import {
+  resolveActiveToolBar,
+  collectToolRuntimeState,
+  executeToolPrimary,
+  executeToolUndo,
+  executeToolExit
+} from './bottom-bar-tools.js';
 
 const SVG_BACK = '<svg class="uiIco vp-ctx-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg>';
 const SVG_UNDO = '<svg class="uiIco vp-ctx-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+const SVG_PLUS = '<svg class="uiIco vp-ctx-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const SVG_CHECK = '<svg class="uiIco vp-ctx-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.8 12.6l4.7 4.7L19.4 7.2"/></svg>';
 
 let _bound = false;
 let _lastKey = '';
@@ -12,6 +20,7 @@ let _handlers = {
   getAccountView: () => 'main',
   onBackOne: () => {},
   onGoToMap: () => {},
+  onToolPrimary: () => {},
   onToolUndo: () => {},
   onToolExit: () => {}
 };
@@ -22,39 +31,50 @@ export function bindBottomBarHandlers(handlers = {}) {
 
 export function resolveBottomBarContext(s) {
   if (!s || !s.touchMode || s.horizOpen) {
-    return { mode: 'idle', panelOpen: false, backdrop: false, canUndo: false };
+    return { mode: 'idle', panelOpen: false, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '' };
   }
   if (s.accountOpen) {
     const isSub = s.accountView && s.accountView !== 'main';
-    return { mode: isSub ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false };
+    return { mode: isSub ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '' };
   }
   if (s.offFrameOpen) {
-    return { mode: 'panel-l2', panelOpen: true, backdrop: false, canUndo: false };
+    return { mode: 'panel-l2', panelOpen: true, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '' };
   }
   if (s.offHubOpen) {
     const isSub = Boolean(s.hasReturnParent || s.offDrill);
-    return { mode: isSub ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: false, canUndo: false };
+    return { mode: isSub ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '' };
   }
   if (s.searchOpen) {
-    return { mode: 'panel-l1', panelOpen: true, backdrop: true, canUndo: false };
+    return { mode: 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '' };
   }
   if (s.sheetOpen) {
-    return { mode: s.hasReturnParent ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false };
+    return { mode: s.hasReturnParent ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '' };
   }
   if (s.menuOpen) {
     const isSub = Boolean(s.menuDepth > 1 || s.hasReturnParent);
-    return { mode: isSub ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false };
+    return { mode: isSub ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '' };
   }
-  if (s.calOn) {
-    return { mode: 'tool', panelOpen: true, backdrop: false, canUndo: false };
+  const tool = s.toolBar || resolveActiveToolBar(s.toolState || null);
+  if (s.calOn && (!tool || !tool.active)) {
+    return { mode: 'tool', panelOpen: true, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '' };
+  }
+  if (tool && tool.active) {
+    return {
+      mode: 'tool',
+      panelOpen: tool.kind === 'cal',
+      backdrop: false,
+      canUndo: !!tool.canUndo,
+      primaryAct: tool.primaryAct || null,
+      primaryKey: tool.primaryKey || ''
+    };
   }
   if (s.toolActive) {
-    return { mode: 'tool', panelOpen: false, backdrop: false, canUndo: !!s.toolCanUndo };
+    return { mode: 'tool', panelOpen: false, backdrop: false, canUndo: !!s.toolCanUndo, primaryAct: null, primaryKey: '' };
   }
   if (s.ipOpen) {
-    return { mode: s.hasReturnParent ? 'panel-l2' : 'panel-l1', panelOpen: false, backdrop: false, canUndo: false };
+    return { mode: s.hasReturnParent ? 'panel-l2' : 'panel-l1', panelOpen: false, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '' };
   }
-  return { mode: 'idle', panelOpen: false, backdrop: false, canUndo: false };
+  return { mode: 'idle', panelOpen: false, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '' };
 }
 
 function collectRuntimeState() {
@@ -74,30 +94,8 @@ function collectRuntimeState() {
     isIpOpen(ipEl) &&
     ipEl && (ipEl.classList.contains('vp-host') || ipEl.classList.contains('route-dock') || ipEl.classList.contains('rad-panel'))
   );
-  const rzActive = Boolean(coreState.returnZoneApi && coreState.returnZoneApi.isActive());
-  const mkToolActive = typeof gIsMarkerToolActive === 'function' && gIsMarkerToolActive();
-  const rpToolActive = typeof gIsRoutePlanToolActive === 'function' && gIsRoutePlanToolActive();
-  const radToolActive = typeof gIsRadiusToolActive === 'function' && gIsRadiusToolActive();
-  const msSnap = typeof gGetMeasureSnapshot === 'function' ? gGetMeasureSnapshot() : null;
-  const msToolActive = Boolean(msSnap && msSnap.active);
-  const curMode = typeof mode !== 'undefined' ? mode : null;
-  const hasPick = typeof pickCb !== 'undefined' && !!pickCb;
-  const toolActive = Boolean(
-    curMode || hasPick || uiState.gMarkMode || uiState.gObjPick ||
-    rzActive || rpToolActive || radToolActive || msToolActive ||
-    (mkToolActive && typeof gIsMarkerRelocating === 'function' && gIsMarkerRelocating())
-  );
-
-  let toolCanUndo = false;
-  if ((curMode === 'measure' || msToolActive) && msSnap && Array.isArray(msSnap.points)) {
-    toolCanUndo = msSnap.points.length > 0;
-  } else if ((curMode === 'routeplan' || rpToolActive) && typeof gGetPlannedRouteSnapshot === 'function') {
-    const rp = gGetPlannedRouteSnapshot();
-    toolCanUndo = Boolean(rp && Array.isArray(rp.waypoints) && rp.waypoints.length > 0);
-  } else if (curMode === 'route' && typeof rPts !== 'undefined' && Array.isArray(rPts)) {
-    toolCanUndo = rPts.length > 0;
-  }
-
+  const toolState = collectToolRuntimeState();
+  const toolBar = resolveActiveToolBar(toolState);
   const offDrill = Boolean(
     (typeof gOffQuery !== 'undefined' && gOffQuery) ||
     (typeof gOffCountry !== 'undefined' && gOffCountry) ||
@@ -119,8 +117,10 @@ function collectRuntimeState() {
     offDrill,
     horizOpen,
     calOn: calActive,
-    toolActive,
-    toolCanUndo,
+    toolState,
+    toolBar,
+    toolActive: toolBar.active,
+    toolCanUndo: toolBar.canUndo,
     ipOpen,
     hasReturnParent
   };
@@ -142,14 +142,25 @@ function buildCtxHtml(ctx) {
       '<span>' + mapTxt + '</span></button>';
   }
   if (ctx.mode === 'tool') {
-    if (ctx.canUndo) {
-      return '<button type="button" class="vp-ctx-btn" data-ctx-act="undo">' +
-        SVG_UNDO + '<span>' + undoTxt + '</span></button>' +
-        '<button type="button" class="vp-ctx-btn is-exit" data-ctx-act="exit">' +
-        '<span>' + exitTxt + '</span></button>';
+    const cells = [];
+    if (ctx.primaryAct && ctx.primaryKey) {
+      const ico = ctx.primaryKey === 'shell.ctxConfirm' ? SVG_CHECK : SVG_PLUS;
+      cells.push(
+        '<button type="button" class="vp-ctx-btn is-primary" data-ctx-act="primary">' +
+        ico + '<span>' + t(ctx.primaryKey) + '</span></button>'
+      );
     }
-    return '<button type="button" class="vp-ctx-btn is-full is-exit" data-ctx-act="exit">' +
-      '<span>' + exitTxt + '</span></button>';
+    if (ctx.canUndo) {
+      cells.push(
+        '<button type="button" class="vp-ctx-btn" data-ctx-act="undo">' +
+        SVG_UNDO + '<span>' + undoTxt + '</span></button>'
+      );
+    }
+    cells.push(
+      '<button type="button" class="vp-ctx-btn is-exit' + (cells.length === 0 ? ' is-full' : '') + '" data-ctx-act="exit">' +
+      '<span>' + exitTxt + '</span></button>'
+    );
+    return cells.join('');
   }
   return '';
 }
@@ -165,6 +176,7 @@ function bindCtxClicksOnce() {
     const act = btn.dataset.ctxAct;
     if (act === 'back') { _handlers.onBackOne(); return; }
     if (act === 'map') { gBeep(false); _handlers.onGoToMap(); return; }
+    if (act === 'primary') { gBeep(true); _handlers.onToolPrimary(); return; }
     if (act === 'undo') { gBeep(false); _handlers.onToolUndo(); return; }
     if (act === 'exit') { gBeep(false); _handlers.onToolExit(); }
   });
@@ -180,8 +192,11 @@ export function syncBottomBarContext() {
   const isIdle = ctx.mode === 'idle';
   if (tb.dataset.barMode !== ctx.mode) tb.dataset.barMode = ctx.mode;
   ctxEl.hidden = isIdle;
-  ctxEl.classList.toggle('is-split', ctx.mode === 'panel-l2' || (ctx.mode === 'tool' && ctx.canUndo));
-  const renderKey = ctx.mode + '|' + (ctx.canUndo ? '1' : '0') + '|' + t('shell.ctxBack') + '|' + t('shell.ctxExit');
+  const toolCells = ctx.mode === 'tool' ? (1 + (ctx.primaryAct ? 1 : 0) + (ctx.canUndo ? 1 : 0)) : 0;
+  ctxEl.classList.toggle('is-split', ctx.mode === 'panel-l2' || toolCells === 2);
+  ctxEl.classList.toggle('is-triple', toolCells === 3);
+  const priLbl = ctx.primaryKey ? t(ctx.primaryKey) : '';
+  const renderKey = ctx.mode + '|' + (ctx.canUndo ? '1' : '0') + '|' + priLbl + '|' + t('shell.ctxBack') + '|' + t('shell.ctxExit');
   if (renderKey !== _lastKey) {
     _lastKey = renderKey;
     ctxEl.innerHTML = isIdle ? '' : buildCtxHtml(ctx);
@@ -231,44 +246,9 @@ export function createContextActions(deps) {
     deps.gTickHud();
   };
 
-  const handleToolUndo = () => {
-    const curMode = typeof mode !== 'undefined' ? mode : null;
-    const msSnap = typeof gGetMeasureSnapshot === 'function' ? gGetMeasureSnapshot() : null;
-    if ((curMode === 'measure' || (msSnap && msSnap.active)) && typeof gUndoMeasurePoint === 'function') {
-      gUndoMeasurePoint();
-    } else if ((curMode === 'routeplan' || (typeof gIsRoutePlanToolActive === 'function' && gIsRoutePlanToolActive())) && typeof gUndoRoutePlanPoint === 'function') {
-      gUndoRoutePlanPoint();
-    } else if (curMode === 'route' && typeof rPts !== 'undefined' && Array.isArray(rPts) && rPts.length > 0 && typeof routePtDelYes === 'function') {
-      routePtDelYes(rPts.length - 1);
-    }
-    deps.gUpdateCross();
-    deps.gTickHud();
-  };
+  const handleToolPrimary = () => executeToolPrimary(deps);
+  const handleToolUndo = () => executeToolUndo(deps);
+  const handleToolExit = () => executeToolExit(deps, clearInfoPanel);
 
-  const handleToolExit = () => {
-    uiState.gReturnMenu = null;
-    uiState.gReturnAccount = false;
-    uiState.gObjPick = false;
-    if (typeof calOn !== 'undefined' && calOn && typeof calToggle === 'function') calToggle(false);
-    const msSnap = typeof gGetMeasureSnapshot === 'function' ? gGetMeasureSnapshot() : null;
-    if (msSnap && msSnap.active && typeof gCloseMeasureTool === 'function') gCloseMeasureTool();
-    if (typeof gIsRoutePlanToolActive === 'function' && gIsRoutePlanToolActive() && typeof gCloseRoutePlanTool === 'function') gCloseRoutePlanTool();
-    if (typeof gIsRadiusToolActive === 'function' && gIsRadiusToolActive() && typeof gCloseRadiusTool === 'function') gCloseRadiusTool();
-    if (typeof gIsMarkerToolActive === 'function' && gIsMarkerToolActive() && typeof gCloseMarkerTool === 'function') gCloseMarkerTool();
-    if (deps.hasBearingStart() || (typeof mode !== 'undefined' && mode === 'bearing')) deps.closeBearingCard();
-    if (coreState.returnZoneApi && coreState.returnZoneApi.isActive()) coreState.returnZoneApi.close();
-    deps.closePointInfo();
-    if (typeof mode !== 'undefined' && mode) {
-      mode = null; uiState.gSnapRtIdx = null; uiState.gNavRulerMode = false;
-      if (typeof resetTools === 'function') resetTools();
-    }
-    if (typeof pickCb !== 'undefined' && pickCb) pickCb = null;
-    uiState.gMarkMode = false; uiState.gMarkDraftPaused = false;
-    clearInfoPanel();
-    deps.gSheetHighlight(0);
-    deps.gUpdateCross();
-    deps.gTickHud();
-  };
-
-  return { goToCleanMap, handleToolUndo, handleToolExit };
+  return { goToCleanMap, handleToolPrimary, handleToolUndo, handleToolExit };
 }

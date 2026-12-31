@@ -83,22 +83,19 @@ body.g-touch #gScreen #gTouchBar {
 #gTouchBar .vp-f-bar-btn.okBtn[data-kind="plus"],
 #gTouchBar .vp-f-bar-btn.okBtn[data-kind="check"] { color: var(--vp-f-accent) !important; }
 
-/* Center Record button */
-.vp-f-rec-ring {
-  width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--vp-f-border-strong);
-  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: none; pointer-events: none;
+/* Center Record button — mathematically centered single SVG (12, 12) */
+.vp-rec-svg {
+  width: 22px; height: 22px; display: block; flex: none; pointer-events: none;
 }
-.vp-f-rec-dot {
-  width: 9px; height: 9px; border-radius: 50%; background: var(--vp-f-signal); display: block;
-  transition: width 140ms ease, height 140ms ease, border-radius 140ms ease;
-}
+.vp-rec-stop { display: none; }
 #gTouchBar #tRecBtn.is-rec { color: var(--vp-f-ink) !important; }
 #gTouchBar #tRecBtn.is-rec::before {
   content: ''; position: absolute; top: 0; left: 20%; right: 20%; height: 2px; background: var(--vp-f-signal);
 }
-#gTouchBar #tRecBtn.is-rec .vp-f-rec-ring { border-color: var(--vp-f-signal); }
-#gTouchBar #tRecBtn.is-rec .vp-f-rec-dot { width: 8px; height: 8px; border-radius: 1.5px; }
-#gTouchBar #tRecBtn.is-rec.is-paused .vp-f-rec-ring { border-style: dashed; }
+#gTouchBar #tRecBtn.is-rec .vp-rec-ring { opacity: 1; stroke: var(--vp-f-signal); }
+#gTouchBar #tRecBtn.is-rec .vp-rec-core { display: none; }
+#gTouchBar #tRecBtn.is-rec .vp-rec-stop { display: block; }
+#gTouchBar #tRecBtn.is-rec.is-paused .vp-rec-ring { stroke-dasharray: 3.2 2.4; }
 body.g-sun #gTouchBar .vp-f-bar-btn.active::before,
 body.g-sun #gTouchBar .vp-f-bar-btn.okBtn[data-kind="plus"]::before,
 body.g-sun #gTouchBar .vp-f-bar-btn.okBtn[data-kind="check"]::before,

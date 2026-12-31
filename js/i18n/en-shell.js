@@ -29,6 +29,7 @@ export const EN_SHELL = Object.freeze({
   'shell.barRecAria': 'Record GPS track', 'shell.barRecStopAria': 'Stop GPS track recording',
   'shell.barRoute': 'Route', 'shell.barAdd': 'Add', 'shell.barOk': 'Confirm', 'shell.barAccount': 'Account',
   'shell.ctxBack': 'Back', 'shell.ctxMap': 'Map', 'shell.ctxUndo': 'Undo', 'shell.ctxExit': 'Exit',
+  'shell.ctxAddPt': 'Point', 'shell.ctxAddTarget': 'Target', 'shell.ctxSetCenter': 'Center', 'shell.ctxSetEdge': 'Edge', 'shell.ctxConfirm': 'Confirm',
   'shell.navBackTitle': 'Back / Close', 'shell.navBackAria': 'Back / Close', 'shell.deckNavAria': 'Device controls',
   'shell.deckNorth': 'NORTH', 'shell.menuAria': 'Field menu', 'shell.menuHeader': 'MENU',
   'shell.menuFootGlove': '▲▼ Select · OK Confirm', 'shell.menuFootTouch': 'Tap item · Back below',

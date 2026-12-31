@@ -108,10 +108,10 @@ export function gMainItems() {
 export function gSubItems(id) {
   if (id === 'folder') {
     return [
-      { ico: 'globe', tone: 'sky', t: t('menu.offlineMaps'), s: offMenuSubtitle(), fn: () => { gMenuClose(true); offOpen(); } },
-      { ico: 'pin', tone: 'amber', t: t('menu.mkList'), s: t('menu.markersCountSub', { n: MK.length }), fn: () => { gMenuClose(true); markList(); } },
-      { ico: 'route', tone: 'green', t: t('menu.savedRoutes'), s: t('menu.savedRoutesSub'), fn: () => { gMenuClose(true); tracksOpen(); } },
-      { ico: 'upload', tone: 'slate', t: t('menu.importGpx'), s: t('menu.importGpxSub'), fn: () => { gMenuClose(); $('gpxIn').click(); } }
+      { ico: 'globe', tone: 'sky', chev: true, t: t('menu.offlineMaps'), s: offMenuSubtitle(), fn: () => { gMenuClose(true); offOpen(); } },
+      { ico: 'pin', tone: 'amber', chev: true, t: t('menu.mkList'), s: t('menu.markersCountSub', { n: MK.length }), fn: () => { gMenuClose(true); markList(); } },
+      { ico: 'route', tone: 'green', chev: true, t: t('menu.savedRoutes'), s: t('menu.savedRoutesSub'), fn: () => { gMenuClose(true); tracksOpen(); } },
+      { ico: 'upload', tone: 'slate', chev: true, t: t('menu.importGpx'), s: t('menu.importGpxSub'), fn: () => { gMenuClose(); $('gpxIn').click(); } }
     ];
   }
   if (id === 'cross') return gCrossSubItems();

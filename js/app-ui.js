@@ -20,6 +20,7 @@ import { gSyncTouchBar, gUpdateCross, initSheetObservers } from './ui/hud-bar.js
 import {
   gTickHud,
   gPanDir,
+  gPickCenter,
   gMenuClose,
   initHudMapListeners
 } from './ui/hud.js';
@@ -39,6 +40,7 @@ import {
   redrawBearingOverlay,
   getLastBearingResult,
   hasBearingStart,
+  undoBearingPoint,
   refreshBearingCardLang
 } from './ui/bearing-card.js';
 import {
@@ -103,10 +105,9 @@ import {
 import { bindBottomBarHandlers, createContextActions } from './ui/bottom-bar-context.js';
 import { initSheetDismiss } from './ui/sheet-dismiss.js';
 import { showAuthRedirectToast } from './ui/account-auth-view.js';
+import { initTheme, gApplyTheme } from './ui/theme-controller.js';
 import {
   bindMenuCoreHandlers,
-  initTheme,
-  gApplyTheme,
   gOpenFolderMenu,
   gOpenLayersMenu,
   gOpenCalRootMenu,
@@ -195,6 +196,7 @@ Object.assign(window, {
   gRedrawBearingOverlay: redrawBearingOverlay,
   gLastBearingResult: getLastBearingResult,
   gHasBearingStart: hasBearingStart,
+  gUndoBearingPoint: undoBearingPoint,
   gRenderMeasureCard: renderMeasureCard,
   gCloseMeasureCard: closeMeasureCard,
   gHandleMeasureBack: handleMeasureBack,
@@ -254,12 +256,14 @@ const ctxActions = createContextActions({
   gRenKbdToggle,
   gSheetHighlight,
   gUpdateCross,
-  gTickHud
+  gTickHud,
+  gPickCenter
 });
 bindBottomBarHandlers({
   getAccountView: getAccountSheetView,
   onBackOne: () => gKey('back'),
   onGoToMap: ctxActions.goToCleanMap,
+  onToolPrimary: ctxActions.handleToolPrimary,
   onToolUndo: ctxActions.handleToolUndo,
   onToolExit: ctxActions.handleToolExit
 });

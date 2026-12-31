@@ -1,14 +1,12 @@
-// ViaPeak — Menu Rendering, Navigation, Theme & Status Tap
+// ViaPeak — Menu Rendering, Navigation & Status Tap
 import { coreState } from '../core/state.js';
 import { t, onLangChange } from '../core/i18n.js';
 import { uiState, gBeep, gAimActive, gCrossLatLng, gClearMenuPin } from './state.js';
 import { gUpdateCross } from './hud-bar.js';
 import { gMenuClose, gTickHud } from './hud.js';
 import { trkCard } from './radius-tracks.js';
-import { wxRenderChart } from './weather-chart.js';
 import { gCurMenu } from './menu-items.js';
 
-let themeInitDone = false;
 let _onToggleTouchAccount = null;
 let _onCloseAccountSheet = null;
 
@@ -35,76 +33,6 @@ function prepMenuOpen(stashPlannedRoute = false) {
   if (coreState.returnZoneApi && coreState.returnZoneApi.isCardOpen()) coreState.returnZoneApi.close();
   info.innerHTML = ''; prof.style.display = 'none'; $('ip').style.display = 'none'; $('ip').classList.remove('route-dock');
   if (calOn) calToggle(false);
-}
-
-function getSystemPrefersDark() {
-  return Boolean(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-}
-
-export function initTheme() {
-  if (themeInitDone) return;
-  themeInitDone = true;
-  try {
-    const saved = localStorage.getItem('hike_theme');
-    const pref = (typeof HikeMath !== 'undefined' && typeof HikeMath.resolveThemePref === 'function')
-      ? HikeMath.resolveThemePref(saved)
-      : (saved === 'auto' || saved === 'night' ? saved : 'day');
-    uiState.gThemePref = pref;
-    uiState.gThemeId = (typeof HikeMath !== 'undefined' && typeof HikeMath.resolveInitialThemeId === 'function')
-      ? HikeMath.resolveInitialThemeId(saved, getSystemPrefersDark())
-      : (pref === 'auto' ? (getSystemPrefersDark() ? 'night' : 'day') : pref);
-  } catch (e) {
-    uiState.gThemePref = 'day';
-    uiState.gThemeId = 'day';
-  }
-  try {
-    if (typeof window !== 'undefined' && window.matchMedia) {
-      const mq = window.matchMedia('(prefers-color-scheme: dark)');
-      const onSysChange = () => {
-        if (uiState.gThemePref === 'auto') gApplyTheme('auto', false);
-      };
-      if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onSysChange);
-      else if (typeof mq.addListener === 'function') mq.addListener(onSysChange);
-    }
-  } catch (e) {}
-}
-
-export function gApplyTheme(id, save = true) {
-  const raw = String(id ?? '').trim().toLowerCase();
-  let pref = uiState.gThemePref || 'day';
-  if (save || raw === 'auto') {
-    pref = (raw === 'auto' || raw === 'night' || raw === 'day') ? raw : 'day';
-    uiState.gThemePref = pref;
-  }
-  const effectiveId = pref === 'auto'
-    ? (getSystemPrefersDark() ? 'night' : 'day')
-    : (save ? pref : (raw === 'night' || raw === 'day' ? raw : pref));
-  const th = HikeMath.resolveAppTheme(effectiveId);
-  uiState.gThemeId = th.id;
-  document.body.dataset.theme = th.id;
-  document.body.classList.toggle('g-night', th.id === 'night');
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', th.themeColor);
-  const iosMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-  if (iosMeta) iosMeta.setAttribute('content', th.id === 'night' ? 'black-translucent' : 'default');
-  if (save) { try { localStorage.setItem('hike_theme', pref); } catch (e) {} }
-  if (typeof map !== 'undefined' && map && typeof map.setTheme === 'function') {
-    map.setTheme(th.id);
-  }
-  if (uiState.gWxOn && uiState.gWxRaw && typeof wxRenderChart === 'function') wxRenderChart();
-  if (typeof lastProfData !== 'undefined' && lastProfData && prof && prof.style.display === 'block' && typeof drawProfile === 'function') {
-    drawProfile(lastProfData.el, lastProfData.totalDistM);
-  }
-  if (typeof gHorizOn !== 'undefined' && gHorizOn && typeof gHorizDraw === 'function') gHorizDraw(false);
-  if (typeof gTerrain3dRedrawTheme === 'function') gTerrain3dRedrawTheme();
-  if (typeof gRedrawBearingOverlay === 'function') gRedrawBearingOverlay();
-  if (typeof gRedrawPointInfoPin === 'function') gRedrawPointInfoPin();
-  if (typeof gRedrawMeasureOverlay === 'function') gRedrawMeasureOverlay();
-  if (typeof gRedrawRadiusOverlay === 'function') gRedrawRadiusOverlay();
-  if (typeof gRedrawMarkerLayer === 'function') gRedrawMarkerLayer();
-  if (typeof gRedrawRoutePlanOverlay === 'function') gRedrawRoutePlanOverlay();
-  if (coreState.returnZoneApi) coreState.returnZoneApi.redraw();
-  if ($('gMenu') && $('gMenu').classList.contains('on')) gMenuRender();
 }
 
 export function gOpenFolderMenu() {
@@ -202,7 +130,10 @@ export function gMenuRender(resetScroll = false) {
   const changedMenu = resetScroll || menuKey !== uiState.gLastMenuKey;
   uiState.gLastMenuKey = menuKey;
   if (uiState.gIdx >= m.items.length) uiState.gIdx = Math.max(0, m.items.length - 1);
-  if (menuEl) menuEl.classList.toggle('cross-menu', m.id === 'cross');
+  if (menuEl) {
+    menuEl.classList.toggle('cross-menu', m.id === 'cross');
+    menuEl.dataset.menuId = m.id;
+  }
   $('gMenuTitle').textContent = m.title;
   if ($('gMenuSub')) $('gMenuSub').textContent = m.sub || '';
   $('gMenuPos').textContent = (uiState.gIdx + 1) + '/' + m.items.length;
@@ -225,7 +156,7 @@ export function gMenuRender(resetScroll = false) {
   } else {
     list.innerHTML = m.items.map((it, i) => {
       const icoHtml = it.ico ? '<span class="mIco tone-' + (it.tone || 'slate') + '">' + gIco(it.ico) + '</span>' : '';
-      const arrHtml = it.sub ? '<span class="mArr">' + gIco('chevron', 'sm') + '</span>' : '';
+      const arrHtml = (it.sub || it.chev) ? '<span class="mArr">' + gIco('chevron', 'sm') + '</span>' : '';
       const isSel = !uiState.gTouchMode && i === uiState.gIdx;
       return '<div class="gItem' + (it.cls ? ' ' + it.cls : '') + (isSel ? ' sel' : '') + '" data-i="' + i + '" data-idx="' + i + '" onclick="gMenuTap(' + i + ')">' +
         icoHtml + '<div class="gItemTxt"><span>' + it.t + '</span><small>' + (it.s || '') + '</small></div>' + arrHtml + '</div>';

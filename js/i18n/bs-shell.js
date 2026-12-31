@@ -29,6 +29,7 @@ export const BS_SHELL = Object.freeze({
   'shell.barRecAria': 'Snimaj GPS trag', 'shell.barRecStopAria': 'Zaustavi snimanje GPS traga',
   'shell.barRoute': 'Ruta', 'shell.barAdd': 'Dodaj', 'shell.barOk': 'Potvrdi', 'shell.barAccount': 'Nalog',
   'shell.ctxBack': 'Nazad', 'shell.ctxMap': 'Mapa', 'shell.ctxUndo': 'Poništi', 'shell.ctxExit': 'Izađi',
+  'shell.ctxAddPt': 'Tačka', 'shell.ctxAddTarget': 'Cilj', 'shell.ctxSetCenter': 'Centar', 'shell.ctxSetEdge': 'Rub', 'shell.ctxConfirm': 'Potvrdi',
   'shell.navBackTitle': 'Nazad / Zatvori', 'shell.navBackAria': 'Nazad / Zatvori', 'shell.deckNavAria': 'Kontrole uređaja',
   'shell.deckNorth': 'SJEVER', 'shell.menuAria': 'Terenski meni', 'shell.menuHeader': 'MENI',
   'shell.menuFootGlove': '▲▼ Izbor · OK Potvrdi', 'shell.menuFootTouch': 'Dodirni stavku · Nazad dolje',
