@@ -62,7 +62,7 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /const C = 'hike-v190'/);
+    assert.match(body, /const C = 'hike-v191'/);
     assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v17\d/);
     assert.match(body, /if \(p === '\/api' \|\| p\.startsWith\('\/api\/'\)\) return;/);
     assert.match(body, /tile-fetch\.js/);
@@ -78,7 +78,7 @@ test('Express static server routes', async (t) => {
       'js/bridge/overlays.js', 'js/bridge/marker.js', 'js/bridge/detail-sync.js',
       'js/bridge/map-layers.js', 'js/bridge/camera-base.js', 'js/bridge/camera-carnav.js',
       'js/bridge/map-events.js', 'js/bridge/map-adapter.js', 'js/maplibre-bridge.js',
-      'js/core/state.js', 'js/core/icons.js', 'js/core/idb.js', 'js/core/i18n.js', 'js/core/entitlements.js', 'js/core/auth.js', 'js/core/sync-store.js', 'js/core/sync-transfer.js', 'js/core/sync.js', 'js/core/mvt-canvas.js', 'js/core/mvt-cache.js', 'js/core/map-init.js', 'js/core/profile.js', 'js/core/dem-worker-host.js', 'js/core/dem-query.js', 'js/core/travel-place-mvt.js', 'js/core/travel-place.js', 'js/core/gps-card.js', 'js/core/gps.js', 'js/core/bearing-overlay.js', 'js/core/protractor.js', 'js/core/radius.js', 'js/core/measure-tool.js', 'js/core/radius-layer.js', 'js/core/radius-peaks.js', 'js/core/radius-tool.js', 'js/core/marker-layer.js', 'js/core/marker-store.js', 'js/core/marker-relocate.js', 'js/core/marker-draft.js', 'js/core/marker-tool.js', 'js/core/route-plan-layer.js', 'js/core/route-plan-router.js', 'js/core/route-plan-tool.js', 'js/core/return-zone-worker.js', 'js/core/return-zone-layer.js', 'js/core/return-zone-route-sync.js', 'js/core/return-zone-eval.js', 'js/core/return-zone-engine.js', 'js/core/tool-exports.js', 'js/core/tools.js',
+      'js/core/state.js', 'js/core/icons.js', 'js/core/idb.js', 'js/core/i18n.js', 'js/core/entitlements.js', 'js/core/auth.js', 'js/core/sync-store.js', 'js/core/sync-transfer.js', 'js/core/sync.js', 'js/core/mvt-canvas.js', 'js/core/mvt-cache.js', 'js/core/map-init.js', 'js/core/profile.js', 'js/core/dem-worker-host.js', 'js/core/dem-query.js', 'js/core/travel-place-mvt.js', 'js/core/travel-place.js', 'js/core/gps-card.js', 'js/core/gps.js', 'js/core/bearing-overlay.js', 'js/core/protractor.js', 'js/core/radius.js', 'js/core/measure-overlay.js', 'js/core/measure-tool.js', 'js/core/radius-layer.js', 'js/core/radius-peaks.js', 'js/core/radius-tool.js', 'js/core/marker-layer.js', 'js/core/marker-store.js', 'js/core/marker-relocate.js', 'js/core/marker-draft.js', 'js/core/marker-tool.js', 'js/core/route-plan-layer.js', 'js/core/route-plan-router.js', 'js/core/route-plan-tool.js', 'js/core/return-zone-worker.js', 'js/core/return-zone-layer.js', 'js/core/return-zone-route-sync.js', 'js/core/return-zone-eval.js', 'js/core/return-zone-engine.js', 'js/core/tool-exports.js', 'js/core/tools.js',
       'js/search/state.js', 'js/search/text.js', 'js/search/recent-nav.js', 'js/search/local-index.js', 'js/search/providers.js', 'js/search/results-ui.js', 'js/search/live.js', 'js/search/tracks.js', 'js/search/power.js', 'js/search/recording.js',
       'js/offline/state.js', 'js/offline/storage.js', 'js/offline/fetch.js', 'js/offline/pipeline.js', 'js/offline/hub-cards.js', 'js/offline/hub-actions.js', 'js/offline/hub-ui.js', 'js/offline/dl-dialog.js', 'js/offline/downloads.js', 'js/offline/frame-ui.js', 'js/offline/frame-dl.js',
       'js/nav/state.js', 'js/nav/audio.js', 'js/nav/scale-sun-sos.js', 'js/nav/route-providers.js', 'js/nav/route-cache.js', 'js/nav/route-api.js', 'js/nav/nav-core.js', 'js/nav/compass-ui.js', 'js/nav/compass-heading.js', 'js/nav/compass-dial.js', 'js/nav/compass-sky-ui.js', 'js/nav/compass-sky.js', 'js/nav/route-card-format.js', 'js/nav/route-card.js', 'js/nav/route-map-draw.js', 'js/nav/route-view.js', 'js/nav/route-planner-fetch.js', 'js/nav/route-planner.js', 'js/nav/markers.js', 'js/nav/car-nav-ui.js', 'js/nav/car-nav.js', 'js/nav/nav-rz-camera.js', 'js/nav/nav-hud.js', 'js/nav/nav-update.js', 'js/nav/nav-session.js',
@@ -86,7 +86,7 @@ test('Express static server routes', async (t) => {
       'js/horizon/state.js', 'js/horizon/dem.js', 'js/horizon/mvt-peaks.js',
       'js/horizon/targets.js', 'js/horizon/map-sync.js', 'js/horizon/render-terrain.js',
       'js/horizon/render.js', 'js/horizon/drawer.js', 'js/horizon/gestures.js', 'js/horizon/glove-nav.js', 'js/horizon/controls.js',
-      'css/core/00-vp-field-tokens.css', 'css/core/08h-vp-horizon.css', 'css/core/08i-vp-route-to.css', 'css/core/08j-vp-return-zone.css', 'css/core/08k-vp-rz-strip.css', 'css/core/16-vp-cross-menu.css', 'css/core/17-vp-account.css', 'css/core/18-vp-auth.css', 'css/core/19-vp-account-field.css', 'css/core/20-vp-chrome-field.css', 'css/core/21-vp-context-bar.css', 'css/core/22-vp-panels-field.css', 'css/core/23-vp-search-field.css', 'css/core/24-vp-info-field.css', 'css/core/25-vp-layers-offline-field.css', 'css/core/26-vp-tool-cards-field.css', 'css/core/27-vp-nav-field.css', 'css/core/28-vp-route-marker-field.css', 'css/core/29-vp-measure-azimuth-field.css', 'css/core/30-vp-radius-point-field.css',
+      'css/core/00-vp-field-tokens.css', 'css/core/08h-vp-horizon.css', 'css/core/08i-vp-route-to.css', 'css/core/08j-vp-return-zone.css', 'css/core/08k-vp-rz-strip.css', 'css/core/16-vp-cross-menu.css', 'css/core/17-vp-account.css', 'css/core/18-vp-auth.css', 'css/core/19-vp-account-field.css', 'css/core/20-vp-chrome-field.css', 'css/core/21-vp-context-bar.css', 'css/core/22-vp-panels-field.css', 'css/core/23-vp-search-field.css', 'css/core/24-vp-info-field.css', 'css/core/25-vp-layers-offline-field.css', 'css/core/26-vp-tool-cards-field.css', 'css/core/27-vp-nav-field.css', 'css/core/28-vp-route-marker-field.css', 'css/core/29-vp-measure-azimuth-field.css', 'css/core/30-vp-radius-point-field.css', 'css/core/31-vp-overlay-pills-field.css',
       'js/terrain3d/gestures.js',
       'privacy.html', 'terms.html', 'legal.css',
       'js/legal/legal-page.js', 'js/legal/privacy-bs.js', 'js/legal/terms-bs.js'
@@ -212,12 +212,12 @@ test('Express production dist server routes', async (t) => {
   const baseUrl = `http://127.0.0.1:${port}`;
   let precacheEntries = [];
 
-  await t.test('GET /sw.js serves dist service worker with 25 PRECACHE entries and hike-v190', async () => {
+  await t.test('GET /sw.js serves dist service worker with 25 PRECACHE entries and hike-v191', async () => {
     const res = await fetch(`${baseUrl}/sw.js`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
-    assert.match(body, /const C = 'hike-v190'/);
+    assert.match(body, /const C = 'hike-v191'/);
     assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v17\d/);
     assert.match(body, /if \(p === '\/api' \|\| p\.startsWith\('\/api\/'\)\) return;/);
     assert.doesNotMatch(body, /js\/math\//);

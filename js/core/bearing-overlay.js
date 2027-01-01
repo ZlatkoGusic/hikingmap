@@ -1,48 +1,69 @@
-// ViaPeak — Swiss Instrument Grade Bearing Overlay (GPS/A -> B, red SVG arrowhead + top-aligned label, Level 1)
-// Split out of js/core/protractor.js; live move/zoom/rotate/pitch updates with full listener cleanup on close.
+// ViaPeak — Swiss Instrument Grade Bearing Overlay (GPS/A -> B, unified arrow-pill at B, Level 1)
+// Single marker at B with red triangular SVG tip pinned at (0,0) = B, aligned on A->B axis,
+// cached pill width (0 layout reads on move/zoom/rotate/pitch), and full listener cleanup on close.
 import { coreState, esc } from './state.js';
+
+const COMPACT_MARGIN_PX = 44;
+const DEFAULT_UNIT_W = 96;
 
 let bearingLayers = [];
 let bearingRoseMarker = null;
-let bearingMidMarker = null;
-let bearingArrowMarker = null;
+let bearingUnitMarker = null;
+let unitRotEl = null;
+let unitBodyEl = null;
+let hasUnitLabel = false;
+let cachedUnitWidth = DEFAULT_UNIT_W;
+let cachedUnitMeasured = false;
+let lastUnitAngle = null;
+let lastUnitSide = null;
+let lastUnitCompact = null;
 let bearingEndPts = null;
 let bearingHooksBound = false;
 let bearingViewRaf = 0;
 let lastBearingTransform = null;
 let boundMapRef = null;
 
-function fallbackPlacement(pA, pB, halfW) {
+function fallbackArrowPillLayout(pA, pB, pillW) {
   const dx = pB.x - pA.x;
   const dy = pB.y - pA.y;
   const lenPx = Math.hypot(dx, dy);
   if (lenPx < 1e-3) {
-    return { visible: false, arrowAngleDeg: -90, labelAngleDeg: 0, offsetFromBPx: { x: 0, y: 0 } };
+    return { valid: false, lenPx: 0, rawDeg: 0, normDeg: 0, pointsRight: true, side: 'right', compact: true };
   }
-  const arrowAngleDeg = Math.atan2(dy, dx) * (180 / Math.PI);
-  let labelAngleDeg = arrowAngleDeg;
-  while (labelAngleDeg <= -90) labelAngleDeg += 180;
-  while (labelAngleDeg > 90) labelAngleDeg -= 180;
-  const ux = dx / lenPx;
-  const uy = dy / lenPx;
-  const idealBack = halfW + 18;
-  const tight = lenPx < idealBack + 36;
-  const back = tight ? Math.min(idealBack, lenPx * 0.44) : idealBack;
-  const perp = tight ? 20 : 16;
-  const rad = labelAngleDeg * (Math.PI / 180);
-  const rx = Math.cos(rad);
-  const ry = Math.sin(rad);
+  let rawDeg = Math.atan2(dy, dx) * (180 / Math.PI);
+  if (Math.abs(rawDeg) < 1e-9) rawDeg = 0;
+  const pointsRight = rawDeg > -90 && rawDeg <= 90;
+  let normDeg = pointsRight ? rawDeg : (rawDeg > 90 ? rawDeg - 180 : rawDeg + 180);
+  if (Math.abs(normDeg) < 1e-9) normDeg = 0;
   return {
-    visible: lenPx >= 44,
-    arrowAngleDeg,
-    labelAngleDeg: Math.abs(labelAngleDeg) < 1e-9 ? 0 : labelAngleDeg,
-    offsetFromBPx: { x: -ux * back + ry * perp, y: -uy * back - rx * perp }
+    valid: true,
+    lenPx,
+    rawDeg,
+    normDeg,
+    pointsRight,
+    side: pointsRight ? 'right' : 'left',
+    compact: lenPx < (pillW + COMPACT_MARGIN_PX)
   };
+}
+
+function getMarkerEl(marker) {
+  if (!marker) return null;
+  return typeof marker.getElement === 'function' ? marker.getElement() : (marker._icon || null);
+}
+
+function measureUnitWidthOnce() {
+  if (cachedUnitMeasured || !unitBodyEl) return;
+  if (unitRotEl && unitRotEl.classList.contains('is-compact')) return;
+  const w = Number(unitBodyEl.offsetWidth) || 0;
+  if (w > 4) {
+    cachedUnitWidth = w;
+    cachedUnitMeasured = true;
+  }
 }
 
 export function syncBearingRoseRotation(mapBearingDeg) {
   if (!bearingRoseMarker) return;
-  const el = typeof bearingRoseMarker.getElement === 'function' ? bearingRoseMarker.getElement() : bearingRoseMarker._icon;
+  const el = getMarkerEl(bearingRoseMarker);
   if (!el) return;
   const svg = el.querySelector('.vp-bearing-rose-svg');
   if (!svg) return;
@@ -56,48 +77,46 @@ export function syncBearingRoseRotation(mapBearingDeg) {
 
 export function syncBearingOverlayGeometry() {
   if (!bearingEndPts || !coreState.map || typeof coreState.map.latLngToContainerPoint !== 'function') return;
+  if (!unitRotEl && bearingUnitMarker) {
+    const host = getMarkerEl(bearingUnitMarker);
+    unitRotEl = host ? host.querySelector('.vp-brg-unit-rot') : null;
+    unitBodyEl = host ? host.querySelector('.vp-brg-pill-body') : null;
+    measureUnitWidthOnce();
+  }
+  if (!unitRotEl) return;
+
   const pA = coreState.map.latLngToContainerPoint(bearingEndPts[0]);
   const pB = coreState.map.latLngToContainerPoint(bearingEndPts[1]);
   if (!pA || !pB || !Number.isFinite(pA.x) || !Number.isFinite(pB.x)) return;
 
-  const midHost = bearingMidMarker
-    ? (typeof bearingMidMarker.getElement === 'function' ? bearingMidMarker.getElement() : bearingMidMarker._icon)
-    : null;
-  const midLabelEl = midHost ? midHost.querySelector('.vp-brg-mid') : null;
-  const measuredW = midLabelEl ? midLabelEl.offsetWidth : 0;
-  const halfW = measuredW > 10 ? measuredW / 2 : 44;
-
   const hm = globalThis.HikeMath;
-  const placement = hm && typeof hm.computeBearingArrowAndLabelPlacement === 'function'
-    ? hm.computeBearingArrowAndLabelPlacement(pA, pB, { labelHalfWidthPx: halfW })
-    : fallbackPlacement(pA, pB, halfW);
+  const layout = hm && typeof hm.computeBearingArrowPillLayout === 'function'
+    ? hm.computeBearingArrowPillLayout(pA, pB, cachedUnitWidth, { marginPx: COMPACT_MARGIN_PX })
+    : fallbackArrowPillLayout(pA, pB, cachedUnitWidth);
 
-  if (bearingArrowMarker) {
-    const arrHost = typeof bearingArrowMarker.getElement === 'function' ? bearingArrowMarker.getElement() : bearingArrowMarker._icon;
-    const arrRot = arrHost ? arrHost.querySelector('.vp-brg-arrow-rot') : null;
-    if (arrRot) {
-      const aDeg = placement.arrowAngleDeg.toFixed(1);
-      arrRot.style.transform = 'rotate(' + aDeg + 'deg)';
-      arrRot.dataset.angle = aDeg;
-    }
+  const degStr = layout.normDeg.toFixed(1);
+  if (lastUnitAngle !== degStr) {
+    lastUnitAngle = degStr;
+    unitRotEl.style.transform = 'rotate(' + degStr + 'deg)';
+    unitRotEl.dataset.angle = degStr;
   }
-
-  if (midHost) {
-    midHost.classList.toggle('vp-brg-mid-hidden', !placement.visible);
-    const posEl = midHost.querySelector('.vp-brg-mid-pos');
-    if (posEl) {
-      const ox = placement.offsetFromBPx.x.toFixed(1);
-      const oy = placement.offsetFromBPx.y.toFixed(1);
-      const lDeg = placement.labelAngleDeg.toFixed(1);
-      posEl.style.transform = 'translate(' + ox + 'px, ' + oy + 'px) rotate(' + lDeg + 'deg)';
-      posEl.dataset.angle = lDeg;
-    }
+  if (lastUnitSide !== layout.side) {
+    lastUnitSide = layout.side;
+    unitRotEl.dataset.side = layout.side;
+    unitRotEl.classList.toggle('is-side-right', layout.side === 'right');
+    unitRotEl.classList.toggle('is-side-left', layout.side === 'left');
+  }
+  const isCompact = !hasUnitLabel || layout.compact;
+  if (lastUnitCompact !== isCompact) {
+    lastUnitCompact = isCompact;
+    unitRotEl.classList.toggle('is-compact', isCompact);
   }
 }
 
 function flushBearingViewSync() {
   bearingViewRaf = 0;
   if (!coreState.map) return;
+  if (!cachedUnitMeasured) measureUnitWidthOnce();
   if (bearingRoseMarker) {
     const b = typeof coreState.map.getBearing === 'function' ? (Number(coreState.map.getBearing()) || 0) : 0;
     syncBearingRoseRotation(b);
@@ -106,7 +125,7 @@ function flushBearingViewSync() {
 }
 
 function onBearingViewMove() {
-  if (!bearingRoseMarker && !bearingArrowMarker && !bearingMidMarker) return;
+  if (!bearingRoseMarker && !bearingUnitMarker) return;
   if (typeof requestAnimationFrame !== 'function') {
     flushBearingViewSync();
     return;
@@ -163,12 +182,17 @@ function buildBearingRoseSvg(azDeg) {
     '</g></svg>';
 }
 
-function buildBearingArrowHtml() {
-  return '<span class="vp-brg-arrow-rot" aria-hidden="true">' +
-    '<svg class="vp-brg-arrow-svg" width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">' +
-      '<path class="vp-brg-arrow-halo" d="M5.5 6.25L13.5 11L5.5 15.75"/>' +
-      '<path class="vp-brg-arrow-stroke" d="M5.5 6.25L13.5 11L5.5 15.75"/>' +
-    '</svg>' +
+function buildBearingUnitHtml(midLabel) {
+  const body = midLabel ? '<span class="vp-brg-pill-body">' + esc(midLabel) + '</span>' : '';
+  const compactCls = midLabel ? '' : ' is-compact';
+  return '<span class="vp-brg-unit-rot is-side-right' + compactCls + '" data-side="right" aria-hidden="true">' +
+    '<span class="vp-brg-unit-inner">' +
+      body +
+      '<svg class="vp-brg-tip-svg" width="12" height="22" viewBox="0 0 12 22" preserveAspectRatio="none" fill="none" aria-hidden="true">' +
+        '<polygon class="vp-brg-tip-fill" points="0,0.5 11.75,11 0,21.5"/>' +
+        '<polygon class="vp-brg-tip-stroke" points="0.75,1.25 11.25,11 0.75,20.75"/>' +
+      '</svg>' +
+    '</span>' +
   '</span>';
 }
 
@@ -181,8 +205,15 @@ export function clearBearingMapOverlay() {
   }
   bearingLayers = [];
   bearingRoseMarker = null;
-  bearingMidMarker = null;
-  bearingArrowMarker = null;
+  bearingUnitMarker = null;
+  unitRotEl = null;
+  unitBodyEl = null;
+  hasUnitLabel = false;
+  cachedUnitWidth = DEFAULT_UNIT_W;
+  cachedUnitMeasured = false;
+  lastUnitAngle = null;
+  lastUnitSide = null;
+  lastUnitCompact = null;
   bearingEndPts = null;
   lastBearingTransform = null;
 }
@@ -215,29 +246,28 @@ export function drawBearingMapOverlay(a, b, opts = {}) {
     bearingRoseMarker = L.marker(llA, { icon: roseIcon, interactive: false, keyboard: false, zIndexOffset: 210 }).addTo(coreState.tools);
     bearingLayers.push(bearingRoseMarker);
 
-    bearingArrowMarker = L.marker(llB, {
+    const labelStr = opts.midLabel ? String(opts.midLabel).trim() : '';
+    hasUnitLabel = Boolean(labelStr);
+    cachedUnitWidth = labelStr ? Math.max(76, Math.round(labelStr.length * 6.8 + 18)) : DEFAULT_UNIT_W;
+    cachedUnitMeasured = false;
+
+    bearingUnitMarker = L.marker(llB, {
       icon: L.divIcon({
-        className: 'vp-brg-arrow-host',
-        html: buildBearingArrowHtml(),
-        iconSize: [22, 22],
-        iconAnchor: [11, 11]
+        className: 'vp-brg-unit-host',
+        html: buildBearingUnitHtml(labelStr),
+        iconSize: [0, 0],
+        iconAnchor: [0, 0]
       }),
       interactive: false,
       keyboard: false,
       zIndexOffset: 230
     }).addTo(coreState.tools);
-    bearingLayers.push(bearingArrowMarker);
+    bearingLayers.push(bearingUnitMarker);
 
-    if (opts.midLabel) {
-      const midIcon = L.divIcon({
-        className: 'vp-brg-mid-host',
-        html: '<span class="vp-brg-mid-pos"><span class="vp-brg-mid">' + esc(opts.midLabel) + '</span></span>',
-        iconSize: [0, 0],
-        iconAnchor: [0, 0]
-      });
-      bearingMidMarker = L.marker(llB, { icon: midIcon, interactive: false, keyboard: false, zIndexOffset: 225 }).addTo(coreState.tools);
-      bearingLayers.push(bearingMidMarker);
-    }
+    const host = getMarkerEl(bearingUnitMarker);
+    unitRotEl = host ? host.querySelector('.vp-brg-unit-rot') : null;
+    unitBodyEl = host ? host.querySelector('.vp-brg-pill-body') : null;
+    measureUnitWidthOnce();
 
     ensureBearingMapHooks();
     const mapB = (coreState.map && typeof coreState.map.getBearing === 'function') ? (Number(coreState.map.getBearing()) || 0) : 0;
@@ -248,7 +278,6 @@ export function drawBearingMapOverlay(a, b, opts = {}) {
     }
   }
 
-  // Render circular A pin ONLY in manual A -> B mode; in GPS mode live red GPS arrow + compass rose mark origin cleanly
   if (!isGps) {
     const pinA = L.marker(llA, {
       icon: L.divIcon({

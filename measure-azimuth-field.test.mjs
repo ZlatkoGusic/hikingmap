@@ -239,9 +239,11 @@ test('hike-v189: Bearing map overlay unbinds all move/zoom/rotate/pitch listener
     for (const ev of ['move', 'zoom', 'rotate', 'pitch', 'rotateend', 'zoomend']) {
       assert.equal(handlers.get(ev)?.size || 0, 1, `Expected 1 listener on ${ev}`);
     }
-    const createdArrow = [...layers].some((l) => l._opts && l._opts.icon && l._opts.icon.className === 'vp-brg-arrow-host');
+    const createdUnit = [...layers].filter((l) => l._opts && l._opts.icon && l._opts.icon.className === 'vp-brg-unit-host');
+    const createdOldSeparate = [...layers].some((l) => l._opts && l._opts.icon && (l._opts.icon.className === 'vp-brg-arrow-host' || l._opts.icon.className === 'vp-brg-mid-host'));
     const createdLegacyB = [...layers].some((l) => l._opts && l._opts.icon && String(l._opts.icon.html || '').includes('vp-pin-b'));
-    assert.equal(createdArrow, true, 'Must render minimalist red SVG arrow host');
+    assert.equal(createdUnit.length, 1, 'Must render single unified arrow-pill marker at B');
+    assert.equal(createdOldSeparate, false, 'Must not render separate arrow or side-pill markers');
     assert.equal(createdLegacyB, false, 'Must not render legacy orange B circle');
 
     clearBearingMapOverlay();
