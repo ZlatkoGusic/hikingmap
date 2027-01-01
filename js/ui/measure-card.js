@@ -16,9 +16,14 @@ const getEls = () => ({
 });
 const getSnap = () => (typeof globalThis.gGetMeasureSnapshot === 'function' ? globalThis.gGetMeasureSnapshot() : null);
 const isGloveActive = () => typeof document !== 'undefined' && Boolean(document.body && document.body.classList.contains('g-glove'));
+const isTouchActive = () => typeof document !== 'undefined' && Boolean(document.body && document.body.classList.contains('g-touch'));
 const escHtml = (s) => (typeof esc === 'function' ? esc(s)
   : String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
 const ic = (name) => (typeof gIco === 'function' ? gIco(name) : '');
+
+export function shouldHideMeasureCardAtZero(snap, opts = {}) {
+  return Boolean(opts.touch && !opts.glove && snap && snap.active && Array.isArray(snap.points) && snap.points.length === 0);
+}
 
 function buildBoxHtml(box) {
   return '<div class="vp-cell vp-m-cell">' +
@@ -128,6 +133,16 @@ function clearAndCloseMeasure() {
   if (typeof gTickHud === 'function') gTickHud();
 }
 
+function clearMeasureKeepActive() {
+  expanded = false;
+  copiedOn = false;
+  clearTimeout(copiedTimer);
+  resetGloveSpatialAnchor('');
+  if (typeof globalThis.gClearMeasurePoints === 'function') globalThis.gClearMeasurePoints();
+  if (typeof gUpdateCross === 'function') gUpdateCross();
+  if (typeof gTickHud === 'function') gTickHud();
+}
+
 function handleAction(act) {
   const snap = getSnap();
   if (!act || !snap || !snap.active) return;
@@ -149,12 +164,15 @@ function handleAction(act) {
   }
   if (act === 'toggle-area') {
     copiedOn = false;
-    if (typeof globalThis.gToggleMeasureArea === 'function') globalThis.gToggleMeasureArea();
+    const toggleFn = typeof globalThis.gToggleMeasureAreaMode === 'function'
+      ? globalThis.gToggleMeasureAreaMode
+      : globalThis.gToggleMeasureArea;
+    if (typeof toggleFn === 'function') toggleFn();
     restoreMeasureGloveFocus('toggle-area');
     return;
   }
   if (act === 'clear') {
-    clearAndCloseMeasure();
+    clearMeasureKeepActive();
     return;
   }
   if (act === 'copy') {
@@ -197,6 +215,20 @@ export function renderMeasureCard() {
     resetGloveSpatialAnchor('');
   }
   const glove = isGloveActive();
+  const touch = isTouchActive();
+  if (shouldHideMeasureCardAtZero(snap, { touch, glove })) {
+    expanded = false;
+    copiedOn = false;
+    clearTimeout(copiedTimer);
+    resetGloveSpatialAnchor('');
+    info.onclick = null;
+    info.innerHTML = '';
+    ip.classList.remove('vp-host', 'vp-expanded');
+    ip.style.display = 'none';
+    if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
+    if (typeof gTickHud === 'function') gTickHud();
+    return;
+  }
   const prevFocused = glove && expanded ? info.querySelector('.gFocus') : null;
   const prevAct = prevFocused ? prevFocused.getAttribute('data-vp-msr') : null;
 

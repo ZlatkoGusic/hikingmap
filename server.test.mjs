@@ -62,7 +62,7 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /const C = 'hike-v188'/);
+    assert.match(body, /const C = 'hike-v190'/);
     assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v17\d/);
     assert.match(body, /if \(p === '\/api' \|\| p\.startsWith\('\/api\/'\)\) return;/);
     assert.match(body, /tile-fetch\.js/);
@@ -70,7 +70,7 @@ test('Express static server routes', async (t) => {
     for (const mod of [
       'js/map/map-exonyms-bs.js', 'js/map/map-lang.js',
       'js/math/offline-catalog-i18n.js', 'js/math/travel-place-parse.js', 'js/math/travel-place-math.js', 'js/math/entitlements-math.js', 'js/math/i18n-math.js', 'js/math/tools-i18n-en.js', 'js/math/tools-i18n-bs.js', 'js/math/tools-i18n.js', 'js/i18n/en-shell.js', 'js/i18n/bs-shell.js', 'js/i18n/en-account.js', 'js/i18n/bs-account.js', 'js/i18n/en-nav.js', 'js/i18n/bs-nav.js', 'js/i18n/en-compass.js', 'js/i18n/bs-compass.js', 'js/i18n/en-tools.js', 'js/i18n/bs-tools.js', 'js/i18n/en-plan.js', 'js/i18n/bs-plan.js', 'js/i18n/en-offline.js', 'js/i18n/bs-offline.js', 'js/i18n/en-search.js', 'js/i18n/bs-search.js', 'js/i18n/en-horizon.js', 'js/i18n/bs-horizon.js', 'js/math/ui-controls.js', 'js/math/horizon-los.js', 'js/math/horizon-render-math.js', 'js/math/terrain-3d-camera.js',
-      'js/math/dem-terrain.js', 'js/math/solar-horizon.js', 'js/math/bearing-calc.js', 'js/math/bearing-present.js', 'js/math/measure-calc.js', 'js/math/measure-present.js', 'js/math/radius-calc.js', 'js/math/radius-sample.js', 'js/math/radius-present.js', 'js/math/marker-presets.js', 'js/math/marker-model.js', 'js/math/marker-gpx.js', 'js/math/route-plan-model.js', 'js/math/route-plan-calc.js', 'js/math/route-plan-gpx.js', 'js/math/route-profile-geom.js', 'js/math/point-info-present.js', 'js/math/return-zone-model.js', 'js/math/return-zone-iso.js', 'js/math/return-zone-grid.js', 'js/math/return-zone-contour.js', 'js/math/return-zone-present.js', 'js/math/nav-alert-and-dedupe.js', 'js/math/offline-location.js', 'js/math/png-decode.js', 'js/math/map-perf.js',
+      'js/math/dem-terrain.js', 'js/math/solar-horizon.js', 'js/math/bearing-calc.js', 'js/math/bearing-overlay-math.js', 'js/math/bearing-present.js', 'js/math/measure-calc.js', 'js/math/measure-present.js', 'js/math/radius-calc.js', 'js/math/radius-sample.js', 'js/math/radius-present.js', 'js/math/marker-presets.js', 'js/math/marker-model.js', 'js/math/marker-gpx.js', 'js/math/route-plan-model.js', 'js/math/route-plan-calc.js', 'js/math/route-plan-gpx.js', 'js/math/route-profile-geom.js', 'js/math/point-info-present.js', 'js/math/return-zone-model.js', 'js/math/return-zone-iso.js', 'js/math/return-zone-grid.js', 'js/math/return-zone-contour.js', 'js/math/return-zone-present.js', 'js/math/nav-alert-and-dedupe.js', 'js/math/offline-location.js', 'js/math/png-decode.js', 'js/math/map-perf.js',
       'js/math/car-zoom.js', 'js/math/nav-guard.js', 'js/math/turns-osrm.js', 'js/math/turns-fallback.js',
       'js/math/route-elevation.js', 'js/math/route-routing.js', 'js/math/route-rank.js', 'js/math/route-hybrid.js', 'js/math/mvt-detail.js',
       'js/math/alptopo-relief-palette.js', 'js/math/alptopo-ranges-world.js', 'js/math/alptopo-ranges-europe.js', 'js/math/alptopo-ranges-global.js', 'js/math/alptopo-style-ranges.js', 'js/math/alptopo-style-contours.js', 'js/math/alptopo-style-water.js', 'js/math/alptopo-style-pois.js', 'js/math/alptopo-style-peaks.js', 'js/math/alptopo-style-labels-places.js', 'js/math/alptopo-style-terrain.js', 'js/math/alptopo-style-trails.js',
@@ -86,7 +86,7 @@ test('Express static server routes', async (t) => {
       'js/horizon/state.js', 'js/horizon/dem.js', 'js/horizon/mvt-peaks.js',
       'js/horizon/targets.js', 'js/horizon/map-sync.js', 'js/horizon/render-terrain.js',
       'js/horizon/render.js', 'js/horizon/drawer.js', 'js/horizon/gestures.js', 'js/horizon/glove-nav.js', 'js/horizon/controls.js',
-      'css/core/00-vp-field-tokens.css', 'css/core/08h-vp-horizon.css', 'css/core/08i-vp-route-to.css', 'css/core/08j-vp-return-zone.css', 'css/core/08k-vp-rz-strip.css', 'css/core/16-vp-cross-menu.css', 'css/core/17-vp-account.css', 'css/core/18-vp-auth.css', 'css/core/19-vp-account-field.css', 'css/core/20-vp-chrome-field.css', 'css/core/21-vp-context-bar.css', 'css/core/22-vp-panels-field.css', 'css/core/23-vp-search-field.css', 'css/core/24-vp-info-field.css', 'css/core/25-vp-layers-offline-field.css', 'css/core/26-vp-tool-cards-field.css', 'css/core/27-vp-nav-field.css', 'css/core/28-vp-route-marker-field.css',
+      'css/core/00-vp-field-tokens.css', 'css/core/08h-vp-horizon.css', 'css/core/08i-vp-route-to.css', 'css/core/08j-vp-return-zone.css', 'css/core/08k-vp-rz-strip.css', 'css/core/16-vp-cross-menu.css', 'css/core/17-vp-account.css', 'css/core/18-vp-auth.css', 'css/core/19-vp-account-field.css', 'css/core/20-vp-chrome-field.css', 'css/core/21-vp-context-bar.css', 'css/core/22-vp-panels-field.css', 'css/core/23-vp-search-field.css', 'css/core/24-vp-info-field.css', 'css/core/25-vp-layers-offline-field.css', 'css/core/26-vp-tool-cards-field.css', 'css/core/27-vp-nav-field.css', 'css/core/28-vp-route-marker-field.css', 'css/core/29-vp-measure-azimuth-field.css', 'css/core/30-vp-radius-point-field.css',
       'js/terrain3d/gestures.js',
       'privacy.html', 'terms.html', 'legal.css',
       'js/legal/legal-page.js', 'js/legal/privacy-bs.js', 'js/legal/terms-bs.js'
@@ -126,7 +126,7 @@ test('Express static server routes', async (t) => {
 
     for (const p of [
       '/css/maplibre-gl.css', '/css/base.css', '/css/overlays.css', '/css/features.css',
-      '/css/modern-ui.css', '/css/theme-core.css', '/css/core/00-vp-field-tokens.css', '/css/core/08b-vp-point-info.css', '/css/core/08c-vp-bearing.css', '/css/core/08d-vp-route.css', '/css/core/08e-vp-radius.css', '/css/core/08f-vp-measure.css', '/css/core/08g-vp-measure-profile.css', '/css/core/08h-vp-horizon.css', '/css/core/08i-vp-route-to.css', '/css/core/08j-vp-return-zone.css', '/css/core/08k-vp-rz-strip.css', '/css/core/12b-vp-markers-editor.css', '/css/core/16-vp-cross-menu.css', '/css/core/17-vp-account.css', '/css/core/18-vp-auth.css', '/css/core/19-vp-account-field.css', '/css/core/20-vp-chrome-field.css', '/css/core/21-vp-context-bar.css', '/css/core/22-vp-panels-field.css', '/css/core/23-vp-search-field.css', '/css/core/24-vp-info-field.css', '/css/core/25-vp-layers-offline-field.css', '/css/core/26-vp-tool-cards-field.css', '/css/core/27-vp-nav-field.css', '/css/core/28-vp-route-marker-field.css', '/css/theme-views.css',
+      '/css/modern-ui.css', '/css/theme-core.css', '/css/core/00-vp-field-tokens.css', '/css/core/08b-vp-point-info.css', '/css/core/08c-vp-bearing.css', '/css/core/08d-vp-route.css', '/css/core/08e-vp-radius.css', '/css/core/08f-vp-measure.css', '/css/core/08g-vp-measure-profile.css', '/css/core/08h-vp-horizon.css', '/css/core/08i-vp-route-to.css', '/css/core/08j-vp-return-zone.css', '/css/core/08k-vp-rz-strip.css', '/css/core/12b-vp-markers-editor.css', '/css/core/16-vp-cross-menu.css', '/css/core/17-vp-account.css', '/css/core/18-vp-auth.css', '/css/core/19-vp-account-field.css', '/css/core/20-vp-chrome-field.css', '/css/core/21-vp-context-bar.css', '/css/core/22-vp-panels-field.css', '/css/core/23-vp-search-field.css', '/css/core/24-vp-info-field.css', '/css/core/25-vp-layers-offline-field.css', '/css/core/26-vp-tool-cards-field.css', '/css/core/27-vp-nav-field.css', '/css/core/28-vp-route-marker-field.css', '/css/core/29-vp-measure-azimuth-field.css', '/css/core/30-vp-radius-point-field.css', '/css/theme-views.css',
       '/css/architects-daughter-latin.woff2', '/css/architects-daughter-latin-ext.woff2',
       '/js/maplibre-gl.mjs', '/js/maplibre-gl-worker.mjs', '/js/maplibre-contour.min.js',
       '/js/bridge/geometry.js', '/js/bridge/dem-dedup.js', '/js/bridge/dem-cache-core.js', '/js/bridge/contour-worker.js', '/js/bridge/contour-setup.js', '/js/bridge/relief-worker-rz.js', '/js/bridge/relief-worker.js', '/js/bridge/relief-worker-client.js', '/js/bridge/relief-protocol.js', '/js/bridge/protocols.js', '/js/bridge/sprites.js',
@@ -136,7 +136,7 @@ test('Express static server routes', async (t) => {
       '/js/math/tile-fetch.js', '/js/math/tile-recovery.js',
       '/js/map/map-exonyms-bs.js', '/js/map/map-lang.js',
       '/js/math/offline-catalog-i18n.js', '/js/math/travel-place-parse.js', '/js/math/travel-place-math.js', '/js/math/entitlements-math.js', '/js/math/i18n-math.js', '/js/math/tools-i18n-en.js', '/js/math/tools-i18n-bs.js', '/js/math/tools-i18n.js', '/js/i18n/en-shell.js', '/js/i18n/bs-shell.js', '/js/i18n/en-account.js', '/js/i18n/bs-account.js', '/js/i18n/en-nav.js', '/js/i18n/bs-nav.js', '/js/i18n/en-compass.js', '/js/i18n/bs-compass.js', '/js/i18n/en-tools.js', '/js/i18n/bs-tools.js', '/js/i18n/en-plan.js', '/js/i18n/bs-plan.js', '/js/i18n/en-offline.js', '/js/i18n/bs-offline.js', '/js/i18n/en-search.js', '/js/i18n/bs-search.js', '/js/i18n/en-horizon.js', '/js/i18n/bs-horizon.js', '/js/math/ui-controls.js', '/js/math/horizon-los.js', '/js/math/horizon-render-math.js', '/js/math/terrain-3d-camera.js',
-      '/js/math/dem-terrain.js', '/js/math/solar-horizon.js', '/js/math/bearing-calc.js', '/js/math/bearing-present.js', '/js/math/measure-calc.js', '/js/math/measure-present.js', '/js/math/radius-calc.js', '/js/math/radius-sample.js', '/js/math/radius-present.js', '/js/math/marker-presets.js', '/js/math/marker-model.js', '/js/math/marker-gpx.js', '/js/math/route-plan-model.js', '/js/math/route-plan-calc.js', '/js/math/route-plan-gpx.js', '/js/math/route-profile-geom.js', '/js/math/point-info-present.js', '/js/math/return-zone-model.js', '/js/math/return-zone-iso.js', '/js/math/return-zone-grid.js', '/js/math/return-zone-contour.js', '/js/math/return-zone-present.js', '/js/math/nav-alert-and-dedupe.js', '/js/math/offline-location.js', '/js/math/png-decode.js', '/js/math/map-perf.js',
+      '/js/math/dem-terrain.js', '/js/math/solar-horizon.js', '/js/math/bearing-calc.js', '/js/math/bearing-overlay-math.js', '/js/math/bearing-present.js', '/js/math/measure-calc.js', '/js/math/measure-present.js', '/js/math/radius-calc.js', '/js/math/radius-sample.js', '/js/math/radius-present.js', '/js/math/marker-presets.js', '/js/math/marker-model.js', '/js/math/marker-gpx.js', '/js/math/route-plan-model.js', '/js/math/route-plan-calc.js', '/js/math/route-plan-gpx.js', '/js/math/route-profile-geom.js', '/js/math/point-info-present.js', '/js/math/return-zone-model.js', '/js/math/return-zone-iso.js', '/js/math/return-zone-grid.js', '/js/math/return-zone-contour.js', '/js/math/return-zone-present.js', '/js/math/nav-alert-and-dedupe.js', '/js/math/offline-location.js', '/js/math/png-decode.js', '/js/math/map-perf.js',
       '/js/math/car-zoom.js', '/js/math/nav-guard.js', '/js/math/turns-osrm.js', '/js/math/turns-fallback.js',
       '/js/math/route-elevation.js', '/js/math/route-routing.js', '/js/math/route-rank.js', '/js/math/route-hybrid.js', '/js/math/mvt-detail.js',
       '/js/math/alptopo-relief-palette.js', '/js/math/alptopo-ranges-world.js', '/js/math/alptopo-ranges-europe.js', '/js/math/alptopo-ranges-global.js', '/js/math/alptopo-style-ranges.js', '/js/math/alptopo-style-contours.js', '/js/math/alptopo-style-water.js', '/js/math/alptopo-style-pois.js', '/js/math/alptopo-style-peaks.js', '/js/math/alptopo-style-labels-places.js', '/js/math/alptopo-style-terrain.js', '/js/math/alptopo-style-trails.js',
@@ -212,12 +212,12 @@ test('Express production dist server routes', async (t) => {
   const baseUrl = `http://127.0.0.1:${port}`;
   let precacheEntries = [];
 
-  await t.test('GET /sw.js serves dist service worker with 25 PRECACHE entries and hike-v188', async () => {
+  await t.test('GET /sw.js serves dist service worker with 25 PRECACHE entries and hike-v190', async () => {
     const res = await fetch(`${baseUrl}/sw.js`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
-    assert.match(body, /const C = 'hike-v188'/);
+    assert.match(body, /const C = 'hike-v190'/);
     assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v17\d/);
     assert.match(body, /if \(p === '\/api' \|\| p\.startsWith\('\/api\/'\)\) return;/);
     assert.doesNotMatch(body, /js\/math\//);
@@ -294,7 +294,7 @@ test('Variant B bottom bar & all 10 map tools state machine', () => {
   assert.deepEqual(resolveBottomBarContext({ touchMode: true, sheetOpen: true, hasReturnParent: true }), l2);
   assert.deepEqual(resolveBottomBarContext({ touchMode: true, offHubOpen: true, offDrill: false }), l1);
   assert.deepEqual(resolveBottomBarContext({ touchMode: true, offHubOpen: true, offDrill: true }), l2);
-  assert.deepEqual(resolveBottomBarContext({ touchMode: true, ipExpanded: true, ipPointInfo: true }), l1);
+  assert.deepEqual(resolveBottomBarContext({ touchMode: true, ipExpanded: true, ipPointInfo: true }), { ...l1, panelOpen: false, backdrop: false });
   const mTool1 = resolveActiveToolBar({ mode: 'measure', msPts: 1 });
   assert.deepEqual(mTool1, { active: true, kind: 'measure', primaryAct: 'primary', primaryKey: 'shell.ctxAddPt', primaryIcon: 'plus', canUndo: false, exitKey: 'shell.ctxExit' });
   const mTool2 = resolveActiveToolBar({ mode: 'measure', msPts: 2 });

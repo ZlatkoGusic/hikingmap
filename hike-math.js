@@ -62,6 +62,7 @@ import * as mapViewport from './js/math/map-viewport.js';
 import * as demTerrain from './js/math/dem-terrain.js';
 import * as solarHorizon from './js/math/solar-horizon.js';
 import * as bearingCalc from './js/math/bearing-calc.js';
+import * as bearingOverlayMath from './js/math/bearing-overlay-math.js';
 import * as measureCalc from './js/math/measure-calc.js';
 import * as radiusCalc from './js/math/radius-calc.js';
 import * as markerPresets from './js/math/marker-presets.js';
@@ -101,7 +102,7 @@ const api = {
   ...alptopoReliefPalette, ...alptopoRelief, ...alptopoContours, ...alptopoClassify, ...alptopoLabels,
   ...alptopoStylePalette, ...alptopoRangesWorld, ...alptopoRangesEurope, ...alptopoRangesGlobal, ...alptopoStyleRanges, ...alptopoStyleWater,
   ...alptopoStyle, ...terrain3d, ...terrain3dCamera, ...uiState, ...uiControls, ...mapViewport,
-  ...demTerrain, ...solarHorizon, ...bearingCalc, ...measureCalc, ...radiusCalc, ...markerPresets, ...markerModel, ...markerGpx,
+  ...demTerrain, ...solarHorizon, ...bearingCalc, ...bearingOverlayMath, ...measureCalc, ...radiusCalc, ...markerPresets, ...markerModel, ...markerGpx,
   ...routePlanModel, ...routePlanCalc, ...routePlanGpx, ...pointInfoPresent, ...bearingPresent, ...routeProfileGeom, ...radiusPresent, ...radiusSample, ...measurePresent,
   ...returnZoneModel, ...returnZoneIso, ...returnZoneGrid, ...returnZoneContour, ...returnZonePresent, ...navAlertAndDedupe, ...offlineLocation, ...pngDecode, ...mapPerf, ...entitlementsMath, ...i18nMath, ...toolsI18nEn, ...toolsI18nBs, ...toolsI18n
 };
@@ -171,6 +172,7 @@ export * from './js/math/map-viewport.js';
 export * from './js/math/dem-terrain.js';
 export * from './js/math/solar-horizon.js';
 export * from './js/math/bearing-calc.js';
+export * from './js/math/bearing-overlay-math.js';
 export * from './js/math/measure-calc.js';
 export * from './js/math/radius-calc.js';
 export * from './js/math/marker-presets.js';

@@ -181,7 +181,7 @@ function attachVpSwipe(ipEl) {
       if (t.closest(VP_SWIPE_SKIP_SEL)) return;
       if (t.closest('svg') && !t.closest('.vp-head, .vp-head-static, .vp-head-row, .vp-grab')) return;
     }
-    const isHandle = Boolean(t && t.closest && t.closest('.vp-grab, .vp-head, .vp-head-static, .vp-head-row, .vp-mk-sub'));
+    const isHandle = Boolean(t && t.closest && t.closest('.vp-grab, .vp-head, .vp-head-static, .vp-head-row, .vp-m-sub, .vp-brg-sub, .vp-mk-sub, .vp-pi-sub, .vp-sub'));
     const mkStage = card.getAttribute('data-vp-tool') === 'marker' ? card.getAttribute('data-vp-stage') : '';
     if ((mkStage === 'create' || mkStage === 'edit') && !isHandle) return;
     ptrId = ev.pointerId;

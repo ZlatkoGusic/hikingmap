@@ -37,6 +37,9 @@ function openPeakInPointInfo(snap) {
   if (!hp || !Number.isFinite(hp.lat) || !Number.isFinite(hp.lng)) return;
   if (Math.abs(hp.lat) < 1e-6 && Math.abs(hp.lng) < 1e-6) return;
   const target = { lat: Number(hp.lat), lng: Number(hp.lng) };
+  const prevCenter = snap && snap.center && Number.isFinite(Number(snap.center.lat)) && Number.isFinite(Number(snap.center.lng))
+    ? { lat: Number(snap.center.lat), lng: Number(snap.center.lng) } : null;
+  const peakName = typeof hp.name === 'string' ? hp.name.trim() : '';
   if (typeof globalThis.gCloseRadiusTool === 'function') globalThis.gCloseRadiusTool();
   else closeRadiusCard();
   if (typeof globalThis.locLock !== 'undefined') globalThis.locLock = false;
@@ -45,7 +48,10 @@ function openPeakInPointInfo(snap) {
     const curZ = typeof globalThis.map.getZoom === 'function' ? Number(globalThis.map.getZoom()) : 14;
     const z = Number.isFinite(curZ) ? Math.max(curZ, 14) : 14;
     if (typeof globalThis.map.setView === 'function') globalThis.map.setView(L.latLng(target.lat, target.lng), z, { animate: true });
-    if (typeof globalThis.elevAt === 'function') globalThis.elevAt(L.latLng(target.lat, target.lng));
+    const ll = L.latLng(target.lat, target.lng);
+    if (prevCenter) ll.originPt = prevCenter;
+    if (peakName) ll.peakName = peakName;
+    if (typeof globalThis.elevAt === 'function') globalThis.elevAt(ll);
   }
   if (typeof gUpdateCross === 'function') gUpdateCross();
   if (typeof gTickHud === 'function') gTickHud();

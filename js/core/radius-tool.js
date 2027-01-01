@@ -165,6 +165,8 @@ export function focusRadiusPeakToPointInfo() {
   if (!active || !hp || !Number.isFinite(hp.lat) || !Number.isFinite(hp.lng)) return false;
   if (Math.abs(hp.lat) < 1e-6 && Math.abs(hp.lng) < 1e-6) return false;
   const target = { lat: Number(hp.lat), lng: Number(hp.lng) };
+  const prevCenter = center ? { lat: Number(center.lat), lng: Number(center.lng) } : null;
+  const peakName = typeof hp.name === 'string' ? hp.name.trim() : '';
   closeRadiusTool();
   if (typeof globalThis.locLock !== 'undefined') globalThis.locLock = false;
   if (typeof globalThis.setMode === 'function') globalThis.setMode('elev', true);
@@ -172,7 +174,10 @@ export function focusRadiusPeakToPointInfo() {
     const curZ = typeof coreState.map.getZoom === 'function' ? Number(coreState.map.getZoom()) : 14;
     const z = Number.isFinite(curZ) ? Math.max(curZ, 14) : 14;
     if (typeof coreState.map.setView === 'function') coreState.map.setView(L.latLng(target.lat, target.lng), z, { animate: true });
-    if (typeof globalThis.elevAt === 'function') globalThis.elevAt(L.latLng(target.lat, target.lng));
+    const ll = L.latLng(target.lat, target.lng);
+    if (prevCenter) ll.originPt = prevCenter;
+    if (peakName) ll.peakName = peakName;
+    if (typeof globalThis.elevAt === 'function') globalThis.elevAt(ll);
   }
   if (typeof globalThis.gUpdateCross === 'function') globalThis.gUpdateCross();
   if (typeof globalThis.gTickHud === 'function') globalThis.gTickHud();

@@ -1,7 +1,7 @@
 // ViaPeak Field — Dynamic docked tool-card height & [+ / − / Kompas] collision layout
-// Scoped to active map tools: Measure, Bearing, Radius, Route Plan, and Route A->B Preview.
+// Scoped to active map tools: Measure, Bearing, Radius, Point Info, Route Plan, and Route A->B Preview.
 
-export const TOOL_DOCK_SET = new Set(['measure', 'bearing', 'radius', 'route-plan', 'route-to']);
+export const TOOL_DOCK_SET = new Set(['measure', 'bearing', 'radius', 'point-info', 'route-plan', 'route-to']);
 
 const MOBILE_MAX_W = 768;
 const ZOOM_CARD_GAP = 10;
@@ -35,6 +35,9 @@ export function initToolCardLayout() {
   let lastZoomH = DEFAULT_ZOOM_H;
   let lastCardH = -1;
   let rafId = 0;
+  const setClass = (el, cls, on) => {
+    if (el.classList.contains(cls) !== Boolean(on)) el.classList.toggle(cls, Boolean(on));
+  };
   const setCardH = (px) => {
     if (px === lastCardH) return;
     lastCardH = px;
@@ -52,14 +55,15 @@ export function initToolCardLayout() {
     const preDock = Boolean(touchMode && !glove && ipVis && TOOL_DOCK_SET.has(tool));
 
     if (!preDock) {
-      ip.classList.remove('vp-tool-dock');
-      body.classList.remove('vp-tool-dock-on', 'vp-tool-zoom-hide');
+      setClass(ip, 'vp-tool-dock', false);
+      setClass(body, 'vp-tool-dock-on', false);
+      setClass(body, 'vp-tool-zoom-hide', false);
       setCardH(0);
       return;
     }
 
-    ip.classList.add('vp-tool-dock');
-    body.classList.add('vp-tool-dock-on');
+    setClass(ip, 'vp-tool-dock', true);
+    setClass(body, 'vp-tool-dock-on', true);
     const ipRect = ip.getBoundingClientRect();
     const zoomEl = document.getElementById('tZoomStack');
     const layersEl = document.getElementById('tLayersBtn');
@@ -74,9 +78,9 @@ export function initToolCardLayout() {
       layersBottom: lRect && lRect.height > 0 ? lRect.bottom : DEFAULT_LAYERS_BOT,
       zoomHeight: lastZoomH
     });
-    ip.classList.toggle('vp-tool-dock', res.dockOn);
-    body.classList.toggle('vp-tool-dock-on', res.dockOn);
-    body.classList.toggle('vp-tool-zoom-hide', res.hideZoom);
+    setClass(ip, 'vp-tool-dock', res.dockOn);
+    setClass(body, 'vp-tool-dock-on', res.dockOn);
+    setClass(body, 'vp-tool-zoom-hide', res.hideZoom);
     setCardH(res.cardH);
   };
 

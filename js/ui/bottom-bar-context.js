@@ -56,8 +56,11 @@ export function resolveBottomBarContext(s) {
     const isSub = Boolean(s.menuDepth > 1 || s.hasReturnParent);
     return { mode: isSub ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
   }
-  if ((s.ipExpanded && s.ipPointInfo) || s.ipMarkerSheet) {
+  if (s.ipMarkerSheet) {
     return { mode: s.hasReturnParent ? 'panel-l2' : 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
+  }
+  if (s.ipExpanded && s.ipPointInfo) {
+    return { mode: s.hasReturnParent ? 'panel-l2' : 'panel-l1', panelOpen: false, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
   }
   const tool = s.toolBar || resolveActiveToolBar(s.toolState || null);
   if (s.calOn && (!tool || !tool.active)) {

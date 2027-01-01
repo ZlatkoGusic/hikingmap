@@ -1,0 +1,315 @@
+/* ==========================================================================
+   ViaPeak Field — VPstil Polish for Measure & Bearing Tools
+   Strictly scoped to Measure & Bearing cards (body.g-touch:not(.g-glove))
+   and Bearing map overlay (red SVG arrowhead + top-aligned rotated plate).
+   0 impact on #vpAccountSheet, Search, Folder, Marker, Radius, Route Plan, Glove.
+   ========================================================================== */
+
+/* 1. VPstil Horizontal Grab Bar — ONLY on Measure & Bearing (BOTH collapsed & expanded) */
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card:is([data-vp-tool="measure"], [data-vp-tool="bearing"]) .vp-grab {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  height: 20px !important;
+  padding: 8px 0 4px !important;
+  margin: 0 !important;
+  cursor: pointer !important;
+  touch-action: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  background: transparent !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card:is([data-vp-tool="measure"], [data-vp-tool="bearing"]) .vp-grab span {
+  display: block !important;
+  width: 32px !important;
+  height: 3px !important;
+  border-radius: 1.5px !important;
+  background: var(--vp-f-border-strong) !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+  transition: background-color 140ms ease, width 140ms ease;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card:is([data-vp-tool="measure"], [data-vp-tool="bearing"]):is(.vp-pull-up, .vp-pull-down) .vp-grab span {
+  background: var(--vp-f-ink) !important;
+  width: 40px !important;
+}
+
+/* 2. Zero Left-Indent Alignment + Touch-Action None on Header/Swipe Zone */
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card:is([data-vp-tool="measure"], [data-vp-tool="bearing"]) {
+  background: var(--vp-f-surface) !important;
+  color: var(--vp-f-ink) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card:is([data-vp-tool="measure"], [data-vp-tool="bearing"]) .vp-head-row {
+  padding: 12px 16px 8px !important;
+  margin: 0 !important;
+  min-height: 0 !important;
+  gap: 8px !important;
+  touch-action: none !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card:is([data-vp-tool="measure"], [data-vp-tool="bearing"]) .vp-grab + .vp-head-row {
+  padding-top: 2px !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card:is([data-vp-tool="measure"], [data-vp-tool="bearing"]) :is(button.vp-head, .vp-head-static) {
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  min-height: 24px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  text-align: left !important;
+  justify-content: flex-start !important;
+  touch-action: none !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card:is([data-vp-tool="measure"], [data-vp-tool="bearing"]) .vp-hero-row {
+  margin: 0 !important;
+  padding: 0 !important;
+  justify-content: flex-start !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card:is([data-vp-tool="measure"], [data-vp-tool="bearing"]) :is(.vp-hero-msr, .vp-hero-brg, .vp-hero-sm) {
+  margin: 0 !important;
+  padding: 0 !important;
+  color: var(--vp-f-ink) !important;
+  font-family: var(--vp-f-font) !important;
+  font-size: 17px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em !important;
+  line-height: 1.2 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card:is([data-vp-tool="measure"], [data-vp-tool="bearing"]) > :is(.vp-sub, .vp-m-sub, .vp-brg-sub) {
+  margin: 0 !important;
+  padding: 0 16px 10px !important;
+  color: var(--vp-f-ink-muted) !important;
+  font-family: var(--vp-f-font) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+  font-variant-numeric: tabular-nums !important;
+  touch-action: none !important;
+}
+
+/* 3. Measure (Mjeri) — Hide Redundant Undo Button, Clean 3-Col Action Row & VPstil Active Area */
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="measure"] [data-vp-msr="undo"] {
+  display: none !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="measure"] .vp-m-acts {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act {
+  min-height: 44px !important;
+  padding: 7px 6px !important;
+  background: var(--vp-f-bg) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  border-radius: var(--vp-f-r-btn) !important;
+  color: var(--vp-f-ink) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  font-family: var(--vp-f-font) !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act.is-active {
+  background: var(--vp-f-accent) !important;
+  border-color: var(--vp-f-accent) !important;
+  color: var(--vp-f-accent-ink) !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act.vp-act-danger {
+  background: var(--vp-f-bg) !important;
+  border-color: var(--vp-f-danger) !important;
+  color: var(--vp-f-danger) !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act.is-ok {
+  background: var(--vp-f-bg) !important;
+  border-color: var(--vp-f-ok) !important;
+  color: var(--vp-f-ok) !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="measure"] .vp-m-acts button.vp-act:disabled {
+  opacity: 0.42 !important;
+  cursor: default !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="measure"] .vp-m-warn {
+  background: var(--vp-f-bg) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-danger) !important;
+  border-radius: var(--vp-f-r-ctrl) !important;
+  color: var(--vp-f-danger) !important;
+  box-shadow: none !important;
+}
+
+/* 4. Bearing (Azimut) — Crisp VPstil Cells, Strip, LOS Badge & 4-Action Row */
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="bearing"] .vp-brg-strip {
+  background: var(--vp-f-bg) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  border-radius: var(--vp-f-r-ctrl) !important;
+  padding: 7px 10px !important;
+  box-shadow: none !important;
+  gap: 6px 8px !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="bearing"] .vp-brg-slope {
+  color: var(--vp-f-ink) !important;
+  font-family: var(--vp-f-font) !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="bearing"] .vp-los-tag {
+  background: var(--vp-f-surface) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  border-radius: var(--vp-f-r-ctrl) !important;
+  padding: 3px 8px !important;
+  color: var(--vp-f-ink-muted) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  font-family: var(--vp-f-font) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="bearing"] .vp-los-tag[data-los="clear"] {
+  border-color: var(--vp-f-ok) !important;
+  color: var(--vp-f-ok) !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="bearing"] .vp-los-tag[data-los="blocked"] {
+  border-color: var(--vp-f-danger) !important;
+  color: var(--vp-f-danger) !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="bearing"] .vp-mini {
+  background: var(--vp-f-bg) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  border-radius: var(--vp-f-r-btn) !important;
+  color: var(--vp-f-ink) !important;
+  box-shadow: none !important;
+  padding: 4px 9px !important;
+  font-family: var(--vp-f-font) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="bearing"] .vp-brg-acts {
+  gap: 6px !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="bearing"] .vp-brg-acts button.vp-act {
+  min-height: 44px !important;
+  padding: 6px 3px !important;
+  background: var(--vp-f-bg) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  border-radius: var(--vp-f-r-btn) !important;
+  color: var(--vp-f-ink) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  font-family: var(--vp-f-font) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="bearing"] .vp-brg-acts button.vp-act.is-ok {
+  border-color: var(--vp-f-ok) !important;
+  color: var(--vp-f-ok) !important;
+}
+@media (max-width: 375px) {
+  html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card:is([data-vp-tool="measure"], [data-vp-tool="bearing"]) :is(.vp-hero-msr, .vp-hero-brg, .vp-hero-sm) {
+    font-size: 16px !important;
+  }
+  html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="bearing"] .vp-brg-acts {
+    gap: 5px !important;
+  }
+  html body.g-touch:not(.g-glove) #gScreen #ip.vp-host.vp-tool-dock .vp-card[data-vp-tool="bearing"] .vp-brg-acts button.vp-act {
+    font-size: 10.5px !important;
+    padding: 6px 2px !important;
+  }
+}
+
+/* 5. Bearing Map Overlay — Minimalist Red SVG Arrowhead + Top-Aligned Rotated Plate */
+.vp-brg-arrow-host {
+  background: transparent !important;
+  border: none !important;
+  pointer-events: none !important;
+  padding: 0 !important;
+  width: 22px !important;
+  height: 22px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: none !important;
+}
+.vp-brg-arrow-rot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  transform-origin: 50% 50%;
+  pointer-events: none !important;
+}
+.vp-brg-arrow-svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  overflow: visible;
+  filter: none !important;
+  pointer-events: none !important;
+}
+.vp-brg-arrow-halo {
+  fill: none;
+  stroke: var(--vp-f-halo, rgba(255, 255, 255, 0.92));
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.72;
+}
+.vp-brg-arrow-stroke {
+  fill: none;
+  stroke: #d92d20;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body[data-theme="night"] .vp-brg-arrow-stroke,
+body.g-night .vp-brg-arrow-stroke {
+  stroke: var(--vp-f-danger, #EF4444);
+}
+body.g-sun .vp-brg-arrow-stroke {
+  stroke: var(--vp-f-danger, #B00000);
+  stroke-width: 1.75;
+}
+.vp-brg-mid-pos {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  display: block;
+  pointer-events: none !important;
+  transform-origin: 0 0;
+}
+.vp-brg-mid,
+html body.g-touch #gScreen :is(.vp-brg-arrow-host, .vp-brg-arrow-rot, .vp-brg-arrow-svg, .vp-brg-mid-host, .vp-brg-mid-pos, .vp-brg-mid) {
+  pointer-events: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html body.g-touch:not(.g-glove) #gScreen .vp-brg-mid,
+html body.g-touch:not(.g-glove) .vp-brg-mid {
+  border-radius: 4px !important;
+  background: var(--vp-f-surface) !important;
+  color: var(--vp-f-ink) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 3px 7px !important;
+  font-family: var(--vp-f-font) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  line-height: 1.2 !important;
+  font-variant-numeric: tabular-nums !important;
+  white-space: nowrap !important;
+  pointer-events: none !important;
+}

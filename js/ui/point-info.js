@@ -6,7 +6,7 @@ const PIN_DAY = '#d96b1f', PIN_NIGHT = '#e0a458', PIN_SAT = '#f09b42';
 const STAGE_KEY = 'point-info:deep';
 const DEFAULT_LOC_NAME = 'Tačka na karti';
 
-let reqId = 0, activePt = null, activeNearNm = '', activeLocationName = DEFAULT_LOC_NAME, activeData = null, activeUserDemElevM = null;
+let reqId = 0, activePt = null, activeOriginPt = null, activeNearNm = '', activeLocationName = DEFAULT_LOC_NAME, activeData = null, activeUserDemElevM = null;
 let expanded = false, coordFmt = 'dd', copiedTimer = null, copiedOn = false, pinLayer = null;
 
 const getEls = () => ({
@@ -96,6 +96,25 @@ function applyGloveFocus(infoEl, focusTarget) {
   restoreGloveSpatialFocus(card, focusTarget ? focusTarget.attr : null, focusTarget ? focusTarget.val : null, STAGE_KEY);
 }
 
+function fallbackCopyText(txt) {
+  if (typeof document === 'undefined' || !document.body) return false;
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    ta.style.pointerEvents = 'none';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = typeof document.execCommand === 'function' ? document.execCommand('copy') : false;
+    document.body.removeChild(ta);
+    return Boolean(ok);
+  } catch (e) {
+    return false;
+  }
+}
+
 function copyActiveCoords() {
   if (!activePt) return;
   const txt = formatPointInfoCoords(activePt, coordFmt);
@@ -106,8 +125,30 @@ function copyActiveCoords() {
     copiedTimer = setTimeout(() => { copiedOn = false; if (activePt) renderCard(false); }, 1200);
   };
   if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-    navigator.clipboard.writeText(txt).then(done).catch(done);
-  } else done();
+    navigator.clipboard.writeText(txt).then(done).catch(() => { fallbackCopyText(txt); done(); });
+  } else {
+    fallbackCopyText(txt);
+    done();
+  }
+}
+
+function resolveBearingOrigin(pt, savedOrigin) {
+  const hm = globalThis.HikeMath;
+  const isValid = (p) => Boolean(p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)) && (Math.abs(Number(p.lat)) >= 1e-6 || Math.abs(Number(p.lng)) >= 1e-6));
+  const gps = getUserFix();
+  const hasGps = Boolean(gps && (hm && typeof hm.isValidGpsFix === 'function' ? hm.isValidGpsFix(gps) : isValid(gps)));
+  if (hasGps) return { useGps: true, origin: null };
+  const farEnough = (cand) => {
+    if (!isValid(cand)) return false;
+    if (typeof dist === 'function') {
+      try { return dist({ lat: Number(cand.lat), lng: Number(cand.lng) }, pt) >= 30; } catch (e) {}
+    }
+    return Math.abs(Number(cand.lat) - pt.lat) > 0.0003 || Math.abs(Number(cand.lng) - pt.lng) > 0.0003;
+  };
+  const mc = typeof map !== 'undefined' && map && typeof map.getCenter === 'function' ? map.getCenter() : null;
+  if (farEnough(mc)) return { useGps: false, origin: { lat: Number(mc.lat), lng: Number(mc.lng) } };
+  if (farEnough(savedOrigin)) return { useGps: false, origin: { lat: Number(savedOrigin.lat), lng: Number(savedOrigin.lng) } };
+  return { useGps: false, origin: null };
 }
 
 function runQuickAction(act) {
@@ -115,6 +156,7 @@ function runQuickAction(act) {
   const hm = globalThis.HikeMath;
   const fallback = (hm && hm.OFFLINE_LOCATION_FALLBACK) || DEFAULT_LOC_NAME;
   const pt = { lat: activePt.lat, lng: activePt.lng };
+  const savedOrigin = activeOriginPt ? { lat: activeOriginPt.lat, lng: activeOriginPt.lng } : null;
   const nm = activeNearNm || (activeLocationName && activeLocationName !== fallback ? activeLocationName : '');
   const ll = typeof L !== 'undefined' && typeof L.latLng === 'function' ? L.latLng(pt.lat, pt.lng) : pt;
 
@@ -126,7 +168,12 @@ function runQuickAction(act) {
   else if (act === 'route' && typeof routeToPoint === 'function') routeToPoint(ll, nm);
   else if (act === 'bearing' && typeof setMode === 'function' && typeof bearingTo === 'function') {
     if (typeof locLock !== 'undefined') locLock = false;
+    const brgOrig = resolveBearingOrigin(pt, savedOrigin);
     setMode('bearing', true);
+    if (!brgOrig.useGps && brgOrig.origin) {
+      const origLl = typeof L !== 'undefined' && typeof L.latLng === 'function' ? L.latLng(brgOrig.origin.lat, brgOrig.origin.lng) : brgOrig.origin;
+      bearingTo(origLl);
+    }
     bearingTo(ll);
   } else if (act === 'horizon' && typeof gOpenHorizon === 'function') gOpenHorizon(ll, nm);
   else if (act === 'weather' && typeof gOpenWeather === 'function') gOpenWeather(ll, nm);
@@ -180,7 +227,7 @@ function renderCard(loading, focusTarget = null) {
 export function closePointInfo() {
   reqId++;
   clearTimeout(copiedTimer);
-  copiedOn = false; expanded = false; activePt = null; activeData = null; activeNearNm = ''; activeLocationName = DEFAULT_LOC_NAME; activeUserDemElevM = null;
+  copiedOn = false; expanded = false; activePt = null; activeOriginPt = null; activeData = null; activeNearNm = ''; activeLocationName = DEFAULT_LOC_NAME; activeUserDemElevM = null;
   resetGloveSpatialAnchor();
   removePin();
   const { ipEl, infoEl } = getEls();
@@ -223,7 +270,12 @@ export async function openPointInfo(p) {
   if (typeof globalThis.gCloseRoutePlanTool === 'function') globalThis.gCloseRoutePlanTool();
   const myReq = ++reqId;
   activePt = { lat: Number(p.lat), lng: Number(p.lng) };
-  activeNearNm = resolveNearName(activePt);
+  const passedOrig = p && p.originPt && Number.isFinite(Number(p.originPt.lat)) && Number.isFinite(Number(p.originPt.lng))
+    ? { lat: Number(p.originPt.lat), lng: Number(p.originPt.lng) } : null;
+  const mc = !passedOrig && typeof map !== 'undefined' && map && typeof map.getCenter === 'function' ? map.getCenter() : null;
+  activeOriginPt = passedOrig || (mc && Number.isFinite(Number(mc.lat)) && Number.isFinite(Number(mc.lng)) ? { lat: Number(mc.lat), lng: Number(mc.lng) } : null);
+  const peakHint = p && typeof p.peakName === 'string' && p.peakName.trim() ? p.peakName.trim() : '';
+  activeNearNm = peakHint || resolveNearName(activePt);
   activeLocationName = resolveOfflineLocationName(activePt, activeNearNm);
   activeData = null; activeUserDemElevM = null; copiedOn = false;
   setPin(activePt);
