@@ -217,7 +217,7 @@ function resolveHudStatus(nowMs) {
     }
     const navMainTxt = $('navD').textContent || '—';
     const navSubNm = navT.name && navT.name.trim().toLowerCase() !== 'cilj' ? navT.name.trim() : '';
-    return { visible: true, recClass: false, navStopVisible: !!uiState.gTouchMode, tagText: navT.rt ? t('hud.routeTag') : t('hud.aimMarker'), bodyText: navMainTxt + (navSubNm ? ' · ' + navSubNm : '') + (uiState.gTouchMode ? '' : t('hud.navBackExit')) };
+    return { visible: true, recClass: false, navStopVisible: !!uiState.gTouchMode, navStopOnly: !!uiState.gTouchMode, tagText: navT.rt ? t('hud.routeTag') : t('hud.aimMarker'), bodyText: navMainTxt + (navSubNm ? ' · ' + navSubNm : '') + (uiState.gTouchMode ? '' : t('hud.navBackExit')) };
   }
   if (typeof gRadProt !== 'undefined' && gRadProt && !info.querySelector('.radPanel')) {
     return { visible: true, recClass: false, tagKey: 'radius', tagText: t('hud.radTag'), bodyText: t('hud.radTapEdit', { dist: fmtD(gRadProt.radiusM) }) };

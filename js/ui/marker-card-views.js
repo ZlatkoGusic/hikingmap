@@ -93,27 +93,30 @@ export function buildInspectHtml(snap, ui = {}) {
     metaHtml = '<div class="vp-mk-meta-box">' + tagsHtml + noteHtml + '</div>';
   }
 
+  const touch = Boolean(ui.touch);
   const chev = expanded ? MARKER_CHEV_DOWN_SVG : MARKER_CHEV_UP_SVG;
   const headAria = expanded ? t('mk.collapseAria') : t('mk.expandAria');
+  const headInner =
+    '<span class="vp-mk-head-main">' +
+      '<span class="vp-mk-badge" data-cat="' + escHtml(mk.cat) + '" data-mcolor="' + escHtml(mk.color) + '">' + markerIconSvg(mk.cat) + '</span>' +
+      '<span class="vp-mk-head-txt">' +
+        '<strong class="vp-mk-title">' + escHtml(mk.name) + '</strong>' +
+        '<span class="vp-mk-cat-lbl">' + escHtml(catLbl) + '</span>' +
+      '</span>' +
+    '</span>' +
+    '<span class="vp-mk-head-r">' +
+      '<span class="vp-mk-ele">' + escHtml(eleTxt) + '</span>' +
+      (touch ? '' : '<span class="vp-mk-chev" aria-hidden="true">' + chev + '</span>') +
+    '</span>';
 
   return '<div class="vp-card' + (expanded ? ' is-expanded' : '') + '" data-vp-tool="marker" data-vp-stage="inspect" data-cat="' + escHtml(mk.cat) + '" data-mcolor="' + escHtml(mk.color) + '">' +
-    '<div class="vp-grab" data-vp-mk="toggle" aria-hidden="true"><span></span></div>' +
+    (touch ? '' : '<div class="vp-grab" data-vp-mk="toggle" aria-hidden="true"><span></span></div>') +
     '<div class="vp-head-row">' +
-      '<button type="button" class="vp-btn vp-head vp-mk-head" data-vp-mk="toggle" aria-expanded="' + (expanded ? 'true' : 'false') + '" aria-label="' + escHtml(headAria) + '">' +
-        '<span class="vp-mk-head-main">' +
-          '<span class="vp-mk-badge" data-cat="' + escHtml(mk.cat) + '" data-mcolor="' + escHtml(mk.color) + '">' + markerIconSvg(mk.cat) + '</span>' +
-          '<span class="vp-mk-head-txt">' +
-            '<strong class="vp-mk-title">' + escHtml(mk.name) + '</strong>' +
-            '<span class="vp-mk-cat-lbl">' + escHtml(catLbl) + '</span>' +
-          '</span>' +
-        '</span>' +
-        '<span class="vp-mk-head-r">' +
-          '<span class="vp-mk-ele">' + escHtml(eleTxt) + '</span>' +
-          '<span class="vp-mk-chev" aria-hidden="true">' + chev + '</span>' +
-        '</span>' +
-      '</button>' +
+      (touch
+        ? '<div class="vp-head-static vp-mk-head">' + headInner + '</div>'
+        : '<button type="button" class="vp-btn vp-head vp-mk-head" data-vp-mk="toggle" aria-expanded="' + (expanded ? 'true' : 'false') + '" aria-label="' + escHtml(headAria) + '">' + headInner + '</button>') +
     '</div>' +
-    '<div class="vp-sub vp-mk-sub" data-vp-mk="toggle"><span>' + escHtml(glanceSub) + '</span></div>' +
+    '<div class="vp-sub vp-mk-sub"' + (touch ? '' : ' data-vp-mk="toggle"') + '><span>' + escHtml(glanceSub) + '</span></div>' +
     '<div class="vp-body vp-deep">' +
       metaHtml +
       '<div class="vp-coords" data-vp-coords-row="inspect">' +
@@ -208,6 +211,7 @@ export function buildEditorHtml(snap, ui = {}) {
     '</div>';
   }
 
+  const touch = Boolean(ui.touch);
   const actsHtml = isEdit
     ? '<div class="vp-acts vp-acts-3 vp-mk-foot">' +
         '<button type="button" class="vp-btn vp-act is-primary" data-vp-mk="save">' + ic('check') + '<span>' + escHtml(t('tool.save')) + '</span></button>' +
@@ -215,26 +219,32 @@ export function buildEditorHtml(snap, ui = {}) {
         '<button type="button" class="vp-btn vp-act' + (isDelArm ? ' is-danger' : '') + '" data-vp-mk="delete">' +
           ic('trash') + '<span>' + escHtml(isDelArm ? t('tool.confirmAsk') : t('tool.delete')) + '</span></button>' +
       '</div>'
-    : '<div class="vp-acts vp-acts-2 vp-mk-foot">' +
-        '<button type="button" class="vp-btn vp-act is-primary" data-vp-mk="save">' + ic('check') + '<span>' + escHtml(t('tool.save')) + '</span></button>' +
-        '<button type="button" class="vp-btn vp-act" data-vp-mk="cancel">' + ic('x') + '<span>' + escHtml(t('tool.cancel')) + '</span></button>' +
-      '</div>';
+    : (touch
+      ? '<div class="vp-acts vp-acts-1 vp-mk-foot">' +
+          '<button type="button" class="vp-btn vp-act is-primary" data-vp-mk="save">' + ic('check') + '<span>' + escHtml(t('tool.save')) + '</span></button>' +
+        '</div>'
+      : '<div class="vp-acts vp-acts-2 vp-mk-foot">' +
+          '<button type="button" class="vp-btn vp-act is-primary" data-vp-mk="save">' + ic('check') + '<span>' + escHtml(t('tool.save')) + '</span></button>' +
+          '<button type="button" class="vp-btn vp-act" data-vp-mk="cancel">' + ic('x') + '<span>' + escHtml(t('tool.cancel')) + '</span></button>' +
+        '</div>');
 
   const chev = expanded ? MARKER_CHEV_DOWN_SVG : MARKER_CHEV_UP_SVG;
   const headAria = expanded ? t('mk.collapseAria') : t('mk.expandAria');
+  const edHeadInner =
+    '<span class="vp-mk-head-main">' +
+      '<span class="vp-mk-badge" data-cat="' + escHtml(d.cat) + '" data-mcolor="' + escHtml(d.color) + '">' + markerIconSvg(d.cat) + '</span>' +
+      '<strong class="vp-mk-title">' + escHtml(titleTxt) + '</strong>' +
+    '</span>' +
+    (touch ? '' : '<span class="vp-mk-chev" aria-hidden="true">' + chev + '</span>');
 
   return '<div class="vp-card' + (expanded ? ' is-expanded' : '') + '" data-vp-tool="marker" data-vp-stage="' + escHtml(snap.mode) + '" data-cat="' + escHtml(d.cat) + '" data-mcolor="' + escHtml(d.color) + '">' +
-    '<div class="vp-grab" data-vp-mk="toggle" aria-hidden="true"><span></span></div>' +
+    (touch ? '' : '<div class="vp-grab" data-vp-mk="toggle" aria-hidden="true"><span></span></div>') +
     '<div class="vp-head-row">' +
-      '<button type="button" class="vp-btn vp-head vp-mk-head" data-vp-mk="toggle" aria-expanded="' + (expanded ? 'true' : 'false') + '" aria-label="' + escHtml(headAria) + '">' +
-        '<span class="vp-mk-head-main">' +
-          '<span class="vp-mk-badge" data-cat="' + escHtml(d.cat) + '" data-mcolor="' + escHtml(d.color) + '">' + markerIconSvg(d.cat) + '</span>' +
-          '<strong class="vp-mk-title">' + escHtml(titleTxt) + '</strong>' +
-        '</span>' +
-        '<span class="vp-mk-chev" aria-hidden="true">' + chev + '</span>' +
-      '</button>' +
+      (touch
+        ? '<div class="vp-head-static vp-mk-head">' + edHeadInner + '</div>'
+        : '<button type="button" class="vp-btn vp-head vp-mk-head" data-vp-mk="toggle" aria-expanded="' + (expanded ? 'true' : 'false') + '" aria-label="' + escHtml(headAria) + '">' + edHeadInner + '</button>') +
     '</div>' +
-    '<div class="vp-sub vp-mk-sub" data-vp-mk="toggle"><span>' + escHtml(metaRight) + '</span></div>' +
+    '<div class="vp-sub vp-mk-sub"' + (touch ? '' : ' data-vp-mk="toggle"') + '><span>' + escHtml(metaRight) + '</span></div>' +
     '<div class="vp-body vp-deep">' +
       srcHtml +
       catHtml +

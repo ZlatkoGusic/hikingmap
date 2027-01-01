@@ -174,13 +174,14 @@ function attachVpSwipe(ipEl) {
     if (ev.pointerType === 'mouse' && ev.button !== 0) return;
     const card = ipEl.querySelector('.vp-card');
     const headBtn = card ? card.querySelector('button.vp-head') : null;
-    if (!card || !headBtn) return;
+    const isTouchMk = Boolean(card && document.body.classList.contains('g-touch') && card.getAttribute('data-vp-tool') === 'marker' && card.getAttribute('data-vp-stage') !== 'relocate');
+    if (!card || (!headBtn && !isTouchMk)) return;
     const t = ev.target;
     if (t && t.closest) {
       if (t.closest(VP_SWIPE_SKIP_SEL)) return;
-      if (t.closest('svg') && !t.closest('.vp-head, .vp-grab')) return;
+      if (t.closest('svg') && !t.closest('.vp-head, .vp-head-static, .vp-head-row, .vp-grab')) return;
     }
-    const isHandle = Boolean(t && t.closest && t.closest('.vp-grab, .vp-head, .vp-head-row'));
+    const isHandle = Boolean(t && t.closest && t.closest('.vp-grab, .vp-head, .vp-head-static, .vp-head-row, .vp-mk-sub'));
     const mkStage = card.getAttribute('data-vp-tool') === 'marker' ? card.getAttribute('data-vp-stage') : '';
     if ((mkStage === 'create' || mkStage === 'edit') && !isHandle) return;
     ptrId = ev.pointerId;
@@ -216,11 +217,17 @@ function attachVpSwipe(ipEl) {
     if (cancelled || document.body.classList.contains('g-glove')) return;
     const card = ipEl.querySelector('.vp-card');
     const headBtn = card ? card.querySelector('button.vp-head') : null;
-    if (!card || !headBtn) return;
+    const isTouchMk = Boolean(card && document.body.classList.contains('g-touch') && card.getAttribute('data-vp-tool') === 'marker' && card.getAttribute('data-vp-stage') !== 'relocate');
+    if (!card || (!headBtn && !isTouchMk)) return;
     const vert = Math.abs(dy) > Math.abs(dx) * 1.3;
     const isExp = card.classList.contains('is-expanded');
     const isUp = vert && (dy <= -28 || (dy <= -18 && dt < 250));
     const isDown = vert && (dy >= 28 || (dy >= 18 && dt < 250));
+    if (isTouchMk && isDown && (fromHandle || atScrollTop())) {
+      if (typeof gKey === 'function') gKey('back');
+      return;
+    }
+    if (!headBtn) return;
     if (!isExp && isUp) {
       triggerHeadToggle(headBtn);
     } else if (isExp && isDown && (fromHandle || atScrollTop())) {

@@ -5,7 +5,8 @@ import { t } from '../core/i18n.js';
 export const MARKER_CHEV_UP_SVG = '<svg class="vp-mk-chev-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>';
 export const MARKER_CHEV_DOWN_SVG = '<svg class="vp-mk-chev-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 
-export function resolveMarkerDefaultExpanded(mode) {
+export function resolveMarkerDefaultExpanded(mode, touchMode = false) {
+  if (touchMode) return mode !== 'relocate';
   return mode === 'create' || mode === 'edit';
 }
 
@@ -13,7 +14,7 @@ export function resolveMarkerBackTransition(state) {
   const s = state || {};
   if (s.delConfirmId) return 'disarm-delete';
   if (s.mode === 'relocate') return 'cancel-relocate';
-  if ((s.mode === 'create' || s.mode === 'edit' || s.mode === 'inspect') && s.expanded) {
+  if (!s.touchMode && (s.mode === 'create' || s.mode === 'edit' || s.mode === 'inspect') && s.expanded) {
     return 'collapse';
   }
   if (s.mode === 'create' || s.mode === 'edit') return 'cancel-edit';

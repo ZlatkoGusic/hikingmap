@@ -1,7 +1,7 @@
 // ViaPeak Field — Dynamic docked tool-card height & [+ / − / Kompas] collision layout
-// Strictly scoped to the 4 active map tools: Measure, Bearing, Radius, Route Plan.
+// Scoped to active map tools: Measure, Bearing, Radius, Route Plan, and Route A->B Preview.
 
-export const TOOL_DOCK_SET = new Set(['measure', 'bearing', 'radius', 'route-plan']);
+export const TOOL_DOCK_SET = new Set(['measure', 'bearing', 'radius', 'route-plan', 'route-to']);
 
 const MOBILE_MAX_W = 768;
 const ZOOM_CARD_GAP = 10;

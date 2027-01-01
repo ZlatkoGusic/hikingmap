@@ -36,6 +36,7 @@ const getEls = () => ({
 });
 const getSnap = () => (typeof globalThis.gGetMarkerSnapshot === 'function' ? globalThis.gGetMarkerSnapshot() : null);
 const isGloveMode = () => typeof document !== 'undefined' && Boolean(document.body && document.body.classList.contains('g-glove'));
+const isTouchMode = () => typeof document !== 'undefined' && Boolean(document.body && document.body.classList.contains('g-touch') && !document.body.classList.contains('g-glove'));
 const getStageKey = (snap) => (snap ? (snap.mode + ':' + ((snap.marker && snap.marker.id) || (snap.draft && snap.draft.id) || 'new')) : '');
 
 function clearDelConfirm() {
@@ -70,7 +71,7 @@ function handleAction(act) {
   const snap = getSnap();
   if (!snap || !snap.active) return;
   if (act === 'toggle') {
-    if (snap.mode !== 'relocate') setExpandedInPlace(!expanded, 'toggle');
+    if (!isTouchMode() && snap.mode !== 'relocate') setExpandedInPlace(!expanded, 'toggle');
     return;
   }
   if (act !== 'delete' && delConfirmId) clearDelConfirm();
@@ -164,15 +165,18 @@ export function renderMarkerCard() {
   const { ip, info } = getEls();
   if (!ip || !info) return;
 
+  const glove = isGloveMode();
+  const touch = isTouchMode();
   const sessionKey = getStageKey(snap);
   if (sessionKey !== lastSessionKey) {
     lastSessionKey = sessionKey;
-    expanded = resolveMarkerDefaultExpanded(snap.mode);
+    expanded = resolveMarkerDefaultExpanded(snap.mode, touch);
+  } else if (touch && snap.mode !== 'relocate') {
+    expanded = true;
   }
   const isEditor = snap.mode === 'create' || snap.mode === 'edit';
   const isReloc = snap.mode === 'relocate';
   const isExp = !isReloc && expanded;
-  const glove = isGloveMode();
   const prevFocused = glove ? info.querySelector('.gFocus') : null;
   const prevFocusAct = prevFocused ? prevFocused.getAttribute('data-vp-mk') : null;
 
@@ -182,13 +186,15 @@ export function renderMarkerCard() {
 
   ip.classList.remove('route-dock', 'rad-panel');
   ip.classList.add('vp-host');
+  ip.setAttribute('data-vp-tool', 'marker');
+  ip.setAttribute('data-vp-stage', snap.mode);
   ip.classList.toggle('vp-expanded', isExp);
   const profEl = typeof document !== 'undefined' ? document.getElementById('prof') : null;
   if (profEl) profEl.removeAttribute('style');
 
-  if (isEditor && snap.draft) info.innerHTML = buildEditorHtml(snap, { glove, delConfirmId, expanded: isExp });
+  if (isEditor && snap.draft) info.innerHTML = buildEditorHtml(snap, { glove, touch, delConfirmId, expanded: isExp });
   else if (isReloc) info.innerHTML = buildRelocateHtml(snap);
-  else if (snap.marker) info.innerHTML = buildInspectHtml(snap, { coordFmt, copiedOn, delConfirmId, expanded: isExp });
+  else if (snap.marker) info.innerHTML = buildInspectHtml(snap, { touch, coordFmt, copiedOn, delConfirmId, expanded: isExp });
   else { closeMarkerCard(); return; }
 
   info.onclick = (ev) => {
@@ -228,7 +234,7 @@ export function closeMarkerCard() {
     info.onclick = null;
     info.oninput = null;
     info.innerHTML = '';
-    if (ip) { ip.classList.remove('vp-host', 'vp-expanded'); ip.style.display = 'none'; }
+    if (ip) { ip.classList.remove('vp-host', 'vp-expanded'); ip.removeAttribute('data-vp-tool'); ip.removeAttribute('data-vp-stage'); ip.style.display = 'none'; }
     if (typeof gSyncTouchBar === 'function') gSyncTouchBar();
     if (typeof gTickHud === 'function') gTickHud();
   }
@@ -247,7 +253,7 @@ export function handleMarkerBack(fromMapTap = false) {
     }
     return false;
   }
-  const action = resolveMarkerBackTransition({ mode: snap.mode, expanded, delConfirmId });
+  const action = resolveMarkerBackTransition({ mode: snap.mode, expanded, delConfirmId, touchMode: isTouchMode() });
   if (action === 'disarm-delete') {
     clearDelConfirm();
     renderMarkerCard();

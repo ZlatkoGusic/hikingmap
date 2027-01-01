@@ -23,6 +23,7 @@ const handlers = {
 
 export function setRouteCardHandlers(partial) { if (partial && typeof partial === 'object') Object.assign(handlers, partial); }
 const isGloveMode = () => typeof document !== 'undefined' && Boolean(document.body && document.body.classList.contains('g-glove'));
+const isTouchMode = () => typeof document !== 'undefined' && Boolean(document.body && document.body.classList.contains('g-touch') && !document.body.classList.contains('g-glove'));
 
 const getCardHost = () => ({
   ip: typeof $ === 'function' ? $('ip') : document.getElementById('ip'),
@@ -34,6 +35,7 @@ function openCardHost(ip, deep) {
   if (ip.hasAttribute('style')) ip.removeAttribute('style');
   ip.classList.remove('route-dock', 'rad-panel');
   ip.classList.add('open', 'vp-host');
+  ip.setAttribute('data-vp-tool', 'route-to');
   ip.classList.toggle('vp-expanded', Boolean(deep));
   const profEl = typeof document !== 'undefined' ? document.getElementById('prof') : null;
   if (profEl && profEl.hasAttribute('style')) profEl.removeAttribute('style');
@@ -190,12 +192,13 @@ export function renderRouteToCard(model) {
   const statusMsg = navState.routeStatusMsg || (model.directFallback ? t('nav.offlineDirectStatus') : '');
   const statusHtml = statusMsg ? '<div class="vp-rt-status' + (navState.routeStatusOk ? ' is-ok' : '') + '" id="rtFootMsg" role="status">' + escHtml(statusMsg) + '</div>' : '';
 
+  const touch = isTouchMode();
   infoEl.innerHTML = '<div class="vp-card vp-rt-card' + (deep ? ' is-expanded' : '') + '" data-vp-tool="route-to" data-vp-state="' + (deep ? 'deep' : 'glance') + '" data-rt-prof-active="' + escHtml(pf) + '" data-rt-dark="' + (darkInfo && darkInfo.isDarkNow ? '1' : '0') + '">' +
-    '<div class="vp-grab" data-rt-act="deep" aria-hidden="true"><span></span></div>' +
+    (touch ? '' : '<div class="vp-grab" data-rt-act="deep" aria-hidden="true"><span></span></div>') +
     '<div class="vp-head-row vp-rt-hd">' +
       '<button type="button" class="vp-head vp-rt-head" data-rt-act="deep" data-rt-focus="deep" aria-expanded="' + (deep ? 'true' : 'false') + '" aria-label="' + escHtml(deep ? t('nav.hideOptsAria') : t('nav.showOptsAria')) + '">' +
         '<span class="vp-rt-title-wrap"><span class="vp-rt-mode-ico">' + (RT_ICO[pf] || RT_ICO.trail) + '</span><span class="vp-rt-title">' + escHtml(model.title || t('nav.routeABDefault')) + '</span>' + badgeHtml + '</span>' +
-        '<span class="vp-rt-head-chev" aria-hidden="true">' + (deep ? RT_ICO.chevUp : RT_ICO.chevDown) + '</span>' +
+        (touch ? '' : '<span class="vp-rt-head-chev" aria-hidden="true">' + (deep ? RT_ICO.chevUp : RT_ICO.chevDown) + '</span>') +
       '</button>' +
       buildRzPillHtml(model.rzSummary, pf, darkInfo) +
     '</div>' +
@@ -245,6 +248,6 @@ export function clearRouteToCardDom() {
   const { ip, infoEl } = getCardHost();
   resetGloveSpatialAnchor('');
   if (infoEl && infoEl.querySelector('[data-vp-tool="route-to"]')) { infoEl.onclick = null; infoEl.oninput = null; infoEl.innerHTML = ''; }
-  if (ip) { ip.classList.remove('open', 'vp-host', 'vp-expanded', 'route-dock', 'rad-panel'); if (ip.hasAttribute('style')) ip.removeAttribute('style'); }
+  if (ip) { ip.classList.remove('open', 'vp-host', 'vp-expanded', 'route-dock', 'rad-panel'); ip.removeAttribute('data-vp-tool'); if (ip.hasAttribute('style')) ip.removeAttribute('style'); }
   notifyUiSync();
 }
