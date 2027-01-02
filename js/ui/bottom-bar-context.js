@@ -32,8 +32,11 @@ export function bindBottomBarHandlers(handlers = {}) {
 }
 
 export function resolveBottomBarContext(s) {
-  if (!s || !s.touchMode || s.horizOpen) {
+  if (!s || !s.touchMode) {
     return { mode: 'idle', panelOpen: false, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
+  }
+  if (s.horizOpen) {
+    return { mode: 'panel-l1', panelOpen: true, backdrop: false, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
   }
   if (s.accountOpen) {
     const isSub = s.accountView && s.accountView !== 'main';

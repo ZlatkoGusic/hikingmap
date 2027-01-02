@@ -96,8 +96,16 @@ function gGetHorizBottomMapRect(mapW, mapH) {
       panelBottom = Math.max(0, hzRect.bottom - mapTop);
     }
   }
+  let barH = 0;
+  if (typeof document !== 'undefined' && document.body && document.body.classList.contains('g-touch') && !document.body.classList.contains('g-glove')) {
+    const barEl = typeof $ === 'function' ? $('gTouchBar') : null;
+    if (barEl && typeof barEl.getBoundingClientRect === 'function') {
+      const br = barEl.getBoundingClientRect();
+      if (br && Number.isFinite(br.height) && br.height > 0) barH = br.height;
+    }
+  }
   const visTop = Math.max(0, panelBottom + 8);
-  const visBot = Math.max(visTop, mapH - 12);
+  const visBot = Math.max(visTop, mapH - barH - 12);
   const visH = visBot - visTop;
   if (!Number.isFinite(visH) || visH < 60) return null;
   const visLeft = Math.max(12, mapW * 0.06);

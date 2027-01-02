@@ -28,19 +28,20 @@ export function wxRenderChart() {
     horiz.setAttribute('x2', metrics.TOT_W.toFixed(1)); horiz.setAttribute('y2', metrics.BASE_Y.toFixed(1));
   }
   const isDay = (document.body.dataset.theme || uiState.gThemeId || 'day') === 'day';
+  const isSun = document.body.classList.contains('g-sun');
   const palette = {
-    isDay,
-    colMain: isDay ? '#0f172a' : '#ecf1ee',
-    colSub: isDay ? '#475569' : '#93a19b',
-    colLine: isDay ? '#cbd5e1' : '#2d373c',
-    colNight: isDay ? '#cbd5e1' : '#06080a',
-    colNightOp: isDay ? '0.34' : '0.52',
-    colWindBg: isDay ? '#f1f5f9' : '#161b1e',
-    colHalo: isDay ? '#ffffff' : '#0e1214',
-    colPress: isDay ? '#1d4ed8' : '#93c5fd',
-    colTempStroke: isDay ? '#d97706' : '#fbbf24',
-    colRainTxt: isDay ? '#1d4ed8' : '#60a5fa',
-    colSnowTxt: isDay ? '#0284c7' : '#22d3ee'
+    isDay: isDay || isSun,
+    colMain: isSun ? '#000000' : (isDay ? '#141615' : '#ECEAE4'),
+    colSub: isSun ? '#111111' : (isDay ? '#5C625E' : '#929994'),
+    colLine: isSun ? '#111111' : (isDay ? '#D2CCC0' : '#2A302D'),
+    colNight: isSun ? '#EBEBEB' : (isDay ? '#E5E1D8' : '#101211'),
+    colNightOp: isSun ? '0.65' : (isDay ? '0.52' : '0.62'),
+    colWindBg: isSun ? '#EBEBEB' : (isDay ? '#F2EFE9' : '#1C211E'),
+    colHalo: isSun ? '#FFFFFF' : (isDay ? '#FAF8F4' : '#1A1E1C'),
+    colPress: isSun ? '#000000' : (isDay ? '#163C32' : '#93C5FD'),
+    colTempStroke: isSun ? '#CC3300' : (isDay ? '#D94E1F' : '#FBBF24'),
+    colRainTxt: isSun ? '#000000' : (isDay ? '#1D4ED8' : '#60A5FA'),
+    colSnowTxt: isSun ? '#000000' : (isDay ? '#0284C7' : '#22D3EE')
   };
   const startAll = wxParseTime(`${startDatum}T00:00`);
   const endAll = wxParseTime(`${wxShiftDate(startDatum, DAYS - 1)}T23:59`);

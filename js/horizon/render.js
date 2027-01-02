@@ -87,14 +87,20 @@ export function gHorizDraw(forceMap = false) {
   const angToY = (deg) => topPad + (1 - (deg - pMin) / pSpan) * plotH;
 
   const isDay = (document.body.dataset.theme || 'day') === 'day';
+  const isSun = document.body.classList.contains('g-sun');
+  const isTouchField = document.body.classList.contains('g-touch') && !document.body.classList.contains('g-glove');
   const halfFov = hz.fov / 2;
 
   gHorizDrawTerrain(ctx, { W, H, isDay, prof, spec, topPad, botPad, angToY, halfFov });
 
   // 3) Top compass tape (N / NE / E / SE / S / SW / W / NW + 5 deg ticks)
-  ctx.fillStyle = isDay ? 'rgba(255, 255, 255, 0.92)' : 'rgba(8, 14, 20, 0.86)';
+  ctx.fillStyle = isTouchField
+    ? (isSun ? '#FFFFFF' : (isDay ? '#F2EFE9' : '#101211'))
+    : (isDay ? 'rgba(255, 255, 255, 0.92)' : 'rgba(8, 14, 20, 0.86)');
   ctx.fillRect(0, 0, W, 24);
-  ctx.strokeStyle = isDay ? 'rgba(15, 23, 42, 0.18)' : 'rgba(255, 255, 255, 0.14)';
+  ctx.strokeStyle = isTouchField
+    ? (isSun ? '#000000' : (isDay ? '#D2CCC0' : '#2A302D'))
+    : (isDay ? 'rgba(15, 23, 42, 0.18)' : 'rgba(255, 255, 255, 0.14)');
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(0, 24); ctx.lineTo(W, 24); ctx.stroke();
   const startDeg = Math.floor((hz.az - halfFov) / 5) * 5;
@@ -108,40 +114,48 @@ export function gHorizDraw(forceMap = false) {
     const normD = ((d % 360) + 360) % 360;
     const card = cardMap[normD];
     if (card) {
-      ctx.fillStyle = card === 'N' ? (isDay ? '#dc2626' : '#ff6b5e') : (isDay ? '#0f172a' : '#e2e8f0');
+      ctx.fillStyle = card === 'N'
+        ? (isSun ? '#CC3300' : (isDay ? '#D94E1F' : '#EC6A3C'))
+        : (isSun ? '#000000' : (isDay ? '#141615' : '#ECEAE4'));
       ctx.font = '700 11px ui-monospace, Menlo, monospace';
       ctx.fillText(card, x, 11);
-      ctx.strokeStyle = card === 'N' ? (isDay ? '#dc2626' : '#ff6b5e') : (isDay ? 'rgba(15,23,42,0.52)' : 'rgba(226,232,240,0.52)');
+      ctx.strokeStyle = card === 'N'
+        ? (isSun ? '#CC3300' : (isDay ? '#D94E1F' : '#EC6A3C'))
+        : (isSun ? '#000000' : (isDay ? '#5C625E' : '#929994'));
       ctx.beginPath(); ctx.moveTo(x, 19); ctx.lineTo(x, 24); ctx.stroke();
     } else if (normD % 15 === 0) {
-      ctx.fillStyle = isDay ? '#334155' : 'rgba(186, 203, 217, 0.78)';
+      ctx.fillStyle = isSun ? '#111111' : (isDay ? '#5C625E' : '#929994');
       ctx.font = '600 9.5px ui-monospace, Menlo, monospace';
       ctx.fillText(normD + '°', x, 11);
-      ctx.strokeStyle = isDay ? 'rgba(51, 65, 85, 0.45)' : 'rgba(186, 203, 217, 0.42)';
+      ctx.strokeStyle = isSun ? '#111111' : (isDay ? '#9E988C' : '#434C48');
       ctx.beginPath(); ctx.moveTo(x, 20); ctx.lineTo(x, 24); ctx.stroke();
     } else {
-      ctx.strokeStyle = isDay ? 'rgba(51, 65, 85, 0.25)' : 'rgba(186, 203, 217, 0.24)';
+      ctx.strokeStyle = isSun ? '#444444' : (isDay ? '#D2CCC0' : '#2A302D');
       ctx.beginPath(); ctx.moveTo(x, 21); ctx.lineTo(x, 24); ctx.stroke();
     }
   }
 
-  // Center sighting crosshair line (white halo + high-contrast amber-vermilion dash) + live azimuth badge
+  // Center sighting crosshair line + live azimuth badge
   ctx.save();
   ctx.setLineDash([3, 4]);
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
   ctx.lineWidth = 2.4;
   ctx.beginPath(); ctx.moveTo(W * 0.5, 24); ctx.lineTo(W * 0.5, H); ctx.stroke();
-  ctx.strokeStyle = isDay ? 'rgba(217, 119, 6, 0.82)' : 'rgba(251, 191, 36, 0.65)';
+  ctx.strokeStyle = isSun ? '#000000' : (isDay ? '#D94E1F' : '#EC6A3C');
   ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.moveTo(W * 0.5, 24); ctx.lineTo(W * 0.5, H); ctx.stroke();
   ctx.restore();
   const azBadge = Math.round(((hz.az % 360) + 360) % 360) + '° ' + gHorizDirTxt(hz.az);
-  ctx.fillStyle = '#0f172a';
-  ctx.strokeStyle = isDay ? '#020617' : '#64748b';
-  ctx.lineWidth = 1.1;
-  gHzRoundRect(ctx, W * 0.5 - 35, 3, 70, 18, 5);
+  ctx.fillStyle = isTouchField
+    ? (isSun ? '#000000' : (isDay ? '#163C32' : '#2B7862'))
+    : '#0f172a';
+  ctx.strokeStyle = isTouchField
+    ? (isSun ? '#000000' : (isDay ? '#163C32' : '#434C48'))
+    : (isDay ? '#020617' : '#64748b');
+  ctx.lineWidth = 1;
+  gHzRoundRect(ctx, W * 0.5 - 35, 3, 70, 18, isTouchField ? 4 : 5);
   ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = isTouchField ? (isSun ? '#FFFFFF' : '#FAF8F4') : '#ffffff';
   ctx.font = '700 10.5px ui-monospace, Menlo, monospace';
   ctx.fillText(azBadge, W * 0.5, 12.5);
 
@@ -245,28 +259,41 @@ export function gHorizDraw(forceMap = false) {
 
   const drawPill = (rec) => {
     const { isL, clipTxt, pillH, font, tw, bx, by, depthAlpha } = rec;
+    const rad = isTouchField ? 4 : 6;
     ctx.save();
-    ctx.globalAlpha = depthAlpha;
+    ctx.globalAlpha = isTouchField ? 1 : depthAlpha;
     ctx.font = font;
     ctx.save();
-    ctx.shadowColor = isDay ? 'rgba(15, 23, 42, 0.18)' : 'rgba(3, 6, 12, 0.55)';
-    ctx.shadowBlur = 4;
-    ctx.shadowOffsetY = 1;
-    ctx.fillStyle = isL
-      ? (isDay ? '#0f172a' : '#101824')
-      : (isDay ? 'rgba(255, 255, 255, 0.97)' : 'rgba(20, 29, 40, 0.94)');
-    gHzRoundRect(ctx, bx, by, tw, pillH, 6);
+    if (!isTouchField) {
+      ctx.shadowColor = isDay ? 'rgba(15, 23, 42, 0.18)' : 'rgba(3, 6, 12, 0.55)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 1;
+    }
+    ctx.fillStyle = isTouchField
+      ? (isL
+        ? (isSun ? '#000000' : (isDay ? '#163C32' : '#2B7862'))
+        : (isSun ? '#FFFFFF' : (isDay ? '#FAF8F4' : '#1A1E1C')))
+      : (isL
+        ? (isDay ? '#0f172a' : '#101824')
+        : (isDay ? 'rgba(255, 255, 255, 0.97)' : 'rgba(20, 29, 40, 0.94)'));
+    gHzRoundRect(ctx, bx, by, tw, pillH, rad);
     ctx.fill();
     ctx.restore();
 
-    gHzRoundRect(ctx, bx, by, tw, pillH, 6);
-    ctx.strokeStyle = isL
-      ? '#f59e0b'
-      : (isMtnMode ? (isDay ? '#9a3412' : '#d4974d') : (isDay ? '#0f172a' : '#647c99'));
-    ctx.lineWidth = isL ? 1.8 : 1.25;
+    gHzRoundRect(ctx, bx, by, tw, pillH, rad);
+    ctx.strokeStyle = isTouchField
+      ? (isL
+        ? (isSun ? '#000000' : (isDay ? '#163C32' : '#434C48'))
+        : (isSun ? '#000000' : (isDay ? '#9E988C' : '#434C48')))
+      : (isL
+        ? '#f59e0b'
+        : (isMtnMode ? (isDay ? '#9a3412' : '#d4974d') : (isDay ? '#0f172a' : '#647c99')));
+    ctx.lineWidth = isL ? 1.5 : 1;
     ctx.stroke();
 
-    ctx.fillStyle = isL ? '#ffffff' : (isDay ? '#0f172a' : '#eef2f6');
+    ctx.fillStyle = isTouchField
+      ? (isL ? (isSun ? '#FFFFFF' : '#FAF8F4') : (isSun ? '#000000' : (isDay ? '#141615' : '#ECEAE4')))
+      : (isL ? '#ffffff' : (isDay ? '#0f172a' : '#eef2f6'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(clipTxt, bx + tw / 2, by + pillH / 2 + 0.5);

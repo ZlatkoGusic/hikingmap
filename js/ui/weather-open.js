@@ -148,7 +148,9 @@ export async function wxFetch(lat, lon) {
     const built = wxBuildSeries(uiState.gWxRaw.hourly, uiState.gWxRaw.daily, uiState.gWxRaw.offsetSec);
     uiState.gWxData = built.rows;
     wxRenderChart();
-    wxSetIdx(uiState.gWxNowIdx, true, false);
+    wxSetIdx(uiState.gWxNowIdx, false, false);
+    const wrapEl = $('wxWrap');
+    if (wrapEl) wrapEl.scrollLeft = 0;
     wxSyncFocusUi();
   } catch (err) {
     if (reqId !== uiState.gWxReqId || !uiState.gWxOn) return;
@@ -160,7 +162,11 @@ export async function wxFetch(lat, lon) {
   }
 }
 
-export async function wxResolvePlace(lat, lon, placeReqId, presetName, prefix) {
+const WX_LOC_PIN_SVG =
+  '<svg class="vp-wx-loc-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/></svg>';
+
+export async function wxResolvePlace(lat, lon, placeReqId, presetName) {
   const lang = getLang();
   const key = lang + ':' + lat.toFixed(3) + ',' + lon.toFixed(3);
   const applyText = (areaName) => {
@@ -175,7 +181,12 @@ export async function wxResolvePlace(lat, lon, placeReqId, presetName, prefix) {
     } else {
       label = areaName || pClean || `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
     }
-    el.textContent = `${prefix} ${label}`;
+    const txtEl = $('wxLocTxt');
+    if (txtEl) {
+      txtEl.textContent = label;
+    } else {
+      el.innerHTML = `${WX_LOC_PIN_SVG}<span id="wxLocTxt" class="vp-wx-loc-txt">${esc(label)}</span>`;
+    }
     el.title = `${label} (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
   };
   if (gWxPlaceCache[key]) {
@@ -231,7 +242,7 @@ export function wxRefreshLang() {
   }
   if (lastPlaceCtx) {
     uiState.gWxPlaceReqId++;
-    wxResolvePlace(lastPlaceCtx.lat, lastPlaceCtx.lng, uiState.gWxPlaceReqId, lastPlaceCtx.preset, lastPlaceCtx.prefix);
+    wxResolvePlace(lastPlaceCtx.lat, lastPlaceCtx.lng, uiState.gWxPlaceReqId, lastPlaceCtx.preset);
   }
 }
 
@@ -239,9 +250,8 @@ export function gOpenWeather(targetPt = null, presetName = '') {
   if (calOn) calToggle(false);
   mode = null; pickCb = null; uiState.gObjPick = false;
   const pt = targetPt || me || gCrossLatLng();
-  const prefix = (targetPt || me) ? '📍' : '🎯';
   const cleanPreset = (presetName || '').trim();
-  lastPlaceCtx = { lat: pt.lat, lng: pt.lng, preset: cleanPreset, prefix };
+  lastPlaceCtx = { lat: pt.lat, lng: pt.lng, preset: cleanPreset };
   const initPlace = cleanPreset || `${pt.lat.toFixed(3)}, ${pt.lng.toFixed(3)}`;
   uiState.gWxZone = 'chart';
   uiState.gWxModelFocus = Math.max(0, WX_MODELS_UI.findIndex(m => m.id === uiState.gWxModel));
@@ -250,7 +260,7 @@ export function gOpenWeather(targetPt = null, presetName = '') {
   ).join('');
   sheet(
     `<div class="wxTopBar">
-      <div id="wxLoc" class="wxLoc">${prefix} ${esc(initPlace)}</div>
+      <div id="wxLoc" class="wxLoc">${WX_LOC_PIN_SVG}<span id="wxLocTxt" class="vp-wx-loc-txt">${esc(initPlace)}</span></div>
       <button type="button" id="wxResetBtn" class="wxResetBtn" onclick="wxResetNow()">${esc(t('wx.resetNow'))}</button>
     </div>
     <div class="wxHero">
@@ -276,13 +286,15 @@ export function gOpenWeather(targetPt = null, presetName = '') {
   wxBindChart();
   wxSyncFocusUi();
   uiState.gWxPlaceReqId++;
-  wxResolvePlace(pt.lat, pt.lng, uiState.gWxPlaceReqId, cleanPreset, prefix);
+  wxResolvePlace(pt.lat, pt.lng, uiState.gWxPlaceReqId, cleanPreset);
   const sameSpot = uiState.gWxRaw && uiState.gWxLastLL && dist(uiState.gWxLastLL, pt) < 350 && (Date.now() - uiState.gWxLastFetchMs) < 15 * 60 * 1000;
   if (sameSpot) {
     const built = wxBuildSeries(uiState.gWxRaw.hourly, uiState.gWxRaw.daily, uiState.gWxRaw.offsetSec);
     uiState.gWxData = built.rows;
     wxRenderChart();
-    wxSetIdx(uiState.gWxNowIdx, true, false);
+    wxSetIdx(uiState.gWxNowIdx, false, false);
+    const wrapEl = $('wxWrap');
+    if (wrapEl) wrapEl.scrollLeft = 0;
   } else {
     wxFetch(pt.lat, pt.lng);
   }

@@ -44,11 +44,8 @@
     }
   }
 
-  /* Horizon uses unified #hzCloseBtn; Offline Maps uses Variant B contextual bottom bar */
-  body.horiz-on #gTouchBar,
+  /* Horizon & Offline Maps use unified contextual bottom bar; hide floating #tLocBtn */
   body.horiz-on #tLocBtn,
-  body.horiz-on #tOkBtn,
-  body.horiz-on #tMenuBtn,
   body.off-ui-on #tLocBtn { display: none !important; }
 
   /* ==========================================================================

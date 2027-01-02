@@ -99,7 +99,12 @@ export function gHorizSyncMapToggleUi() {
   const btn = $('hzMapToggle');
   if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   const lbl = $('hzMapToggleLbl');
-  if (lbl) lbl.textContent = open ? t('hz.togglePano') : t('hz.toggleMap');
+  if (lbl) {
+    const raw = open ? t('hz.togglePano') : t('hz.toggleMap');
+    const isTouchField = typeof document !== 'undefined' && document.body &&
+      document.body.classList.contains('g-touch') && !document.body.classList.contains('g-glove');
+    lbl.textContent = isTouchField ? raw.replace(/\s*[▲▼]\s*$/u, '').trim() : raw;
+  }
 }
 
 export function gHorizSyncObsEle(ele) {

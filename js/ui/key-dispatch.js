@@ -62,7 +62,8 @@ export function gKey(k, fast = false) {
   const menuOpen = $('gMenu').classList.contains('on');
   const shItems = gSheetItems();
   const sbOpen = $('sb').classList.contains('g-open') || $('sb').style.display === 'flex' || $('sb').style.display === 'block';
-  const shOpen = $('sheet').style.display === 'block' || (!sbOpen && shItems.length > 0);
+  const sheetDisp = $('sheet').style.display === 'block';
+  const shOpen = sheetDisp || (!sbOpen && shItems.length > 0);
   if (typeof gTerrain3dIsActive === 'function' && gTerrain3dIsActive() && typeof gTerrain3dHandleKey === 'function') {
     if (gTerrain3dHandleKey(k)) return;
   }
@@ -100,7 +101,7 @@ export function gKey(k, fast = false) {
     }
     return;
   }
-  if (typeof gHorizOn !== 'undefined' && gHorizOn && !menuOpen && !shOpen && !sbOpen) {
+  if (typeof gHorizOn !== 'undefined' && gHorizOn && !menuOpen && !sheetDisp && !sbOpen) {
     if (typeof gHorizGloveKey === 'function') {
       gHorizGloveKey(k, fast);
     }

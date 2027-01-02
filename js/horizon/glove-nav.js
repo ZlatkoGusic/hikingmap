@@ -55,12 +55,13 @@ export function gHorizGloveRenderFocus() {
 }
 
 export function gHorizGloveKey(k, fast = false) {
-  // 3-step BACK hierarchy: 1) drawer -> 2) split bottom map -> 3) close Horizon
+  // BACK hierarchy: Glove (drawer -> split map -> close); Touch (drawer -> close)
   if (k === 'back') {
     gBeep(false);
+    const isTouch = typeof gTouchMode !== 'undefined' && !!gTouchMode;
     if (hz.drawerMode) {
       gHorizCloseDrawer();
-    } else if (hz.mapOpen) {
+    } else if (hz.mapOpen && !isTouch) {
       gHorizSetMapOpen(false);
     } else if (typeof _onCloseHorizon === 'function') {
       _onCloseHorizon();

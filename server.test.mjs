@@ -62,7 +62,7 @@ test('Express static server routes', async (t) => {
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
     assert.match(body, /caches\.open/);
-    assert.match(body, /const C = 'hike-v191'/);
+    assert.match(body, /const C = 'hike-v192'/);
     assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v17\d/);
     assert.match(body, /if \(p === '\/api' \|\| p\.startsWith\('\/api\/'\)\) return;/);
     assert.match(body, /tile-fetch\.js/);
@@ -86,7 +86,7 @@ test('Express static server routes', async (t) => {
       'js/horizon/state.js', 'js/horizon/dem.js', 'js/horizon/mvt-peaks.js',
       'js/horizon/targets.js', 'js/horizon/map-sync.js', 'js/horizon/render-terrain.js',
       'js/horizon/render.js', 'js/horizon/drawer.js', 'js/horizon/gestures.js', 'js/horizon/glove-nav.js', 'js/horizon/controls.js',
-      'css/core/00-vp-field-tokens.css', 'css/core/08h-vp-horizon.css', 'css/core/08i-vp-route-to.css', 'css/core/08j-vp-return-zone.css', 'css/core/08k-vp-rz-strip.css', 'css/core/16-vp-cross-menu.css', 'css/core/17-vp-account.css', 'css/core/18-vp-auth.css', 'css/core/19-vp-account-field.css', 'css/core/20-vp-chrome-field.css', 'css/core/21-vp-context-bar.css', 'css/core/22-vp-panels-field.css', 'css/core/23-vp-search-field.css', 'css/core/24-vp-info-field.css', 'css/core/25-vp-layers-offline-field.css', 'css/core/26-vp-tool-cards-field.css', 'css/core/27-vp-nav-field.css', 'css/core/28-vp-route-marker-field.css', 'css/core/29-vp-measure-azimuth-field.css', 'css/core/30-vp-radius-point-field.css', 'css/core/31-vp-overlay-pills-field.css',
+      'css/core/00-vp-field-tokens.css', 'css/core/08h-vp-horizon.css', 'css/core/08i-vp-route-to.css', 'css/core/08j-vp-return-zone.css', 'css/core/08k-vp-rz-strip.css', 'css/core/16-vp-cross-menu.css', 'css/core/17-vp-account.css', 'css/core/18-vp-auth.css', 'css/core/19-vp-account-field.css', 'css/core/20-vp-chrome-field.css', 'css/core/21-vp-context-bar.css', 'css/core/22-vp-panels-field.css', 'css/core/23-vp-search-field.css', 'css/core/24-vp-info-field.css', 'css/core/25-vp-layers-offline-field.css', 'css/core/26-vp-tool-cards-field.css', 'css/core/27-vp-nav-field.css', 'css/core/28-vp-route-marker-field.css', 'css/core/29-vp-measure-azimuth-field.css', 'css/core/30-vp-radius-point-field.css', 'css/core/31-vp-overlay-pills-field.css', 'css/core/32-vp-horizon-weather-field.css',
       'js/terrain3d/gestures.js',
       'privacy.html', 'terms.html', 'legal.css',
       'js/legal/legal-page.js', 'js/legal/privacy-bs.js', 'js/legal/terms-bs.js'
@@ -126,7 +126,7 @@ test('Express static server routes', async (t) => {
 
     for (const p of [
       '/css/maplibre-gl.css', '/css/base.css', '/css/overlays.css', '/css/features.css',
-      '/css/modern-ui.css', '/css/theme-core.css', '/css/core/00-vp-field-tokens.css', '/css/core/08b-vp-point-info.css', '/css/core/08c-vp-bearing.css', '/css/core/08d-vp-route.css', '/css/core/08e-vp-radius.css', '/css/core/08f-vp-measure.css', '/css/core/08g-vp-measure-profile.css', '/css/core/08h-vp-horizon.css', '/css/core/08i-vp-route-to.css', '/css/core/08j-vp-return-zone.css', '/css/core/08k-vp-rz-strip.css', '/css/core/12b-vp-markers-editor.css', '/css/core/16-vp-cross-menu.css', '/css/core/17-vp-account.css', '/css/core/18-vp-auth.css', '/css/core/19-vp-account-field.css', '/css/core/20-vp-chrome-field.css', '/css/core/21-vp-context-bar.css', '/css/core/22-vp-panels-field.css', '/css/core/23-vp-search-field.css', '/css/core/24-vp-info-field.css', '/css/core/25-vp-layers-offline-field.css', '/css/core/26-vp-tool-cards-field.css', '/css/core/27-vp-nav-field.css', '/css/core/28-vp-route-marker-field.css', '/css/core/29-vp-measure-azimuth-field.css', '/css/core/30-vp-radius-point-field.css', '/css/theme-views.css',
+      '/css/modern-ui.css', '/css/theme-core.css', '/css/core/00-vp-field-tokens.css', '/css/core/08b-vp-point-info.css', '/css/core/08c-vp-bearing.css', '/css/core/08d-vp-route.css', '/css/core/08e-vp-radius.css', '/css/core/08f-vp-measure.css', '/css/core/08g-vp-measure-profile.css', '/css/core/08h-vp-horizon.css', '/css/core/08i-vp-route-to.css', '/css/core/08j-vp-return-zone.css', '/css/core/08k-vp-rz-strip.css', '/css/core/12b-vp-markers-editor.css', '/css/core/16-vp-cross-menu.css', '/css/core/17-vp-account.css', '/css/core/18-vp-auth.css', '/css/core/19-vp-account-field.css', '/css/core/20-vp-chrome-field.css', '/css/core/21-vp-context-bar.css', '/css/core/22-vp-panels-field.css', '/css/core/23-vp-search-field.css', '/css/core/24-vp-info-field.css', '/css/core/25-vp-layers-offline-field.css', '/css/core/26-vp-tool-cards-field.css', '/css/core/27-vp-nav-field.css', '/css/core/28-vp-route-marker-field.css', '/css/core/29-vp-measure-azimuth-field.css', '/css/core/30-vp-radius-point-field.css', '/css/core/31-vp-overlay-pills-field.css', '/css/core/32-vp-horizon-weather-field.css', '/css/theme-views.css',
       '/css/architects-daughter-latin.woff2', '/css/architects-daughter-latin-ext.woff2',
       '/js/maplibre-gl.mjs', '/js/maplibre-gl-worker.mjs', '/js/maplibre-contour.min.js',
       '/js/bridge/geometry.js', '/js/bridge/dem-dedup.js', '/js/bridge/dem-cache-core.js', '/js/bridge/contour-worker.js', '/js/bridge/contour-setup.js', '/js/bridge/relief-worker-rz.js', '/js/bridge/relief-worker.js', '/js/bridge/relief-worker-client.js', '/js/bridge/relief-protocol.js', '/js/bridge/protocols.js', '/js/bridge/sprites.js',
@@ -212,12 +212,12 @@ test('Express production dist server routes', async (t) => {
   const baseUrl = `http://127.0.0.1:${port}`;
   let precacheEntries = [];
 
-  await t.test('GET /sw.js serves dist service worker with 25 PRECACHE entries and hike-v191', async () => {
+  await t.test('GET /sw.js serves dist service worker with 25 PRECACHE entries and hike-v192', async () => {
     const res = await fetch(`${baseUrl}/sw.js`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') || '', /javascript/);
     const body = await res.text();
-    assert.match(body, /const C = 'hike-v191'/);
+    assert.match(body, /const C = 'hike-v192'/);
     assert.doesNotMatch(body, /hike-v15\d|hike-v16\d|hike-v17\d/);
     assert.match(body, /if \(p === '\/api' \|\| p\.startsWith\('\/api\/'\)\) return;/);
     assert.doesNotMatch(body, /js\/math\//);
@@ -284,7 +284,7 @@ test('Variant B bottom bar & all 10 map tools state machine', () => {
   const l1 = { mode: 'panel-l1', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
   const l2 = { mode: 'panel-l2', panelOpen: true, backdrop: true, canUndo: false, primaryAct: null, primaryKey: '', primaryIcon: '' };
   assert.deepEqual(resolveBottomBarContext({ touchMode: false, accountOpen: true }), idle);
-  assert.deepEqual(resolveBottomBarContext({ touchMode: true, horizOpen: true, menuOpen: true }), idle);
+  assert.deepEqual(resolveBottomBarContext({ touchMode: true, horizOpen: true, menuOpen: true }), { ...l1, backdrop: false });
   assert.deepEqual(resolveBottomBarContext({ touchMode: true }), idle);
   assert.deepEqual(resolveBottomBarContext({ touchMode: true, accountOpen: true, accountView: 'main' }), l1);
   assert.deepEqual(resolveBottomBarContext({ touchMode: true, accountOpen: true, accountView: 'lang' }), l2);

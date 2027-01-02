@@ -1,0 +1,270 @@
+/* ==========================================================================
+   ViaPeak Field — VPstil Unification: Horizon (#gHoriz) & Weather (#sheet.wx-sheet)
+   100% opaque (alpha=1) | 0 backdrop-filter | 0 box-shadow | 1px grid borders
+   Touch Mode ONLY (body.g-touch:not(.g-glove)) — Glove mode untouched
+   ========================================================================== */
+
+/* --- 1) HORIZON (#gHoriz, #hzMapZoom): Viewport Geometry Above #gTouchBar --- */
+html body.g-touch:not(.g-glove) #gHoriz {
+  height: calc(100% - var(--vp-f-bar-h)) !important;
+  background: var(--vp-f-bg) !important; color: var(--vp-f-ink) !important; border-bottom: 0 !important;
+  box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  font-family: var(--vp-f-font);
+}
+html body.g-touch:not(.g-glove) #gHoriz[data-hz-map="1"] {
+  height: calc((100% - var(--vp-f-bar-h)) * 0.56) !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border-strong) !important; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz[data-hz-map="0"] .hzFoot { padding-bottom: 8px !important; }
+
+/* Hide duplicate top close button in Touch mode; desktop non-touch uses crisp 4px VPstil button */
+html body.g-touch:not(.g-glove) #gHoriz #hzCloseBtn { display: none !important; }
+@media (min-width: 769px) {
+  html body:not(.g-touch):not(.g-glove) #gHoriz #hzCloseBtn {
+    border-radius: var(--vp-f-r-btn); border: var(--vp-f-bw) solid var(--vp-f-border-strong);
+    background: var(--vp-f-surface); color: var(--vp-f-ink); box-shadow: none;
+  }
+}
+
+/* --- 2) HORIZON TOP HUD (Single Row, <= 360px Safe, 0 Pills) --- */
+html body.g-touch:not(.g-glove) #gHoriz .hzHd {
+  background: var(--vp-f-bg) !important; border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  padding: 5px 8px !important; gap: 5px !important; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzTitle b {
+  font: 800 11.5px/1.15 var(--vp-f-font) !important; letter-spacing: 0.08em; color: var(--vp-f-ink) !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzTitle span {
+  font: 600 11px/1.15 var(--vp-f-font) !important; font-variant-numeric: tabular-nums !important; color: var(--vp-f-ink-muted) !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzSwitch {
+  background: var(--vp-f-well) !important; border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  border-radius: var(--vp-f-r-ctrl) !important; padding: 2px !important; gap: 2px !important; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzSwBtn {
+  height: 30px !important; padding: 0 9px !important; border-radius: 3px !important; background: transparent !important;
+  color: var(--vp-f-ink-muted) !important; font: 700 11.5px/1 var(--vp-f-font) !important; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzSwBtn.on {
+  background: var(--vp-f-accent) !important; color: var(--vp-f-accent-ink) !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzBtn {
+  min-width: 34px !important; height: 34px !important; padding: 0 8px !important;
+  border-radius: var(--vp-f-r-btn) !important; border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+  font: 700 12px/1 var(--vp-f-font) !important; font-variant-numeric: tabular-nums !important; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzBtn.comp-on,
+html body.g-touch:not(.g-glove) #gHoriz .hzListBtn.on {
+  background: var(--vp-f-accent) !important; border-color: var(--vp-f-accent) !important; color: var(--vp-f-accent-ink) !important;
+}
+
+/* --- 3) HORIZON STAGE CONTROLS (Flat 1px Zoom Block & Loading Tag) --- */
+html body.g-touch:not(.g-glove) #gHoriz .hzLoad {
+  border-radius: var(--vp-f-r-ctrl) !important; background: var(--vp-f-surface) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important; color: var(--vp-f-ink) !important;
+  font: 600 11px/1.2 var(--vp-f-font) !important; font-variant-numeric: tabular-nums !important;
+  box-shadow: none !important; backdrop-filter: none !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzZoomPill {
+  right: 10px !important; bottom: 10px !important; gap: 0 !important; padding: 0 !important;
+  border-radius: var(--vp-f-r-ctrl) !important; background: var(--vp-f-surface) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  box-shadow: none !important; backdrop-filter: none !important; overflow: hidden;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzZBtn,
+html body.g-touch:not(.g-glove) #gHoriz .hzZVal {
+  height: 32px !important; border-radius: 0 !important; background: var(--vp-f-surface) !important;
+  color: var(--vp-f-ink) !important; font-family: var(--vp-f-font) !important;
+  font-variant-numeric: tabular-nums !important; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzZVal {
+  border-left: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  border-right: var(--vp-f-bw) solid var(--vp-f-border) !important; font-weight: 700 !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzZBtn:active,
+html body.g-touch:not(.g-glove) #gHoriz .hzZVal:active { background: var(--vp-f-press) !important; }
+
+/* --- 4) HORIZON FOOTER, MAP TOGGLE BAR & PEAK DRAWER (0 Grab Handle) --- */
+html body.g-touch:not(.g-glove) #gHoriz .hzGrabBar { display: none !important; }
+html body.g-touch:not(.g-glove) #gHoriz .hzFoot {
+  background: var(--vp-f-bg) !important; border-top: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  padding: 0 12px 8px !important; gap: 6px !important; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzMapToggle {
+  width: calc(100% + 24px) !important; margin: 0 -12px !important; min-height: 30px !important; padding: 4px 12px !important;
+  border: 0 !important; border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important; border-radius: 0 !important;
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzMapToggle:active { background: var(--vp-f-press) !important; }
+html body.g-touch:not(.g-glove) #gHoriz .hzMapToggleLbl {
+  font: 700 10.5px/1 var(--vp-f-font) !important; letter-spacing: 0.08em; text-transform: uppercase; color: var(--vp-f-ink) !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzTgtName { font: 700 14.5px/1.2 var(--vp-f-font) !important; color: var(--vp-f-ink) !important; }
+html body.g-touch:not(.g-glove) #gHoriz .hzTgtName small { color: var(--vp-f-accent) !important; font-weight: 600 !important; }
+html body.g-touch:not(.g-glove) #gHoriz .hzTgtSub {
+  font: 500 11.5px/1.2 var(--vp-f-font) !important; font-variant-numeric: tabular-nums !important; color: var(--vp-f-ink-muted) !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzAct {
+  height: 34px !important; padding: 0 10px !important; border-radius: var(--vp-f-r-btn) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-accent) !important; background: var(--vp-f-accent) !important;
+  color: var(--vp-f-accent-ink) !important; font: 700 12px/1 var(--vp-f-font) !important; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzAct.sec {
+  background: var(--vp-f-surface) !important; border-color: var(--vp-f-border-strong) !important; color: var(--vp-f-ink) !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzDrawer,
+html body.g-touch:not(.g-glove) #gHoriz .hzDrHd,
+html body.g-touch:not(.g-glove) #gHoriz .hzDrBody { background: var(--vp-f-bg) !important; box-shadow: none !important; backdrop-filter: none !important; }
+html body.g-touch:not(.g-glove) #gHoriz .hzDrHd { border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important; }
+html body.g-touch:not(.g-glove) #gHoriz .hzDrHd b { color: var(--vp-f-ink) !important; }
+html body.g-touch:not(.g-glove) #gHoriz .hzDrTabs {
+  background: var(--vp-f-well) !important; border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important; border-radius: var(--vp-f-r-ctrl) !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzDrTab { border-radius: 3px !important; color: var(--vp-f-ink-muted) !important; }
+html body.g-touch:not(.g-glove) #gHoriz .hzDrTab.on { background: var(--vp-f-accent) !important; color: var(--vp-f-accent-ink) !important; }
+html body.g-touch:not(.g-glove) #gHoriz .hzListRow,
+html body.g-touch:not(.g-glove) #gHoriz .hzInfoBox {
+  border-radius: var(--vp-f-r-ctrl) !important; border: var(--vp-f-bw) solid var(--vp-f-border) !important;
+  background: var(--vp-f-surface) !important; color: var(--vp-f-ink) !important; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzListRow.in-view { border-color: var(--vp-f-accent) !important; background: var(--vp-f-well) !important; }
+html body.g-touch:not(.g-glove) #gHoriz .hzListRowMain b,
+html body.g-touch:not(.g-glove) #gHoriz .hzInfoBox b { color: var(--vp-f-ink) !important; }
+html body.g-touch:not(.g-glove) #gHoriz .hzListRowMain small,
+html body.g-touch:not(.g-glove) #gHoriz .hzListRowR span,
+html body.g-touch:not(.g-glove) #gHoriz .hzInfoBox span,
+html body.g-touch:not(.g-glove) #gHoriz .hzInfoSub { color: var(--vp-f-ink-muted) !important; font-variant-numeric: tabular-nums !important; }
+html body.g-touch:not(.g-glove) #gHoriz .hzListRowR { color: var(--vp-f-accent) !important; font-variant-numeric: tabular-nums !important; }
+html body.g-touch:not(.g-glove) #gHoriz .hzBadge {
+  border-radius: 3px !important; background: var(--vp-f-bg) !important; border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important; color: var(--vp-f-ink) !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzInfoActs button {
+  border-radius: var(--vp-f-r-btn) !important; border: var(--vp-f-bw) solid var(--vp-f-accent) !important;
+  background: var(--vp-f-accent) !important; color: var(--vp-f-accent-ink) !important; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #gHoriz .hzInfoActs button.sec {
+  background: var(--vp-f-surface) !important; border-color: var(--vp-f-border-strong) !important; color: var(--vp-f-ink) !important;
+}
+
+/* Split bottom-map zoom controls strictly above #gTouchBar */
+html body.g-touch:not(.g-glove) #hzMapZoom {
+  bottom: calc(var(--vp-f-bar-h) + 12px) !important; right: 10px !important; gap: 0 !important;
+  border: var(--vp-f-bw) solid var(--vp-f-border-strong) !important; border-radius: var(--vp-f-r-ctrl) !important;
+  background: var(--vp-f-surface) !important; overflow: hidden; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #hzMapZoom button {
+  border: 0 !important; border-radius: 0 !important; background: var(--vp-f-surface) !important;
+  color: var(--vp-f-ink) !important; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #hzMapZoom button + button { border-top: var(--vp-f-bw) solid var(--vp-f-border) !important; }
+html body.g-touch:not(.g-glove) #hzMapZoom button.hzFitBtn.fit-on { background: var(--vp-f-accent) !important; color: var(--vp-f-accent-ink) !important; }
+
+/* Sunlight high-contrast active surfaces for Horizon */
+html body.g-sun.g-touch:not(.g-glove) #gHoriz .hzSwBtn.on,
+html body.g-sun.g-touch:not(.g-glove) #gHoriz .hzBtn.comp-on,
+html body.g-sun.g-touch:not(.g-glove) #gHoriz .hzListBtn.on,
+html body.g-sun.g-touch:not(.g-glove) #gHoriz .hzAct:not(.sec),
+html body.g-sun.g-touch:not(.g-glove) #gHoriz .hzDrTab.on,
+html body.g-sun.g-touch:not(.g-glove) #gHoriz .hzInfoActs button:not(.sec),
+html body.g-sun.g-touch:not(.g-glove) #hzMapZoom button.hzFitBtn.fit-on {
+  background: #000000 !important; border-color: #000000 !important; color: #FFFFFF !important;
+}
+
+/* --- 5) WEATHER (#sheet.wx-sheet): Full VPstil, 0 Grab Handle, SVG Pin, Opaque All 3 Themes --- */
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet,
+html body:not([data-theme="night"]).g-touch:not(.g-glove) #gScreen #sheet.wx-sheet,
+html body[data-theme="night"].g-touch:not(.g-glove) #gScreen #sheet.wx-sheet,
+html body.g-night.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet,
+html body.g-sun.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet {
+  position: fixed !important; top: auto !important; left: 0 !important; right: 0 !important;
+  bottom: var(--vp-f-bar-h) !important; width: 100% !important; max-width: 100% !important;
+  margin: 0 !important; padding: 0 !important; background: var(--vp-f-bg) !important; color: var(--vp-f-ink) !important;
+  border: 0 !important; border-top: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  border-radius: var(--vp-f-r-sheet) var(--vp-f-r-sheet) 0 0 !important;
+  box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  font-family: var(--vp-f-font) !important;
+}
+@media (min-width: 769px) {
+  html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet,
+  html body:not([data-theme="night"]).g-touch:not(.g-glove) #gScreen #sheet.wx-sheet,
+  html body[data-theme="night"].g-touch:not(.g-glove) #gScreen #sheet.wx-sheet,
+  html body.g-night.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet,
+  html body.g-sun.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet {
+    max-width: 460px !important; margin: 0 auto !important;
+    border-left: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+    border-right: var(--vp-f-bw) solid var(--vp-f-border-strong) !important;
+  }
+}
+
+/* Strictly remove legacy drag handle ONLY on Weather sheet (leaves tool cards' .vp-grab intact) */
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .sheetTopBar,
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .vp-grab {
+  display: none !important; height: 0 !important; margin: 0 !important; padding: 0 !important;
+}
+
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxTopBar {
+  display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 8px !important;
+  min-height: 38px !important; height: auto !important; margin: 0 !important; padding: 9px 14px !important;
+  background: var(--vp-f-bg) !important; border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxLoc {
+  display: inline-flex !important; align-items: center !important; gap: 6px !important; min-width: 0 !important;
+  font: 700 12.5px/1.2 var(--vp-f-font) !important; font-variant-numeric: tabular-nums !important;
+  letter-spacing: 0.01em !important; color: var(--vp-f-ink) !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .vp-wx-loc-ico { width: 16px; height: 16px; flex: 0 0 auto; color: var(--vp-f-accent); }
+html body.g-sun.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .vp-wx-loc-ico { color: #000000; }
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .vp-wx-loc-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxResetBtn,
+html body:not([data-theme="night"]).g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxResetBtn,
+html body[data-theme="night"].g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxResetBtn {
+  height: 26px !important; padding: 0 10px !important; border-radius: var(--vp-f-r-btn) !important;
+  background: var(--vp-f-surface) !important; color: var(--vp-f-accent) !important;
+  border: var(--vp-f-bw) solid var(--vp-f-accent) !important; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxHero {
+  margin: 0 !important; padding: 10px 14px 9px !important; background: var(--vp-f-surface) !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxSubTitle {
+  color: var(--vp-f-ink-muted) !important; font: 700 10.5px/1.25 var(--vp-f-font) !important;
+  letter-spacing: 0.06em !important; font-variant-numeric: tabular-nums !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxTempVal {
+  color: var(--vp-f-ink) !important; font: 800 32px/1.05 var(--vp-f-font) !important; font-variant-numeric: tabular-nums !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxWrap,
+html body:not([data-theme="night"]).g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxWrap,
+html body[data-theme="night"].g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxWrap {
+  background: var(--vp-f-surface) !important; border: 0 !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important; border-radius: 0 !important; box-shadow: none !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxNotice,
+html body[data-theme="night"].g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxNotice {
+  background: var(--vp-f-bg) !important; color: var(--vp-f-ink-muted) !important; border: 0 !important;
+  border-bottom: var(--vp-f-bw) solid var(--vp-f-border) !important; border-radius: 0 !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxModels {
+  display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 0 !important; margin: 0 !important; padding: 0 !important; background: var(--vp-f-bg) !important; border-bottom: 0 !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxModBtn,
+html body:not([data-theme="night"]).g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxModBtn,
+html body[data-theme="night"].g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxModBtn,
+html body.g-night.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxModBtn,
+html body.g-sun.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxModBtn {
+  min-height: 44px !important; padding: 0 4px !important; border: 0 !important; border-radius: 0 !important;
+  background: var(--vp-f-bg) !important; color: var(--vp-f-ink-muted) !important; box-shadow: none !important;
+  font: 700 12px/1 var(--vp-f-font) !important; font-variant-numeric: tabular-nums !important;
+}
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxModBtn + .wxModBtn { border-left: var(--vp-f-bw) solid var(--vp-f-border) !important; }
+html body.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxModBtn.active,
+html body:not([data-theme="night"]).g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxModBtn.active,
+html body[data-theme="night"].g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxModBtn.active,
+html body.g-night.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxModBtn.active {
+  background: var(--vp-f-accent) !important; color: var(--vp-f-accent-ink) !important; border-bottom: 0 !important;
+}
+html body.g-sun.g-touch:not(.g-glove) #gScreen #sheet.wx-sheet .wxModBtn.active {
+  background: #000000 !important; color: #FFFFFF !important; border-bottom: 0 !important;
+}
